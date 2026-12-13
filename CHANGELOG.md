@@ -8,6 +8,9 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Stop graphics browser thumbnails from leaking memory while scrolling and
+  searching. Clicking and double-clicking a thumbnail work as before.
+
 - Keep the graphics path index when overwriting an already indexed image,
   while refreshing its stamp and dependent previews. New images and deletions
   still update path queries.
