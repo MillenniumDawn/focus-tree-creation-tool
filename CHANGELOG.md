@@ -8,6 +8,10 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Show a failed thumbnail instead of loading forever when an image cannot be
+  decoded for an unexpected reason, such as one larger than Pillow's size
+  limit. Other images keep loading.
+
 - Keep the graphics path index when overwriting an already indexed image,
   while refreshing its stamp and dependent previews. New images and deletions
   still update path queries.
