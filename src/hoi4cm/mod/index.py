@@ -37,9 +37,33 @@ _TAG_RE = re.compile(r"^([A-Z]{2,3})\s*=", re.MULTILINE)
 _VARIABLE_RE = re.compile(
     r"(?:set_variable|add_to_variable)\s*=\s*\{\s*([A-Za-z][A-Za-z0-9_]*)\s*="
 )
-_DECISION_KEYWORDS = frozenset(
-    {"category", "target_trigger", "available", "visible", "modifier", "cost"}
+# Block-valued decision fields. A top-level block holding one is a flat decision,
+# not a category wrapper around decisions.
+_DECISION_BLOCK_FIELDS = frozenset(
+    {
+        "activation",
+        "ai_will_do",
+        "allowed",
+        "available",
+        "cancel_effect",
+        "cancel_trigger",
+        "complete_effect",
+        "custom_cost_trigger",
+        "highlight_states",
+        "modifier",
+        "remove_effect",
+        "remove_trigger",
+        "target_root_trigger",
+        "target_trigger",
+        "targeted_modifier",
+        "targets",
+        "timeout_effect",
+        "visible",
+    }
 )
+
+# Renamed when the extractor changed, so cached flat-scan results are not reused.
+_DECISIONS_DOMAIN = "decisions_v2"
 
 # Fields ``scan()`` rebinds (scalars) or refills (containers). ``adopt_scan``
 # moves both groups onto the loaded index and leaves edit targets alone.
@@ -79,8 +103,8 @@ _SCRIPT_DIRECTORIES = {
     "events": ("events", "event_ids", "_extract_events"),
     "common/ideas": ("ideas", "idea_ids", "_extract_ideas"),
     "common/characters": ("characters", "character_ids", "_extract_characters"),
-    "decisions": ("decisions", "decision_ids", "_extract_decision_ids"),
-    "common/decisions": ("decisions", "decision_ids", "_extract_decision_ids"),
+    "decisions": (_DECISIONS_DOMAIN, "decision_ids", "_extract_decision_ids"),
+    "common/decisions": (_DECISIONS_DOMAIN, "decision_ids", "_extract_decision_ids"),
     "decisions/categories": ("decision_cats", "decision_cats", "_extract_block_names"),
     "common/decisions/categories": (
         "decision_cats",
@@ -101,6 +125,16 @@ _SCRIPT_DIRECTORIES = {
     "common/dynamic_modifiers": ("dyn_mods", "dyn_mod_ids", "_extract_block_names"),
     "common/country_tags": ("tags", "country_tags", "_extract_tags"),
 }
+
+
+def _is_decision_category(block):
+    """True when every entry of *block* is a nested decision, not a field."""
+    if not block:
+        return False
+    return all(
+        isinstance(value, (dict, list)) and key not in _DECISION_BLOCK_FIELDS
+        for key, value in block.items()
+    )
 
 
 @dataclass(frozen=True)
@@ -425,11 +459,22 @@ class ModIndex:
 
     @staticmethod
     def _extract_decision_ids(src):
-        return [
-            match.group(1)
-            for match in _BLOCK_RE.finditer(src)
-            if match.group(1) not in _DECISION_KEYWORDS
+        """Return decision IDs, looking inside category wrappers when present."""
+        blocks = [
+            (name, block)
+            for name, value in ModIndex._parse_text(src).items()
+            for block in (value if isinstance(value, list) else (value,))
+            if isinstance(block, dict)
         ]
+        categorized = any(_is_decision_category(block) for _, block in blocks)
+        out = []
+        for name, block in blocks:
+            if _is_decision_category(block):
+                out.extend(ModIndex._block_names(block))
+            elif block or not categorized:
+                # An empty block is an empty category in a categorized file.
+                out.append(name)
+        return out
 
     @staticmethod
     def _extract_block_names(src):
@@ -539,7 +584,7 @@ class ModIndex:
             if os.path.isdir(cats_dir):
                 cat_paths.extend(script_paths(os.path.realpath(cats_dir)))
         dec_res = self._scan_files_cached(
-            "decisions", dec_paths, self._extract_decision_ids
+            _DECISIONS_DOMAIN, dec_paths, self._extract_decision_ids
         )
         cat_res = self._scan_files_cached(
             "decision_cats", cat_paths, self._extract_block_names
