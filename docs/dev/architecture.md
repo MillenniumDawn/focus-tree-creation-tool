@@ -94,7 +94,9 @@
   and widget highlights; it drives preview-only dropdowns through
   `menubar.MenuController`), `tasks.py` (the `run_bg`/`progress_modal`
   background-worker plumbing, see "Threading model" below), theme
-  constants, and small shared widgets (`Tooltip`, `_safe_after`).
+  constants, and small shared widgets (`Tooltip`, `_safe_after`, and
+  `Debouncer`, which keeps one pending call per burst for the GFX browser
+  searches).
   The virtualized pooled-row lists live here too: `focus_list.py`'s
   `VirtualFocusList` over `_PooledList`, reused by `checklist.py`'s
   `VirtualChecklist` and `loaded_trees.py` (the sidebar's Loaded Trees

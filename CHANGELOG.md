@@ -12,6 +12,17 @@ the version by hand. See `AGENTS.md`.
   blocks, including files the decision wizard writes, instead of listing the
   category names.
 
+- Show a failed thumbnail instead of loading forever when an image cannot be
+  decoded for an unexpected reason, such as one larger than Pillow's size
+  limit. Other images keep loading.
+
+- Stop graphics browser thumbnails from leaking memory while scrolling and
+  searching. Clicking and double-clicking a thumbnail work as before.
+
+- Search the graphics browsers once after you stop typing, instead of once per
+  keystroke. Fast typing no longer resets the selection and restarts thumbnail
+  loading several times. Choosing a folder still updates right away.
+
 - Keep the graphics path index when overwriting an already indexed image,
   while refreshing its stamp and dependent previews. New images and deletions
   still update path queries.

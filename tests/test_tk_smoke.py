@@ -14,6 +14,7 @@ import gc
 import os
 import subprocess
 import sys
+import time
 import tkinter as tk
 from pathlib import Path
 from types import SimpleNamespace
@@ -23,17 +24,20 @@ import pytest
 from ui_fakes import AppFake
 
 import hoi4_content_maker as main_mod
+from hoi4cm.mod.index import ModIndex, ScanSettings
 from hoi4cm.models import Focus
 from hoi4cm.ui import settings_dialog
 from hoi4cm.ui.canvas import CanvasMixin
 from hoi4cm.ui.canvas_scheduler import RedrawChannel
 from hoi4cm.ui.gfx_browser import (
     open_focus_icon_browser,
+    open_folder_gfx_browser,
     open_gfx_placement_editor,
     open_universal_gfx_browser,
 )
 from hoi4cm.ui.lifecycle import TkOwner
 from hoi4cm.ui.theme import BORDER_G, RED, TEXT_DIM, XGRID, YGRID
+from hoi4cm.ui.thumbnail_grid import ThumbnailItem, VirtualThumbnailGrid
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards._shared import open_effect_picker, open_trigger_picker
 
@@ -271,6 +275,80 @@ def test_gfx_browsers_open(app, opened, tmp_path, monkeypatch) -> None:
     windows = opened()
     assert len(windows) == 3
     assert all(window.winfo_children() for window in windows)
+
+
+def _descendants(widget: tk.Misc) -> list[tk.Misc]:
+    found: list[tk.Misc] = []
+    for child in widget.winfo_children():
+        found.append(child)
+        found.extend(_descendants(child))
+    return found
+
+
+def _pump(window: tk.Misc, seconds: float) -> None:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        window.update()
+        time.sleep(0.01)
+
+
+@pytest.mark.parametrize("browser", ["universal", "focus_icon", "folder"])
+def test_gfx_browser_search_rebuilds_once_for_a_typing_burst(
+    app, opened, tmp_path, monkeypatch, browser
+) -> None:
+    image = pytest.importorskip("PIL.Image")
+    goals = tmp_path / "gfx" / "interface" / "goals"
+    goals.mkdir(parents=True)
+    for name in ("alpha", "beta", "gamma"):
+        image.new("RGBA", (8, 8), "#123456").save(goals / f"{name}.png")
+    index = ModIndex()
+    index.scan(str(tmp_path), ScanSettings(use_cache=False))
+    rebuilds: list[list[str]] = []
+    original_set_items = VirtualThumbnailGrid.set_items
+
+    def recording_set_items(self, items, **kwargs):
+        rebuilds.append([item.key for item in items])
+        original_set_items(self, items, **kwargs)
+
+    monkeypatch.setattr(VirtualThumbnailGrid, "set_items", recording_set_items)
+
+    if browser == "universal":
+        open_universal_gfx_browser(app, on_select=lambda *a: None, index=index)
+    elif browser == "focus_icon":
+        open_focus_icon_browser(app, on_select=lambda *a: None, index=index)
+    else:
+        open_folder_gfx_browser(
+            app,
+            title="Pictures",
+            folders=[("goals", str(goals))],
+            collect_pairs=lambda folder, search: [
+                (path.stem, str(path))
+                for path in sorted(Path(folder).glob("*.png"))
+                if search.lower() in path.stem
+            ],
+            on_select=lambda *a: None,
+            label_prefixes=[],
+        )
+    (window,) = opened()
+    (entry,) = [w for w in _descendants(window) if isinstance(w, tk.Entry)]
+    _pump(window, 0.05)
+    assert rebuilds
+    rebuilds.clear()
+
+    for text in ("a", "al", "x", "be", "bet"):
+        entry.delete(0, "end")
+        entry.insert(0, text)
+        window.update()
+    _pump(window, 0.5)
+
+    assert len(rebuilds) == 1
+    (key,) = rebuilds[0]
+    assert "beta" in key.lower()
+
+    entry.insert("end", "a")
+    window.destroy()
+    _pump(app, 0.5)
+    assert len(rebuilds) == 1
 
 
 def test_tutorial_starts_and_closes(app, opened):
@@ -668,3 +746,66 @@ def test_raw_list_and_dict_values_are_read_only(app):
 
     app.selected = None
     app._refresh_effects()
+
+
+def test_thumbnail_grid_keeps_tcl_commands_bounded(app, tmp_path):
+    root = tk.Toplevel(app)
+    root.geometry("640x420")
+    selected: list[str] = []
+    activated: list[str] = []
+    grid = VirtualThumbnailGrid(
+        root,
+        on_select=lambda item: selected.append(item.key),
+        on_activate=lambda item: activated.append(item.key),
+    )
+    grid.pack(fill="both", expand=True)
+
+    def items(prefix: str) -> list[ThumbnailItem]:
+        return [
+            ThumbnailItem(f"{prefix}{n}", str(tmp_path / f"{prefix}{n}.png"))
+            for n in range(300)
+        ]
+
+    def commands() -> int:
+        return len(getattr(grid.canvas, "_tclCommands", None) or ())
+
+    def deliver_images() -> None:
+        for index in tuple(grid._live):
+            grid._show_image(index, grid._generation, photo)
+
+    try:
+        photo = tk.PhotoImage(master=root, width=8, height=8)
+        grid.set_items(items("a"))
+        root.update()
+        assert grid.live_count
+        deliver_images()
+        baseline = commands()
+
+        for _round in range(3):
+            for fraction in (0.2, 0.5, 0.9, 0.0):
+                grid.canvas.yview_moveto(fraction)
+                grid.refresh()
+                deliver_images()
+            grid.set_items(items("b" if _round % 2 == 0 else "a"))
+            root.update()
+            deliver_images()
+
+        assert commands() == baseline
+
+        x0, y0, x1, y1 = grid.canvas.bbox("thumbnail-1")
+        x, y = (x0 + x1) // 2, (y0 + y1) // 2
+        grid.canvas.event_generate("<Motion>", x=x, y=y)
+        grid.canvas.event_generate("<ButtonPress-1>", x=x, y=y, time=1000)
+        grid.canvas.event_generate("<ButtonRelease-1>", x=x, y=y, time=1010)
+        root.update()
+        assert selected == ["b1"]
+        assert activated == []
+
+        grid.canvas.event_generate("<ButtonPress-1>", x=x, y=y, time=1100)
+        grid.canvas.event_generate("<ButtonRelease-1>", x=x, y=y, time=1110)
+        root.update()
+        assert activated == ["b1"]
+        assert selected == ["b1", "b1"]
+    finally:
+        root.destroy()
+        app.update()

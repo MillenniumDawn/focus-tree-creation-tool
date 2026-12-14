@@ -46,7 +46,7 @@ from hoi4cm.ui.theme import (
     TEXT_DIM,
 )
 from hoi4cm.ui.thumbnail_grid import ThumbnailItem, VirtualThumbnailGrid
-from hoi4cm.ui.widgets import _safe_after, grab_when_visible
+from hoi4cm.ui.widgets import Debouncer, grab_when_visible
 
 
 def _catalog_image_paths(catalog, *, under=None, search=""):
@@ -423,19 +423,14 @@ def open_universal_gfx_browser(
         _rebuild_grid(pairs)
 
     def _on_folder_select(evt=None):
+        search_later.cancel()
         s = folder_lb.curselection()
         if s:
             _load_folder(s[0])
 
+    search_later = Debouncer(bwin, 300, _on_folder_select)
     folder_lb.bind("<<ListboxSelect>>", _on_folder_select)
-    search_var.trace_add(
-        "write",
-        lambda *_: _safe_after(
-            bwin,
-            300,
-            lambda: _on_folder_select() if folder_lb.curselection() else None,
-        ),
-    )
+    search_var.trace_add("write", search_later)
 
     hint_kws = gfx_hints or []
     pre_sel = 0
@@ -1359,21 +1354,16 @@ def open_focus_icon_browser(win, on_select, current_gfx="", *, index=None, confi
         pairs = _collect_files(folder_path)
         _rebuild(pairs)
 
-    def _on_folder_select(evt):
+    def _on_folder_select(_event=None):
+        search_later.cancel()
         sel = folder_lb.curselection()
         if not sel:
             return
         _load_folder(folders[sel[0]][1])
 
+    search_later = Debouncer(gwin, 300, _on_folder_select)
     folder_lb.bind("<<ListboxSelect>>", _on_folder_select)
-    search_var.trace_add(
-        "write",
-        lambda *_: _safe_after(
-            gwin,
-            300,
-            lambda: _on_folder_select(None) if folder_lb.curselection() else None,
-        ),
-    )
+    search_var.trace_add("write", search_later)
 
     # Auto-select first folder
     if folders:
@@ -1551,12 +1541,14 @@ def open_folder_gfx_browser(
         status_lbl.config(text=tr("gfx.icons_count", "{count} icons", count=len(pairs)))
 
     def _on_folder_select(_event=None) -> None:
+        search_later.cancel()
         selection = folder_lb.curselection()
         if selection:
             _load_folder(folders[selection[0]][1])
 
+    search_later = Debouncer(bwin, 300, _on_folder_select)
     folder_lb.bind("<<ListboxSelect>>", _on_folder_select)
-    search_var.trace_add("write", lambda *_: _safe_after(bwin, 300, _on_folder_select))
+    search_var.trace_add("write", search_later)
 
     if folders:
         folder_lb.selection_set(0)
