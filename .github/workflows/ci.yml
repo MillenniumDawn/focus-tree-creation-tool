@@ -12,6 +12,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a PR cancels its outdated run. Pushes to main and tags never
+# cancel: pre-release.yml waits on each main push run.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -98,10 +104,39 @@ jobs:
       - name: Check native cache permissions
         run: pytest tests/test_cache_permissions.py -v
 
+  # Picks the build platforms. Tags build all three. A PR always builds Linux,
+  # and adds Windows and macOS only when it changes packaging inputs.
+  build-targets:
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    outputs:
+      include: ${{ steps.targets.outputs.include }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          # A PR's HEAD is the merge commit, so HEAD^1 is its base.
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Choose platforms
+        id: targets
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          linux='{"os":"ubuntu-latest","artifact_name":"HOI4ContentMaker-linux"}'
+          others='{"os":"windows-latest","artifact_name":"HOI4ContentMaker.exe"},{"os":"macos-latest","artifact_name":"HOI4ContentMaker-mac"}'
+          include="[$others,$linux]"
+          if [ "$EVENT" = pull_request ]; then
+            changed="$(git diff --name-only HEAD^1 HEAD)"
+            if ! grep -qE '^(build/|pyproject\.toml$|dev-requirements\.txt$|\.github/workflows/ci\.yml$)' <<< "$changed"; then
+              include="[$linux]"
+            fi
+          fi
+          echo "include=$include" >> "$GITHUB_OUTPUT"
+
   # Runs on PRs and v* tags, not on pushes to main (pre-release.yml builds and
   # smoke-tests those), so a PyInstaller break shows up in the PR that caused it.
   build:
-    needs: [lint, test, windows-permissions]
+    needs: [lint, test, windows-permissions, build-targets]
     if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: read
@@ -109,13 +144,7 @@ jobs:
       # One platform breaking shouldn't hide whether the other two are fine.
       fail-fast: false
       matrix:
-        include:
-          - os: windows-latest
-            artifact_name: HOI4ContentMaker.exe
-          - os: macos-latest
-            artifact_name: HOI4ContentMaker-mac
-          - os: ubuntu-latest
-            artifact_name: HOI4ContentMaker-linux
+        include: ${{ fromJSON(needs.build-targets.outputs.include) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0

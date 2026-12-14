@@ -15,14 +15,17 @@ import types
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from builders import default_decision
 
 from hoi4cm.core.app_config import AppConfig
 from hoi4cm.core.paths import read_file
 from hoi4cm.mod import scan_cache as scan_cache_mod
 from hoi4cm.mod.context import detect_loc_file, find_loc_files
 from hoi4cm.mod.index import ModIndex, ScanSettings
+from hoi4cm.mod.workspace_files import notifying_workspace_files
 from hoi4cm.ui import sprite_images
 from hoi4cm.ui.sprite_images import SpriteImageCache
+from hoi4cm.wizards._generators import generate_decisions_file
 
 
 @pytest.fixture
@@ -150,6 +153,81 @@ def test_scan_loads_decision_ids_and_categories(mod_index, mod_tree):
     # Block-keyword false positives are filtered
     assert "category" not in mod_index.decision_ids
     assert "available" not in mod_index.decision_ids
+
+
+def _generated_decisions(*ids_by_category):
+    cats = []
+    decs = []
+    for index, (cat_id, dec_ids) in enumerate(ids_by_category):
+        cats.append({"uid": f"c{index}", "cat_id": cat_id})
+        decs.extend(
+            default_decision(
+                uid=dec_id,
+                cat_uid=f"c{index}",
+                dec_id=dec_id,
+                available="has_war = no",
+                complete_effect="if = { limit = { tag = USA } add_stability = 0.1 }",
+                ai_will_do="base = 1",
+            )
+            for dec_id in dec_ids
+        )
+    return generate_decisions_file(cats, decs)
+
+
+def test_scan_indexes_generated_decisions_inside_categories(tmp_path):
+    directory = tmp_path / "common" / "decisions"
+    directory.mkdir(parents=True)
+    target = directory / "USA.txt"
+    target.write_text(
+        _generated_decisions(
+            ("USA_cat_one", ["USA_a", "USA_b"]), ("USA_cat_two", ["USA_c"])
+        )
+    )
+    expected = ["USA_a", "USA_b", "USA_c"]
+
+    cold = ModIndex()
+    cold.scan(str(tmp_path))
+    assert cold.decision_ids == expected
+
+    warm = ModIndex()
+    reads = []
+    warm._read = lambda path: reads.append(path)
+    warm.scan(str(tmp_path))
+    assert not reads
+    assert warm.decision_ids == expected
+
+    notifying_workspace_files(cold, tmp_path).write_text(
+        target, _generated_decisions(("USA_cat_one", ["USA_d"])), encoding="utf-8"
+    )
+    assert cold.decision_ids == ["USA_d"]
+
+
+def test_scan_indexes_compact_and_flat_decisions(tmp_path):
+    directory = tmp_path / "common" / "decisions"
+    directory.mkdir(parents=True)
+    (directory / "a.txt").write_text(
+        "cat = { d1 = { available = { has_war = no } } d2 = { cost = 5 } d3 = { } }\n"
+        "cat = { d4 = { visible = { always = yes } } }\n"
+        "empty_cat = { }\n"
+        "flat_blocks = { available = { has_war = no } complete_effect = { a = b } }\n"
+        "flat_scalar = { cost = 10 }\n"
+    )
+
+    index = ModIndex()
+    index.scan(str(tmp_path), ScanSettings(use_cache=False))
+
+    assert index.decision_ids == ["d1", "d2", "d3", "d4", "flat_blocks", "flat_scalar"]
+
+
+def test_scan_indexes_empty_blocks_in_flat_decision_files(tmp_path):
+    directory = tmp_path / "common" / "decisions"
+    directory.mkdir(parents=True)
+    (directory / "a.txt").write_text("flat_empty = { }\nflat = { cost = 1 }\n")
+
+    index = ModIndex()
+    index.scan(str(tmp_path), ScanSettings(use_cache=False))
+
+    assert index.decision_ids == ["flat_empty", "flat"]
 
 
 def test_scan_loads_dyn_mods(mod_index, mod_tree):
