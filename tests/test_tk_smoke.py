@@ -14,6 +14,7 @@ import gc
 import os
 import subprocess
 import sys
+import time
 import tkinter as tk
 from pathlib import Path
 from types import SimpleNamespace
@@ -23,12 +24,14 @@ import pytest
 from ui_fakes import AppFake
 
 import hoi4_content_maker as main_mod
+from hoi4cm.mod.index import ModIndex, ScanSettings
 from hoi4cm.models import Focus
 from hoi4cm.ui import settings_dialog
 from hoi4cm.ui.canvas import CanvasMixin
 from hoi4cm.ui.canvas_scheduler import RedrawChannel
 from hoi4cm.ui.gfx_browser import (
     open_focus_icon_browser,
+    open_folder_gfx_browser,
     open_gfx_placement_editor,
     open_universal_gfx_browser,
 )
@@ -272,6 +275,80 @@ def test_gfx_browsers_open(app, opened, tmp_path, monkeypatch) -> None:
     windows = opened()
     assert len(windows) == 3
     assert all(window.winfo_children() for window in windows)
+
+
+def _descendants(widget: tk.Misc) -> list[tk.Misc]:
+    found: list[tk.Misc] = []
+    for child in widget.winfo_children():
+        found.append(child)
+        found.extend(_descendants(child))
+    return found
+
+
+def _pump(window: tk.Misc, seconds: float) -> None:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        window.update()
+        time.sleep(0.01)
+
+
+@pytest.mark.parametrize("browser", ["universal", "focus_icon", "folder"])
+def test_gfx_browser_search_rebuilds_once_for_a_typing_burst(
+    app, opened, tmp_path, monkeypatch, browser
+) -> None:
+    image = pytest.importorskip("PIL.Image")
+    goals = tmp_path / "gfx" / "interface" / "goals"
+    goals.mkdir(parents=True)
+    for name in ("alpha", "beta", "gamma"):
+        image.new("RGBA", (8, 8), "#123456").save(goals / f"{name}.png")
+    index = ModIndex()
+    index.scan(str(tmp_path), ScanSettings(use_cache=False))
+    rebuilds: list[list[str]] = []
+    original_set_items = VirtualThumbnailGrid.set_items
+
+    def recording_set_items(self, items, **kwargs):
+        rebuilds.append([item.key for item in items])
+        original_set_items(self, items, **kwargs)
+
+    monkeypatch.setattr(VirtualThumbnailGrid, "set_items", recording_set_items)
+
+    if browser == "universal":
+        open_universal_gfx_browser(app, on_select=lambda *a: None, index=index)
+    elif browser == "focus_icon":
+        open_focus_icon_browser(app, on_select=lambda *a: None, index=index)
+    else:
+        open_folder_gfx_browser(
+            app,
+            title="Pictures",
+            folders=[("goals", str(goals))],
+            collect_pairs=lambda folder, search: [
+                (path.stem, str(path))
+                for path in sorted(Path(folder).glob("*.png"))
+                if search.lower() in path.stem
+            ],
+            on_select=lambda *a: None,
+            label_prefixes=[],
+        )
+    (window,) = opened()
+    (entry,) = [w for w in _descendants(window) if isinstance(w, tk.Entry)]
+    _pump(window, 0.05)
+    assert rebuilds
+    rebuilds.clear()
+
+    for text in ("a", "al", "x", "be", "bet"):
+        entry.delete(0, "end")
+        entry.insert(0, text)
+        window.update()
+    _pump(window, 0.5)
+
+    assert len(rebuilds) == 1
+    (key,) = rebuilds[0]
+    assert "beta" in key.lower()
+
+    entry.insert("end", "a")
+    window.destroy()
+    _pump(app, 0.5)
+    assert len(rebuilds) == 1
 
 
 def test_tutorial_starts_and_closes(app, opened):
