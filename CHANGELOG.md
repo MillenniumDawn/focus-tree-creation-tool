@@ -21,6 +21,9 @@ the version by hand. See `AGENTS.md`.
   invalidates the saved file's scan cache, including in-mod file and directory
   symlinks and files contributing to several script domains.
 
+- Build the executables with Pillow 13.0.0 and PyInstaller 6.22.3, and update the
+  pinned lint, test and workflow tools to their latest releases.
+
 ---
 
 ## [0.4.6] — 2026-11-13
