@@ -121,6 +121,10 @@ class VirtualThumbnailGrid(tk.Frame):
         self.canvas.bind("<Configure>", self._schedule_refresh)
         for event in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
             self.canvas.bind(event, self._mousewheel)
+        # Bound once on the shared tag: per-item bindings register Tcl commands
+        # that outlive the deleted items.
+        self.canvas.tag_bind("thumbnail", "<Button-1>", self._click)
+        self.canvas.tag_bind("thumbnail", "<Double-Button-1>", self._double_click)
         self.bind("<Destroy>", self._on_destroy, add="+")
 
     @property
@@ -226,7 +230,6 @@ class VirtualThumbnailGrid(tk.Frame):
             tags=("thumbnail", f"thumbnail-{index}"),
         )
         self._live[index] = (rectangle, placeholder, label)
-        self._bind_items(index)
         owner = self._owner(index)
         image = self._broker.request(
             self._asset(item),
@@ -257,7 +260,6 @@ class VirtualThumbnailGrid(tk.Frame):
             tags=("thumbnail", f"thumbnail-{index}"),
         )
         self._live[index] = (rectangle, image_id, label)
-        self._bind_items(index)
 
     def _asset(self, item: ThumbnailItem) -> AssetRef:
         try:
@@ -270,20 +272,23 @@ class VirtualThumbnailGrid(tk.Frame):
     def _image_callback(self, index: int, generation: int) -> Callable[[object], None]:
         return lambda photo: self._show_image(index, generation, photo)
 
-    def _click(self, index: int) -> Callable[[object], None]:
-        return lambda _event: self.select(index)
+    def _current_index(self) -> int | None:
+        for canvas_id in self.canvas.find_withtag("current"):
+            for tag in self.canvas.gettags(canvas_id):
+                if tag.startswith("thumbnail-"):
+                    index = int(tag.removeprefix("thumbnail-"))
+                    return index if index in self._live else None
+        return None
 
-    def _activate_click(self, index: int) -> Callable[[object], None]:
-        return lambda _event: self._activate(index)
+    def _click(self, _event) -> None:
+        index = self._current_index()
+        if index is not None:
+            self.select(index)
 
-    def _bind_items(self, index: int) -> None:
-        for canvas_id in self._live[index]:
-            self.canvas.tag_bind(canvas_id, "<Button-1>", self._click(index))
-            self.canvas.tag_bind(
-                canvas_id,
-                "<Double-Button-1>",
-                self._activate_click(index),
-            )
+    def _double_click(self, _event) -> None:
+        index = self._current_index()
+        if index is not None:
+            self._activate(index)
 
     def _activate(self, index: int) -> None:
         self.select(index)
