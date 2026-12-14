@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -313,6 +314,60 @@ def test_failed_decode_delivers_none_to_subscribers() -> None:
 
     assert delivered == [None]
     assert cached == [None]
+
+
+class _UnexpectedDecodeError(Exception):
+    pass
+
+
+@pytest.mark.parametrize("kind", ["custom", "decompression_bomb"])
+def test_unexpected_decode_error_delivers_failure_and_retires_request(
+    kind: str,
+) -> None:
+    error: Exception = _UnexpectedDecodeError("boom")
+    if kind == "decompression_bomb":
+        error = pytest.importorskip("PIL.Image").DecompressionBombError("too big")
+    delivered: dict[str, list[object]] = {"a": [], "b": [], "other": []}
+
+    def decode(path: str, transform: ImageTransform) -> object:
+        if path.endswith("bad.png"):
+            raise error
+        return path
+
+    logger = get_logger("image_broker")
+    handler = _RecordHandler()
+    logger.addHandler(handler)
+    try:
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            broker = ImageBroker(
+                executor,
+                generation=lambda: 1,
+                decoder=decode,
+                realizer=lambda image: image,
+                pillow_available=True,
+            )
+            for owner in ("a", "b"):
+                broker.request(
+                    _asset(),
+                    "/tmp/bad.png",
+                    owner=owner,
+                    callback=delivered[owner].append,
+                )
+            broker.request(
+                _asset(),
+                "/tmp/good.png",
+                owner="other",
+                callback=delivered["other"].append,
+            )
+            _drain_when_ready(broker)
+    finally:
+        logger.removeHandler(handler)
+
+    assert delivered["a"] == [None]
+    assert delivered["b"] == [None]
+    assert delivered["other"] == [os.path.normcase(os.path.abspath("/tmp/good.png"))]
+    assert not broker.pending
+    assert len(handler.records) == 1
 
 
 def test_decode_runs_on_worker_and_realization_runs_on_owner_thread() -> None:

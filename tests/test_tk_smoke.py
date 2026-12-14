@@ -37,7 +37,7 @@ from hoi4cm.ui.gfx_browser import (
 )
 from hoi4cm.ui.lifecycle import TkOwner
 from hoi4cm.ui.theme import BORDER_G, RED, TEXT_DIM, XGRID, YGRID
-from hoi4cm.ui.thumbnail_grid import VirtualThumbnailGrid
+from hoi4cm.ui.thumbnail_grid import ThumbnailItem, VirtualThumbnailGrid
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards._shared import open_effect_picker, open_trigger_picker
 
@@ -746,3 +746,66 @@ def test_raw_list_and_dict_values_are_read_only(app):
 
     app.selected = None
     app._refresh_effects()
+
+
+def test_thumbnail_grid_keeps_tcl_commands_bounded(app, tmp_path):
+    root = tk.Toplevel(app)
+    root.geometry("640x420")
+    selected: list[str] = []
+    activated: list[str] = []
+    grid = VirtualThumbnailGrid(
+        root,
+        on_select=lambda item: selected.append(item.key),
+        on_activate=lambda item: activated.append(item.key),
+    )
+    grid.pack(fill="both", expand=True)
+
+    def items(prefix: str) -> list[ThumbnailItem]:
+        return [
+            ThumbnailItem(f"{prefix}{n}", str(tmp_path / f"{prefix}{n}.png"))
+            for n in range(300)
+        ]
+
+    def commands() -> int:
+        return len(getattr(grid.canvas, "_tclCommands", None) or ())
+
+    def deliver_images() -> None:
+        for index in tuple(grid._live):
+            grid._show_image(index, grid._generation, photo)
+
+    try:
+        photo = tk.PhotoImage(master=root, width=8, height=8)
+        grid.set_items(items("a"))
+        root.update()
+        assert grid.live_count
+        deliver_images()
+        baseline = commands()
+
+        for _round in range(3):
+            for fraction in (0.2, 0.5, 0.9, 0.0):
+                grid.canvas.yview_moveto(fraction)
+                grid.refresh()
+                deliver_images()
+            grid.set_items(items("b" if _round % 2 == 0 else "a"))
+            root.update()
+            deliver_images()
+
+        assert commands() == baseline
+
+        x0, y0, x1, y1 = grid.canvas.bbox("thumbnail-1")
+        x, y = (x0 + x1) // 2, (y0 + y1) // 2
+        grid.canvas.event_generate("<Motion>", x=x, y=y)
+        grid.canvas.event_generate("<ButtonPress-1>", x=x, y=y, time=1000)
+        grid.canvas.event_generate("<ButtonRelease-1>", x=x, y=y, time=1010)
+        root.update()
+        assert selected == ["b1"]
+        assert activated == []
+
+        grid.canvas.event_generate("<ButtonPress-1>", x=x, y=y, time=1100)
+        grid.canvas.event_generate("<ButtonRelease-1>", x=x, y=y, time=1110)
+        root.update()
+        assert activated == ["b1"]
+        assert selected == ["b1", "b1"]
+    finally:
+        root.destroy()
+        app.update()
