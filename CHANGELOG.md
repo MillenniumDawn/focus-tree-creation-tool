@@ -8,6 +8,10 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Suggest decision IDs from decision files that wrap decisions in category
+  blocks, including files the decision wizard writes, instead of listing the
+  category names.
+
 - Keep the graphics path index when overwriting an already indexed image,
   while refreshing its stamp and dependent previews. New images and deletions
   still update path queries.
