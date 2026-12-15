@@ -95,11 +95,12 @@ class ScanCache:
         except sqlite3.Error, json.JSONDecodeError, ValueError, OSError, TypeError:
             return None
 
-    def get_many(self, domain, sigs):
+    def get_many(self, domain, sigs, valid=None):
         """Return cached contributions for *sigs* ({path: (mtime, size)}).
 
         One SELECT per domain instead of one per path. Only paths whose sig
-        matches the cache are returned.
+        matches the cache are returned. When *valid* is given, a decoded value
+        it rejects is treated as a miss so the caller rereads the file.
         """
         if not self._conn or not sigs:
             return {}
@@ -120,7 +121,7 @@ class ScanCache:
                     value = json.loads(data)
                 except json.JSONDecodeError, ValueError, TypeError:
                     continue
-                if value is None:
+                if value is None or (valid is not None and not valid(value)):
                     continue
                 hits[path] = value
             return hits

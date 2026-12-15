@@ -222,9 +222,11 @@ stopped the surrounding bookkeeping scaling with the document instead of
 with the viewport. Five rules now hold on the frame path:
 
 - **The document revision is the change signal.** `SceneIndex.ensure`
-  compares `FocusDocument.revision` and nothing else. Re-deriving
-  `signature()` allocated a nested tuple per focus per frame to confirm that
-  nothing had changed, which is the common case. Trusting the revision is
+  compares the document object (by identity, not `id()`) and its
+  `FocusDocument.revision`, since two documents can share a revision number.
+  Re-deriving `signature()` allocated a nested tuple per focus per frame to
+  confirm that nothing had changed, which is the common case. Trusting the
+  revision is
   only sound because every mutation path bumps it — a `FocusDocument`
   method, or an explicit `touch()` after a direct field edit. A new path
   that skips both leaves the canvas showing stale geometry, so
@@ -233,7 +235,7 @@ with the viewport. Five rules now hold on the frame path:
 - **Whole-document scans get keyed on that revision too.** Growing the
   canvas bounds to fit every focus is really "grow to fit the focus bounding
   box" — bounds only grow, and each axis grows independently — so
-  `_focus_bounds` computes the bbox once per revision and
+  `_focus_bounds` computes the bbox once per document and revision and
   `_grow_canvas_to_focuses` offers up its two corners.
 - **The grid is a viewport, not a document.** Generation is clipped to the
   visible rect plus `_GRID_MARGIN_SCREENS` screens on each side, and the

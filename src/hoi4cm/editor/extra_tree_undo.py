@@ -116,6 +116,35 @@ class DocumentState:
         app._last_project_path = self.last_project_path
 
 
+def fresh_document_state(
+    *, tree_id: str, country_tag: str, country_name: str, focus_prefix: str
+) -> DocumentState:
+    """Tree-level state for a brand-new main tree (issue #425).
+
+    Nothing from the previous tree survives except what the caller names:
+    no extra trees, shared/joint refs, country script, tree extras, or file
+    destinations. Apply with ``restore_into`` plus the extra-tree registry.
+    """
+    return DocumentState(
+        extra_trees=ExtraTreeState((), (), ()),
+        tree_id=tree_id,
+        country_tag=country_tag,
+        country_name=country_name,
+        country_raw="",
+        focus_prefix=focus_prefix,
+        default_focus_prefix=focus_prefix,
+        cfp_x=None,
+        cfp_y=None,
+        cfp_x_text="",
+        cfp_y_text="",
+        had_wrapper=True,
+        tree_extras={},
+        edit_focus_file="",
+        edit_loc_file="",
+        last_project_path=None,
+    )
+
+
 TreeSnapshot = ExtraTreeState | DocumentState
 
 

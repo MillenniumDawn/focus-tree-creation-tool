@@ -198,3 +198,57 @@ def test_signature_only_computed_on_validation_and_repairs_late_enable(monkeypat
     focus.y = 99
     assert index.ensure(document, validate=True)
     assert index.query_focus_ids((96, 96, 104, 104)) == [1]
+
+
+def _equal_revision_documents():
+    first = FocusDocument([_focus(1, 1, 1), _focus(2, 9, 1)])
+    first.link_prerequisite(2, [1])
+    second = FocusDocument([_focus(7, 40, 40), _focus(8, 44, 44), _focus(9, 3, 3)])
+    second.link_mutex(7, 8)
+    second.link_prerequisite(9, [8])
+    # Force the same revision so only identity can tell them apart.
+    second.geometry_revision = first.geometry_revision
+    assert first.revision == second.revision
+    return first, second
+
+
+def test_ensure_rebuilds_when_the_document_is_replaced_at_equal_revision():
+    first, second = _equal_revision_documents()
+    index = SceneIndex(cell_size=4)
+    assert index.ensure(first) is True
+    assert index.ensure(first) is False  # same document, same revision: reuse
+
+    assert index.ensure(second) is True
+    assert index.ensure(second) is False
+
+    fresh = _rebuilt(second, cell_size=4)
+    everything = (-10, -10, 100, 100)
+    assert index.query_focus_ids(everything) == fresh.query_focus_ids(everything)
+    assert index.query_focus_ids(everything) == [7, 8, 9]
+    assert index.query_edges(everything) == fresh.query_edges(everything)
+    assert index.all_edges() == fresh.all_edges()
+    assert index.query_focus_ids((0, 0, 5, 5)) == [9]
+
+
+def test_update_focus_on_a_replaced_document_rebuilds():
+    first, second = _equal_revision_documents()
+    index = SceneIndex(cell_size=4)
+    index.rebuild(first)
+    revision = index.revision
+
+    second.move(7, 41, 41)
+    index.update_focus(second, 7)
+
+    assert index.revision == revision + 1
+    assert index.query_focus_ids((-10, -10, 100, 100)) == [7, 8, 9]
+
+
+def test_ensure_sees_in_place_reload_of_the_same_document():
+    document = FocusDocument([_focus(1, 1, 1)])
+    index = SceneIndex(cell_size=4)
+    index.rebuild(document)
+
+    document.load([_focus(5, 30, 30)])
+
+    assert index.ensure(document) is True
+    assert index.query_focus_ids((-10, -10, 100, 100)) == [5]

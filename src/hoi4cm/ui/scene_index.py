@@ -32,6 +32,7 @@ class SceneIndex:
             raise ValueError("cell_size must be positive")
         self.cell_size = cell_size
         self.revision = 0
+        self._document: Mapping[int, Focus] | None = None
         self._document_revision: int | None = None
         self._signature: tuple[object, ...] | None = None
         self._focus_cells: dict[tuple[int, int], list[int]] = {}
@@ -84,6 +85,7 @@ class SceneIndex:
             self._place_edge(index, edge, focuses)
         self._edges_by_focus = dict(edges_by_focus)
         self._signature = self.signature(focuses) if validate else None
+        self._document = focuses
         self._document_revision = getattr(focuses, "revision", None)
         self.revision += 1
 
@@ -128,7 +130,13 @@ class SceneIndex:
 
     def ensure(self, focuses: Mapping[int, Focus], *, validate: bool = False) -> bool:
         document_revision = getattr(focuses, "revision", None)
-        changed = document_revision != self._document_revision
+        # Two documents can share a revision number; only identity tells them
+        # apart. ``is`` against a held reference, not ``id()``, which a freed
+        # document's successor can reuse.
+        changed = (
+            focuses is not self._document
+            or document_revision != self._document_revision
+        )
         if validate and not changed:
             changed = (
                 self._signature is None or self.signature(focuses) != self._signature
@@ -147,6 +155,7 @@ class SceneIndex:
         """
         if (
             not self.revision
+            or focuses is not self._document
             or focus_id not in focuses
             or focus_id not in self._positions
         ):
