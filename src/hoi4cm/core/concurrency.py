@@ -78,15 +78,25 @@ class DaemonThreadPoolExecutor(Executor):
             item = self._queue.get()
             if item is None:
                 return
-            if not item.future.set_running_or_notify_cancel():
-                continue
-            try:
-                result = item.work()
-            # intentional: propagate BaseException to future (incl. KeyboardInterrupt)
-            except BaseException as error:  # noqa: BLE001
-                item.future.set_exception(error)
-            else:
-                item.future.set_result(result)
+            self._run_item(item)
+            del item  # release the finished job before blocking on the next get()
+
+    def _run_item(self, item: _WorkItem) -> None:
+        future = item.future
+        work = item.work
+        # A failure traceback keeps this frame alive, so drop the item here
+        # instead of relying on the frame's teardown.
+        del item
+        if not future.set_running_or_notify_cancel():
+            return
+        try:
+            result = work()
+        # intentional: propagate BaseException to future (incl. KeyboardInterrupt)
+        except BaseException as error:  # noqa: BLE001
+            future.set_exception(error)
+            del future  # the stored traceback pins this frame; avoid a cycle
+        else:
+            future.set_result(result)
 
 
 __all__ = ["DaemonThreadPoolExecutor"]
