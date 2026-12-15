@@ -65,6 +65,19 @@ _DECISION_BLOCK_FIELDS = frozenset(
 # Renamed when the extractor changed, so cached flat-scan results are not reused.
 _DECISIONS_DOMAIN = "decisions_v2"
 
+
+def _is_str_list(value):
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+def _is_focus_contribution(value):
+    return (
+        isinstance(value, dict)
+        and _is_str_list(value.get("focus_ids"))
+        and _is_str_list(value.get("variables"))
+    )
+
+
 # Fields ``scan()`` rebinds (scalars) or refills (containers). ``adopt_scan``
 # moves both groups onto the loaded index and leaves edit targets alone.
 _SCAN_SCALARS = (
@@ -193,8 +206,12 @@ class ModIndex:
     def _read(self, path):
         return read_file(path)
 
-    def _scan_files_cached(self, domain, paths, extract_fn):
-        """Read and extract each file, serving unchanged files from the cache."""
+    def _scan_files_cached(self, domain, paths, extract_fn, valid=_is_str_list):
+        """Read and extract each file, serving unchanged files from the cache.
+
+        A cached row that fails *valid* is a miss: the file is reread and the
+        row replaced.
+        """
         contrib = {}
         sigs = {}
         for path in paths:
@@ -205,7 +222,7 @@ class ModIndex:
                 sig = (0.0, 0)
             sigs[path] = sig
         if self._cache:
-            contrib.update(self._cache.get_many(domain, sigs))
+            contrib.update(self._cache.get_many(domain, sigs, valid))
         to_read = [path for path in paths if path not in contrib]
         unparsable = []
 
@@ -521,7 +538,9 @@ class ModIndex:
         if not os.path.isdir(directory):
             return
         paths = script_paths(os.path.realpath(directory))
-        results = self._scan_files_cached("focus", paths, self._extract_national_focus)
+        results = self._scan_files_cached(
+            "focus", paths, self._extract_national_focus, _is_focus_contribution
+        )
         focus_seen = dict.fromkeys(self.focus_ids)
         for path in paths:
             contrib = results[path]
