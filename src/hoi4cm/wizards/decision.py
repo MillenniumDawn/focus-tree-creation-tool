@@ -27,6 +27,7 @@ from hoi4cm.core.image import PIL_OK, PILImage, PILImageTk
 from hoi4cm.core.logger import get_logger
 from hoi4cm.mod import WorkspaceFiles, find_loc_files, glob_script_paths
 from hoi4cm.script.syntax import (
+    emit_scalar,
     extract_named_block,
     find_blocks,
     parse_script,
@@ -66,6 +67,39 @@ from hoi4cm.wizards._shared import (
 )
 
 
+def _decision_targets(value):
+    """Space-joined script tokens for a decision's parsed ``targets`` value.
+
+    ``parse_script`` returns a brace block as ``{"_values": [...]}`` and a
+    bare scalar as its token, so both forms keep their source order and text;
+    ``emit_scalar`` keeps quotes on any token that is not a bare word.
+    """
+    if isinstance(value, dict):
+        value = value.get("_values")
+    if isinstance(value, str):
+        value = [value]
+    return " ".join(
+        emit_scalar(item) for item in value or [] if isinstance(item, str) and item
+    )
+
+
+def _decision_targeting(fields):
+    """Targeting values from a decision's parsed top-level assignments.
+
+    ``fields`` is ``parse_script``'s mapping, so comments and nested blocks
+    never reach here. Absent keys keep the record defaults.
+    """
+    targeting = {"targets": _decision_targets(fields.get("targets"))}
+    for key in ("on_map_mode", "target_array"):
+        value = fields.get(key)
+        if isinstance(value, str) and value:
+            targeting[key] = emit_scalar(value)
+    scope = fields.get("state_target")
+    if isinstance(scope, str) and scope not in ("", "yes"):
+        targeting["state_target_scope"] = emit_scalar(scope)
+    return targeting
+
+
 def import_decision_record(dec_name, dec_inner, cat_uid, loc):
     """Parse one imported decision using the same path as the wizard dialog."""
 
@@ -96,7 +130,6 @@ def import_decision_record(dec_name, dec_inner, cat_uid, loc):
         "days_re_enable": "days_re_enable",
         "priority": "priority",
         "icon": "icon",
-        "target_array": "target_array",
         "war_complete_tag": "war_with_on_complete",
         "war_remove_tag": "war_with_on_remove",
     }
@@ -188,25 +221,15 @@ def import_decision_record(dec_name, dec_inner, cat_uid, loc):
             d[name] = inner.strip()
 
     # ── targeting detection ──
-    if re.search(r"\btarget_array\b|\btargets\b", dec_inner):
-        d["targeted"] = "country"
-        tv = _get_value(dec_inner, "targets")
-        if tv:
-            d["targets"] = tv
-    if re.search(r"\bstate_target\b", dec_inner):
+    # Parsed top-level keys only: a comment or a nested block that names a
+    # targeting key must not flip the mode or leak into the output.
+    if "state_target" in fields:
         d["targeted"] = "state"
-    d["_extras"] = _generators.capture_decision_extras(dec_inner)
-
+    elif "targets" in fields or "target_array" in fields:
+        d["targeted"] = "country"
     if d["targeted"] != "none":
-        on_mm = _get_value(dec_inner, "on_map_mode")
-        if on_mm:
-            d["on_map_mode"] = on_mm
-        st_scope = _get_value(dec_inner, "state_target")
-        if st_scope and st_scope != "yes":
-            d["state_target_scope"] = st_scope
-        ta = _get_value(dec_inner, "target_array")
-        if ta:
-            d["target_array"] = ta
+        d.update(_decision_targeting(fields))
+    d["_extras"] = _generators.capture_decision_extras(dec_inner)
 
     return d
 

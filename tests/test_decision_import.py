@@ -1,10 +1,23 @@
 """Decision import regressions through the dialog's record parser."""
 
+from types import SimpleNamespace
+
 import pytest
 
+import hoi4cm.wizards._saves as saves
+from hoi4cm.core.app_config import AppConfig
+from hoi4cm.mod.index import ModIndex
 from hoi4cm.script.syntax import find_blocks, parse_script
-from hoi4cm.wizards._generators import generate_decision_block
-from hoi4cm.wizards.decision import import_decision_record, new_decision_record
+from hoi4cm.wizards._generators import (
+    generate_decision_block,
+    generate_decision_categories_file,
+    generate_decisions_file,
+)
+from hoi4cm.wizards.decision import (
+    import_decision_record,
+    new_category_record,
+    new_decision_record,
+)
 
 
 def _import(body):
@@ -114,3 +127,105 @@ def test_explicit_mission_values_are_preserved():
     assert imported["is_good"] is False
     assert imported["activation"] == "always = yes"
     assert imported["timeout_effect"] == "add_stability = 0.1"
+
+
+def _save_imported_decision(tmp_path, body):
+    """Import one decision body, edit it, and write it through Save to Mod."""
+    category = new_category_record()
+    category["cat_id"] = "TAG_category"
+    decision = import_decision_record("TAG_decision", body, category["uid"], {})
+    decision["priority"] = "3"  # unrelated form edit made after the import
+    app = SimpleNamespace(
+        index=ModIndex(),
+        config=AppConfig(),
+        edit_decisions_file="",
+        edit_decisions_cat_file="",
+        edit_loc_file="",
+        edit_scripted_loc_file="",
+    )
+    root = tmp_path / "mod"
+    decisions_path = root / "common" / "decisions" / "TAG_decisions.txt"
+    categories_path = (
+        root / "common" / "decisions" / "categories" / "TAG_categories.txt"
+    )
+    saved, errs = saves.save_decisions(
+        app.index,
+        app.config,
+        app,
+        str(root),
+        ns="TAG",
+        dec_path=str(decisions_path),
+        cat_path=str(categories_path),
+        render_decisions=lambda: generate_decisions_file([category], [decision]),
+        render_categories=lambda: generate_decision_categories_file([category], []),
+        render_yml=lambda: "l_english:\n",
+        sloc_blocks=[],
+    )
+    assert not errs
+    assert len(saved) == 3
+    return decisions_path.read_text(encoding="utf-8")
+
+
+def _reimport_saved(text):
+    category_inner = find_blocks(text)[0][1]
+    name, inner, _ = find_blocks(category_inner)[0]
+    return import_decision_record(name, inner, "category", {})
+
+
+def test_country_target_list_survives_an_unrelated_edit_and_save_to_mod(tmp_path):
+    text = _save_imported_decision(
+        tmp_path,
+        "cost = 10\ntargets = { TAG GER ITA }",
+    )
+
+    assert text.count("targets = { TAG GER ITA }") == 1
+    assert text.count("priority = 3") == 1
+    restored = _reimport_saved(text)
+    assert restored["targeted"] == "country"
+    assert restored["targets"] == "TAG GER ITA"
+
+
+def test_state_target_list_survives_an_unrelated_edit_and_save_to_mod(tmp_path):
+    text = _save_imported_decision(
+        tmp_path,
+        "cost = 10\nstate_target = yes\non_map_mode = map_only\ntargets = { 123 456 }",
+    )
+
+    assert text.count("state_target = yes") == 1
+    assert text.count("on_map_mode = map_only") == 1
+    assert text.count("targets = { 123 456 }") == 1
+    restored = _reimport_saved(text)
+    assert restored["targeted"] == "state"
+    assert restored["targets"] == "123 456"
+    assert restored["on_map_mode"] == "map_only"
+
+
+def test_scalar_target_value_survives_an_unrelated_edit_and_save_to_mod(tmp_path):
+    text = _save_imported_decision(tmp_path, "cost = 10\ntargets = TAG")
+
+    assert text.count("targets = { TAG }") == 1
+    restored = _reimport_saved(text)
+    assert restored["targeted"] == "country"
+    assert restored["targets"] == "TAG"
+
+
+def test_commented_and_nested_targeting_keys_do_not_set_the_mode():
+    imported = _import(
+        "cost = 10\n"
+        "# targets = { TAG }\n"
+        "# state_target = yes\n"
+        "available = { targets = { SOV } state_target = yes target_array = TAG_x }"
+    )
+
+    assert imported["targeted"] == "none"
+    assert imported["targets"] == ""
+    assert imported["on_map_mode"] == "map_and_decisions_view"
+    assert imported["target_array"] == ""
+
+
+def test_quoted_target_tokens_keep_their_quotes():
+    imported = _import('targets = { "TAG GER" ITA }')
+
+    assert imported["targets"] == '"TAG GER" ITA'
+    block = generate_decision_block(imported, targeted="country")
+    assert 'targets = { "TAG GER" ITA }' in block
