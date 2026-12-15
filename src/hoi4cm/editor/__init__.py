@@ -1,5 +1,10 @@
 from .autosave_writer import AutosaveWriter
-from .extra_tree_undo import ExtraTreeState, ExtraTreeUndoHistory
+from .extra_tree_undo import (
+    DocumentState,
+    ExtraTreeState,
+    ExtraTreeUndoHistory,
+    recapture_like,
+)
 from .project_codec import (
     choose_project_save_path,
     decode_project,
@@ -27,6 +32,7 @@ from .workspace_autosave import (
 __all__ = [
     "AUTOSAVE_NAME",
     "AutosaveWriter",
+    "DocumentState",
     "ExtraTreeState",
     "ExtraTreeUndoHistory",
     "RecoveryCommitGate",
@@ -42,6 +48,7 @@ __all__ = [
     "decode_project",
     "encode_project",
     "read_project",
+    "recapture_like",
     "sibling_autosave_path",
     "validate_project_file_path",
     "workspace_autosave_path",
