@@ -172,6 +172,48 @@ def _reimport_saved(text):
     return import_decision_record(name, inner, "category", {})
 
 
+def test_new_decision_keeps_authoring_defaults():
+    record = new_decision_record("category")
+    block = generate_decision_block(record)
+    assert record["cost"] == "25"
+    assert record["ai_will_do"] == "base = 0"
+    assert "cost = 25" in block
+    assert "ai_will_do = {" in block
+
+
+def test_import_without_cost_or_ai_does_not_inject_defaults(tmp_path):
+    imported = _import("icon = GFX_x")
+    assert imported["cost"] == ""
+    assert imported["ai_will_do"] == ""
+    text = _save_imported_decision(tmp_path, "icon = GFX_x")
+    assert "cost" not in text
+    assert "ai_will_do" not in text
+
+
+@pytest.mark.parametrize("cost", ["0", "10"])
+def test_explicit_cost_survives_an_unrelated_edit_and_save(tmp_path, cost):
+    text = _save_imported_decision(tmp_path, f"cost = {cost}")
+    assert text.count(f"cost = {cost}") == 1
+    assert _reimport_saved(text)["cost"] == cost
+
+
+@pytest.mark.parametrize("ai", ["base = 0", "base = 5"])
+def test_explicit_ai_will_do_survives_an_unrelated_edit_and_save(tmp_path, ai):
+    text = _save_imported_decision(tmp_path, f"ai_will_do = {{ {ai} }}")
+    assert _reimport_saved(text)["ai_will_do"] == ai
+    assert text.count("ai_will_do = {") == 1
+
+
+def test_imported_mission_without_timeout_does_not_inject_one(tmp_path):
+    # An ordinary decision keeps the default for a later mission toggle.
+    assert _import("icon = GFX_x")["mission_timeout"] == "100"
+    assert _import("timeout_effect = { }")["mission_timeout"] == ""
+    text = _save_imported_decision(tmp_path, "is_mission = yes")
+    assert "days_mission_timeout" not in text
+    text = _save_imported_decision(tmp_path, "days_mission_timeout = 0")
+    assert "days_mission_timeout = 0" in text
+
+
 def test_country_target_list_survives_an_unrelated_edit_and_save_to_mod(tmp_path):
     text = _save_imported_decision(
         tmp_path,

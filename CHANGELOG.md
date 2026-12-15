@@ -8,6 +8,9 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Stop adding a default cost, AI weight and mission timeout to imported
+  decisions that omit them. Explicit values, including zero, are kept.
+
 ---
 
 ## [0.4.7] — 2026-12-15
