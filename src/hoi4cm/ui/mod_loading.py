@@ -80,6 +80,44 @@ def format_mod_label(base: str, targets: Mapping[str, str]) -> str:
     return base + suffix
 
 
+# Write targets the wizards read from the app. Every one is a file path.
+EDIT_TARGET_PATH_ATTRS = (
+    "edit_ideas_file",
+    "edit_events_file",
+    "edit_focus_file",
+    "edit_decisions_file",
+    "edit_decisions_cat_file",
+    "edit_loc_file",
+    "edit_scripted_loc_file",
+)
+
+
+def _inside(path: str, root: str) -> bool:
+    real_root = os.path.realpath(root)
+    try:
+        return os.path.commonpath([os.path.realpath(path), real_root]) == real_root
+    except ValueError:  # different drives
+        return False
+
+
+def retain_edit_targets(
+    targets: Mapping[str, str], previous_root: str | None, new_root: str
+) -> dict[str, str]:
+    """Return the edit targets that stay valid after loading ``new_root``.
+
+    Reloading the same root keeps everything. Otherwise a path survives only
+    if it resolves inside the new root, and the event namespace is cleared.
+    """
+    kept = dict(targets)
+    if previous_root and os.path.realpath(previous_root) == os.path.realpath(new_root):
+        return kept
+    for attr in EDIT_TARGET_PATH_ATTRS:
+        if kept.get(attr) and not _inside(kept[attr], new_root):
+            kept[attr] = ""
+    kept["edit_events_ns"] = ""
+    return kept
+
+
 class ModLoadingMixin:
     """Mod picking/scanning, post-load prompt and MD additional-income setup."""
 
@@ -122,6 +160,15 @@ class ModLoadingMixin:
             ),
             parent=cast(Any, self),
         )
+
+    def _drop_stale_edit_targets(self, previous_root: str | None, root: str) -> None:
+        """Forget wizard write targets that belong to the previously loaded mod."""
+        current = {
+            attr: getattr(self, attr, "")
+            for attr in (*EDIT_TARGET_PATH_ATTRS, "edit_events_ns")
+        }
+        for attr, value in retain_edit_targets(current, previous_root, root).items():
+            setattr(self, attr, value)
 
     def _load_mod_path(self, root):
         """Load a mod directly from a known path (used by Recent Mods menu)."""
@@ -228,7 +275,9 @@ class ModLoadingMixin:
             if scanned is None or pw.cancelled.is_set():
                 return
             evicted_images = self.images.clear()
+            previous_root = self.index.root
             self.index.adopt_scan(candidate)
+            self._drop_stale_edit_targets(previous_root, root)
             remove_evicted_resource = (
                 lifecycle.add_resource(evicted_images.clear)
                 if lifecycle is not None
