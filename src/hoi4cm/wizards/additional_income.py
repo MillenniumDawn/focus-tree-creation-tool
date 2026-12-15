@@ -57,7 +57,7 @@ def collect_additional_income_state(svars):
     }
 
 
-def _save_tooltip_localisation(app, idea_id, variable_name, tooltip_key):
+def _save_tooltip_localisation(app, idea_id, tooltip_key, tooltip_text):
     """Append a missing additional-income tooltip and return its status lines."""
     output_lines = []
     loc_target = app.app_config.loc_target
@@ -93,7 +93,7 @@ def _save_tooltip_localisation(app, idea_id, variable_name, tooltip_key):
         )
         to_write = {}
         if tooltip_key not in existing_keys:
-            to_write[tooltip_key] = f"$$[?{variable_name}|+3] from §Y${idea_id}$§!\\n"
+            to_write[tooltip_key] = tooltip_text
         if not loc_exists:
             wf.write_text(loc_path, loc_target.header() + "\n", encoding=loc_encoding)
         if to_write:
@@ -613,7 +613,7 @@ def open_additional_income_wizard(app):
         # ── Also write localisation for tooltip ──────────────────────
         if tooltip_text and tooltip_key:
             output_lines.extend(
-                _save_tooltip_localisation(app, idea_id, variable_name, tooltip_key)
+                _save_tooltip_localisation(app, idea_id, tooltip_key, tooltip_text)
             )
 
         # ── Generate spirit code snippet ──────────────────────────────

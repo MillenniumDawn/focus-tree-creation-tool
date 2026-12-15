@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import tkinter as tk
+from collections.abc import Callable
 from tkinter import filedialog, messagebox, ttk
 from typing import Any
 
@@ -26,6 +27,22 @@ ROLE_NAMES = (
 )
 
 
+def may_leave_buffer(
+    modified: bool, ask: Callable[[], bool | None], save: Callable[[], bool]
+) -> bool:
+    """Decide whether New, Open or Close may replace the buffer.
+
+    `ask` returns True to save, False to discard, None to cancel. A save that
+    reports failure or cancellation keeps the buffer.
+    """
+    if not modified:
+        return True
+    choice = ask()
+    if choice is None:
+        return False
+    return save() if choice else True
+
+
 class CharacterWizard:
     """Own the dialog state and keep widget callbacks small and isolated."""
 
@@ -40,6 +57,7 @@ class CharacterWizard:
         self.role_var: Any = None
         self.current_path: str | None = None
         self.current_encoding = "utf-8"
+        self.saved_text = ""
         self.body_indent = "\t\t"
         self.character_close_indent = "\t"
 
@@ -59,6 +77,7 @@ class CharacterWizard:
         self.win.geometry("900x680")
         self.win.minsize(720, 520)
         self.win.transient(self.app)
+        self.win.protocol("WM_DELETE_WINDOW", self._close)
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -179,11 +198,32 @@ class CharacterWizard:
     ) -> None:
         self.editor.delete("1.0", "end")
         self.editor.insert("1.0", source)
+        # Compare against what the widget holds, which Tk may normalize.
+        self.saved_text = self.editor.get("1.0", "end-1c")
         self.current_path = path
         if path is None:
             self.current_encoding = "utf-8"
         if character_id:
             self._position_in_character_body(character_id)
+
+    def _confirm_leave(self) -> bool:
+        return may_leave_buffer(
+            self.editor.get("1.0", "end-1c") != self.saved_text,
+            lambda: messagebox.askyesnocancel(
+                tr("wizard.character.title", "Character Editor"),
+                tr(
+                    "wizard.character.unsaved",
+                    "The character file has unsaved changes. Save before "
+                    "continuing? Yes saves, No discards the changes.",
+                ),
+                parent=self.win,
+            ),
+            self._save,
+        )
+
+    def _close(self) -> None:
+        if self._confirm_leave():
+            self.win.destroy()
 
     def _open_file(self) -> None:
         path = filedialog.askopenfilename(
@@ -220,6 +260,8 @@ class CharacterWizard:
                 exc,
                 parent=self.win,
             )
+            return
+        if not self._confirm_leave():
             return
         self.current_encoding = encoding or "utf-8"
         self._set_source(source, resolved)
@@ -268,6 +310,8 @@ class CharacterWizard:
             return
         tag = sanitize_component(raw_tag)
         character_id = sanitize_component(raw_character_id)
+        if not self._confirm_leave():
+            return
         try:
             self._set_source(
                 new_character_script(tag, character_id), character_id=character_id
@@ -329,7 +373,8 @@ class CharacterWizard:
             config=self.app.app_config,
         )
 
-    def _save(self) -> None:
+    def _save(self) -> bool:
+        """Write the buffer; return True only when it was saved."""
         source = self.editor.get("1.0", "end-1c")
         try:
             document = parse_character_script(source)
@@ -343,10 +388,10 @@ class CharacterWizard:
                 str(exc),
                 parent=self.win,
             )
-            return
+            return False
         selected_target = self.current_path or self._new_target()
         if selected_target is None:
-            return
+            return False
         try:
             target = self._safe_character_path(selected_target)
             notifying_workspace_files(
@@ -358,13 +403,15 @@ class CharacterWizard:
                 exc,
                 parent=self.win,
             )
-            return
+            return False
         self.current_path = target
+        self.saved_text = source
         messagebox.showinfo(
             tr("wizard.character.title", "Character Editor"),
             tr("wizard.character.saved", "Character file saved."),
             parent=self.win,
         )
+        return True
 
     def _new_target(self) -> str | None:
         raw_tag = self.tag_var.get().strip().upper()

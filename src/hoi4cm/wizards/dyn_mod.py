@@ -6,7 +6,6 @@
 
 """Dynamic Modifier builder wizard."""
 
-import json
 import os
 import re
 import tkinter as tk
@@ -42,12 +41,28 @@ from hoi4cm.wizards._generators import (
 )
 from hoi4cm.wizards._graphics import browser_folders, collect_image_pairs
 from hoi4cm.wizards._saves import save_dyn_mod
+from hoi4cm.wizards._session import (
+    SessionSchema,
+    apply_session,
+    choose_restore,
+    load_session,
+    save_session,
+    snapshot_session,
+)
 from hoi4cm.wizards._shared import (
     make_scrolled_listbox,
     open_trigger_picker,
     pack_action_footer,
     svar_get,
     text_get,
+)
+
+DYN_MOD_SCOPES = ("country", "state", "unit_leader")
+
+DYN_MOD_SESSION_SCHEMA = SessionSchema(
+    scalar_keys=("mod_id", "scope", "icon", "loc_name", "loc_desc"),
+    text_keys=("enable", "mods", "const"),
+    choices={"scope": DYN_MOD_SCOPES},
 )
 
 
@@ -89,16 +104,12 @@ def open_dyn_mod_wizard(app):
     _dm_autosave_p = autosave_path("dyn_mod.json")
 
     def _dynmod_close():
-        try:
-            data = {k: v.get() for k, v in _dm_svars.items()}
-            with open(_dm_autosave_p, "w", encoding="utf-8") as f:
-                json.dump(data, f)
-        except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
-            get_logger("dyn_mod").debug("autosave failed: %s", exc, exc_info=True)
+        save_session(_dm_autosave_p, snapshot_session(_dm_svars, _dm_texts))
         win.destroy()
 
     win.protocol("WM_DELETE_WINDOW", _dynmod_close)
-    _dm_svars = {}  # populated below
+    _dm_svars = {}  # scalar StringVars, filled once the form is built
+    _dm_texts = {}  # editable text boxes, filled once the form is built
 
     tk.Label(
         win,
@@ -181,7 +192,7 @@ def open_dyn_mod_wizard(app):
 
     lbl(tr("dynamic_modifier.field.scope", "Scope:  country | state | unit_leader"))
     v_scope = tk.StringVar(value="country")
-    om_scope = tk.OptionMenu(frm, v_scope, "country", "state", "unit_leader")
+    om_scope = tk.OptionMenu(frm, v_scope, *DYN_MOD_SCOPES)
     om_scope.config(
         bg=BG_CARD,
         fg=TEXT,
@@ -724,21 +735,23 @@ def open_dyn_mod_wizard(app):
     _dm_edit_btn.config(command=_dm_toggle_edit)
     _dm_save_raw_btn.config(command=_dm_save_raw)
 
+    _dm_svars.update(
+        {
+            "mod_id": v_id,
+            "scope": v_scope,
+            "icon": v_icon,
+            "loc_name": v_loc_name,
+            "loc_desc": v_loc_desc,
+        }
+    )
+    _dm_texts.update({"enable": v_enable, "mods": v_mods, "const": v_const})
+
     # Real builder + line parser live in _generators.py (headless-testable).
     def _parse_mod_line(ln):
         return _parse_dyn_mod_line(ln)
 
     def _build_output():
-        state = collect_dyn_mod_state(
-            {
-                "mod_id": v_id,
-                "scope": v_scope,
-                "icon": v_icon,
-                "loc_name": v_loc_name,
-                "loc_desc": v_loc_desc,
-            },
-            {"enable": v_enable, "mods": v_mods, "const": v_const},
-        )
+        state = collect_dyn_mod_state(_dm_svars, _dm_texts)
         return build_dyn_mod_output(**state, loc_language=app.app_config.loc_language)
 
     def _preview(*_):
@@ -769,6 +782,31 @@ def open_dyn_mod_wizard(app):
     for t in (v_enable, v_mods, v_const):
         t.bind("<KeyRelease>", _preview)
     _preview()
+
+    def _try_restore():
+        if not win.winfo_exists():
+            return
+        saved = choose_restore(
+            load_session(_dm_autosave_p, DYN_MOD_SESSION_SCHEMA),
+            snapshot_session(_dm_svars, _dm_texts),
+            lambda: messagebox.askyesno(
+                tr(
+                    "dynamic_modifier.dialog.restore_session.title",
+                    "Restore previous session",
+                ),
+                tr(
+                    "dynamic_modifier.dialog.restore_session.body",
+                    "A previous Dynamic Modifier session was found.\nRestore it?",
+                ),
+                parent=win,
+            ),
+        )
+        if saved is None:
+            return
+        apply_session(saved, _dm_svars, _dm_texts)
+        _preview()
+
+    win.after(50, _try_restore)
 
     def _save_file():
         mid = sanitize_component(

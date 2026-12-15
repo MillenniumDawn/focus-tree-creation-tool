@@ -733,6 +733,8 @@
   "common.editing_save_raw_hint": "editing - click Save Raw to keep changes",
   "spirit.dialog.no_spirits_found.title": "No Spirits Found",
   "spirit.dialog.no_spirits_found.body": "No spirit/idea definitions found in common/ideas/.",
+  "spirit.dialog.restore_session.body": "A previous National Spirit session was found.\nRestore it?",
+  "spirit.dialog.restore_session.title": "Restore previous session",
   "spirit.browse_existing.title": "Browse Existing Spirits",
   "spirit.browse_existing.header": "BROWSE EXISTING SPIRITS",
   "spirit.browse_existing.hint": "Select a spirit to load it into the editor.",
@@ -889,6 +891,8 @@
   "dynamic_modifier.dialog.load_mod_to_browse": "Load a mod first to browse existing dynamic modifiers.",
   "dynamic_modifier.dialog.no_directory": "No common/dynamic_modifiers/ directory found in mod.",
   "dynamic_modifier.dialog.no_modifiers.body": "No dynamic modifier definitions found.",
+  "dynamic_modifier.dialog.restore_session.body": "A previous Dynamic Modifier session was found.\nRestore it?",
+  "dynamic_modifier.dialog.restore_session.title": "Restore previous session",
   "dynamic_modifier.dialog.no_modifiers.title": "No Modifiers Found",
   "dynamic_modifier.error.parse_modifier": "Could not parse modifier '{name}'",
   "dynamic_modifier.error.read_modifier": "Could not read modifier '{name}'",
@@ -1094,5 +1098,6 @@
   "wizard.character.select_portrait": "Select portrait",
   "wizard.character.title": "Character Editor",
   "wizard.character.trait_invalid": "Enter a single trait identifier.",
+  "wizard.character.unsaved": "The character file has unsaved changes. Save before continuing? Yes saves, No discards the changes.",
   "wizard.character.write_error": "Could not save character file."
 }

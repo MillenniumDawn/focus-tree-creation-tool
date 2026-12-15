@@ -733,6 +733,8 @@
   "common.editing_save_raw_hint": "Bearbeitung - auf Rohdaten speichern klicken, um Änderungen zu behalten",
   "spirit.dialog.no_spirits_found.title": "Keine Geister gefunden",
   "spirit.dialog.no_spirits_found.body": "Keine Geist-/Ideendefinitionen in common/ideas/ gefunden.",
+  "spirit.dialog.restore_session.body": "Es wurde eine frühere Sitzung des Nationalgeist-Editors gefunden.\nWiederherstellen?",
+  "spirit.dialog.restore_session.title": "Vorherige Sitzung wiederherstellen",
   "spirit.browse_existing.title": "Vorhandene Geister durchsuchen",
   "spirit.browse_existing.header": "VORHANDENE GEISTER DURCHSUCHEN",
   "spirit.browse_existing.hint": "Wähle einen Geist, um ihn in den Editor zu laden.",
@@ -889,6 +891,8 @@
   "dynamic_modifier.dialog.load_mod_to_browse": "Lade zuerst einen Mod, um vorhandene dynamische Modifikatoren zu durchsuchen.",
   "dynamic_modifier.dialog.no_directory": "Kein common/dynamic_modifiers/-Verzeichnis im Mod gefunden.",
   "dynamic_modifier.dialog.no_modifiers.body": "Keine Definitionen dynamischer Modifikatoren gefunden.",
+  "dynamic_modifier.dialog.restore_session.body": "Es wurde eine frühere Sitzung des Generators für dynamische Modifikatoren gefunden.\nWiederherstellen?",
+  "dynamic_modifier.dialog.restore_session.title": "Vorherige Sitzung wiederherstellen",
   "dynamic_modifier.dialog.no_modifiers.title": "Keine Modifikatoren gefunden",
   "dynamic_modifier.error.parse_modifier": "Modifikator '{name}' konnte nicht analysiert werden",
   "dynamic_modifier.error.read_modifier": "Modifikator '{name}' konnte nicht gelesen werden",
@@ -1093,5 +1097,6 @@
   "wizard.character.select_portrait": "Porträt auswählen",
   "wizard.character.title": "Charakter-Editor",
   "wizard.character.trait_invalid": "Gib genau einen Eigenschafts-Bezeichner ein.",
+  "wizard.character.unsaved": "Die Charakterdatei hat ungespeicherte Änderungen. Speichern, bevor du fortfährst? Ja speichert, Nein verwirft die Änderungen.",
   "wizard.character.write_error": "Charakterdatei konnte nicht gespeichert werden."
 }

@@ -729,6 +729,96 @@ def test_scan_cache_drops_deleted_file_ids(mod_index, tmp_path):
     assert "KEEP" in mod_index.focus_ids
 
 
+def _seed_cache_rows(root, domain, rows):
+    """Overwrite cached JSON for files named in *rows* ({filename: json text})."""
+    conn = sqlite3.connect(scan_cache_mod.database_path(str(root)))
+    try:
+        for filename, data in rows.items():
+            cur = conn.execute(
+                "UPDATE file_cache SET data=? WHERE domain=? AND path LIKE ?",
+                (data, domain, f"%{os.sep}{filename}"),
+            )
+            assert cur.rowcount == 1, filename
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _cached_rows(root, domain):
+    conn = sqlite3.connect(scan_cache_mod.database_path(str(root)))
+    try:
+        return {
+            os.path.basename(path): data
+            for path, data in conn.execute(
+                "SELECT path, data FROM file_cache WHERE domain=?", (domain,)
+            )
+        }
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize(
+    ("subdir", "domain", "attr", "bad_rows"),
+    [
+        (
+            ("common", "national_focus"),
+            "focus",
+            "focus_ids",
+            {
+                "empty.txt": "{}",
+                "no_variables.txt": '{"focus_ids": ["X"]}',
+                "string_ids.txt": '{"focus_ids": "ABC", "variables": []}',
+                "bad_item.txt": '{"focus_ids": [1], "variables": []}',
+            },
+        ),
+        (
+            ("common", "ideas"),
+            "ideas",
+            "idea_ids",
+            {
+                "empty.txt": "{}",
+                "string_ids.txt": '"ABC"',
+                "bad_item.txt": '["ok", 1]',
+                "number.txt": "7",
+            },
+        ),
+    ],
+)
+def test_scan_cache_rereads_structurally_invalid_rows(
+    tmp_path, monkeypatch, subdir, domain, attr, bad_rows
+):
+    """Malformed cached rows are misses: reread and replaced; siblings stay hits."""
+    directory = tmp_path.joinpath(*subdir)
+    directory.mkdir(parents=True)
+    body = {
+        "focus": "focus = { id = %s }\n",
+        "ideas": "ideas = { country = { %s = { } } }\n",
+    }[domain]
+    for name in (*bad_rows, "good.txt"):
+        (directory / name).write_text(body % name[:-4].upper())
+    ModIndex().scan(str(tmp_path))
+
+    good_row = _cached_rows(tmp_path, domain)["good.txt"]
+    _seed_cache_rows(tmp_path, domain, bad_rows)
+    seeded = dict(bad_rows)
+
+    reads = []
+    warm = ModIndex()
+    original = warm._read
+    monkeypatch.setattr(warm, "_read", lambda p: (reads.append(p), original(p))[1])
+    warm.scan(str(tmp_path))
+
+    assert sorted(
+        os.path.basename(p) for p in reads if p.startswith(str(directory))
+    ) == sorted(bad_rows)
+    uncached = ModIndex()
+    uncached.scan(str(tmp_path), ScanSettings(use_cache=False))
+    assert getattr(warm, attr) == getattr(uncached, attr)
+    rows = _cached_rows(tmp_path, domain)
+    assert rows["good.txt"] == good_row
+    assert all(rows[name] != seeded[name] for name in bad_rows)
+
+
 def test_scan_with_cache_disabled_matches(mod_index, tmp_path):
     """use_cache=False must produce identical results (no DB written)."""
     nf = tmp_path / "common" / "national_focus"

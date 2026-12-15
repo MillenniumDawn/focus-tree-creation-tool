@@ -8,6 +8,39 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Stop adding a default cost, AI weight and mission timeout to imported
+  decisions that omit them. Explicit values, including zero, are kept.
+
+- Start New Tree and Draw.io imports with a clean tree. Loaded extra trees,
+  shared and joint references, country script, and the old export file
+  targets no longer carry over into the new tree. Draw.io imports can now be
+  undone back to the previous tree's metadata.
+
+- Loading a different mod now clears the edit targets and event namespace
+  picked for the previous mod, so Save to Mod can no longer write into the old
+  mod. The targets stay if the load is cancelled or the same mod is reloaded.
+
+- Import quoted and compact shared and joint focus references with their real
+  IDs, and ignore ones that only appear inside quoted text or comments.
+
+- Reread a mod file when its cached scan result is damaged or has the wrong
+  shape, instead of failing the mod scan.
+
+- Redraw the canvas correctly after loading a second project that happens to
+  share the first project's edit count.
+
+- Use the Tooltip Display Text you enter in the Additional Income wizard for a
+  new tooltip localisation key, instead of a fixed formula. Existing keys are
+  left alone.
+
+- Offer to restore the previous National Spirit and Dynamic Modifier wizard
+  session when you reopen it. The wizards now save every field, text box and
+  spirit modifier on close, and ignore a damaged save instead of half-filling
+  the form.
+
+- Ask to save, discard or cancel before the character editor replaces or closes
+  a file with unsaved changes. A cancelled or failed save keeps the file open.
+
 - Fix the GFX placement editor so typing an x, y, width or height updates the
   preview and generated code, and dragging an item updates its fields.
 
