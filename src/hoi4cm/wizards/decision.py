@@ -117,6 +117,8 @@ def import_decision_record(dec_name, dec_inner, cat_uid, loc):
 
     fields = parse_script(dec_inner)
     d = new_decision_record(cat_uid)
+    # New-record defaults must not leak into a file that omits these fields.
+    d.update(cost="", ai_will_do="")
     d["dec_id"] = dec_name
     d["loc_name"] = loc.get(dec_name, dec_name)
     d["loc_desc"] = loc.get(dec_name + "_desc", "")
@@ -159,6 +161,9 @@ def import_decision_record(dec_name, dec_inner, cat_uid, loc):
         d["is_mission"] = True
     if isinstance(fields.get("days_mission_timeout"), str):
         d["mission_timeout"] = fields["days_mission_timeout"]
+    elif d["is_mission"]:
+        # Keep a missing timeout missing; a later mission toggle keeps the default.
+        d["mission_timeout"] = ""
     # An omitted selectable_mission is false for imported missions in HOI4.
     # Ordinary decisions retain the wizard default if converted later.
     if d["is_mission"]:
