@@ -1093,5 +1093,6 @@
   "wizard.character.select_portrait": "Porträt auswählen",
   "wizard.character.title": "Charakter-Editor",
   "wizard.character.trait_invalid": "Gib genau einen Eigenschafts-Bezeichner ein.",
+  "wizard.character.unsaved": "Die Charakterdatei hat ungespeicherte Änderungen. Speichern, bevor du fortfährst? Ja speichert, Nein verwirft die Änderungen.",
   "wizard.character.write_error": "Charakterdatei konnte nicht gespeichert werden."
 }

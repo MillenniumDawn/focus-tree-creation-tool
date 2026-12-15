@@ -1074,6 +1074,7 @@
   "wizard.character.select_portrait": "Choisir un portrait",
   "wizard.character.title": "Éditeur de personnages",
   "wizard.character.trait_invalid": "Saisissez un seul identifiant de trait.",
+  "wizard.character.unsaved": "Le fichier de personnage a des modifications non enregistrées. Enregistrer avant de continuer ? Oui enregistre, Non abandonne les modifications.",
   "wizard.character.write_error": "Impossible d'enregistrer le fichier de personnage.",
   "edit_targets.short.events": "événements : {file}",
   "edit_targets.short.focus": "focus : {file}",

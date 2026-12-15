@@ -1094,5 +1094,6 @@
   "wizard.character.select_portrait": "Seleccionar retrato",
   "wizard.character.title": "Editor de personajes",
   "wizard.character.trait_invalid": "Introduce un único identificador de rasgo.",
+  "wizard.character.unsaved": "El archivo de personaje tiene cambios sin guardar. ¿Guardar antes de continuar? Sí guarda, No descarta los cambios.",
   "wizard.character.write_error": "No se pudo guardar el archivo de personaje."
 }

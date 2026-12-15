@@ -1094,5 +1094,6 @@
   "wizard.character.select_portrait": "选择肖像",
   "wizard.character.title": "角色编辑器",
   "wizard.character.trait_invalid": "请输入单个特质标识符。",
+  "wizard.character.unsaved": "角色文件有未保存的更改。继续前是否保存？选“是”保存，选“否”放弃更改。",
   "wizard.character.write_error": "无法保存角色文件。"
 }
