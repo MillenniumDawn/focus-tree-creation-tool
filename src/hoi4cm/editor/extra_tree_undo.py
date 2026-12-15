@@ -1,4 +1,5 @@
-"""Small, App-owned side history for loaded extra-tree metadata."""
+"""Small, App-owned side history for loaded extra-tree metadata and the
+main tree's identity/destinations around a document-replacing import."""
 
 from __future__ import annotations
 
@@ -37,17 +38,111 @@ class ExtraTreeState:
         return cls(tuple(records), tuple(shared_focuses), tuple(joint_focuses))
 
 
+@dataclass(frozen=True, slots=True)
+class DocumentState:
+    """Main-tree identity, export/project destinations, and the extra-tree
+    registry.
+
+    Captured before a document-replacing action (guarded .txt import) so undo
+    and redo restore not only the focuses and loaded extra trees but the
+    identity and destinations the replacement overwrote (issue #424).
+    """
+
+    extra_trees: ExtraTreeState
+    tree_id: str
+    country_tag: str
+    country_name: str
+    country_raw: str
+    focus_prefix: str
+    default_focus_prefix: str
+    cfp_x: int | None
+    cfp_y: int | None
+    cfp_x_text: str
+    cfp_y_text: str
+    had_wrapper: bool
+    tree_extras: dict[str, Any]
+    edit_focus_file: str
+    edit_loc_file: str
+    last_project_path: str | None
+
+    @classmethod
+    def capture_from(cls, app: Any) -> DocumentState:
+        """Snapshot the App host's main-tree identity and destinations.
+
+        The identity attrs are created lazily (New Tree dialog, import, or
+        project install), so a fresh App is read with the same defaults as
+        ``App._workspace_fingerprint`` and a first-ever import stays undoable.
+        """
+        return cls(
+            extra_trees=ExtraTreeState.capture(
+                app._extra_trees, app._shared_focuses, app._joint_focuses
+            ),
+            tree_id=(
+                app._tree_id.get() if hasattr(app, "_tree_id") else "TAG_focus_tree"
+            ),
+            country_tag=getattr(app, "_tree_country_tag", ""),
+            country_name=getattr(app, "_tree_country_name", ""),
+            country_raw=getattr(app, "_tree_country_raw", ""),
+            focus_prefix=getattr(app, "_tree_focus_prefix", ""),
+            default_focus_prefix=app._default_focus_prefix,
+            cfp_x=app._cfp_x,
+            cfp_y=app._cfp_y,
+            cfp_x_text=app._cfp_x_var.get() if hasattr(app, "_cfp_x_var") else "",
+            cfp_y_text=app._cfp_y_var.get() if hasattr(app, "_cfp_y_var") else "",
+            had_wrapper=getattr(app, "_tree_had_wrapper", True),
+            tree_extras=dict(getattr(app, "_tree_extras", {})),
+            edit_focus_file=app.edit_focus_file or "",
+            edit_loc_file=app.edit_loc_file or "",
+            last_project_path=getattr(app, "_last_project_path", None),
+        )
+
+    def restore_into(self, app: Any) -> None:
+        """Write the identity, CFP values and their UI fields, and destinations
+        back onto the App host (creating fields a fresh App never had)."""
+        app._tree_id.set(self.tree_id)
+        app._tree_country_tag = self.country_tag
+        app._tree_country_name = self.country_name
+        app._tree_country_raw = self.country_raw
+        app._tree_focus_prefix = self.focus_prefix
+        app._default_focus_prefix = self.default_focus_prefix
+        app._cfp_x = self.cfp_x
+        app._cfp_y = self.cfp_y
+        app._cfp_x_var.set(self.cfp_x_text)
+        app._cfp_y_var.set(self.cfp_y_text)
+        app._tree_had_wrapper = self.had_wrapper
+        app._tree_extras = dict(self.tree_extras)
+        app.edit_focus_file = self.edit_focus_file
+        app.edit_loc_file = self.edit_loc_file
+        app._last_project_path = self.last_project_path
+
+
+TreeSnapshot = ExtraTreeState | DocumentState
+
+
+def recapture_like(template: TreeSnapshot, app: Any) -> TreeSnapshot:
+    """Re-snapshot the live app in ``template``'s own shape for the redo trail.
+
+    The popped entry names the kind of snapshot its action replaced; the
+    post-state recaptured for the opposite stack must match it, so redoing an
+    extra-tree action never rolls back fields it did not own.
+    """
+    if isinstance(template, DocumentState):
+        return DocumentState.capture_from(app)
+    return app._snapshot_extra_tree_state()
+
+
 class ExtraTreeUndoHistory:
     """Metadata snapshots aligned with committed focus undo entries.
 
     Ordinary entries carry a ``None`` marker, so they incur no tree snapshot
     cost. The caller supplies the current state lazily when undoing or redoing
-    a tree action. ``maxlen`` must match the corresponding focus undo stack.
+    a tree action, in the same shape as the popped entry (``recapture_like``).
+    ``maxlen`` must match the corresponding focus undo stack.
     """
 
     def __init__(self, maxlen: int = 60) -> None:
-        self._undo: deque[tuple[str, ExtraTreeState | None]] = deque(maxlen=maxlen)
-        self._redo: deque[tuple[str, ExtraTreeState | None]] = deque(maxlen=maxlen)
+        self._undo: deque[tuple[str, TreeSnapshot | None]] = deque(maxlen=maxlen)
+        self._redo: deque[tuple[str, TreeSnapshot | None]] = deque(maxlen=maxlen)
 
     def __len__(self) -> int:
         return len(self._undo)
@@ -59,13 +154,13 @@ class ExtraTreeUndoHistory:
         self._undo.clear()
         self._redo.clear()
 
-    def push(self, label: str, state: ExtraTreeState | None = None) -> None:
+    def push(self, label: str, state: TreeSnapshot | None = None) -> None:
         self._undo.append((label, state))
         self._redo.clear()
 
     @contextmanager
     def track(
-        self, stack: UndoStack, label: str, state: ExtraTreeState | None = None
+        self, stack: UndoStack, label: str, state: TreeSnapshot | None = None
     ) -> Iterator[None]:
         """Mirror one push/record, including commits made while unwinding errors.
 
@@ -86,10 +181,13 @@ class ExtraTreeUndoHistory:
     def undo(
         self,
         label: str,
-        current_state: Callable[[], ExtraTreeState],
+        recapture: Callable[[TreeSnapshot], TreeSnapshot],
         *,
         aligned: bool,
-    ) -> ExtraTreeState | None:
+    ) -> TreeSnapshot | None:
+        """Pop the matching entry and recapture the post-state for the redo
+        trail via ``recapture``, which receives the popped entry as a kind
+        template."""
         if not aligned or not self._undo:
             self.clear()
             return None
@@ -97,16 +195,18 @@ class ExtraTreeUndoHistory:
         if entry_label != label:
             self.clear()
             return None
-        self._redo.append((label, current_state() if state is not None else None))
+        self._redo.append((label, recapture(state) if state is not None else None))
         return state
 
     def redo(
         self,
         label: str,
-        current_state: Callable[[], ExtraTreeState],
+        recapture: Callable[[TreeSnapshot], TreeSnapshot],
         *,
         aligned: bool,
-    ) -> ExtraTreeState | None:
+    ) -> TreeSnapshot | None:
+        """Restore the most recent undo's snapshot, mirroring ``undo``'s
+        same-kind recapture back onto the undo stack."""
         if not aligned or not self._redo:
             if not aligned:
                 self.clear()
@@ -115,5 +215,5 @@ class ExtraTreeUndoHistory:
         if entry_label != label:
             self.clear()
             return None
-        self._undo.append((label, current_state() if state is not None else None))
+        self._undo.append((label, recapture(state) if state is not None else None))
         return state

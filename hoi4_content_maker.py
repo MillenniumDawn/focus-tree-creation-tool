@@ -89,6 +89,7 @@ from hoi4cm.core import (  # noqa: E402
     worst_severity_per_focus,
 )
 from hoi4cm.editor import (  # noqa: E402
+    DocumentState,
     ExtraTreeState,
     ExtraTreeUndoHistory,
     RecoveryEligibilityError,
@@ -96,6 +97,7 @@ from hoi4cm.editor import (  # noqa: E402
     choose_project_save_path,
     clear_workspace_autosave,
     read_project,
+    recapture_like,
     sibling_autosave_path,
     validate_project_file_path,
     workspace_autosave_path,
@@ -1065,7 +1067,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
     # ── UNDO ────────────────────────────────────────────────────
     def _push_undo(
-        self, label="action", touched_ids=None, run=None, *, tree_state=False
+        self,
+        label="action",
+        touched_ids=None,
+        run=None,
+        *,
+        tree_state=False,
+        document_state=False,
     ):
         """Call BEFORE making a change to save enough state to undo it.
 
@@ -1078,9 +1086,17 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
         `run` keys a stream of edits that undo as one step (typing in one
         field); see `UndoStack.push`.
+
+        `tree_state` snapshots the extra-tree registry. Use `document_state`
+        for main-tree imports to also restore metadata and file destinations.
         """
         history = self._tree_undo_history
-        state = self._snapshot_extra_tree_state() if tree_state else None
+        if document_state:
+            state = DocumentState.capture_from(self)
+        elif tree_state:
+            state = self._snapshot_extra_tree_state()
+        else:
+            state = None
         with history.track(self._undo_stack, label, state):
             self._undo_stack.push(label, self.focuses, touched_ids, run=run)
 
@@ -1117,9 +1133,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             return
         label, changed_ids, removed_ids = result
         tree_state = history.undo(
-            label, self._snapshot_extra_tree_state, aligned=aligned
+            label, lambda entry: recapture_like(entry, self), aligned=aligned
         )
-        if tree_state is not None:
+        if isinstance(tree_state, DocumentState):
+            tree_state.restore_into(self)
+            self._restore_extra_tree_state(tree_state.extra_trees)
+            self._update_title()
+        elif tree_state is not None:
             self._restore_extra_tree_state(tree_state)
         for fid in changed_ids | removed_ids:
             self.cv.delete("F" + str(fid))
@@ -1157,9 +1177,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             return
         label, changed_ids, removed_ids = result
         tree_state = history.redo(
-            label, self._snapshot_extra_tree_state, aligned=aligned
+            label, lambda entry: recapture_like(entry, self), aligned=aligned
         )
-        if tree_state is not None:
+        if isinstance(tree_state, DocumentState):
+            tree_state.restore_into(self)
+            self._restore_extra_tree_state(tree_state.extra_trees)
+            self._update_title()
+        elif tree_state is not None:
             self._restore_extra_tree_state(tree_state)
         for fid in changed_ids | removed_ids:
             self.cv.delete("F" + str(fid))
@@ -4550,15 +4574,14 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             if import_generation != self._import_generation:
                 return
             parsed, new_focuses = result
-            # Commit import targets only after parse/build succeeded and this
-            # generation is still current.
+            # Capture the old export targets before assigning the new ones.
+            self._push_undo("import tree", document_state=True)
             self.edit_focus_file = path
             if detected_loc_path:
                 self.edit_loc_file = detected_loc_path
 
             # clear existing
             # Clear canvas; _items refs are gone since we cv.delete('all')
-            self._push_undo("import tree", tree_state=True)
             self.cv.delete("all")
             self.focuses.clear()
             self._reset_canvas_bounds()

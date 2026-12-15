@@ -117,7 +117,9 @@
 - **`editor/`**: project save/load and autosave plumbing, no tkinter:
   `extra_tree_undo.py` pairs shallow extra-tree registry snapshots with the
   App's bounded focus undo history without copying tree metadata for ordinary
-  edits. It tracks actual committed entries for coalesced pushes and conditional
+  edits. A document-replacing import snapshots the main-tree metadata and
+  export targets as well, so undo/redo restore what the import overwrote. It
+  tracks actual committed entries for coalesced pushes and conditional
   code-edit records, including partial edits that raise and bounded eviction,
   `project_codec.py` (`write_project`/`read_project`/`encode_project`/
   `decode_project`, plus project-file-path validation) and
