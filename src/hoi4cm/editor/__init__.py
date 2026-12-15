@@ -3,6 +3,7 @@ from .extra_tree_undo import (
     DocumentState,
     ExtraTreeState,
     ExtraTreeUndoHistory,
+    fresh_document_state,
     recapture_like,
 )
 from .project_codec import (
@@ -47,6 +48,7 @@ __all__ = [
     "choose_project_save_path",
     "decode_project",
     "encode_project",
+    "fresh_document_state",
     "read_project",
     "recapture_like",
     "sibling_autosave_path",
