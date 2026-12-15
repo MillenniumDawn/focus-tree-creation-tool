@@ -8,6 +8,8 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Redraw the canvas correctly after loading a second project that happens to share the first project's edit count.
+
 ---
 
 ## [0.4.7] — 2026-12-15

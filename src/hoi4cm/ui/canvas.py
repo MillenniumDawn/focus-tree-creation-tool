@@ -313,14 +313,21 @@ class CanvasMixin(_CanvasState):
     def _focus_bounds(self):
         """(min_x, min_y, max_x, max_y) over every focus, or None if empty.
 
-        Cached against the document revision: a redraw on an unchanged
-        document reuses the last answer instead of walking the whole focus
+        Cached against the document identity and revision: a redraw on an
+        unchanged document reuses the last answer instead of walking the whole focus
         dict again. A mapping with no ``revision`` (a plain dict in tests)
         just recomputes.
         """
         revision = getattr(self.focuses, "revision", None)
+        focuses = self.focuses
         cached = self._focus_bounds_cache
-        if revision is not None and cached is not None and cached[0] == revision:
+        key = cached[0]
+        if (
+            revision is not None
+            and key is not None
+            and key[0] is focuses
+            and key[1] == revision
+        ):
             return cached[1]
         bounds = None
         for f in self.focuses.values():
@@ -336,7 +343,7 @@ class CanvasMixin(_CanvasState):
             elif f.y > bounds[3]:
                 bounds[3] = f.y
         result = tuple(bounds) if bounds is not None else None
-        self._focus_bounds_cache = (revision, result)
+        self._focus_bounds_cache = ((focuses, revision), result)
         return result
 
     def _grow_canvas_to_focuses(self):
