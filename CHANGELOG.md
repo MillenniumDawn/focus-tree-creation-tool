@@ -8,6 +8,9 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Fix the GFX placement editor so typing an x, y, width or height updates the
+  preview and generated code, and dragging an item updates its fields.
+
 ---
 
 ## [0.4.7] — 2026-12-15
