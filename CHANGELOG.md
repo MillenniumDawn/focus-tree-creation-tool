@@ -16,6 +16,10 @@ the version by hand. See `AGENTS.md`.
   targets no longer carry over into the new tree. Draw.io imports can now be
   undone back to the previous tree's metadata.
 
+- Loading a different mod now clears the edit targets and event namespace
+  picked for the previous mod, so Save to Mod can no longer write into the old
+  mod. The targets stay if the load is cancelled or the same mod is reloaded.
+
 ---
 
 ## [0.4.7] — 2026-12-15
