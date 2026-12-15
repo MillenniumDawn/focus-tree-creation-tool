@@ -12,6 +12,7 @@ from ui_fakes import AppFake
 
 import hoi4_content_maker as app_module
 from hoi4cm.models import Focus
+from hoi4cm.models.document import FocusDocument
 from hoi4cm.ui.focus_list import VirtualFocusList
 
 
@@ -249,3 +250,23 @@ def test_validate_canvas_probe_resets_pools_not_scheduler():
     # The scheduler objects were reused, not rebuilt.
     assert fake._scene_index is stale_scene
     assert fake._redraw_state is stale_state
+
+
+def test_focus_bounds_cache_is_keyed_on_document_identity():
+    first = FocusDocument([Focus(id=1, x=0, y=0), Focus(id=2, x=5, y=5)])
+    second = FocusDocument([Focus(id=7, x=-20, y=30), Focus(id=8, x=40, y=-10)])
+    second.geometry_revision = first.geometry_revision
+    assert first.revision == second.revision
+    fake = AppFake()
+
+    fake.focuses = first
+    assert fake._focus_bounds() == (0, 0, 5, 5)
+    cached = fake._focus_bounds_cache
+    assert fake._focus_bounds() == (0, 0, 5, 5)
+    assert fake._focus_bounds_cache is cached  # same document: no recompute
+
+    fake.focuses = second
+    assert fake._focus_bounds() == (-20, -10, 40, 30)
+    fake.focuses = FocusDocument()
+    fake.focuses.geometry_revision = second.revision
+    assert fake._focus_bounds() is None
