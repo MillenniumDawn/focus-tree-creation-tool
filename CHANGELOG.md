@@ -8,6 +8,18 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Stop adding a default cost, AI weight and mission timeout to imported
+  decisions that omit them. Explicit values, including zero, are kept.
+
+- Start New Tree and Draw.io imports with a clean tree. Loaded extra trees,
+  shared and joint references, country script, and the old export file
+  targets no longer carry over into the new tree. Draw.io imports can now be
+  undone back to the previous tree's metadata.
+
+- Loading a different mod now clears the edit targets and event namespace
+  picked for the previous mod, so Save to Mod can no longer write into the old
+  mod. The targets stay if the load is cancelled or the same mod is reloaded.
+
 - Import quoted and compact shared and joint focus references with their real
   IDs, and ignore ones that only appear inside quoted text or comments.
 
