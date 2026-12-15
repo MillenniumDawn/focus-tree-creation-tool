@@ -984,3 +984,57 @@ def test_raw_blocks_preserved_with_quoted_id_key():
     assert focuses[0].name == "real"
     assert "# preserved reward" in exported
     assert "add_political_power = 42" in exported
+
+
+_REF_TREE = """focus_tree = {
+    id = tree
+    country = { factor = 0 }
+    shared_focus = "QUOTED_shared"
+    shared_focus = BARE_shared
+    shared_focus = BARE_shared
+    shared_focus=COMPACT_shared}
+    joint_focus="QUOTED_joint"
+    joint_focus = BARE_joint
+    # shared_focus = COMMENTED_shared
+    note = "shared_focus = INSIDE_STRING joint_focus = INSIDE_STRING"
+    focus = {
+        id = real
+        x = 0 y = 0 cost = 1
+    }
+    shared_focus = {
+        id = block_shared
+        x = 1 y = 1 cost = 1
+    }
+    shared_focus = LAST_shared
+}"""
+
+
+def test_scalar_refs_use_script_token_boundaries():
+    """Issue #436: quoted, compact, repeated, and block forms of the keys."""
+    parsed = parse_focus_tree(_REF_TREE, "/tmp/x.txt")
+    assert parsed.shared_refs == [
+        "QUOTED_shared",
+        "BARE_shared",
+        "BARE_shared",
+        "COMPACT_shared",
+        "LAST_shared",
+    ]
+    assert parsed.joint_refs == ["QUOTED_joint", "BARE_joint"]
+
+
+def test_scalar_refs_round_trip_through_export():
+    _focuses, exported = _load_and_export_default(_REF_TREE)
+    lines = [line.strip() for line in exported.splitlines()]
+    assert [x for x in lines if x.startswith("shared_focus = ") and "{" not in x] == [
+        "shared_focus = QUOTED_shared",
+        "shared_focus = BARE_shared",
+        "shared_focus = BARE_shared",
+        "shared_focus = COMPACT_shared",
+        "shared_focus = LAST_shared",
+    ]
+    assert [x for x in lines if x.startswith("joint_focus = ")] == [
+        "joint_focus = QUOTED_joint",
+        "joint_focus = BARE_joint",
+    ]
+    assert "COMMENTED_shared" not in exported
+    assert "INSIDE_STRING" not in exported
