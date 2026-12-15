@@ -101,13 +101,19 @@ class GraphicsSnapshot:
     goal_images: tuple[PathReference, ...]
     idea_images: tuple[PathReference, ...]
     unreadable_gfx: tuple[PathReference, ...] = ()
+    # True when a listing or entry stat failed; never serialized.
+    incomplete: bool = False
 
     @property
     def cacheable(self) -> bool:
-        return not self.unreadable_gfx and all(
-            declaration.texture_path.source_id != "absolute"
-            for gfx_file in self.gfx_files
-            for declaration in gfx_file.declarations
+        return (
+            not self.unreadable_gfx
+            and not self.incomplete
+            and all(
+                declaration.texture_path.source_id != "absolute"
+                for gfx_file in self.gfx_files
+                for declaration in gfx_file.declarations
+            )
         )
 
     def to_data(self) -> dict[str, object]:
@@ -513,6 +519,7 @@ class GraphicsCatalog:
                 for path in self._snapshot.unreadable_gfx
                 if path not in self._gfx_files
             ),
+            incomplete=self._snapshot.incomplete,
         )
 
     def resolve(self, gfx_name: str, *, family: str = "sprites") -> AssetRef | None:
@@ -1022,6 +1029,7 @@ class GraphicsCatalog:
         images: list[ImageRecord] = []
         gfx_files: list[GfxFileRecord] = []
         unreadable_gfx: list[PathReference] = []
+        skipped: list[str] = []
         scanned_roots: list[str] = []
 
         interface_root = os.path.join(root, "interface")
@@ -1036,6 +1044,7 @@ class GraphicsCatalog:
             images=images,
             gfx_files=gfx_files,
             unreadable_gfx=unreadable_gfx,
+            skipped=skipped,
             cancelled=cancelled,
         )
         scanned_roots.append(interface_root)
@@ -1049,6 +1058,7 @@ class GraphicsCatalog:
             images=images,
             gfx_files=gfx_files,
             unreadable_gfx=unreadable_gfx,
+            skipped=skipped,
             cancelled=cancelled,
         )
         scanned_roots.append(gfx_root)
@@ -1080,6 +1090,7 @@ class GraphicsCatalog:
                 images=images,
                 gfx_files=gfx_files,
                 unreadable_gfx=unreadable_gfx,
+                skipped=skipped,
                 cancelled=cancelled,
             )
             scanned_roots.append(scan_root)
@@ -1101,6 +1112,7 @@ class GraphicsCatalog:
             goal_images=goal_images,
             idea_images=idea_images,
             unreadable_gfx=tuple(unreadable_gfx),
+            incomplete=bool(skipped),
         )
 
     def _scan_tree(
@@ -1115,6 +1127,7 @@ class GraphicsCatalog:
         images: list[ImageRecord],
         gfx_files: list[GfxFileRecord],
         unreadable_gfx: list[PathReference],
+        skipped: list[str],
         cancelled: threading.Event | None = None,
     ) -> None:
         def scan(directory: str, *, top_level: bool) -> None:
@@ -1135,6 +1148,7 @@ class GraphicsCatalog:
             try:
                 entries = list(os.scandir(directory))
             except OSError:
+                skipped.append(directory)
                 return
 
             child_directories = []
@@ -1143,6 +1157,7 @@ class GraphicsCatalog:
                 try:
                     is_directory = entry.is_dir(follow_symlinks=False)
                 except OSError:
+                    skipped.append(entry.path)
                     continue
                 if is_directory:
                     child_directories.append(entry.path)
@@ -1154,6 +1169,7 @@ class GraphicsCatalog:
                     try:
                         entry_stat = entry.stat(follow_symlinks=False)
                     except OSError:
+                        skipped.append(entry.path)
                         continue
                     images.append(
                         ImageRecord(
@@ -1167,6 +1183,7 @@ class GraphicsCatalog:
                 try:
                     entry_stat = entry.stat(follow_symlinks=False)
                 except OSError:
+                    skipped.append(entry.path)
                     continue
                 self.last_metrics.gfx_reads += 1
                 text = read_text(entry.path)

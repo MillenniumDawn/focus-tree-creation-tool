@@ -175,6 +175,95 @@ def test_successful_incremental_retry_can_be_cached_after_failed_scan(graphics_t
     assert maps.sprites["GFX_focus_declared"].endswith("declared.dds")
 
 
+class _FailingStatEntry:
+    """DirEntry stand-in whose stat() fails; DirEntry attributes are read-only."""
+
+    def __init__(self, entry):
+        self._entry = entry
+
+    def stat(self, *, follow_symlinks=True):
+        raise PermissionError("injected entry stat failure")
+
+    def __getattr__(self, name):
+        return getattr(self._entry, name)
+
+
+def _inject_scandir_failure(monkeypatch, *, directory, fail_stat_of=None):
+    """Fail the first listing of *directory* (or the first stat of one entry)."""
+    real_scandir = os.scandir
+    failed = []
+
+    def flaky_scandir(path):
+        if os.fspath(path) != str(directory) or failed:
+            return real_scandir(path)
+        if fail_stat_of is None:
+            failed.append(path)
+            raise PermissionError("injected listing failure")
+        failed.append(path)
+        return iter(
+            [
+                _FailingStatEntry(entry) if entry.name == fail_stat_of else entry
+                for entry in real_scandir(path)
+            ]
+        )
+
+    monkeypatch.setattr(graphics_catalog_module.os, "scandir", flaky_scandir)
+    return failed
+
+
+@pytest.mark.parametrize("failure", ["listing", "entry_stat"])
+def test_transient_scan_failure_is_not_persisted_and_recovers(
+    graphics_tree, monkeypatch, failure
+):
+    ideas = graphics_tree / "gfx" / "interface" / "ideas"
+    failed = _inject_scandir_failure(
+        monkeypatch,
+        directory=ideas,
+        fail_stat_of="disk_idea.png" if failure == "entry_stat" else None,
+    )
+
+    first = GraphicsCatalog()
+    partial = first.refresh(str(graphics_tree), _config(), read_text=read_file)
+    assert failed
+    assert first._snapshot.incomplete
+    assert not any(
+        path.endswith("disk_idea.png") for path in partial.idea_sprites.values()
+    )
+    assert any(path.endswith("disk_focus.dds") for path in partial.sprites.values())
+    assert partial.sprites["GFX_focus_declared"].endswith("declared.dds")
+
+    # Nothing changed on disk, yet the partial scan must not validate.
+    recovered = GraphicsCatalog()
+    full = recovered.refresh(str(graphics_tree), _config(), read_text=read_file)
+    assert recovered.last_metrics.cache_status == "miss"
+    assert not recovered._snapshot.incomplete
+    assert any(path.endswith("disk_idea.png") for path in full.idea_sprites.values())
+
+    warm = GraphicsCatalog()
+    warm_maps = warm.refresh(str(graphics_tree), _config(), read_text=read_file)
+    assert warm.last_metrics.cache_status == "hit"
+    assert warm.last_metrics.directory_listings == 0
+    assert warm_maps == full
+
+
+def test_incomplete_scan_stays_unpersisted_after_incremental_write(
+    graphics_tree, monkeypatch
+):
+    ideas = graphics_tree / "gfx" / "interface" / "ideas"
+    _inject_scandir_failure(monkeypatch, directory=ideas)
+    catalog = GraphicsCatalog()
+    catalog.refresh(str(graphics_tree), _config(), read_text=read_file)
+
+    extra = graphics_tree / "gfx" / "interface" / "goals" / "extra.dds"
+    extra.write_bytes(b"extra")
+    assert catalog.note_written(str(extra), read_text=read_file) is not None
+    catalog.flush_cache()
+
+    fresh = GraphicsCatalog()
+    fresh.refresh(str(graphics_tree), _config(), read_text=read_file)
+    assert fresh.last_metrics.cache_status == "miss"
+
+
 @pytest.mark.parametrize(
     ("stale_kind", "expected_metrics", "expected_calls"),
     [
