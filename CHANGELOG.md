@@ -8,6 +8,11 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Start New Tree and Draw.io imports with a clean tree. Loaded extra trees,
+  shared and joint references, country script, and the old export file
+  targets no longer carry over into the new tree. Draw.io imports can now be
+  undone back to the previous tree's metadata.
+
 ---
 
 ## [0.4.7] — 2026-12-15

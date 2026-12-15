@@ -96,6 +96,7 @@ from hoi4cm.editor import (  # noqa: E402
     RevokedRecoveryError,
     choose_project_save_path,
     clear_workspace_autosave,
+    fresh_document_state,
     read_project,
     recapture_like,
     sibling_autosave_path,
@@ -1105,6 +1106,15 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         return ExtraTreeState.capture(
             self._extra_trees, self._shared_focuses, self._joint_focuses
         )
+
+    def _reset_to_fresh_tree(self, *, tree_id, tag, name, prefix):
+        """Drop every trace of the previous tree once a replacement is confirmed."""
+        state = fresh_document_state(
+            tree_id=tree_id, country_tag=tag, country_name=name, focus_prefix=prefix
+        )
+        state.restore_into(self)
+        self._restore_extra_tree_state(state.extra_trees)
+        self._update_title()
 
     def _restore_extra_tree_state(self, state):
         """Restore extra-tree metadata and refresh its panels before redraw."""
@@ -3282,14 +3292,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             self._begin_document_generation()
             self._undo_stack.clear()
 
-            # Set tree ID
-            self._tree_id.set(tree_id)
-            self._update_title()
-
-            # Store setup on app for export
-            self._tree_country_tag = tag
-            self._tree_country_name = name
-            self._tree_focus_prefix = foc_pfx
+            self._reset_to_fresh_tree(
+                tree_id=tree_id, tag=tag, name=name, prefix=foc_pfx
+            )
 
             # Update Tree ID field hint
             self._hint(
@@ -3300,10 +3305,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                     prefix=foc_pfx,
                 )
             )
-
-            # Prefill new focus default name with prefix
-            self._default_focus_prefix = foc_pfx
-            self._last_project_path = None
 
             win.destroy()
             messagebox.showinfo(
@@ -4419,7 +4420,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         # ── Step 7: Commit to canvas ──────────────────────────────────
         # Whole tree is replaced — full snapshot, not worth bounding the
         # touched set for a rare bulk import.
-        self._push_undo("draw.io import")
+        self._push_undo("draw.io import", document_state=True)
         self.cv.delete("all")
         self.focuses.clear()
         self._reset_canvas_bounds()
@@ -4430,18 +4431,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._grid_img = None
         self._hide_form()
 
-        # Apply tree metadata from dialog
-        self._tree_id.set(tree_id)
-        self._update_title()
-        self._tree_country_tag = tag
-        self._tree_country_name = result.get("name", "")
-        self._tree_focus_prefix = prefix
-        self._default_focus_prefix = prefix
+        self._reset_to_fresh_tree(
+            tree_id=tree_id, tag=tag, name=result.get("name", ""), prefix=prefix
+        )
 
         # Build Focus objects (sorted by visual order) and wire prerequisites.
         new_focuses = build_drawio_focuses(drawio_result, FocusDocument())
         self.focuses.load(new_focuses)
-        self._last_project_path = None
 
         self._redraw()
         self._invalidate_focus_list_structure()
