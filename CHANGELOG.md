@@ -8,6 +8,10 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Stop saving an incomplete graphics scan to the cache when a folder listing or
+  file check fails once. Assets that were readable still load, and the next
+  refresh rescans instead of reusing the partial inventory.
+
 ---
 
 ## [0.4.7] — 2026-12-15
