@@ -280,7 +280,7 @@ def test_income_localisation_append_separates_entries(
     path.write_bytes(original)
     if path_kind == "wizard_tooltip":
         app.edit_loc_file = str(path)
-        result = _save_tooltip_localisation(app, "TAG_spirit", "var_test", "TAG_tt")
+        result = _save_tooltip_localisation(app, "TAG_spirit", "TAG_tt", "Tip")
         assert not any(line.startswith("❌") for line in result)
         key = "TAG_tt"
     else:
@@ -315,7 +315,7 @@ def test_wizard_tooltip_existing_key_is_unchanged(tmp_path):
     original = b'l_english:\n TAG_tt:0 "Keep me"'
     path.write_bytes(original)
     app.edit_loc_file = str(path)
-    assert not _save_tooltip_localisation(app, "TAG_spirit", "var_test", "TAG_tt")
+    assert not _save_tooltip_localisation(app, "TAG_spirit", "TAG_tt", "Tip")
     assert path.read_bytes() == original
 
 
@@ -324,11 +324,42 @@ def test_wizard_tooltip_creates_file_and_reports_missing_selection(tmp_path):
 
     app = _md_app(str(tmp_path))
     app.edit_loc_file = str(tmp_path / "missing.yml")
-    errors = _save_tooltip_localisation(app, "TAG_spirit", "var_test", "TAG_tt")
+    errors = _save_tooltip_localisation(app, "TAG_spirit", "TAG_tt", "Tip")
     assert any("no longer exists" in error for error in errors)
     assert not os.path.exists(app.edit_loc_file)
     app.edit_loc_file = ""
-    result = _save_tooltip_localisation(app, "TAG_spirit", "var_test", "TAG_tt")
+    result = _save_tooltip_localisation(app, "TAG_spirit", "TAG_tt", "Tip")
     target = tmp_path / "localisation" / "english" / "TAG_spirit_l_english.yml"
     assert any("wrote tooltip localisation" in line for line in result)
     assert target.read_bytes().startswith(b"\xef\xbb\xbfl_english:\n TAG_tt:")
+
+
+class _Var:
+    def __init__(self, value):
+        self._value = value
+
+    def get(self):
+        return self._value
+
+
+def test_wizard_tooltip_custom_text_round_trips(tmp_path):
+    from hoi4cm.focus_tree.loc import parse_loc_values
+    from hoi4cm.wizards.additional_income import (
+        _save_tooltip_localisation,
+        collect_additional_income_state,
+    )
+
+    entered = ' Café "quoted" 収入 +5% '
+    state = collect_additional_income_state({"tooltip_text": _Var(entered)})
+    assert state["tooltip_text"] == entered.strip()
+
+    app = _md_app(str(tmp_path))
+    path = tmp_path / "custom.yml"
+    path.write_bytes(b'\xef\xbb\xbfl_english:\n OLD: "Keep"\n')
+    app.edit_loc_file = str(path)
+    result = _save_tooltip_localisation(
+        app, "TAG_spirit", "TAG_tt", state["tooltip_text"]
+    )
+    assert not any(line.startswith("❌") for line in result)
+    values = parse_loc_values(path.read_text(encoding="utf-8-sig"))
+    assert values == {"OLD": "Keep", "TAG_tt": entered.strip()}

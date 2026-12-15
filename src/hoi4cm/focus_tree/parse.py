@@ -323,6 +323,27 @@ def _extract_raw_rewards(
     return raw_rewards
 
 
+# Quoted strings are matched first so a key inside one is skipped. The value
+# stops at the same token boundaries as `tokenize`; a `{` value is a block
+# definition and matches neither alternative.
+_FOCUS_REF_RE = re.compile(
+    r'"[^"]*"?|(?<!\w)(?P<key>shared_focus|joint_focus)\s*='
+    r'\s*(?:"(?P<quoted>[^"]*)"?|(?P<bare>[^\s{}="#]+))'
+)
+
+
+def _scalar_focus_refs(txt):
+    """Return ``(shared, joint)`` scalar reference IDs in script order."""
+    shared: list[str] = []
+    joint: list[str] = []
+    for match in _FOCUS_REF_RE.finditer(txt):
+        key = match.group("key")
+        value = match.group("bare") or match.group("quoted")
+        if key and value:
+            (shared if key == "shared_focus" else joint).append(value)
+    return shared, joint
+
+
 def _raise_if_budget_exhausted(path, budget, block_count=None):
     if budget.exhausted or (
         block_count is not None and block_count > MAX_RAW_BLOCK_RESCANS
@@ -351,8 +372,7 @@ def parse_focus_tree(raw, path, cancelled=None):
     # rewards keep their comments (issue #372).
     comment_mask = mask_comments(raw)
     _check_cancelled(cancelled)
-    shared_refs = re.findall(r"\bshared_focus\s*=\s*([^\s{]\S*)", txt)
-    joint_refs = re.findall(r"\bjoint_focus\s*=\s*([^\s{]\S*)", txt)
+    shared_refs, joint_refs = _scalar_focus_refs(txt)
 
     block_starts = focus_block_starts(txt)
     rescan_budget = _RawRescanBudget()

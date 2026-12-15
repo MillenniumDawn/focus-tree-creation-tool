@@ -277,6 +277,74 @@ def test_gfx_browsers_open(app, opened, tmp_path, monkeypatch) -> None:
     assert all(window.winfo_children() for window in windows)
 
 
+def _set_entry(entry: tk.Entry, value: str) -> None:
+    entry.delete(0, "end")
+    entry.insert(0, value)
+
+
+def test_gfx_placement_editor_edits_one_picture_and_follows_drags(app, opened) -> None:
+    confirmed: list[tuple[list[dict], str]] = []
+    first: dict[str, object] = {"gfx_key": "GFX_a", "abs_path": "", "role": "picture"}
+    first |= {"x": 20, "y": 40, "w": 60, "h": 60}
+    second: dict[str, object] = {"gfx_key": "GFX_b", "abs_path": "", "role": "icon"}
+    second |= {"x": 200, "y": 40, "w": 60, "h": 60}
+    open_gfx_placement_editor(
+        app,
+        initial_items=[first, second],
+        on_confirm=lambda items, code: confirmed.append((items, code)),
+    )
+    (win,) = opened()
+    nodes = _descendants(win)
+    entries = [w for w in nodes if isinstance(w, tk.Entry)]
+    canvas = next(w for w in nodes if isinstance(w, tk.Canvas))
+    code_box = next(w for w in nodes if isinstance(w, tk.Text))
+    assert len(entries) == 8
+
+    for entry, value in zip(entries[:4], ("100", "60", "80", "50"), strict=True):
+        _set_entry(entry, value)
+    win.update()
+
+    assert (first["x"], first["y"], first["w"], first["h"]) == (100, 60, 80, 50)
+    assert canvas.coords(cast(int, first["border_id"])) == [100.0, 60.0, 180.0, 110.0]
+    code = code_box.get("1.0", "end")
+    assert "x=100 y=60" in code
+    assert "width=80 height=50" in code
+    assert (second["x"], second["y"], second["w"], second["h"]) == (200, 40, 60, 60)
+    assert canvas.coords(cast(int, second["border_id"])) == [200.0, 40.0, 260.0, 100.0]
+    assert [e.get() for e in entries[4:]] == ["200", "40", "60", "60"]
+
+    # A drag that snaps to the 20 px grid is reflected in the entries. The
+    # press is off-center because the "?" placeholder at the center takes no drag.
+    win.update()
+    canvas.event_generate("<Motion>", x=110, y=70, warp=True)
+    win.update()
+    for sequence, x, y in (
+        ("<ButtonPress-1>", 110, 70),
+        ("<B1-Motion>", 143, 97),
+        ("<ButtonRelease-1>", 143, 97),
+    ):
+        canvas.event_generate(sequence, x=x, y=y)
+    win.update()
+    assert (first["x"], first["y"]) == (140, 80)
+    assert [e.get() for e in entries[:4]] == ["140", "80", "80", "50"]
+    assert "x=140 y=80" in code_box.get("1.0", "end")
+    assert (second["x"], second["y"]) == (200, 40)
+
+    confirm = next(
+        w
+        for w in nodes
+        if isinstance(w, tk.Button) and "Confirm" in str(w.cget("text"))
+    )
+    confirm.invoke()
+    assert len(confirmed) == 1
+    got, got_code = confirmed[0]
+    assert [(i["x"], i["y"], i["w"], i["h"]) for i in got] == [
+        (140, 80, 80, 50),
+        (200, 40, 60, 60),
+    ]
+    assert "x=140 y=80" in got_code
+
+
 def _descendants(widget: tk.Misc) -> list[tk.Misc]:
     found: list[tk.Misc] = []
     for child in widget.winfo_children():

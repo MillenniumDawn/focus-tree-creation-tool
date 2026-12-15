@@ -121,7 +121,7 @@ class CanvasHost(Protocol):
     _mm_ox: float | None
     _mm_oy: float | None
     _image_poll_job: AfterJob | None
-    _focus_bounds_cache: tuple[int | None, tuple[int, ...] | None]
+    _focus_bounds_cache: tuple[tuple[object, int | None] | None, tuple[int, ...] | None]
     _fv_x: tk.StringVar
     _fv_y: tk.StringVar
     _coord_lbl: tk.Label
