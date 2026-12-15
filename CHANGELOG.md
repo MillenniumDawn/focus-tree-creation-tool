@@ -33,6 +33,11 @@ the version by hand. See `AGENTS.md`.
   new tooltip localisation key, instead of a fixed formula. Existing keys are
   left alone.
 
+- Offer to restore the previous National Spirit and Dynamic Modifier wizard
+  session when you reopen it. The wizards now save every field, text box and
+  spirit modifier on close, and ignore a damaged save instead of half-filling
+  the form.
+
 ---
 
 ## [0.4.7] — 2026-12-15
