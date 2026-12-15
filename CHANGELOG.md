@@ -8,6 +8,10 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Use the Tooltip Display Text you enter in the Additional Income wizard for a
+  new tooltip localisation key, instead of a fixed formula. Existing keys are
+  left alone.
+
 ---
 
 ## [0.4.7] — 2026-12-15
