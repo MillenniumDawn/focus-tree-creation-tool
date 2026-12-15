@@ -26,6 +26,7 @@ from hoi4cm.core import (
 from hoi4cm.core.image import PIL_OK, PILImage, PILImageTk
 from hoi4cm.core.logger import get_logger
 from hoi4cm.mod import WorkspaceFiles, find_loc_files, glob_script_paths
+from hoi4cm.script import merge_defined_text
 from hoi4cm.script.syntax import (
     emit_scalar,
     extract_named_block,
@@ -4186,7 +4187,10 @@ def open_decision_wizard(app):
                             )
                         WorkspaceFiles().write_text(
                             app.edit_scripted_loc_file,
-                            convert_newlines(raw, newline_style(existing)),
+                            convert_newlines(
+                                merge_defined_text(existing, raw),
+                                newline_style(existing),
+                            ),
                             encoding=encoding,
                         )
                         _dm_status.config(

@@ -8,6 +8,10 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Applying scripted_loc edits in the decisions wizard now updates only the
+  `defined_text` blocks in the editor. Other definitions, comments and line
+  endings in the selected file are kept instead of being replaced (#422).
+
 - Stop adding a default cost, AI weight and mission timeout to imported
   decisions that omit them. Explicit values, including zero, are kept.
 
