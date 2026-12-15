@@ -432,6 +432,49 @@ def test_event_render_failure_is_reported_and_leaves_the_file(tmp_path, mod):
     assert "Events file: cannot render" in errs
 
 
+@pytest.mark.parametrize("existing_target", [False, True])
+def test_duplicate_ids_in_one_batch_write_nothing(tmp_path, mod, existing_target):
+    root = tmp_path / "mod"
+    event_path = root / "events" / "my_namespace.txt"
+    loc_path = root / "localisation" / "english" / "my_namespace_l_english.yml"
+    sloc_path = root / "common" / "scripted_localisation" / "events.txt"
+    sloc_path.parent.mkdir(parents=True)
+    sloc_path.write_bytes(b"defined_text = {\n\tname = GET_other\n}\n")
+    mod.edit_scripted_loc_file = str(sloc_path)
+    if existing_target:
+        _event_files(
+            tmp_path,
+            mod,
+            b"add_namespace = my_namespace\n\n"
+            b"country_event = {\n\tid = my_namespace.9\n}\n",
+            b"l_english:\n",
+        )
+    before = {
+        path: path.read_bytes() if path.exists() else None
+        for path in (event_path, loc_path, sloc_path)
+    }
+
+    saved, _warnings, errs = saves.save_events(
+        mod.index,
+        mod.config,
+        mod,
+        str(root),
+        str(event_path),
+        ns="my_namespace",
+        events=[
+            SimpleNamespace(eid=eid)
+            for eid in ("my_namespace.1", "my_namespace.2", "my_namespace.1")
+        ],
+        render_event=lambda ev: f"country_event = {{\n\tid = {ev.eid}\n}}",
+        render_yml=lambda: 'l_english:\n my_namespace.1.t: "Title"\n',
+    )
+
+    assert not saved
+    assert errs == ["Events: duplicate IDs in this batch: my_namespace.1"]
+    for path, content in before.items():
+        assert (path.read_bytes() if path.exists() else None) == content
+
+
 # ── dynamic modifiers ────────────────────────────────────────────────
 
 

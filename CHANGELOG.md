@@ -8,6 +8,10 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Save to Mod now refuses an event batch that holds the same new event ID
+  twice, names the repeated IDs, and leaves the event, localisation and
+  scripted localisation files untouched (#439).
+
 - Stop adding a default cost, AI weight and mission timeout to imported
   decisions that omit them. Explicit values, including zero, are kept.
 

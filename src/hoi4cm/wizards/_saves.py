@@ -83,6 +83,27 @@ def _event_definition_ids(source):
     return ids
 
 
+def _duplicate_ids(ids):
+    """IDs that occur more than once, each listed once in first-repeat order."""
+    seen = set()
+    duplicates = {}
+    for value in ids:
+        if value in seen:
+            duplicates[value] = None
+        seen.add(value)
+    return list(duplicates)
+
+
+def _append_banner(encoding):
+    """The appended-content banner, plain ASCII if ``encoding`` lacks box chars."""
+    banner = "# ── Appended by HOI4 Content Maker " "─────────────────────────────────"
+    try:
+        banner.encode(encoding)
+    except UnicodeEncodeError:
+        return "# Appended by HOI4 Content Maker"
+    return banner
+
+
 def _read_existing_file_with_encoding(path):
     if not os.path.exists(path):
         return _READ_MISSING, None, None
@@ -293,6 +314,10 @@ def save_events(
     handling, so a failed render is reported instead of raised. Returns
     ``(saved, warnings, errs)`` for ``format_save_summary``.
     """
+    duplicates = _duplicate_ids(ev.eid for ev in events)
+    if duplicates:
+        return [], [], ["Events: duplicate IDs in this batch: " + ", ".join(duplicates)]
+
     saved = []
     errs = []
     warnings = []
@@ -338,15 +363,7 @@ def save_events(
                 lines.append("")
             else:
                 lines.append("")
-                banner = (
-                    "# ── Appended by HOI4 Content Maker "
-                    "─────────────────────────────────"
-                )
-                try:
-                    banner.encode(event_encoding)
-                except UnicodeEncodeError:
-                    banner = "# Appended by HOI4 Content Maker"
-                lines.append(banner)
+                lines.append(_append_banner(event_encoding))
             for ev in to_append:
                 lines.append("")
                 lines.append(render_event(ev))
