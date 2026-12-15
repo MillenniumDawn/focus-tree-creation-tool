@@ -20,6 +20,9 @@ the version by hand. See `AGENTS.md`.
   picked for the previous mod, so Save to Mod can no longer write into the old
   mod. The targets stay if the load is cancelled or the same mod is reloaded.
 
+- Import quoted and compact shared and joint focus references with their real
+  IDs, and ignore ones that only appear inside quoted text or comments.
+
 ---
 
 ## [0.4.7] — 2026-12-15
