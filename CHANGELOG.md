@@ -38,6 +38,9 @@ the version by hand. See `AGENTS.md`.
   spirit modifier on close, and ignore a damaged save instead of half-filling
   the form.
 
+- Ask to save, discard or cancel before the character editor replaces or closes
+  a file with unsaved changes. A cancelled or failed save keeps the file open.
+
 ---
 
 ## [0.4.7] — 2026-12-15

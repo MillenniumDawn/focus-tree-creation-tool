@@ -1098,5 +1098,6 @@
   "wizard.character.select_portrait": "Select portrait",
   "wizard.character.title": "Character Editor",
   "wizard.character.trait_invalid": "Enter a single trait identifier.",
+  "wizard.character.unsaved": "The character file has unsaved changes. Save before continuing? Yes saves, No discards the changes.",
   "wizard.character.write_error": "Could not save character file."
 }
