@@ -8,6 +8,9 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Stop adding a default cost, AI weight and mission timeout to imported
+  decisions that omit them. Explicit values, including zero, are kept.
+
 - Start New Tree and Draw.io imports with a clean tree. Loaded extra trees,
   shared and joint references, country script, and the old export file
   targets no longer carry over into the new tree. Draw.io imports can now be
