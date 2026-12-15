@@ -10,10 +10,11 @@ import copy
 import json
 import os
 import re
+import textwrap
 import tkinter as tk
 from tkinter import filedialog, messagebox
 from types import ModuleType
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from hoi4cm.core import (
     autosave_path,
@@ -24,7 +25,7 @@ from hoi4cm.core import (
 )
 from hoi4cm.core.image import PIL_OK, PILImage, PILImageTk
 from hoi4cm.mod import WorkspaceFiles, glob_script_paths
-from hoi4cm.script.syntax import parse_block, tokenize
+from hoi4cm.script.syntax import match_brace, parse_block, tokenize
 from hoi4cm.ui import (
     BG_CARD,
     BG_DARK,
@@ -69,6 +70,163 @@ if TYPE_CHECKING:
 
 def _scalar_text(value, default: str) -> str:
     return value if isinstance(value, str) else default
+
+
+_RAW_SCRIPT_TOKEN_RE = re.compile(
+    r'#[^\n]*|"[^"]*"?|(?P<punct>[{}=])|(?P<bare>[^\s{}="#]+)'
+)
+
+
+def _top_level_raw_assignments(source):
+    """Yield top-level assignments with their exact raw value spans."""
+    position = 0
+    depth = 0
+    while match := _RAW_SCRIPT_TOKEN_RE.search(source, position):
+        token = match.group()
+        if token.startswith("#"):
+            position = match.end()
+            continue
+        if depth == 0 and match.group("bare"):
+            equals = _RAW_SCRIPT_TOKEN_RE.search(source, match.end())
+            while equals and equals.group().startswith("#"):
+                equals = _RAW_SCRIPT_TOKEN_RE.search(source, equals.end())
+            value = (
+                _RAW_SCRIPT_TOKEN_RE.search(source, equals.end())
+                if equals and equals.group() == "="
+                else None
+            )
+            while value and value.group().startswith("#"):
+                value = _RAW_SCRIPT_TOKEN_RE.search(source, value.end())
+            if value:
+                if value.group() == "{":
+                    close = match_brace(source, value.start())
+                    end = min(close + 1, len(source))
+                    yield token, source[value.start() : end], match.start(), end
+                    position = end
+                    continue
+                yield token, value.group(), match.start(), value.end()
+                position = value.end()
+                continue
+        if token == "{":
+            depth += 1
+        elif token == "}":
+            depth = max(0, depth - 1)
+        position = match.end()
+
+
+def _raw_block_contents(value):
+    return value[1:-1] if value.startswith("{") and value.endswith("}") else ""
+
+
+def _event_text_value(value, default=""):
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict):
+        return value.get("text", default)
+    if isinstance(value, list):
+        for item in value:
+            if isinstance(item, dict) and "text" in item:
+                return item["text"]
+            if isinstance(item, str):
+                return item
+    return default
+
+
+def _apply_event_metadata(event, etype, fields):
+    event.etype = etype
+    event.eid = _scalar_text(fields.get("id"), event.eid)
+    event.title_text = _event_text_value(fields.get("title", "")).replace(".", " ")
+    event.desc_text = _event_text_value(fields.get("desc", "")).replace(".", " ")
+    event.picture = _scalar_text(
+        fields.get("picture"), "GFX_report_event_generic_handshake"
+    )
+    event.major = fields.get("major", "no") == "yes"
+    event.fire_once = fields.get("fire_only_once", "no") == "yes"
+    event.triggered = fields.get("is_triggered_only", "no") == "yes"
+    event.hidden = fields.get("hidden", "no") == "yes"
+    mtth = fields.get("mean_time_to_happen", {})
+    if isinstance(mtth, dict):
+        event.mtth_days = mtth.get("days", "")
+        event.mtth_months = mtth.get("months", "")
+
+
+def _apply_event_code(event, assignments):
+    code_blocks = {"trigger_code": [], "immediate": []}
+    for name, value, _, _ in assignments:
+        if name not in ("trigger", "immediate") or not value.startswith("{"):
+            continue
+        code = textwrap.dedent(_raw_block_contents(value)).strip()
+        field = "trigger_code" if name == "trigger" else "immediate"
+        code_blocks[field].append(code)
+    for field, blocks in code_blocks.items():
+        if blocks:
+            setattr(event, field, "\n".join(blocks))
+
+
+def _import_event_option(option_value):
+    option_fields = parse_block(tokenize(option_value), 0)[0]
+    option_name = option_fields.get("name", "opt")
+    if not isinstance(option_name, str):
+        option_name = "opt"
+    option_body = _raw_block_contents(option_value)
+    spans = [
+        (start, end)
+        for key, _, start, end in _top_level_raw_assignments(option_body)
+        if key in ("name", "ai_chance")
+    ]
+    code_parts = []
+    cursor = 0
+    for start, end in sorted(spans):
+        code_parts.append(option_body[cursor:start])
+        cursor = end
+    code_parts.append(option_body[cursor:])
+    effects = textwrap.dedent("".join(code_parts)).strip()
+    ai = option_fields.get("ai_chance", {})
+    ai_value = (
+        ai.get("base", ai.get("factor", "1")) if isinstance(ai, dict) else str(ai)
+    )
+    return {
+        "name": option_name,
+        "text": option_name.replace(".", " "),
+        "effects": effects,
+        "ai_chance": str(ai_value),
+    }
+
+
+def _event_options(assignments, eid):
+    options = [
+        _import_event_option(value)
+        for name, value, _, _ in assignments
+        if name == "option" and value.startswith("{")
+    ]
+    if options:
+        return options
+    return [
+        {
+            "name": f"{eid}.a",
+            "text": "Option A",
+            "effects": "",
+            "ai_chance": "1",
+        }
+    ]
+
+
+def build_event_import(source, make_record):
+    """Build event records from source text without constructing Tk widgets."""
+    imported = []
+    for etype, event_value, _, _ in _top_level_raw_assignments(source):
+        if etype not in ("country_event", "news_event") or not event_value.startswith(
+            "{"
+        ):
+            continue
+        fields = parse_block(tokenize(event_value), 0)[0]
+        event = make_record()
+        _apply_event_metadata(event, etype, fields)
+        assignments = list(_top_level_raw_assignments(_raw_block_contents(event_value)))
+        _apply_event_code(event, assignments)
+        event.options = _event_options(assignments, event.eid)
+        imported.append(event)
+    return imported
 
 
 def collect_event_state(events):
@@ -1222,82 +1380,7 @@ def open_event_wizard(app):
             )
             return
 
-        def _str_val(v, default=""):
-            """Extract a plain string from a value that may be a str, dict, or list
-            (HOI4 supports block-format title/desc with conditional triggers)."""
-            if isinstance(v, str):
-                return v
-            if isinstance(v, dict):
-                return v.get("text", default)
-            if isinstance(v, list):
-                for item in v:
-                    if isinstance(item, dict) and "text" in item:
-                        return item["text"]
-                    if isinstance(item, str):
-                        return item
-            return default
-
-        tokens = tokenize(raw)
-        blk: dict[str, Any]
-        imported = []
-        i = 0
-        while i < len(tokens):
-            if (
-                tokens[i] in ("country_event", "news_event")
-                and i + 1 < len(tokens)
-                and tokens[i + 1] == "="
-            ):
-                etype = tokens[i]
-                blk, i = parse_block(tokens, i + 2)
-                ev = _Ev()
-                ev.etype = etype
-                ev.eid = _scalar_text(blk.get("id"), ev.eid)
-                ev.title_text = _str_val(blk.get("title", "")).replace(".", " ")
-                ev.desc_text = _str_val(blk.get("desc", "")).replace(".", " ")
-                ev.picture = _scalar_text(
-                    blk.get("picture"), "GFX_report_event_generic_handshake"
-                )
-                ev.major = blk.get("major", "no") == "yes"
-                ev.fire_once = blk.get("fire_only_once", "no") == "yes"
-                ev.triggered = blk.get("is_triggered_only", "no") == "yes"
-                ev.hidden = blk.get("hidden", "no") == "yes"
-                mtth = blk.get("mean_time_to_happen", {})
-                if isinstance(mtth, dict):
-                    ev.mtth_days = mtth.get("days", "")
-                    ev.mtth_months = mtth.get("months", "")
-                opts_raw = blk.get("option", [])
-                if not isinstance(opts_raw, list):
-                    opts_raw = [opts_raw]
-                ev.options = []
-                for ob in opts_raw:
-                    if not isinstance(ob, dict):
-                        continue
-                    ai = ob.get("ai_chance", {})
-                    ai_v = (
-                        ai.get("base", ai.get("factor", "1"))
-                        if isinstance(ai, dict)
-                        else str(ai)
-                    )
-                    ev.options.append(
-                        {
-                            "name": ob.get("name", "opt"),
-                            "text": ob.get("name", "opt").replace(".", " "),
-                            "effects": "",
-                            "ai_chance": str(ai_v),
-                        }
-                    )
-                if not ev.options:
-                    ev.options = [
-                        {
-                            "name": f"{ev.eid}.a",
-                            "text": "Option A",
-                            "effects": "",
-                            "ai_chance": "1",
-                        }
-                    ]
-                imported.append(ev)
-            else:
-                i += 1
+        imported = build_event_import(raw, _Ev)
         if not imported:
             messagebox.showwarning(
                 tr("dialog.import.title", "Import"),
