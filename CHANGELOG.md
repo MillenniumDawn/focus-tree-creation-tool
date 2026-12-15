@@ -29,6 +29,10 @@ the version by hand. See `AGENTS.md`.
 - Redraw the canvas correctly after loading a second project that happens to
   share the first project's edit count.
 
+- Use the Tooltip Display Text you enter in the Additional Income wizard for a
+  new tooltip localisation key, instead of a fixed formula. Existing keys are
+  left alone.
+
 ---
 
 ## [0.4.7] — 2026-12-15
