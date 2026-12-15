@@ -23,6 +23,9 @@ the version by hand. See `AGENTS.md`.
 - Import quoted and compact shared and joint focus references with their real
   IDs, and ignore ones that only appear inside quoted text or comments.
 
+- Reread a mod file when its cached scan result is damaged or has the wrong
+  shape, instead of failing the mod scan.
+
 ---
 
 ## [0.4.7] — 2026-12-15
