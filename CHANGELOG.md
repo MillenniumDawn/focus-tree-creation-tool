@@ -8,6 +8,10 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+---
+
+## [0.4.7] — 2026-12-15
+
 - Suggest decision IDs from decision files that wrap decisions in category
   blocks, including files the decision wizard writes, instead of listing the
   category names.
