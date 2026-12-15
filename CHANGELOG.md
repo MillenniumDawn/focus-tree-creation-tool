@@ -41,6 +41,9 @@ the version by hand. See `AGENTS.md`.
 - Ask to save, discard or cancel before the character editor replaces or closes
   a file with unsaved changes. A cancelled or failed save keeps the file open.
 
+- Fix the GFX placement editor so typing an x, y, width or height updates the
+  preview and generated code, and dragging an item updates its fields.
+
 ---
 
 ## [0.4.7] — 2026-12-15
