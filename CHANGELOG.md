@@ -8,6 +8,10 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Save to Mod now declares every event namespace the saved events use, once
+  each. Appending to an existing file adds only the namespaces it does not
+  declare yet (#440).
+
 - Stop adding a default cost, AI weight and mission timeout to imported
   decisions that omit them. Explicit values, including zero, are kept.
 
