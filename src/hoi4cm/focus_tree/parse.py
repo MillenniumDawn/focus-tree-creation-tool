@@ -96,7 +96,7 @@ _RAW_KEYS = ("completion_reward", *_COND_KEYS, "joint_trigger")
 _RAW_KEY_RE = re.compile(rf"(?P<key>{'|'.join(_RAW_KEYS)})\s*=\s*\{{")
 
 
-_QUOTED_RE = re.compile(r'"[^"\n]*"?')
+_QUOTED_RE = re.compile(r'"[^"]*"?')
 
 
 def _blank_quoted(source):
