@@ -844,6 +844,21 @@ def test_graphics_scan_with_cache_disabled_creates_no_database(mod_index, mod_tr
     assert not os.path.exists(os.path.join(scan_cache_mod.STATE_DIR, "scan_cache"))
 
 
+def test_disabling_cache_skips_pending_graphics_flush(mod_index, mod_tree, monkeypatch):
+    mod_index.scan(str(mod_tree))
+    image = mod_tree / "gfx" / "interface" / "goals" / "USA_first_focus.dds"
+    image.write_bytes(b"changed")
+    mod_index.note_file_written(str(image))
+
+    def unexpected_connect(*args, **kwargs):
+        pytest.fail("disabled rescan opened the cache database")
+
+    monkeypatch.setattr(sqlite3, "connect", unexpected_connect)
+    mod_index.scan(str(mod_tree), ScanSettings(use_cache=False))
+    mod_index.graphics_catalog.flush_cache()
+    assert "GFX_focus_USA_first_focus" in mod_index.sprites
+
+
 def test_graphics_scan_skips_database_when_restriction_fails(
     mod_index, mod_tree, monkeypatch
 ):

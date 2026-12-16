@@ -336,7 +336,8 @@ class GraphicsCatalog:
         previous_metrics = self.last_metrics
         previous_cache_dirty = self._cache_dirty
         self.last_metrics = GraphicsMetrics()
-        self._flush_cache()
+        if use_cache:
+            self._flush_cache()
         root = os.path.abspath(root)
         source_roots = self._source_roots_for(root, config)
         root_identity = _root_identity(root)
