@@ -356,6 +356,23 @@ def test_one_edit_in_decisions_code_changes_only_that_decision():
     ) == generate_decision_categories_file(cats, decs)
 
 
+def test_applying_decisions_code_keeps_empty_categories():
+    """Empty categories are not in the code tab, so Apply must not drop them."""
+    cats, decs = _wizard_state()
+    empty = new_category_record()
+    empty.update(cat_id="TAG_empty", loc_name="Empty", visible_when_empty=True)
+    cats = [empty, *cats]
+    code = generate_decisions_file(cats, decs)
+    assert "TAG_empty" not in code
+
+    new_cats, new_decs = apply_decisions_code(code, cats, decs)
+
+    assert [c["cat_id"] for c in new_cats] == ["TAG_empty", "TAG_category"]
+    assert generate_decision_categories_file(
+        new_cats, new_decs
+    ) == generate_decision_categories_file(cats, decs)
+
+
 @pytest.mark.parametrize("code", ["", "TAG_category = {", "add_namespace = tag"])
 def test_unusable_decisions_code_is_rejected(code):
     with pytest.raises(ValueError):

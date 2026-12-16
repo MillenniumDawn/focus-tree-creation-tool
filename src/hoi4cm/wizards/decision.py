@@ -245,7 +245,8 @@ def apply_decisions_code(raw, old_cats, old_decs):
     Decisions go through :func:`import_decision_record`, the file importer's
     parser. The decisions file holds no category fields, so a category that
     already exists keeps its record (uid, metadata, extras); a new one starts
-    from defaults. Decisions keep their localisation by ID. Returns
+    from defaults. Categories without decisions are not in the code and are
+    kept. Decisions keep their localisation by ID. Returns
     ``(cats, decs)``; raises ``ValueError`` for unusable code.
     """
     tokens = tokenize(raw)
@@ -274,6 +275,12 @@ def apply_decisions_code(raw, old_cats, old_decs):
         cats.append(cat)
         for dec_name, dec_inner, _ in find_blocks(cat_inner):
             decs.append(import_decision_record(dec_name, dec_inner, cat["uid"], loc))
+    # The code tab omits empty categories, so the user cannot have removed them.
+    in_code = {name for name, _, _ in category_blocks}
+    used_uids = {dec["cat_uid"] for dec in old_decs}
+    for index, cat in enumerate(old_cats):
+        if cat["cat_id"] not in in_code and cat["uid"] not in used_uids:
+            cats.insert(index, copy.deepcopy(cat))
     return cats, decs
 
 
