@@ -11,6 +11,9 @@ the version by hand. See `AGENTS.md`.
 - Save to Mod now refuses an event batch that holds the same new event ID
   twice, names the repeated IDs, and leaves the event, localisation and
   scripted localisation files untouched (#439).
+- Importing a focus tree with no matching localisation file no longer keeps the
+  previous tree's localisation file as the export target, so its new keys stop
+  landing in the other tree's file (#474).
 
 - Stop adding a default cost, AI weight and mission timeout to imported
   decisions that omit them. Explicit values, including zero, are kept.
