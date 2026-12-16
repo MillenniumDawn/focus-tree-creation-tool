@@ -8,6 +8,10 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Save to Mod now declares every event namespace the saved events use, once
+  each. Appending to an existing file adds only the namespaces it does not
+  declare yet (#440).
+
 - Apply edits on the decisions wizard's decisions code tab now reads the code
   the same way as importing a decisions file. Targeting, custom costs,
   inferred missions and unmodeled keys are kept, and categories keep their

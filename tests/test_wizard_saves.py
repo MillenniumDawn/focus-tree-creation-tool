@@ -10,6 +10,7 @@ import hoi4cm.core.logger as logmod
 import hoi4cm.wizards._saves as saves
 from hoi4cm.core.app_config import AppConfig
 from hoi4cm.mod.index import ModIndex
+from hoi4cm.wizards._generators import event_namespaces
 
 BOM = bytes((0xEF, 0xBB, 0xBF))
 SID = "TAG_my_spirit"
@@ -430,6 +431,57 @@ def test_event_render_failure_is_reported_and_leaves_the_file(tmp_path, mod):
 
     assert event_path.read_bytes() == events
     assert "Events file: cannot render" in errs
+
+
+def _save_batch(mod, root, event_path, eids):
+    return saves.save_events(
+        mod.index,
+        mod.config,
+        mod,
+        str(root),
+        str(event_path),
+        ns="alpha",
+        events=[SimpleNamespace(eid=eid) for eid in eids],
+        render_event=lambda ev: f"country_event = {{\n\tid = {ev.eid}\n}}",
+        render_yml=lambda: "",
+    )
+
+
+def _namespace_lines(text):
+    return [ln for ln in text.splitlines() if ln.startswith("add_namespace")]
+
+
+@pytest.mark.parametrize(
+    ("existing", "expected_added"),
+    [
+        (None, ["alpha", "beta"]),
+        (b"add_namespace = alpha\r\n", ["beta"]),
+        (b'add_namespace = alpha\r\nadd_namespace = "beta"\r\n', []),
+    ],
+)
+def test_event_save_declares_every_namespace_once(
+    tmp_path, mod, existing, expected_added
+):
+    root = tmp_path / "mod"
+    event_path = root / "events" / "alpha.txt"
+    if existing is not None:
+        event_path.parent.mkdir(parents=True)
+        event_path.write_bytes(existing)
+    eids = ["alpha.1", "beta.1", "alpha.2"]
+
+    _saved, _warnings, errs = _save_batch(mod, root, event_path, eids)
+
+    assert not errs
+    after = event_path.read_bytes()
+    if existing is not None:
+        assert after.startswith(existing)
+        assert b"\n" not in after.replace(b"\r\n", b"")
+    added = after[len(existing or b"") :].decode("utf-8")
+    assert _namespace_lines(added) == [f"add_namespace = {n}" for n in expected_added]
+    first_event = added.find("country_event")
+    assert all(added.find(f"= {n}") < first_event for n in expected_added)
+    declared = saves._declared_namespaces(after.decode("utf-8"))
+    assert declared == set(event_namespaces([SimpleNamespace(eid=e) for e in eids]))
 
 
 # ── dynamic modifiers ────────────────────────────────────────────────
