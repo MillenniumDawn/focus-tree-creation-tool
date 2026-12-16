@@ -11,6 +11,11 @@ the version by hand. See `AGENTS.md`.
 - Save to Mod now refuses an event batch that holds the same new event ID
   twice, names the repeated IDs, and leaves the event, localisation and
   scripted localisation files untouched (#439).
+
+- Applying scripted_loc edits in the decisions wizard now updates only the
+  `defined_text` blocks in the editor. Other definitions, comments and line
+  endings in the selected file are kept instead of being replaced (#422).
+
 - Importing a focus tree with no matching localisation file no longer keeps the
   previous tree's localisation file as the export target, so its new keys stop
   landing in the other tree's file (#474).
