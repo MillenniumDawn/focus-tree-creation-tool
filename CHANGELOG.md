@@ -8,9 +8,26 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
-- Stop reading quoted text as raw focus fields on import. A string containing
-  `completion_reward = {` or `available = {` no longer hides the real block
-  or supplies the wrong one (#435).
+- Save to Mod now refuses an event batch that holds the same new event ID
+  twice, names the repeated IDs, and leaves the event, localisation and
+  scripted localisation files untouched (#439).
+
+- Save to Mod now declares every event namespace the saved events use, once
+  each. Appending to an existing file adds only the namespaces it does not
+  declare yet (#440).
+
+- Apply edits on the decisions wizard's decisions code tab now reads the code
+  the same way as importing a decisions file. Targeting, custom costs,
+  inferred missions and unmodeled keys are kept, and categories keep their
+  icon, picture and other metadata (#426).
+
+- Applying scripted_loc edits in the decisions wizard now updates only the
+  `defined_text` blocks in the editor. Other definitions, comments and line
+  endings in the selected file are kept instead of being replaced (#422).
+
+- Importing a focus tree with no matching localisation file no longer keeps the
+  previous tree's localisation file as the export target, so its new keys stop
+  landing in the other tree's file (#474).
 
 - Stop adding a default cost, AI weight and mission timeout to imported
   decisions that omit them. Explicit values, including zero, are kept.
@@ -26,6 +43,10 @@ the version by hand. See `AGENTS.md`.
 
 - Import quoted and compact shared and joint focus references with their real
   IDs, and ignore ones that only appear inside quoted text or comments.
+
+- Stop reading quoted text as raw focus fields on import. A string containing
+  `completion_reward = {` or `available = {` no longer hides the real block
+  or supplies the wrong one (#435).
 
 - Reread a mod file when its cached scan result is damaged or has the wrong
   shape, instead of failing the mod scan.
