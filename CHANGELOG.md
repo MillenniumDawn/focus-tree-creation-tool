@@ -8,6 +8,27 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Save to Mod now refuses an event batch that holds the same new event ID
+  twice, names the repeated IDs, and leaves the event, localisation and
+  scripted localisation files untouched (#439).
+
+- Save to Mod now declares every event namespace the saved events use, once
+  each. Appending to an existing file adds only the namespaces it does not
+  declare yet (#440).
+
+- Apply edits on the decisions wizard's decisions code tab now reads the code
+  the same way as importing a decisions file. Targeting, custom costs,
+  inferred missions and unmodeled keys are kept, and categories keep their
+  icon, picture and other metadata (#426).
+
+- Applying scripted_loc edits in the decisions wizard now updates only the
+  `defined_text` blocks in the editor. Other definitions, comments and line
+  endings in the selected file are kept instead of being replaced (#422).
+
+- Importing a focus tree with no matching localisation file no longer keeps the
+  previous tree's localisation file as the export target, so its new keys stop
+  landing in the other tree's file (#474).
+
 - Keep every focus named in a multi-focus `mutually_exclusive` block on import.
   Unknown names are kept as unresolved links. Previously the whole block was
   dropped (#489).
