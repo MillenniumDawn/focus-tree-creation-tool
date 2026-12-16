@@ -8,6 +8,10 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Stop reading quoted text as raw focus fields on import. A string containing
+  `completion_reward = {` or `available = {` no longer hides the real block
+  or supplies the wrong one (#435).
+
 - Stop adding a default cost, AI weight and mission timeout to imported
   decisions that omit them. Explicit values, including zero, are kept.
 

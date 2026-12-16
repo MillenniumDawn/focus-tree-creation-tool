@@ -96,6 +96,24 @@ _RAW_KEYS = ("completion_reward", *_COND_KEYS, "joint_trigger")
 _RAW_KEY_RE = re.compile(rf"(?P<key>{'|'.join(_RAW_KEYS)})\s*=\s*\{{")
 
 
+_QUOTED_RE = re.compile(r'"[^"\n]*"?')
+
+
+def _blank_quoted(source):
+    """Blank text inside quotes, keeping the quotes and every offset.
+
+    Raw-key scans run on this so a string such as
+    `"completion_reward = { fake = yes }"` is never read as an assignment.
+    """
+
+    def blank(match):
+        text = match.group()
+        closed = len(text) > 1 and text.endswith('"')
+        return f'"{" " * (len(text) - 1 - closed)}' + ('"' if closed else "")
+
+    return _QUOTED_RE.sub(blank, source) if '"' in source else source
+
+
 def _dedent_raw_block(source, start, end, measure_source=None):
     """Return the block contents with their common tab indent removed."""
     lines = source[start + 1 : end].split("\n")
@@ -171,11 +189,12 @@ def extract_raw_block(source, key, cancelled=None, budget=None, raw_source=None)
     match the key. It defaults to ``source``.
     """
     raw_source = source if raw_source is None else raw_source
-    m = re.search(key + r"\s*=\s*\{", source)
+    scan_source = _blank_quoted(source)
+    m = re.search(key + r"\s*=\s*\{", scan_source)
     if not m:
         return ""
     start = m.end() - 1
-    end = _scan_brace(source, start, cancelled, budget)
+    end = _scan_brace(scan_source, start, cancelled, budget)
     if end is None or end >= len(source):
         return ""
     return _dedent_raw_block(raw_source, start, end, measure_source=source)
@@ -193,12 +212,13 @@ def _extract_raw_key_blocks(source, cancelled=None, budget=None, raw_source=None
     """
     raw_source = source if raw_source is None else raw_source
     found = {}
-    for match in _RAW_KEY_RE.finditer(source):
+    scan_source = _blank_quoted(source)
+    for match in _RAW_KEY_RE.finditer(scan_source):
         key = match.group("key")
         if key in found:  # first hit wins, as a per-key ``re.search`` would
             continue
         start = match.end() - 1
-        end = _scan_brace(source, start, cancelled, budget)
+        end = _scan_brace(scan_source, start, cancelled, budget)
         if end is None:
             break
         found[key] = (
