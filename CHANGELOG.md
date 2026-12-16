@@ -11,6 +11,9 @@ the version by hand. See `AGENTS.md`.
 - Save to Mod now declares every event namespace the saved events use, once
   each. Appending to an existing file adds only the namespaces it does not
   declare yet (#440).
+- Importing a focus tree with no matching localisation file no longer keeps the
+  previous tree's localisation file as the export target, so its new keys stop
+  landing in the other tree's file (#474).
 
 - Stop adding a default cost, AI weight and mission timeout to imported
   decisions that omit them. Explicit values, including zero, are kept.

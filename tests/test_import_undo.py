@@ -8,6 +8,7 @@ from unittest.mock import Mock
 import hoi4_content_maker as m
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.editor.extra_tree_undo import ExtraTreeUndoHistory
+from hoi4cm.focus_tree.loc import LocTarget
 from hoi4cm.mod.index import ModIndex
 from hoi4cm.models import Focus, FocusDocument
 
@@ -359,3 +360,40 @@ def test_export_after_import_undo_writes_restored_file_and_spares_import(
     assert plan is not None
     assert plan.focus_path == str(b_path)
     assert plan.loc_path == str(_b_loc)
+
+
+def test_import_without_loc_match_drops_previous_loc_target(tmp_path, monkeypatch):
+    """Issue #474: B with no loc match must not export into A's loc file."""
+    app, a_path, b_path, old_loc, b_loc = _a_to_b_app(tmp_path, monkeypatch)
+    b_loc.unlink()
+    monkeypatch.setattr(m, "detect_loc_file", lambda *_a, **_k: "")
+    app.app_config = SimpleNamespace(
+        loc_language="english", loc_target=LocTarget("english")
+    )
+    old_loc_before = old_loc.read_bytes()
+
+    m.App._import_txt(cast(m.App, app))
+
+    assert app.edit_focus_file == str(b_path)
+    assert app.edit_loc_file == ""
+    plan = app._make_main_export_plan(
+        list(app.focuses.values()),
+        dict(app.focuses),
+        m.build_focus_name_lookup(app.focuses.values()),
+        show_dialog=False,
+    )
+    assert plan is not None
+    assert plan.loc_path != str(old_loc)
+
+    m.App._export(cast(m.App, app), show_dialog=False)
+
+    assert old_loc.read_bytes() == old_loc_before
+    assert "NEW_alpha" in Path(plan.loc_path).read_text(encoding="utf-8-sig")
+
+    app._undo()
+    assert app.edit_focus_file == str(a_path)
+    assert app.edit_loc_file == str(old_loc)
+
+    app._redo()
+    assert app.edit_focus_file == str(b_path)
+    assert app.edit_loc_file == ""
