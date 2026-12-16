@@ -8,6 +8,11 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Apply edits on the decisions wizard's decisions code tab now reads the code
+  the same way as importing a decisions file. Targeting, custom costs,
+  inferred missions and unmodeled keys are kept, and categories keep their
+  icon, picture and other metadata (#426).
+
 - Stop adding a default cost, AI weight and mission timeout to imported
   decisions that omit them. Explicit values, including zero, are kept.
 

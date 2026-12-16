@@ -14,6 +14,7 @@ from hoi4cm.wizards._generators import (
     generate_decisions_file,
 )
 from hoi4cm.wizards.decision import (
+    apply_decisions_code,
     import_decision_record,
     new_category_record,
     new_decision_record,
@@ -271,3 +272,91 @@ def test_quoted_target_tokens_keep_their_quotes():
     assert imported["targets"] == '"TAG GER" ITA'
     block = generate_decision_block(imported, targeted="country")
     assert 'targets = { "TAG GER" ITA }' in block
+
+
+_MISSION = """
+	is_mission = yes
+	days_mission_timeout = 60
+	selectable_mission = yes
+	state_target = yes
+	target_trigger = { FROM = { is_owned_by = ROOT } }
+	custom_cost_trigger = { has_army_experience > 10 }
+	custom_cost_text = TAG_cost_text
+	ai_hint_pp_cost = 25
+	activation = { always = yes }
+	timeout_effect = { add_political_power = 10 }
+	unmodeled_assignment = yes
+"""
+
+_CATEGORY = """
+	icon = GFX_decision_category_tag
+	picture = GFX_decision_cat_picture_tag
+	priority = 50
+	allowed = { original_tag = TAG }
+	category_extra_key = { keep = yes }
+"""
+
+
+def _wizard_state():
+    from hoi4cm.wizards import _generators
+
+    cat = new_category_record()
+    cat.update(
+        cat_id="TAG_category",
+        loc_name="Category",
+        icon="GFX_decision_category_tag",
+        picture="GFX_decision_cat_picture_tag",
+        priority="50",
+        allowed="original_tag = TAG",
+        _extras=_generators.capture_decision_extras(
+            _CATEGORY, _generators._DECISION_CATEGORY_MODELED_KEYS
+        ),
+    )
+    loc = {"TAG_mission": "Mission", "TAG_plain": "Plain", "TAG_plain_desc": "Desc"}
+    mission = import_decision_record("TAG_mission", _MISSION, cat["uid"], loc)
+    plain = import_decision_record("TAG_plain", "cost = 50", cat["uid"], loc)
+    return [cat], [mission, plain]
+
+
+def test_applying_unchanged_decisions_code_keeps_every_export():
+    """Issue #426: Apply Code on generated text must not reset behavior."""
+    cats, decs = _wizard_state()
+    code = generate_decisions_file(cats, decs)
+
+    new_cats, new_decs = apply_decisions_code(code, cats, decs)
+
+    assert generate_decisions_file(new_cats, new_decs) == code
+    assert generate_decision_categories_file(
+        new_cats, new_decs
+    ) == generate_decision_categories_file(cats, decs)
+    mission = new_decs[0]
+    assert mission["cost_type"] == "custom"
+    assert mission["targeted"] == "state"
+    assert mission["is_mission"] is True
+    assert "unmodeled_assignment = yes" in code
+    assert [d["loc_name"] for d in new_decs] == ["Mission", "Plain"]
+    assert new_decs[1]["loc_desc"] == "Desc"
+    assert new_cats[0]["uid"] == cats[0]["uid"]
+    assert new_cats[0] is not cats[0]
+
+
+def test_one_edit_in_decisions_code_changes_only_that_decision():
+    cats, decs = _wizard_state()
+    code = generate_decisions_file(cats, decs)
+    assert code.count("cost = 50") == 1
+
+    new_cats, new_decs = apply_decisions_code(
+        code.replace("cost = 50", "cost = 75"), cats, decs
+    )
+
+    assert new_decs[1]["cost"] == "75"
+    assert generate_decision_block(new_decs[0]) == generate_decision_block(decs[0])
+    assert generate_decision_categories_file(
+        new_cats, new_decs
+    ) == generate_decision_categories_file(cats, decs)
+
+
+@pytest.mark.parametrize("code", ["", "TAG_category = {", "add_namespace = tag"])
+def test_unusable_decisions_code_is_rejected(code):
+    with pytest.raises(ValueError):
+        apply_decisions_code(code, [], [])
