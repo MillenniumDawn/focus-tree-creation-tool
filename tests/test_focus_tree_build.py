@@ -439,3 +439,34 @@ def test_nonfinite_scalar_ai_will_do_exports_the_fallback(literal):
     parsed = parse_focus_tree(_tree_with_ai(f"ai_will_do = {literal}"), "/tmp/ai.txt")
     text = _export_ai_tree(parsed, build_focuses(parsed, tree_idx=1))
     assert "ai_will_do = {\n\t\t\tbase = 1\n\t\t}" in text
+
+
+def test_multi_focus_mutually_exclusive_block_round_trips():
+    src = """focus_tree = {
+        id = MUTEX_tree
+        focus = { id = M_a x = 0 y = 0
+            mutually_exclusive = { focus = M_b focus = OTHER_tree focus = M_gone }
+        }
+        focus = { id = M_b x = 1 y = 0 }
+    }"""
+    context = BuildContext()
+    other = Focus(id=90)
+    other.name = "OTHER_tree"
+    context.add_focuses([other])
+    parsed = parse_focus_tree(src, "/tmp/mutex.txt")
+    focuses = build_focuses(parsed, tree_idx=1, context=context)
+    a = _by_name(focuses)["M_a"]
+    b = _by_name(focuses)["M_b"]
+
+    assert a.mutex == [b.id, other.id]
+    assert a._unresolved_mutex == ["M_gone"]
+
+    lookup = {f.id: f for f in [*focuses, other]}
+    text = export_focus_tree(
+        focuses,
+        _info(parsed, "shared"),
+        focus_lookup=lookup,
+        effect_renderer=raw_block_renderer,
+    )
+    for name in ("M_b", "OTHER_tree", "M_gone"):
+        assert f"mutually_exclusive = {{ focus = {name} }}" in text

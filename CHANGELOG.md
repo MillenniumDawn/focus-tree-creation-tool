@@ -8,6 +8,10 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Keep every focus named in a multi-focus `mutually_exclusive` block on import.
+  Unknown names are kept as unresolved links. Previously the whole block was
+  dropped (#489).
+
 - Stop adding a default cost, AI weight and mission timeout to imported
   decisions that omit them. Explicit values, including zero, are kept.
 

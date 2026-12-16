@@ -447,13 +447,18 @@ def build_focuses(
         for mblock in mutex:
             if not isinstance(mblock, dict):
                 continue
-            mf = mblock.get("focus", "")
-            if isinstance(mf, str) and mf in all_name_to_id:
-                mid = all_name_to_id[mf]
-                if mid not in f.mutex:
-                    f.mutex.append(mid)
-            elif isinstance(mf, str):
-                f._unresolved_mutex.append(mf)
+            mf = mblock.get("focus", [])
+            if isinstance(mf, str):
+                mf = [mf]
+            for mname in mf:
+                if not isinstance(mname, str):
+                    continue
+                if mname in all_name_to_id:
+                    mid = all_name_to_id[mname]
+                    if mid not in f.mutex:
+                        f.mutex.append(mid)
+                else:
+                    f._unresolved_mutex.append(mname)
 
     if register_focuses:
         context.add_focuses(new_focuses)
