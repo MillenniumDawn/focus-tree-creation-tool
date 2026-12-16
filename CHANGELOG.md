@@ -8,6 +8,10 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Save to Mod now refuses an event batch that holds the same new event ID
+  twice, names the repeated IDs, and leaves the event, localisation and
+  scripted localisation files untouched (#439).
+
 - Save to Mod now declares every event namespace the saved events use, once
   each. Appending to an existing file adds only the namespaces it does not
   declare yet (#440).
