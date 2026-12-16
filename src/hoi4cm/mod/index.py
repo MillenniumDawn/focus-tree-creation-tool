@@ -299,6 +299,7 @@ class ModIndex:
             ),
             read_text=self._read,
             cancelled=cancelled,
+            use_cache=settings.use_cache,
         )
         self.sprites.update(maps.sprites)
         self.idea_sprites.update(maps.idea_sprites)

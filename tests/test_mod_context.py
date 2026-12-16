@@ -832,6 +832,40 @@ def test_scan_with_cache_disabled_matches(mod_index, tmp_path):
     assert {"A1", "A2"} <= set(mod_index.focus_ids)
 
 
+def test_graphics_scan_with_cache_disabled_creates_no_database(mod_index, mod_tree):
+    mod_index.use_cache = False
+    mod_index.scan(str(mod_tree))
+    image = mod_tree / "gfx" / "interface" / "goals" / "USA_first_focus.dds"
+    image.write_bytes(b"changed")
+    mod_index.note_file_written(str(image))
+    mod_index.graphics_catalog.flush_cache()
+
+    assert "GFX_focus_USA_first_focus" in mod_index.sprites
+    assert not os.path.exists(os.path.join(scan_cache_mod.STATE_DIR, "scan_cache"))
+
+
+def test_graphics_scan_skips_database_when_restriction_fails(
+    mod_index, mod_tree, monkeypatch
+):
+    opened = []
+
+    def fail(path):
+        raise PermissionError(path)
+
+    def record_connect(*args, **kwargs):
+        opened.append(args)
+        raise sqlite3.OperationalError("must not open")
+
+    monkeypatch.setattr("hoi4cm.mod.workspace_cache.restrict_directory", fail)
+    monkeypatch.setattr(scan_cache_mod, "restrict_directory", fail)
+    monkeypatch.setattr(sqlite3, "connect", record_connect)
+    mod_index.scan(str(mod_tree))
+    mod_index.graphics_catalog.flush_cache()
+
+    assert "GFX_focus_USA_first_focus" in mod_index.sprites
+    assert not opened
+
+
 # ── GFX unification characterization ──────────────────────────────────────
 #
 # These pin down the exact merge/precedence rules of the three gfx scanners

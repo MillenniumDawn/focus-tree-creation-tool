@@ -7,6 +7,7 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 from hoi4cm.core.logger import get_logger
+from hoi4cm.mod._cache_permissions import restrict_directory
 
 _log = get_logger("workspace_cache")
 
@@ -87,7 +88,9 @@ class WorkspaceCache:
             connection.close()
 
     def _connect(self) -> sqlite3.Connection:
-        self._database_path.parent.mkdir(parents=True, exist_ok=True)
+        self._database_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # Raises OSError before any connection opens, so callers see a cache miss.
+        restrict_directory(str(self._database_path.parent))
         connection = sqlite3.connect(self._database_path)
         connection.execute(_SCHEMA)
         return connection

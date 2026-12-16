@@ -8,6 +8,10 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Turning off the scan cache now also stops the graphics catalog from reading or
+  writing its SQLite snapshot, and the snapshot is skipped when the cache
+  folder cannot be made private. Graphics scanning still works from memory (#450).
+
 - Stop adding a default cost, AI weight and mission timeout to imported
   decisions that omit them. Explicit values, including zero, are kept.
 
