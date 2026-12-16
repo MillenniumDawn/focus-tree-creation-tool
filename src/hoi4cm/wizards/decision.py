@@ -240,6 +240,51 @@ def import_decision_record(dec_name, dec_inner, cat_uid, loc):
     return d
 
 
+def apply_decisions_code(raw, old_cats, old_decs):
+    """Re-import edited decisions-file code against the current wizard records.
+
+    Decisions go through :func:`import_decision_record`, the file importer's
+    parser. The decisions file holds no category fields, so a category that
+    already exists keeps its record (uid, metadata, extras); a new one starts
+    from defaults. Categories without decisions are not in the code and are
+    kept. Decisions keep their localisation by ID. Returns
+    ``(cats, decs)``; raises ``ValueError`` for unusable code.
+    """
+    tokens = tokenize(raw)
+    if tokens.count("{") != tokens.count("}"):
+        raise ValueError("unbalanced braces in decisions text")
+    category_blocks = [
+        block
+        for block in find_blocks(raw)
+        if block[0] not in ("add_namespace", "namespace")
+    ]
+    if not category_blocks:
+        raise ValueError("no decision blocks found")
+    old_by_id = {cat["cat_id"]: cat for cat in old_cats}
+    loc = {}
+    for dec in old_decs:
+        loc[dec["dec_id"]] = dec["loc_name"]
+        loc[dec["dec_id"] + "_desc"] = dec["loc_desc"]
+    cats = []
+    decs = []
+    for cat_name, cat_inner, _ in category_blocks:
+        if cat_name in old_by_id:
+            cat = copy.deepcopy(old_by_id[cat_name])
+        else:
+            cat = new_category_record()
+            cat.update(cat_id=cat_name, loc_name=cat_name)
+        cats.append(cat)
+        for dec_name, dec_inner, _ in find_blocks(cat_inner):
+            decs.append(import_decision_record(dec_name, dec_inner, cat["uid"], loc))
+    # The code tab omits empty categories, so the user cannot have removed them.
+    in_code = {name for name, _, _ in category_blocks}
+    used_uids = {dec["cat_uid"] for dec in old_decs}
+    for index, cat in enumerate(old_cats):
+        if cat["cat_id"] not in in_code and cat["uid"] not in used_uids:
+            cats.insert(index, copy.deepcopy(cat))
+    return cats, decs
+
+
 def collect_decision_state(evars, dec=None):
     """Collect decision render knobs from widget vars.
 
@@ -4218,151 +4263,14 @@ def open_decision_wizard(app):
                     )
                 return
 
-            # ── Parse the raw decisions text directly (no monkeypatch) ──────
-            def _get_block2(text, key):
-                inner = extract_named_block(text, key)
-                return inner.strip() if inner is not None else None
-
-            def _get_value2(text, key):
-                m = re.search(rf"\b{re.escape(key)}\s*=\s*([^\s{{}}#\n]+)", text)
-                return m.group(1).strip() if m else None
-
-            def _get_yn2(text, key):
-                v = _get_value2(text, key)
-                return v == "yes" if v else None
-
             _snapshot()
             old_cats = list(dm_cats)
             old_decs = list(dm_decs)
-            imported = 0
             try:
-                tokens = tokenize(raw)
-                if tokens.count("{") != tokens.count("}"):
-                    raise ValueError("unbalanced braces in decisions text")
-                decision_blocks = [
-                    block
-                    for block in find_blocks(raw)
-                    if block[0] not in ("add_namespace", "namespace")
-                ]
-                if not decision_blocks:
-                    raise ValueError("no decision blocks found")
-                dm_cats.clear()
-                dm_decs.clear()
-                for cat_name, cat_inner, _ in decision_blocks:
-                    c = new_category_record()
-                    c["cat_id"] = cat_name
-                    c["loc_name"] = cat_name  # preserve existing loc name if we can
-                    # try to keep existing loc_name if cat already existed
-                    existing_cat = next(
-                        (ec for ec in old_cats if ec["cat_id"] == cat_name), None
-                    )
-                    if existing_cat:
-                        c["loc_name"] = existing_cat["loc_name"]
-                        c["loc_desc"] = existing_cat["loc_desc"]
-                    for _fld, _key in [
-                        ("icon", "icon"),
-                        ("picture", "picture"),
-                        ("scripted_gui", "scripted_gui"),
-                    ]:
-                        v = _get_value2(cat_inner, _key)
-                        if v:
-                            c[_fld] = v
-                    for _fld, _key in [
-                        ("allowed", "allowed"),
-                        ("visible", "visible"),
-                        ("highlight_states", "highlight_states"),
-                        ("map_trigger", "target_root_trigger"),
-                    ]:
-                        v = _get_block2(cat_inner, _key)
-                        if v is not None:
-                            c[_fld] = v
-                    pv = _get_value2(cat_inner, "priority")
-                    if pv:
-                        c["priority"] = pv
-                    if _get_yn2(cat_inner, "visible_when_empty"):
-                        c["visible_when_empty"] = True
-                    oma = _get_block2(cat_inner, "on_map_area")
-                    if oma is not None:
-                        c["on_map_area"] = True
-                        sv = _get_value2(oma, "state")
-                        c["map_state"] = sv or ""
-                        nv = _get_value2(oma, "name")
-                        c["map_name"] = nv or ""
-                        zv = _get_value2(oma, "zoom")
-                        c["map_zoom"] = zv or "850"
-                    dm_cats.append(c)
-
-                    for dec_name, dec_inner, _ in find_blocks(cat_inner):
-                        d = new_decision_record(c["uid"])
-                        d["dec_id"] = dec_name
-                        d["loc_name"] = dec_name
-                        existing_dec = next(
-                            (ed for ed in old_decs if ed["dec_id"] == dec_name), None
-                        )
-                        if existing_dec:
-                            d["loc_name"] = existing_dec["loc_name"]
-                            d["loc_desc"] = existing_dec["loc_desc"]
-                        sv_map = {
-                            "cost": "cost",
-                            "days_remove": "days_remove",
-                            "days_re_enable": "days_re_enable",
-                            "priority": "priority",
-                            "icon": "icon",
-                            "mission_timeout": "days_mission_timeout",
-                            "target_array": "target_array",
-                        }
-                        for dkey, hkey in sv_map.items():
-                            v = _get_value2(dec_inner, hkey or dkey)
-                            if v and dkey in d:
-                                d[dkey] = v
-                        iv = _get_value2(dec_inner, "icon")
-                        if iv:
-                            d["icon"] = iv
-                        for _fld, _key in [
-                            ("allowed", "allowed"),
-                            ("visible", "visible"),
-                            ("available", "available"),
-                            ("complete_effect", "complete_effect"),
-                            ("remove_effect", "remove_effect"),
-                            ("cancel_effect", "cancel_effect"),
-                            ("cancel_trigger", "cancel_trigger"),
-                            ("modifier", "modifier"),
-                            ("remove_trigger", "remove_trigger"),
-                            ("timeout_effect", "timeout_effect"),
-                            ("activation", "activation"),
-                            ("highlight_states", "highlight_states"),
-                            ("target_trigger", "target_trigger"),
-                            ("target_root_trigger", "target_root_trigger"),
-                            ("targets", "targets"),
-                            ("target_array", "target_array"),
-                            ("ai_will_do", "ai_will_do"),
-                        ]:
-                            v = _get_block2(dec_inner, _key)
-                            if v is not None:
-                                d[_fld] = v
-                        for _fld, _key in [
-                            ("fire_only_once", "fire_only_once"),
-                            ("fixed_random_seed", "fixed_random_seed"),
-                            ("is_mission", "is_mission"),
-                            ("selectable_mission", "selectable_mission"),
-                            ("is_good", "is_good"),
-                            ("cancel_if_not_visible", "cancel_if_not_visible"),
-                            ("targets_dynamic", "targets_dynamic"),
-                            ("target_non_existing", "target_non_existing"),
-                        ]:
-                            yn = _get_yn2(dec_inner, _key)
-                            if yn is not None:
-                                d[_fld] = yn
-                        ct = _get_value2(dec_inner, "days_remove")
-                        if ct:
-                            d["days_remove"] = ct
-                        d["cost_type"] = "pp"
-                        cst = _get_value2(dec_inner, "cost")
-                        if cst:
-                            d["cost"] = cst
-                        dm_decs.append(d)
-                        imported += 1
-
+                new_cats, new_decs = apply_decisions_code(raw, old_cats, old_decs)
+                dm_cats[:] = new_cats
+                dm_decs[:] = new_decs
+                imported = len(new_decs)
                 _dedup_cats()
                 _rebuild_tree()
                 _rebuild_editor()
