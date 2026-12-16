@@ -21,7 +21,10 @@ from hoi4cm.core import (
 from hoi4cm.core.paths import separate_line_append
 from hoi4cm.mod import append_sprite_types, find_loc_files, notifying_workspace_files
 from hoi4cm.script.syntax import match_brace
-from hoi4cm.wizards._generators import build_event_scripted_loc_blocks
+from hoi4cm.wizards._generators import (
+    build_event_scripted_loc_blocks,
+    event_namespaces,
+)
 
 # Accepts both the modern `key: "value"` form and the legacy `key:0 "value"` form.
 _LOC_KEY = re.compile(r'\s+(\S+?)(?::\d+)?\s*[=:]?\s*"')
@@ -81,6 +84,48 @@ def _event_definition_ids(source):
             if tokens[i + 1] == "=" and value not in ("{", "}", "="):
                 ids.add(value[1:-1] if value.startswith('"') else value)
     return ids
+
+
+def _duplicate_ids(ids):
+    """IDs that occur more than once, each listed once in first-repeat order."""
+    seen = set()
+    duplicates = {}
+    for value in ids:
+        if value in seen:
+            duplicates[value] = None
+        seen.add(value)
+    return list(duplicates)
+
+
+def _append_banner(encoding):
+    """The appended-content banner, plain ASCII if ``encoding`` lacks box chars."""
+    banner = "# ── Appended by HOI4 Content Maker " "─────────────────────────────────"
+    try:
+        banner.encode(encoding)
+    except UnicodeEncodeError:
+        return "# Appended by HOI4 Content Maker"
+    return banner
+
+
+def _declared_namespaces(source):
+    """Collect namespaces declared by top-level ``add_namespace`` lines."""
+    tokens = _event_tokens(source)
+    declared = set()
+    depth = 0
+    for i, token in enumerate(tokens):
+        if token == "{":
+            depth += 1
+        elif token == "}":
+            depth -= 1
+        elif (
+            depth == 0
+            and token == "add_namespace"
+            and i + 2 < len(tokens)
+            and tokens[i + 1] == "="
+        ):
+            value = tokens[i + 2]
+            declared.add(value[1:-1] if value.startswith('"') else value)
+    return declared
 
 
 def _read_existing_file_with_encoding(path):
@@ -293,6 +338,10 @@ def save_events(
     handling, so a failed render is reported instead of raised. Returns
     ``(saved, warnings, errs)`` for ``format_save_summary``.
     """
+    duplicates = _duplicate_ids(ev.eid for ev in events)
+    if duplicates:
+        return [], [], ["Events: duplicate IDs in this batch: " + ", ".join(duplicates)]
+
     saved = []
     errs = []
     warnings = []
@@ -315,6 +364,7 @@ def save_events(
     try:
         os.makedirs(os.path.dirname(ev_file), exist_ok=True)
         existing_ids = set()
+        declared = set()
         file_exists = os.path.isfile(ev_file)
         if selected_event and not file_exists:
             raise OSError("selected events file no longer exists")
@@ -324,6 +374,7 @@ def save_events(
             if raw is None or event_encoding is None:
                 raise OSError("events file could not be read")
             existing_ids = _event_definition_ids(raw)
+            declared = _declared_namespaces(raw)
 
         to_append = [ev for ev in events if ev.eid not in existing_ids]
         skipped = [ev.eid for ev in events if ev.eid in existing_ids]
@@ -332,21 +383,14 @@ def save_events(
 
         if to_append:
             lines = []
+            missing_ns = [n for n in event_namespaces(to_append) if n not in declared]
             if not file_exists:
-                # Brand-new file — write namespace header first
-                lines.append(f"add_namespace = {ns}")
+                lines.extend(f"add_namespace = {n}" for n in missing_ns)
                 lines.append("")
             else:
                 lines.append("")
-                banner = (
-                    "# ── Appended by HOI4 Content Maker "
-                    "─────────────────────────────────"
-                )
-                try:
-                    banner.encode(event_encoding)
-                except UnicodeEncodeError:
-                    banner = "# Appended by HOI4 Content Maker"
-                lines.append(banner)
+                lines.append(_append_banner(event_encoding))
+                lines.extend(f"add_namespace = {n}" for n in missing_ns)
             for ev in to_append:
                 lines.append("")
                 lines.append(render_event(ev))

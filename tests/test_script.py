@@ -1,7 +1,14 @@
 """Tests for hoi4cm.script marshalling helpers."""
 
+from hoi4cm.core.paths import convert_newlines, newline_style
 from hoi4cm.mod.workspace_files import WorkspaceFiles
-from hoi4cm.script import append_scripted_loc, dict_to_raw, normalize_effect_fields
+from hoi4cm.script import (
+    append_scripted_loc,
+    dict_to_raw,
+    merge_defined_text,
+    normalize_effect_fields,
+)
+from hoi4cm.wizards._generators import generate_decision_scripted_loc
 
 
 def test_dict_to_raw_handles_bools_and_nested_dicts():
@@ -179,3 +186,49 @@ def test_append_scripted_loc_reports_errors(tmp_path, monkeypatch):
     assert errs
     assert "Scripted Loc" in errs[0]
     assert sloc.read_text(encoding="utf-8") == "old\n"
+
+
+_TWO_CATEGORIES = (
+    "# Hand-written header\r\n"
+    "defined_text = {\r\n"
+    "\tname = GET_cat_a_name\r\n"
+    "\ttext = {\r\n"
+    "\t\tlocalization_key = cat_a\r\n"
+    "\t}\r\n"
+    "}\r\n"
+    "\r\n"
+    "# Category B stays as written\r\n"
+    "defined_text = {\r\n"
+    '\tname = "GET_cat_b_name"\r\n'
+    "\ttext = { trigger = { tag = TST } localization_key = cat_b_tst }\r\n"
+    "\ttext = { localization_key = cat_b }\r\n"
+    "}\r\n"
+)
+
+
+def test_merge_defined_text_keeps_categories_missing_from_the_wizard():
+    """Issue #422: applying one category's preview must not drop another."""
+    cats = [{"uid": 1, "cat_id": "cat_a", "loc_desc": "About A"}]
+    decs = [{"cat_uid": 1, "dec_id": "dec_a", "loc_desc": ""}]
+    edited = generate_decision_scripted_loc(cats, decs).replace(
+        "localization_key = cat_a\n", "localization_key = cat_a_edited\n"
+    )
+
+    merged = convert_newlines(
+        merge_defined_text(_TWO_CATEGORIES, edited), newline_style(_TWO_CATEGORIES)
+    )
+
+    b_start = _TWO_CATEGORIES.index("# Category B")
+    b_end = _TWO_CATEGORIES.index("}\r\n", _TWO_CATEGORIES.index("cat_b }")) + 3
+    assert _TWO_CATEGORIES[b_start:b_end] in merged
+    assert merged.startswith("# Hand-written header\r\ndefined_text = {\r\n")
+    assert "localization_key = cat_a_edited\r\n" in merged
+    assert "localization_key = cat_a\r\n" not in merged
+    for name in ("GET_cat_a_name", "GET_cat_a_desc", "GET_dec_a_name"):
+        assert merged.count(f"name = {name}\r\n") == 1
+    assert "FILE: common/scripted_localisation" not in merged
+    assert "\n" not in merged.replace("\r\n", "")
+
+
+def test_merge_defined_text_without_changes_keeps_the_file():
+    assert merge_defined_text(_TWO_CATEGORIES, _TWO_CATEGORIES) == _TWO_CATEGORIES
