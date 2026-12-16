@@ -4573,8 +4573,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             # Capture the old export targets before assigning the new ones.
             self._push_undo("import tree", document_state=True)
             self.edit_focus_file = path
-            if detected_loc_path:
-                self.edit_loc_file = detected_loc_path
+            # An unmatched tree must not inherit the previous tree's loc file.
+            self.edit_loc_file = detected_loc_path
 
             # clear existing
             # Clear canvas; _items refs are gone since we cv.delete('all')
