@@ -30,6 +30,7 @@ __all__ = [
     "find_blocks",
     "mask_comments",
     "match_brace",
+    "merge_defined_text",
     "normalize_effect_fields",
     "parse_block",
     "parse_script",
@@ -210,3 +211,47 @@ def append_scripted_loc(
             saved.append(rel + f"  (+{len(new_blocks)} scripted_loc blocks)")
     except (OSError, ValueError, TypeError, RuntimeError) as exc:
         errs.append("Scripted Loc: " + str(exc))
+
+
+_DEFINED_TEXT_NAME = re.compile(r'\bname\s*=\s*"?([^\s"{}#]+)')
+
+
+def _defined_text_blocks(source):
+    """Yield ``(name, start, end)`` for each top-level named ``defined_text``.
+
+    ``start`` and ``end`` bound the block from its key to its closing brace.
+    """
+    position = 0
+    for key, inner, raw in find_blocks(source):
+        start = source.index(raw, position) + len(raw) - len(raw.lstrip())
+        position = start + len(raw.lstrip())
+        match = _DEFINED_TEXT_NAME.search(mask_comments(inner))
+        if key == "defined_text" and match:
+            yield match.group(1), start, position
+
+
+def merge_defined_text(existing, edited):
+    """Apply the ``defined_text`` blocks of ``edited`` to ``existing``.
+
+    A block whose name is already defined replaces that definition in place;
+    other blocks are appended. Everything else in ``existing`` (other
+    definitions, comments, spacing) is kept as it is.
+    """
+    spans = {}
+    for name, start, end in _defined_text_blocks(existing):
+        spans.setdefault(name, (start, end))
+    replacements = []
+    appended = []
+    for name, start, end in _defined_text_blocks(edited):
+        block = edited[start:end]
+        if name in spans:
+            replacements.append((*spans.pop(name), block))
+        else:
+            appended.append(block)
+    merged = existing
+    for start, end, block in sorted(replacements, reverse=True):
+        merged = merged[:start] + block + merged[end:]
+    if appended:
+        merged = merged.rstrip("\n") + ("\n\n" if merged.strip() else "")
+        merged += "\n\n".join(appended) + "\n"
+    return merged
