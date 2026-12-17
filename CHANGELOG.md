@@ -25,6 +25,10 @@ the version by hand. See `AGENTS.md`.
   `defined_text` blocks in the editor. Other definitions, comments and line
   endings in the selected file are kept instead of being replaced (#422).
 
+- The decisions wizard's Delete, Undo and Duplicate shortcuts now work only
+  inside the wizard window, leave text fields to their normal editing keys,
+  and no longer stay active after the window closes (#445).
+
 - Importing a focus tree with no matching localisation file no longer keeps the
   previous tree's localisation file as the export target, so its new keys stop
   landing in the other tree's file (#474).

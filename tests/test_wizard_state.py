@@ -11,6 +11,7 @@ from hoi4cm.wizards.decision import (
     DECISION_UNDO_LIMIT,
     dedup_decision_state,
     push_decision_undo,
+    record_shortcut_applies,
     restore_decision_autosave,
     restore_decision_state,
     serialize_decision_state,
@@ -213,6 +214,26 @@ def test_decision_dedup_is_non_mutating_and_keeps_same_cat_id():
     assert unique_cats[0] is cats[0]
     assert [dec["uid"] for dec in kept_decs] == ["d1"]
     assert len(cats) == 3 and len(decs) == 2
+
+
+@pytest.mark.parametrize(
+    ("widget_class", "applies"),
+    [
+        ("Entry", False),
+        ("Text", False),
+        ("Spinbox", False),
+        ("TEntry", False),
+        ("TCombobox", False),
+        ("TSpinbox", False),
+        ("Toplevel", True),
+        ("Canvas", True),
+        ("Button", True),
+        ("Listbox", True),
+        ("", True),
+    ],
+)
+def test_record_shortcuts_yield_to_text_editing_widgets(widget_class, applies):
+    assert record_shortcut_applies(widget_class) is applies
 
 
 # Event autosave helpers
