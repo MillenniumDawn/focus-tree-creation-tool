@@ -59,6 +59,10 @@ the version by hand. See `AGENTS.md`.
   spirit modifier on close, and ignore a damaged save instead of half-filling
   the form.
 
+- Keep spirits listed in idea suggestions and the National Spirit browser when
+  an ideas file holds more than one `ideas` block or repeats a slot, such as
+  after saving a spirit into a slot the file did not have yet (#449).
+
 - Ask to save, discard or cancel before the character editor replaces or closes
   a file with unsaved changes. A cancelled or failed save keeps the file open.
 

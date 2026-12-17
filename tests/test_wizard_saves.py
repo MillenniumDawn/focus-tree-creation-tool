@@ -9,7 +9,9 @@ import pytest
 import hoi4cm.core.logger as logmod
 import hoi4cm.wizards._saves as saves
 from hoi4cm.core.app_config import AppConfig
-from hoi4cm.mod.index import ModIndex
+from hoi4cm.mod.index import ModIndex, ScanSettings
+from hoi4cm.script.ideas import find_idea_block, iter_idea_blocks
+from hoi4cm.script.syntax import parse_script
 from hoi4cm.wizards._generators import event_namespaces
 
 BOM = bytes((0xEF, 0xBB, 0xBF))
@@ -254,6 +256,50 @@ def test_spirit_appends_the_whole_block_when_the_slot_is_missing(tmp_path, mod):
     assert ideas_path.read_bytes() == (
         ideas_before + b"\n\n" + SPIRIT_BLOCK.encode() + b"\n"
     )
+
+
+def test_spirit_in_a_missing_slot_stays_listed_after_notification_and_rescan(
+    tmp_path, mod
+):
+    root, ideas_path, _loc_path = _spirit_files(
+        tmp_path,
+        mod,
+        b"ideas = {\n\tcountry = {\n\t\tOTHER_spirit = { cost = 10 }\n\t}\n}\n",
+        b"l_english:\n",
+    )
+    scan = ScanSettings(use_cache=False)
+    mod.index.scan(str(root), scan)
+    assert mod.index.idea_ids == ["OTHER_spirit"]
+    hidden_block = SPIRIT_BLOCK.replace("country", "hidden")
+
+    _saved, _warnings, errs = saves.save_spirit(
+        mod.index,
+        mod.config,
+        mod,
+        str(root),
+        str(ideas_path),
+        sid=SID,
+        slot="hidden",
+        ideas_block=hidden_block,
+        loc_name="Hidden",
+        loc_desc="A desc.",
+    )
+
+    assert not errs
+    parsed = parse_script(ideas_path.read_text(encoding="utf-8"))
+    assert isinstance(parsed["ideas"], list)
+    assert mod.index.idea_ids == ["OTHER_spirit", SID]
+    # The browser lists and loads from these two calls.
+    assert [(slot, idea_id) for slot, idea_id, _block in iter_idea_blocks(parsed)] == [
+        ("country", "OTHER_spirit"),
+        ("hidden", SID),
+    ]
+    assert find_idea_block(parsed, "country", "OTHER_spirit") == {"cost": "10"}
+    assert find_idea_block(parsed, "hidden", SID) == {"name": SID}
+    mod.index.scan(str(root), scan)
+    fresh = ModIndex()
+    fresh.scan(str(root), scan)
+    assert mod.index.idea_ids == fresh.idea_ids == ["OTHER_spirit", SID]
 
 
 def test_spirit_save_reports_unreadable_files_and_leaves_them(

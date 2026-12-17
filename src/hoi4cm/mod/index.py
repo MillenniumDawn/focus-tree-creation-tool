@@ -25,6 +25,7 @@ from hoi4cm.mod.graphics_catalog import (
     ScanCancelled,
 )
 from hoi4cm.mod.scan_cache import ScanCache, database_path
+from hoi4cm.script.ideas import iter_idea_blocks
 from hoi4cm.script.syntax import parse_script
 
 _log = get_logger("mod")
@@ -447,15 +448,8 @@ class ModIndex:
 
     @staticmethod
     def _extract_ideas(src):
-        out = []
-        ideas_block = ModIndex._parse_text(src).get("ideas", {})
-        if isinstance(ideas_block, dict):
-            for _category, cat_block in ideas_block.items():
-                if isinstance(cat_block, dict):
-                    for idea_id in cat_block:
-                        if not idea_id.startswith("_"):
-                            out.append(idea_id)
-        return out
+        parsed = ModIndex._parse_text(src)
+        return [idea_id for _slot, idea_id, _block in iter_idea_blocks(parsed)]
 
     @staticmethod
     def _extract_characters(src):
