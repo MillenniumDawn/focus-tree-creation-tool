@@ -116,6 +116,7 @@ def run_recovery_callback_benchmark(argv: list[str] | None = None) -> None:
         _canvas_max=[9, 9],
         _default_focus_prefix="",
         edit_focus_file="",
+        index=SimpleNamespace(root=None),
         _autosave_job=None,
         _autosave_interval_ms=60000,
         _last_project_path=None,
