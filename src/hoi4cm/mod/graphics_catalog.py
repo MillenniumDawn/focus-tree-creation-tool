@@ -668,7 +668,8 @@ class GraphicsCatalog:
                         == old_declaration.texture_path
                     ):
                         del self._refs_for(family)[name]
-                        delta.remove[family].add(name)
+                        if not self._restore_claim(family, name, delta):
+                            delta.remove[family].add(name)
             last = self._last_declarer.get(name)
             if (
                 last is not None
@@ -720,18 +721,23 @@ class GraphicsCatalog:
                 delta.upsert[family].add(name)
 
     def _unshadow(self, name: str, delta: _MapDelta) -> None:
-        sprite_claim = self._sprite_claims.get(name)
-        if sprite_claim is not None:
-            self._sprite_refs.setdefault(name, sprite_claim)
-            delta.upsert["sprites"].add(name)
-        idea_claim = self._idea_claims.get(name)
-        if idea_claim is not None:
-            self._idea_refs.setdefault(name, idea_claim[1])
-            delta.upsert["ideas"].add(name)
-        decision_claim = self._decision_claims.get(name)
-        if decision_claim is not None:
-            self._decision_refs.setdefault(name, decision_claim)
-            delta.upsert["decisions"].add(name)
+        for family in ("sprites", "ideas", "decisions"):
+            self._restore_claim(family, name, delta)
+
+    def _restore_claim(self, family: str, name: str, delta: _MapDelta) -> bool:
+        """Surface the disk-derived claim for a name a declaration stopped covering."""
+        if family == "sprites":
+            claim = self._sprite_claims.get(name)
+        elif family == "ideas":
+            idea_claim = self._idea_claims.get(name)
+            claim = idea_claim[1] if idea_claim is not None else None
+        else:
+            claim = self._decision_claims.get(name)
+        if claim is None:
+            return False
+        self._refs_for(family).setdefault(name, claim)
+        delta.upsert[family].add(name)
+        return True
 
     def _unclaim_image(
         self, record: ImageRecord, absolute_path: str, delta: _MapDelta
