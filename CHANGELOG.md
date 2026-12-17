@@ -54,6 +54,11 @@ the version by hand. See `AGENTS.md`.
   new tooltip localisation key, instead of a fixed formula. Existing keys are
   left alone.
 
+- Stop the Additional Income wizard from adding a second definition when the
+  tooltip localisation key is written as `KEY: "text"` with no version number.
+  Both `KEY:` and `KEY:0` are now recognized, and the money tooltip is appended
+  to once instead of duplicated (#442).
+
 - Offer to restore the previous National Spirit and Dynamic Modifier wizard
   session when you reopen it. The wizards now save every field, text box and
   spirit modifier on close, and ignore a damaged save instead of half-filling
