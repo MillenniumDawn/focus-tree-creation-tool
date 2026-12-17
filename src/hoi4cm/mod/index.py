@@ -65,6 +65,7 @@ _DECISION_BLOCK_FIELDS = frozenset(
 
 # Renamed when the extractor changed, so cached flat-scan results are not reused.
 _DECISIONS_DOMAIN = "decisions_v2"
+_IDEAS_DOMAIN = "ideas_v2"
 
 
 def _is_str_list(value):
@@ -115,7 +116,7 @@ _SCAN_CONTAINERS = (
 _SCRIPT_DIRECTORIES = {
     "common/national_focus": ("focus", "focus_ids", "_extract_national_focus"),
     "events": ("events", "event_ids", "_extract_events"),
-    "common/ideas": ("ideas", "idea_ids", "_extract_ideas"),
+    "common/ideas": (_IDEAS_DOMAIN, "idea_ids", "_extract_ideas"),
     "common/characters": ("characters", "character_ids", "_extract_characters"),
     "decisions": (_DECISIONS_DOMAIN, "decision_ids", "_extract_decision_ids"),
     "common/decisions": (_DECISIONS_DOMAIN, "decision_ids", "_extract_decision_ids"),
@@ -571,7 +572,9 @@ class ModIndex:
         setattr(self, attr, list(seen))
 
     def _scan_ideas(self):
-        self._scan_id_list("idea_ids", "ideas", self._extract_ideas, "common", "ideas")
+        self._scan_id_list(
+            "idea_ids", _IDEAS_DOMAIN, self._extract_ideas, "common", "ideas"
+        )
 
     def _scan_characters(self):
         self._scan_id_list(
