@@ -55,7 +55,7 @@ def test_full_focus_body_matches_hand_derived_text():
         {"type": "_raw_block", "fields": {"raw": "add_political_power = 50"}}
     ]
     child.bypass_effect = "some_effect = yes"
-    child.ai_will_do_raw = "base = 10\n\tmodifier = {\n\t\tfactor = 2\n\t}"
+    child.ai_will_do_raw = "base = 10\nmodifier = {\n\tfactor = 2\n}"
 
     focuses = [root, child]
     lookup = {f.id: f for f in focuses}
@@ -149,7 +149,7 @@ def test_full_focus_body_matches_hand_derived_text():
             "\t\tai_will_do = {",
             "\t\t\tbase = 10",
             "\t\t\tmodifier = {",
-            "\t\t\tfactor = 2",
+            "\t\t\t\tfactor = 2",
             "\t\t\t}",
             "\t\t}",
             "\t}",

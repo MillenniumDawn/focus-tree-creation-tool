@@ -44,6 +44,10 @@ the version by hand. See `AGENTS.md`.
 - Import quoted and compact shared and joint focus references with their real
   IDs, and ignore ones that only appear inside quoted text or comments.
 
+- Keep an imported focus's `ai_will_do` exactly as written. Comparisons such as
+  `interest_rate > 5`, comments and nested modifiers were dropped or flattened
+  on export. Editing the weight in the sidebar still changes the export (#490).
+
 - Reread a mod file when its cached scan result is damaged or has the wrong
   shape, instead of failing the mod scan.
 

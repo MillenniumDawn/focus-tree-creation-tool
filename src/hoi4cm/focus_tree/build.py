@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from copy import deepcopy
+from textwrap import dedent
 
 from hoi4cm.models import Focus, FocusDocument
 from hoi4cm.script import dict_to_raw
@@ -297,7 +298,12 @@ def build_focuses(
                 f.ai_will_do = int(float(factor)) if factor is not None else 1
             except ValueError, TypeError, OverflowError:
                 f.ai_will_do = 1
-            f.ai_will_do_raw = dict_to_raw(aiblock)
+            # The parsed dict drops comments and the `<`/`>` operators, so
+            # keep the verbatim body and read the weight from the dict only.
+            raw_ai = raw_rewards.get((fid_str, "ai_will_do"))
+            f.ai_will_do_raw = (
+                dedent(raw_ai).strip() if raw_ai else dict_to_raw(aiblock)
+            )
         else:
             try:
                 f.ai_will_do = int(float(aiblock))
