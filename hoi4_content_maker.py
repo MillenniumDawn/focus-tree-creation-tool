@@ -1152,7 +1152,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         elif tree_state is not None:
             self._restore_extra_tree_state(tree_state)
         for fid in changed_ids | removed_ids:
-            self.cv.delete("F" + str(fid))
+            self._delete_focus_bundle(fid)
         if self.selected and self.selected.id in removed_ids:
             self.selected = None
             self._hide_form()
@@ -1196,7 +1196,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         elif tree_state is not None:
             self._restore_extra_tree_state(tree_state)
         for fid in changed_ids | removed_ids:
-            self.cv.delete("F" + str(fid))
+            self._delete_focus_bundle(fid)
         if self.selected and self.selected.id in removed_ids:
             self.selected = None
             self._hide_form()

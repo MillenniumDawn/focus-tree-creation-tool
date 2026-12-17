@@ -531,7 +531,8 @@ catalogs after writes and deletions.
 ### Callback lifetime follow-up (#322)
 
 Focus bundles now release their registered Tcl callbacks on reclamation, LOD
-changes, and canvas reset. See [the reproducible callback benchmark](perf-322-callbacks.md).
+changes, canvas reset, and undo or redo of the focus (`_undo` and `_redo` call
+`_delete_focus_bundle` for each changed or removed id, #432). See [the reproducible callback benchmark](perf-322-callbacks.md).
 
 Follow-up measured fixes and controls: [recovery serialization](perf-323-recovery.md),
 [wheel coalescing](perf-324-wheel.md), [optional scene fingerprints](perf-325-scene.md),
