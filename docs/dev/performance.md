@@ -27,14 +27,17 @@ python scripts/track_perf.py --list-areas
 | `parse` | `parse_focus_tree` on one synthetic tree | 776 focuses (the reference largest tree's count) |
 | `build` | `build_focuses` from the already-parsed tree | 776 focuses |
 | `batch_load` | `batch_load_trees` over synthetic files on disk | 20 files x 25 focuses |
-| `undo` | sparse push, small mutate, undo, redo on a focus dict | 2,000 focuses, 2 touched ids |
+| `undo` | sparse push, small mutate, undo, redo on a populated `FocusDocument` | 2,000 focuses, 2 touched ids |
 | `graphics_scan` | cold `GraphicsCatalog.refresh` (fresh cache dir per repeat) | 2,000 images + 1 `.gfx` |
 | `scene` | `SceneIndex` rebuild, no-op `ensure`, single-focus update | 2,000 focuses, 1,999 chain edges |
 | `export` | `export_main_tree` back to script text | 776 focuses |
 
 Each entry records the workload size, the median/min/max ms over the repeats
 (after one discarded warmup), and call counts where meaningful: the `undo`
-entry breaks out push/mutate/undo/redo medians, `graphics_scan` records the
+entry breaks out push/mutate/undo/redo medians (it runs on the production
+`FocusDocument`, so the cached id set and index maintenance are in the
+numbers; entries recorded before #464 used a plain dict and are not
+comparable), `graphics_scan` records the
 catalog metrics (`directory_listings`, `image_stats`, `gfx_reads`), and
 `scene` records the no-op `ensure` and single-focus update medians next to
 the full rebuild. The canvas itself needs Tk, so `scene` is the headless
