@@ -29,3 +29,24 @@ def lookup_localisation(
         except OSError, ValueError, UnicodeDecodeError:
             pass
     return name, description
+
+
+def read_localisation(
+    mod_root: str | None, *, language: str = "english"
+) -> dict[str, str]:
+    """Map every key in the mod's configured-language files to its decoded text.
+
+    The first definition in discovery order wins. Values are decoded so a
+    ``json.dumps`` export writes back the text the file held.
+    """
+    from hoi4cm.focus_tree.loc import parse_loc_values
+
+    values: dict[str, str] = {}
+    for path in find_loc_files(mod_root, language=language):
+        try:
+            source, _encoding = read_file_with_encoding(path)
+        except OSError, ValueError, UnicodeDecodeError:
+            continue
+        for key, value in parse_loc_values(source).items():
+            values.setdefault(key, value)
+    return values

@@ -242,6 +242,44 @@ def test_generate_event_loc_yml_empty_returns_empty_string():
     assert generate_event_loc_yml([]) == ""
 
 
+def test_render_event_txt_uses_custom_title_and_desc_keys():
+    out = render_event_txt(_make_event(title_key="my_title", desc_key="my_desc"))
+
+    assert "\ttitle = my_title\n\tdesc = my_desc\n" in out
+    assert "my_namespace.1.t" not in out
+
+
+def test_render_event_txt_quotes_custom_keys_that_are_not_bare_words():
+    out = render_event_txt(_make_event(title_key="An event title."))
+
+    assert '\ttitle = "An event title."\n' in out
+
+
+def test_generate_event_loc_yml_writes_text_under_custom_keys():
+    out = generate_event_loc_yml(
+        [_make_event(title_key="my_title", desc_key="my_desc")]
+    )
+
+    assert ' my_title: "My Event Title"' in out
+    assert ' my_desc: "What is happening in this event."' in out
+    assert "my_namespace.1.t" not in out
+
+
+def test_generate_event_loc_yml_skips_blank_text():
+    e = _make_event(
+        title_text="",
+        desc_text="  ",
+        options=[
+            {"name": "ns.1.a", "text": "", "effects": "", "ai_chance": "1"},
+            {"name": "ns.1.b", "text": "Kept", "effects": "", "ai_chance": "1"},
+        ],
+    )
+
+    lines = generate_event_loc_yml([e]).splitlines()
+
+    assert [line for line in lines if line.strip()] == ["l_english:", ' ns.1.b: "Kept"']
+
+
 def test_generate_event_loc_yml_uses_configured_language_header():
     out = generate_event_loc_yml([_make_event()], loc_language="french")
 

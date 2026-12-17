@@ -16,6 +16,11 @@ the version by hand. See `AGENTS.md`.
   each. Appending to an existing file adds only the namespaces it does not
   declare yet (#440).
 
+- Importing events now keeps each title, description and option key as written
+  and fills in the text from the mod's localisation in the configured language.
+  Keys with no translation stay blank instead of turning into placeholder
+  text, and the localisation export skips them (#437).
+
 - Apply edits on the decisions wizard's decisions code tab now reads the code
   the same way as importing a decisions file. Targeting, custom costs,
   inferred missions and unmodeled keys are kept, and categories keep their
