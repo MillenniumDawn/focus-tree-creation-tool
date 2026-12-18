@@ -38,6 +38,10 @@ the version by hand. See `AGENTS.md`.
   previous tree's localisation file as the export target, so its new keys stop
   landing in the other tree's file (#474).
 
+- Keep every focus named in a multi-focus `mutually_exclusive` block on import.
+  Unknown names are kept as unresolved links. Previously the whole block was
+  dropped (#489).
+
 - Stop adding a default cost, AI weight and mission timeout to imported
   decisions that omit them. Explicit values, including zero, are kept.
 
