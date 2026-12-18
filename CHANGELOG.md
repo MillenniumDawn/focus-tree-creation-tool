@@ -16,6 +16,11 @@ the version by hand. See `AGENTS.md`.
   each. Appending to an existing file adds only the namespaces it does not
   declare yet (#440).
 
+- Importing events now keeps each title, description and option key as written
+  and fills in the text from the mod's localisation in the configured language.
+  Keys with no translation stay blank instead of turning into placeholder
+  text, and the localisation export skips them (#437).
+
 - Apply edits on the decisions wizard's decisions code tab now reads the code
   the same way as importing a decisions file. Targeting, custom costs,
   inferred missions and unmodeled keys are kept, and categories keep their
@@ -24,6 +29,10 @@ the version by hand. See `AGENTS.md`.
 - Applying scripted_loc edits in the decisions wizard now updates only the
   `defined_text` blocks in the editor. Other definitions, comments and line
   endings in the selected file are kept instead of being replaced (#422).
+
+- The decisions wizard's Delete, Undo and Duplicate shortcuts now work only
+  inside the wizard window, leave text fields to their normal editing keys,
+  and no longer stay active after the window closes (#445).
 
 - Importing a focus tree with no matching localisation file no longer keeps the
   previous tree's localisation file as the export target, so its new keys stop
@@ -44,20 +53,41 @@ the version by hand. See `AGENTS.md`.
 - Import quoted and compact shared and joint focus references with their real
   IDs, and ignore ones that only appear inside quoted text or comments.
 
+- Keep an imported focus's `ai_will_do` exactly as written. Comparisons such as
+  `interest_rate > 5`, comments and nested modifiers were dropped or flattened
+  on export. Editing the weight in the sidebar still changes the export (#490).
+
 - Reread a mod file when its cached scan result is damaged or has the wrong
   shape, instead of failing the mod scan.
 
 - Redraw the canvas correctly after loading a second project that happens to
   share the first project's edit count.
 
+- Undo and redo no longer leave a moved or edited focus missing from the
+  canvas. Its card is redrawn and stays clickable at any zoom level (#432).
+
+- Save the main and extra tree export destinations in a project relative to the
+  mod folder, so reopening the project (or moving the mod) restores them
+  instead of warning about unsafe paths. Destinations outside the mod are not
+  saved (#430).
+
 - Use the Tooltip Display Text you enter in the Additional Income wizard for a
   new tooltip localisation key, instead of a fixed formula. Existing keys are
   left alone.
+
+- Stop the Additional Income wizard from adding a second definition when the
+  tooltip localisation key is written as `KEY: "text"` with no version number.
+  Both `KEY:` and `KEY:0` are now recognized, and the money tooltip is appended
+  to once instead of duplicated (#442).
 
 - Offer to restore the previous National Spirit and Dynamic Modifier wizard
   session when you reopen it. The wizards now save every field, text box and
   spirit modifier on close, and ignore a damaged save instead of half-filling
   the form.
+
+- Keep spirits listed in idea suggestions and the National Spirit browser when
+  an ideas file holds more than one `ideas` block or repeats a slot, such as
+  after saving a spirit into a slot the file did not have yet (#449).
 
 - Ask to save, discard or cancel before the character editor replaces or closes
   a file with unsaved changes. A cancelled or failed save keeps the file open.
@@ -68,6 +98,10 @@ the version by hand. See `AGENTS.md`.
 - Turning off the scan cache now also stops the graphics catalog from reading or
   writing its SQLite snapshot, and the snapshot is skipped when the cache
   folder cannot be made private. Graphics scanning still works from memory (#450).
+
+- Keep a sprite's icon when a .gfx rewrite moves its name between the focus and
+  ideas icon folders. The image found on disk for that name shows again instead
+  of the icon going missing until the next refresh (#456).
 
 - Stop saving an incomplete graphics scan to the cache when a folder listing or
   file check fails once. Assets that were readable still load, and the next

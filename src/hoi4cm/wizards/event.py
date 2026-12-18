@@ -24,7 +24,7 @@ from hoi4cm.core import (
     tr,
 )
 from hoi4cm.core.image import PIL_OK, PILImage, PILImageTk
-from hoi4cm.mod import WorkspaceFiles, glob_script_paths
+from hoi4cm.mod import WorkspaceFiles, glob_script_paths, read_localisation
 from hoi4cm.script.syntax import match_brace, parse_block, tokenize
 from hoi4cm.ui import (
     BG_CARD,
@@ -132,11 +132,23 @@ def _event_text_value(value, default=""):
     return default
 
 
-def _apply_event_metadata(event, etype, fields):
+def _apply_event_text(event, fields, loc):
+    """Keep each source key and resolve its text from ``loc``, else leave it blank.
+
+    A key equal to ``<id>.t`` / ``<id>.d`` is stored as ``""`` so it keeps
+    following the event ID; any other key is pinned on the record.
+    """
+    for field, suffix in (("title", "t"), ("desc", "d")):
+        key = _scalar_text(_event_text_value(fields.get(field, "")), "")
+        standard = f"{event.eid}.{suffix}"
+        setattr(event, f"{field}_key", "" if key in ("", standard) else key)
+        setattr(event, f"{field}_text", loc.get(key or standard, ""))
+
+
+def _apply_event_metadata(event, etype, fields, loc):
     event.etype = etype
     event.eid = _scalar_text(fields.get("id"), event.eid)
-    event.title_text = _event_text_value(fields.get("title", "")).replace(".", " ")
-    event.desc_text = _event_text_value(fields.get("desc", "")).replace(".", " ")
+    _apply_event_text(event, fields, loc)
     event.picture = _scalar_text(
         fields.get("picture"), "GFX_report_event_generic_handshake"
     )
@@ -163,7 +175,7 @@ def _apply_event_code(event, assignments):
             setattr(event, field, "\n".join(blocks))
 
 
-def _import_event_option(option_value):
+def _import_event_option(option_value, loc):
     option_fields = parse_block(tokenize(option_value), 0)[0]
     option_name = option_fields.get("name", "opt")
     if not isinstance(option_name, str):
@@ -187,15 +199,15 @@ def _import_event_option(option_value):
     )
     return {
         "name": option_name,
-        "text": option_name.replace(".", " "),
+        "text": loc.get(option_name, ""),
         "effects": effects,
         "ai_chance": str(ai_value),
     }
 
 
-def _event_options(assignments, eid):
+def _event_options(assignments, eid, loc):
     options = [
-        _import_event_option(value)
+        _import_event_option(value, loc)
         for name, value, _, _ in assignments
         if name == "option" and value.startswith("{")
     ]
@@ -211,8 +223,13 @@ def _event_options(assignments, eid):
     ]
 
 
-def build_event_import(source, make_record):
-    """Build event records from source text without constructing Tk widgets."""
+def build_event_import(source, make_record, *, loc=None):
+    """Build event records from source text without constructing Tk widgets.
+
+    ``loc`` maps localisation keys to text. Keys it lacks keep their key and
+    get blank text.
+    """
+    loc = loc or {}
     imported = []
     for etype, event_value, _, _ in _top_level_raw_assignments(source):
         if etype not in ("country_event", "news_event") or not event_value.startswith(
@@ -221,10 +238,10 @@ def build_event_import(source, make_record):
             continue
         fields = parse_block(tokenize(event_value), 0)[0]
         event = make_record()
-        _apply_event_metadata(event, etype, fields)
+        _apply_event_metadata(event, etype, fields, loc)
         assignments = list(_top_level_raw_assignments(_raw_block_contents(event_value)))
         _apply_event_code(event, assignments)
-        event.options = _event_options(assignments, event.eid)
+        event.options = _event_options(assignments, event.eid, loc)
         imported.append(event)
     return imported
 
@@ -248,6 +265,8 @@ EVENT_AUTOSAVE_FIELDS = (
     "etype",
     "title_text",
     "desc_text",
+    "title_key",
+    "desc_key",
     "picture",
     "major",
     "fire_once",
@@ -306,6 +325,9 @@ def open_event_wizard(app):
             _n[0] += 1
             self.title_text = "My Event Title"
             self.desc_text = "Describe what is happening in this event."
+            # "" means the standard <eid>.t / <eid>.d; imports pin custom keys.
+            self.title_key = ""
+            self.desc_key = ""
             self.picture = "GFX_report_event_generic_handshake"
             self.major = False
             self.fire_once = False
@@ -743,7 +765,7 @@ def open_event_wizard(app):
                 ox0, oy, ox1, oy + opt_h, fill=HOI_OPT_BG, outline=HOI_OPT_BDR, width=1
             )
             # (no highlight line — matches app theme)
-            label = opt.get("text", "Option")
+            label = opt.get("text") or opt.get("name", "Option")
             if len(label) > 50:
                 label = label[:47] + "..."
             cv.create_text(
@@ -1380,7 +1402,12 @@ def open_event_wizard(app):
             )
             return
 
-        imported = build_event_import(raw, _Ev)
+        # Same root fallback as Save to Mod: <mod>/events/<file>.txt.
+        loc = read_localisation(
+            app.index.root or os.path.dirname(os.path.dirname(path)),
+            language=app.app_config.loc_language,
+        )
+        imported = build_event_import(raw, _Ev, loc=loc)
         if not imported:
             messagebox.showwarning(
                 tr("dialog.import.title", "Import"),

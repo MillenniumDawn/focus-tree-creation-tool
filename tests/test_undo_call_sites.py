@@ -2,7 +2,7 @@ import copy
 from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any, cast
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import pytest
 from ui_fakes import AppFake
@@ -12,6 +12,7 @@ from hoi4cm.core.undo import UndoStack
 from hoi4cm.focus_tree.codec import apply_focus_code, render_focus_block
 from hoi4cm.models import Focus
 from hoi4cm.models.document import FocusDocument
+from hoi4cm.ui.canvas_renderer import FocusCanvasBundle
 from hoi4cm.ui.theme import XGRID, YGRID
 
 
@@ -118,12 +119,14 @@ def test_undo_clears_selected_focus_after_removal():
     focus = Focus(id=4)
     app.focuses.add(focus)
     app.selected = focus
+    app._focus_bundles[focus.id] = FocusCanvasBundle((11, 12), "full")
 
     app_module.App._undo(_as_app(app))
 
     assert app.selected is None
     app._hide_form.assert_called_once_with()
-    app.cv.delete.assert_called_once_with(f"F{focus.id}")
+    assert focus.id not in app._focus_bundles
+    assert app.cv.delete.call_args_list == [call(11), call(12)]
 
 
 def test_make_prereq_pushes_child_id():

@@ -25,6 +25,7 @@ from hoi4cm.mod.graphics_catalog import (
     ScanCancelled,
 )
 from hoi4cm.mod.scan_cache import ScanCache, database_path
+from hoi4cm.script.ideas import iter_idea_blocks
 from hoi4cm.script.syntax import parse_script
 
 _log = get_logger("mod")
@@ -64,6 +65,7 @@ _DECISION_BLOCK_FIELDS = frozenset(
 
 # Renamed when the extractor changed, so cached flat-scan results are not reused.
 _DECISIONS_DOMAIN = "decisions_v2"
+_IDEAS_DOMAIN = "ideas_v2"
 
 
 def _is_str_list(value):
@@ -114,7 +116,7 @@ _SCAN_CONTAINERS = (
 _SCRIPT_DIRECTORIES = {
     "common/national_focus": ("focus", "focus_ids", "_extract_national_focus"),
     "events": ("events", "event_ids", "_extract_events"),
-    "common/ideas": ("ideas", "idea_ids", "_extract_ideas"),
+    "common/ideas": (_IDEAS_DOMAIN, "idea_ids", "_extract_ideas"),
     "common/characters": ("characters", "character_ids", "_extract_characters"),
     "decisions": (_DECISIONS_DOMAIN, "decision_ids", "_extract_decision_ids"),
     "common/decisions": (_DECISIONS_DOMAIN, "decision_ids", "_extract_decision_ids"),
@@ -299,7 +301,7 @@ class ModIndex:
             ),
             read_text=self._read,
             cancelled=cancelled,
-            use_cache=settings.use_cache,
+            use_cache=self._cache is not None and self._cache.enabled,
         )
         self.sprites.update(maps.sprites)
         self.idea_sprites.update(maps.idea_sprites)
@@ -448,15 +450,8 @@ class ModIndex:
 
     @staticmethod
     def _extract_ideas(src):
-        out = []
-        ideas_block = ModIndex._parse_text(src).get("ideas", {})
-        if isinstance(ideas_block, dict):
-            for _category, cat_block in ideas_block.items():
-                if isinstance(cat_block, dict):
-                    for idea_id in cat_block:
-                        if not idea_id.startswith("_"):
-                            out.append(idea_id)
-        return out
+        parsed = ModIndex._parse_text(src)
+        return [idea_id for _slot, idea_id, _block in iter_idea_blocks(parsed)]
 
     @staticmethod
     def _extract_characters(src):
@@ -578,7 +573,9 @@ class ModIndex:
         setattr(self, attr, list(seen))
 
     def _scan_ideas(self):
-        self._scan_id_list("idea_ids", "ideas", self._extract_ideas, "common", "ideas")
+        self._scan_id_list(
+            "idea_ids", _IDEAS_DOMAIN, self._extract_ideas, "common", "ideas"
+        )
 
     def _scan_characters(self):
         self._scan_id_list(

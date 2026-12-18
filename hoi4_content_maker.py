@@ -97,6 +97,7 @@ from hoi4cm.editor import (  # noqa: E402
     choose_project_save_path,
     clear_workspace_autosave,
     fresh_document_state,
+    project_relative_path,
     read_project,
     recapture_like,
     sibling_autosave_path,
@@ -1152,7 +1153,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         elif tree_state is not None:
             self._restore_extra_tree_state(tree_state)
         for fid in changed_ids | removed_ids:
-            self.cv.delete("F" + str(fid))
+            self._delete_focus_bundle(fid)
         if self.selected and self.selected.id in removed_ids:
             self.selected = None
             self._hide_form()
@@ -1196,7 +1197,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         elif tree_state is not None:
             self._restore_extra_tree_state(tree_state)
         for fid in changed_ids | removed_ids:
-            self.cv.delete("F" + str(fid))
+            self._delete_focus_bundle(fid)
         if self.selected and self.selected.id in removed_ids:
             self.selected = None
             self._hide_form()
@@ -5766,7 +5767,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         )
         self.workspace.main_tree = TreeDocument(
             metadata=meta,
-            file_path=self.edit_focus_file or "",
+            file_path=project_relative_path(self.edit_focus_file, self.index.root),
             had_wrapper=getattr(self, "_tree_had_wrapper", True),
             focus_ids=set(self.focuses.tree_membership.get(0, ())),
             extras=main_extras,
@@ -5797,7 +5798,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 TreeDocument(
                     metadata=tree_meta,
                     tree_type=tree.get("type", "shared"),
-                    file_path=tree.get("file_path", ""),
+                    file_path=project_relative_path(
+                        tree.get("file_path", ""), self.index.root
+                    ),
                     had_wrapper=tree.get("had_wrapper", True),
                     focus_ids=set(tree.get("focus_ids", ())),
                     extras={
@@ -5849,7 +5852,11 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 {
                     **tree.extras,
                     "type": tree.tree_type,
-                    "file_path": tree.file_path,
+                    "file_path": (
+                        validate_project_file_path(tree.file_path, mod_root)
+                        if mod_root
+                        else tree.file_path
+                    ),
                     "tree_id": tree_meta.tree_id,
                     "cfp_x": tree_meta.cfp_x,
                     "cfp_y": tree_meta.cfp_y,

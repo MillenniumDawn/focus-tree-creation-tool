@@ -28,6 +28,7 @@ def _app(focuses=()):
         _lines=[],
         _lines_used=0,
         cv=Mock(),
+        _delete_focus_bundle=Mock(),
         _invalidate_tree_badges=Mock(),
         _refresh_tree_meta_panel=Mock(),
         _refresh_loaded_trees_panel=Mock(),

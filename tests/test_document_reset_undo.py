@@ -62,6 +62,7 @@ class _DocumentApp:
     _is_dirty: Mock
     _confirm_discard: Mock
     _begin_document_generation: Mock
+    _delete_focus_bundle: Mock
     _hide_form: Mock
     _redraw: Mock
     _redraw_now: Mock
@@ -122,6 +123,7 @@ class _DocumentApp:
         self._is_dirty = Mock(return_value=False)
         self._confirm_discard = Mock(return_value=True)
         self._begin_document_generation = Mock()
+        self._delete_focus_bundle = Mock()
         self._hide_form = Mock()
         self._redraw = Mock()
         self._redraw_now = Mock()

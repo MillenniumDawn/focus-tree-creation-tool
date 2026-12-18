@@ -113,6 +113,7 @@ class _SidebarApp:
         self._pending_values: FocusSidebarValues | None = None
         self.populate_calls: list[Focus] = []
         self.cv = Mock()
+        self._delete_focus_bundle = Mock()
         self._hide_form = Mock()
         self._redraw = Mock()
         self._invalidate_focus_list_structure = Mock()
