@@ -385,6 +385,8 @@
   "dialog.no_focuses_in_tree": "Keine Foki in diesem Baum.",
   "dialog.no_gfx_files": "Keine .dds/.png/.tga-Dateien gefunden.",
   "dialog.no_main_focuses_export": "Keine Foki des Hauptbaums zum Exportieren.\nVerwende 'Alle speichern' oder das Panel Geladene Bäume, um gemeinsame/verbundene Bäume zu exportieren.",
+  "dialog.export_mod.no_mod": "Lade zuerst eine Mod (Datei > Mod laden) oder wähle mit „.txt exportieren“ eine Datei.",
+  "dialog.export_mod.overwrite": "{path} existiert bereits und gehört nicht zu diesem Baum.\n\nErsetzen?",
   "dialog.parse_error.body": "Deine Änderungen konnten nicht gelesen werden:\n{error}\n\nPrüfe das Fehlerprotokoll auf Details.",
   "dialog.parse_error.title": "Analysefehler",
   "dialog.project_saved": "Projekt gespeichert:\n{path}",

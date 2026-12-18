@@ -768,6 +768,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self.bind("<Control-Shift-S>", lambda e: self._save_as())
         self.bind("<Control-o>", lambda e: self._load())
         self.bind("<Control-e>", lambda e: self._export())
+        self.bind("<Control-Shift-e>", lambda e: self._export(to_mod=True))
+        self.bind("<Control-Shift-E>", lambda e: self._export(to_mod=True))
         self.bind("<Control-d>", lambda e: self._duplicate_focus())
         self.bind("<Control-a>", lambda e: self._select_all_focuses())
         self.bind("<Delete>", lambda e: self._key_delete())
@@ -5538,9 +5540,19 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         return gfx_path, entries
 
     def _make_main_export_plan(
-        self, main_focuses, focus_lookup, focus_name_lookup, *, show_dialog
+        self,
+        main_focuses,
+        focus_lookup,
+        focus_name_lookup,
+        *,
+        show_dialog,
+        to_mod=False,
     ):
-        """Resolve main-tree destinations and snapshot a plan on the Tk thread."""
+        """Resolve main-tree destinations and snapshot a plan on the Tk thread.
+
+        ``to_mod`` is File > Export to Mod: a tree with no file in the mod yet
+        goes to common/national_focus instead of a save dialog.
+        """
         if not main_focuses:
             if show_dialog:
                 messagebox.showwarning(
@@ -5584,6 +5596,29 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         )
         if focus_path and os.path.isfile(focus_path):
             path = focus_path
+        elif to_mod:
+            title = tr("dialog.export.title", "Export")
+            if mod_root is None:
+                messagebox.showwarning(
+                    title,
+                    tr(
+                        "dialog.export_mod.no_mod",
+                        "Load a mod first (File > Load Mod), or use Export .txt "
+                        "to choose a file.",
+                    ),
+                )
+                return None
+            path = safe_join(mod_root, "common", "national_focus", default_filename)
+            if os.path.exists(path) and not messagebox.askyesno(
+                title,
+                tr(
+                    "dialog.export_mod.overwrite",
+                    "{path} already exists and is not this tree's file.\n\n"
+                    "Replace it?",
+                    path=path,
+                ),
+            ):
+                return None
         else:
             path = filedialog.asksaveasfilename(
                 defaultextension=".txt",
@@ -6656,7 +6691,12 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             )
 
     def _export(
-        self, *, focuses_in_tree=None, focus_name_lookup=None, show_dialog=True
+        self,
+        *,
+        focuses_in_tree=None,
+        focus_name_lookup=None,
+        show_dialog=True,
+        to_mod=False,
     ):
         """Export the main tree through the shared background export pipeline."""
         editor = self.__dict__.get("_focus_editor")
@@ -6680,6 +6720,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             dict(self.focuses),
             focus_name_lookup or build_focus_name_lookup(self.focuses.values()),
             show_dialog=show_dialog,
+            to_mod=to_mod,
         )
         if plan is None:
             return None
@@ -6689,6 +6730,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 results,
                 title=tr("dialog.export.title", "Export"),
             )
+            if to_mod and not failures:
+                # The next Export to Mod writes back here instead of asking.
+                self.edit_focus_file = plan.focus_path
             if failures or not show_dialog:
                 return
             result = results[0]

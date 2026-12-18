@@ -385,6 +385,8 @@
   "dialog.no_focuses_in_tree": "No focuses in this tree.",
   "dialog.no_gfx_files": "No .dds/.png/.tga files found.",
   "dialog.no_main_focuses_export": "No main-tree focuses to export.\nUse 'Save All' or the Loaded Trees panel to export shared/joint trees.",
+  "dialog.export_mod.no_mod": "Load a mod first (File > Load Mod), or use Export .txt to choose a file.",
+  "dialog.export_mod.overwrite": "{path} already exists and is not this tree's file.\n\nReplace it?",
   "dialog.parse_error.body": "Could not parse your edits:\n{error}\n\nCheck Error Log for details.",
   "dialog.parse_error.title": "Parse Error",
   "dialog.project_saved": "Project saved:\n{path}",

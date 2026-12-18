@@ -385,6 +385,8 @@
   "dialog.no_focuses_in_tree": "No hay focos en este árbol.",
   "dialog.no_gfx_files": "No se encontraron archivos .dds/.png/.tga.",
   "dialog.no_main_focuses_export": "No hay focos del árbol principal para exportar.\nUsa «Guardar todo» o el panel de árboles cargados para exportar los árboles compartidos y conjuntos.",
+  "dialog.export_mod.no_mod": "Carga primero un mod (Archivo > Cargar mod) o usa «Exportar .txt» para elegir un archivo.",
+  "dialog.export_mod.overwrite": "{path} ya existe y no es el archivo de este árbol.\n\n¿Reemplazarlo?",
   "dialog.parse_error.body": "No se pudieron analizar tus cambios:\n{error}\n\nConsulta el registro de errores para más detalles.",
   "dialog.parse_error.title": "Error de análisis",
   "dialog.project_saved": "Proyecto guardado:\n{path}",

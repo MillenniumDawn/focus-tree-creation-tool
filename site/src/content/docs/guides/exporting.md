@@ -22,11 +22,15 @@ your_mod/
 
 ## Focus trees
 
-**File > Export .txt** (`Ctrl+E`) and **File > Export to Mod** both export the
-main tree:
+Both export commands write the main tree. If it came from a file in the loaded
+mod, both write back to that file. They differ for a new tree:
 
-- If the tree came from a file in the loaded mod, export writes back to that file.
-- Otherwise the app asks where to save. It suggests `05_TAG.txt`.
+- **File > Export to Mod** (`Ctrl+Shift+E`) writes it to
+  `common/national_focus/05_TAG.txt` in the loaded mod, with no file dialog.
+  If that file already exists, it asks before replacing it. Later exports write
+  back to the same file. With no mod loaded, it asks you to load one.
+- **File > Export .txt** (`Ctrl+E`, or **Export** in the toolbar) asks where to
+  save. It suggests `05_TAG.txt`.
 
 Localization goes to the tree's existing `.yml` file when the app knows it.
 Otherwise it goes to `localisation/<language>/TAG_focus_l_<language>.yml` in the

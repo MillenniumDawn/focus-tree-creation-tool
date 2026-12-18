@@ -398,7 +398,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
             ),
             (
                 tr("menu.export_mod", "Export to Mod"),
-                app._export,
+                lambda: app._export(to_mod=True),
                 "Ctrl+Shift+E",
                 tr(
                     "menu.export_mod.tip",

@@ -379,6 +379,8 @@
   "dialog.no_focuses_in_tree": "Aucun focus dans cet arbre.",
   "dialog.no_gfx_files": "Aucun fichier .dds/.png/.tga trouvé.",
   "dialog.no_main_focuses_export": "Aucun focus de l'arbre principal à exporter.\nUtilisez « Tout enregistrer » ou le panneau des arbres chargés pour exporter les arbres shared/joint.",
+  "dialog.export_mod.no_mod": "Chargez d'abord un mod (Fichier > Charger un mod), ou utilisez « Exporter le .txt » pour choisir un fichier.",
+  "dialog.export_mod.overwrite": "{path} existe déjà et n'est pas le fichier de cet arbre.\n\nLe remplacer ?",
   "dialog.parse_error.body": "Impossible d'analyser vos modifications :\n{error}\n\nConsultez le journal d'erreurs pour plus de détails.",
   "dialog.parse_error.title": "Erreur d'analyse",
   "dialog.project_saved": "Projet enregistré :\n{path}",

@@ -21,6 +21,14 @@ the version by hand. See `AGENTS.md`.
   path. It and the user guide link now start with the library path you had
   before the app launched.
 
+- **File > Export to Mod** now does what its tooltip says. A tree with no file
+  in the mod yet goes straight to the mod's `common/national_focus/05_TAG.txt`,
+  with no save dialog, and later exports write back there. It asks before
+  replacing a different file of that name, and asks you to load a mod if none
+  is loaded. Before, it was a second Export .txt. Its `Ctrl+Shift+E` shortcut,
+  shown in the menu but never bound, now works. The German, Spanish, French and
+  Chinese text is machine translated.
+
 ---
 
 ## [0.4.8] — 2026-12-18
