@@ -903,6 +903,11 @@ class ModLoadingMixin:
             errs.append("MD mode is disabled; enable it in Settings first.")
             return saved, errs
 
+        from hoi4cm.wizards._generators import build_income_blocks
+
+        inject_block, defined_text, summary_token = build_income_blocks(
+            idea_id, variable_name, amount, tooltip_key, formula_type
+        )
         # Re-scan money files in case they weren't found on initial scan
         self.index.rescan_md_money(self.app_config.loc_language)
 
@@ -936,33 +941,6 @@ class ModLoadingMixin:
                         f"'{idea_id}' entry (skipped)"
                     )
                 else:
-                    # Build the inner set/multiply lines based on formula type
-                    if formula_type == "gdp_pct":
-                        set_lines = (
-                            f"\t\tset_variable = {{ {variable_name} = gdp_total }}\n"
-                            f"\t\tmultiply_variable = "
-                            f"{{ {variable_name} = {amount} }}\n"
-                        )
-                    elif formula_type == "population":
-                        set_lines = (
-                            f"\t\tset_variable = "
-                            f"{{ {variable_name} = population_total }}\n"
-                            f"\t\tmultiply_variable = "
-                            f"{{ {variable_name} = {amount} }}\n"
-                        )
-                    else:  # fixed
-                        set_lines = (
-                            f"\t\tset_variable = {{ {variable_name} = {amount} }}\n"
-                        )
-                    inject_block = (
-                        f"\n\tif = {{\n"
-                        f"\t\tlimit = {{ has_idea = {idea_id} }}\n"
-                        f"{set_lines}"
-                        f"\t\tadd_to_variable = "
-                        f"{{ additional_income_rate = {variable_name} }}\n"
-                        f"\t}}"
-                    )
-
                     # Find calculate_additional_income_rate block
                     m = re.search(
                         r"calculate_additional_income_rate\s*=\s*\{", sys_text
@@ -1032,15 +1010,6 @@ class ModLoadingMixin:
                     f"'{summary_name}' already present (skipped)"
                 )
             else:
-                defined_text = (
-                    f"\ndefined_text = {{\n"
-                    f"\tname = {summary_name}\n"
-                    f"\ttext = {{\n"
-                    f"\t\ttrigger = {{ has_idea = {idea_id} }}\n"
-                    f'\t\tlocalization_key = "{tooltip_key}"\n'
-                    f"\t}}\n"
-                    f"}}\n"
-                )
                 wf.append_text(sloc, defined_text, encoding=sloc_encoding)
                 rel = os.path.relpath(sloc, self.index.root)
                 saved.append(f"✅ {rel}  — appended '{summary_name}'")
@@ -1062,7 +1031,6 @@ class ModLoadingMixin:
                 pass
             yml = os.path.join(yml_dir, yml_name)
         try:
-            summary_token = f"[additional_income_summary_{idea_id}]"
             tooltip_loc_key = "ADDITIONAL_INCOME_REVENUES_TOOLTIP"
             yml_text = ""
             yml_encoding = "utf-8-sig"

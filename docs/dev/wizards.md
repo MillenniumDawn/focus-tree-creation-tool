@@ -26,6 +26,21 @@ had no picker of its own (the bug: its button called a name that was never
 defined anywhere), so it now imports the shared one instead of growing a
 second copy.
 
+## Shared layout
+
+Use `WizardLayout` in `_layout.py` for every authoring wizard. Put fields in
+`layout.form` and the live preview in `layout.preview`. The divider resizes
+both panes. Pass a properties heading to put a searchable record list above
+the form, as in Event and Decision. Use `on_text_change` for multiline fields
+so paste and picker insertions also refresh the preview.
+
+Add header buttons before calling `layout.actions` so they wrap on short rows.
+It keeps Save, Generate and Close below both panes. Save calls
+its file writer. Generate takes a renderer and copies the returned script
+without writing files. Close and the window manager run the same callback.
+The Character preview doubles as its script editor. New identity fields only
+replace an untouched template, never an open file or manual edits.
+
 ## `_shared.py`
 
 State that used to be plain module-level globals in the monolith's
@@ -128,7 +143,8 @@ there, so the rendering logic is testable headlessly (see `testing.md`):
   `generate_decision_loc_yml`
 - national spirit: `build_national_spirit_output`
 - dynamic modifier: `parse_dyn_mod_lines`, `build_dyn_mod_output`
-- additional income: `build_income_spirit_snippet`
+- additional income: `build_income_output` includes the optional spirit snippet.
+  The preview and the money file writer both use `build_income_blocks`.
 
 These are the extraction target the original "Tests are still owed" note
 pointed at. They have dedicated headless tests under
@@ -152,7 +168,7 @@ risk the extraction was meant to de-risk, are now covered.
 
 ## The saves module
 
-`_saves.py` holds what "Save to Mod" writes. It imports no Tk. Each wizard's
+`_saves.py` holds what Save writes for four wizards. It imports no Tk. Each wizard's
 save closure reads its widgets, resolves the target paths, asks any
 overwrite question, then calls one function with plain values:
 
@@ -177,14 +193,11 @@ dialogs.
 
 ## Dialog interaction coverage
 
-None is automated. `tests/test_tk_smoke.py` opens each wizard against the real
-App and stops there. What a save writes is tested headless in
-`tests/test_wizard_saves.py`; pressing the button is not. Still dialog-only,
-and so manual checks (see `testing.md`): Save Raw applying edited text back to
-the form, Decision "Export .txt" and code-apply rollback, the overwrite
-prompts, the Character and Additional Income saves, previews, and closing. To
-get one under test, move its logic into `_saves.py`, `_generators.py` or
-another pure module first.
+`tests/test_tk_smoke.py` checks the split, live updates, bottom bar, Generate
+and Close in all six wizards. `tests/test_character_unsaved.py` checks the
+Character buffer guard. `tests/test_wizard_saves.py` checks file writes
+headlessly. Manual checks still include Save Raw, Decision "Export .txt"
+and code-apply rollback, and overwrite prompts.
 
 Two behaviors the removed dialog tests used to pin, kept here as design notes.
 The wizard and focus hydration share `focus_tree.loc.parse_loc_values` instead

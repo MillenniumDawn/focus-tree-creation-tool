@@ -197,10 +197,10 @@ def build_canvas_toolbar(app, toolbar):
     )
     app._coord_lbl.pack(side="left", padx=4)
     Tooltip(app._coord_lbl, f"{tr('toolbar.cursor', 'Cursor:')} x / y")
-    _wrap_commands(app, tools)
+    app._refresh_canvas_commands = wrap_commands(tools)
 
 
-def _wrap_commands(app, frame):
+def wrap_commands(frame):
     """Wrap real controls at narrow widths, preserving keyboard access."""
     widgets = frame.winfo_children()
 
@@ -232,7 +232,7 @@ def _wrap_commands(app, frame):
     frame.bind("<Configure>", reflow)
     for widget in widgets:
         widget.bind("<Configure>", reflow, add="+")
-    app._refresh_canvas_commands = reflow
+    return reflow
 
 
-__all__ = ["build_canvas_toolbar", "build_toolbar_row2"]
+__all__ = ["build_canvas_toolbar", "build_toolbar_row2", "wrap_commands"]

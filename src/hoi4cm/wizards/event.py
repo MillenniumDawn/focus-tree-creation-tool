@@ -34,7 +34,6 @@ from hoi4cm.ui import (
     report_error,
     theme,
 )
-from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards import _generators
 from hoi4cm.wizards._graphics import (
@@ -43,6 +42,7 @@ from hoi4cm.wizards._graphics import (
     find_catalog_image,
 )
 from hoi4cm.wizards._image_loader import TkImageLoader
+from hoi4cm.wizards._layout import WizardLayout, button, on_text_change, scrolling_form
 from hoi4cm.wizards._saves import save_events
 from hoi4cm.wizards._shared import (
     format_save_summary,
@@ -370,6 +370,7 @@ def open_event_wizard(app):
         return True
 
     def _on_event_win_close():
+        _apply_event()
         _ev_save_state()
         win.destroy()
 
@@ -377,11 +378,12 @@ def open_event_wizard(app):
     win = tk.Toplevel(app)
     preview_image_loader = TkImageLoader(win)
     win.title(tr("wizard.event.title", "Event Maker"))
-    win.configure(bg=theme.BG_DARK)
-    win.geometry("1320x820")
-    win.resizable(True, True)
+    layout = WizardLayout(
+        win,
+        tr("wizard.event.header", "EVENT MAKER"),
+        properties=tr("event.properties_header", "  EVENT PROPERTIES"),
+    )
     grab_when_visible(win)
-    win.protocol("WM_DELETE_WINDOW", _on_event_win_close)
 
     # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     # INNER FUNCTIONS — all defined before any widget building
@@ -459,9 +461,10 @@ def open_event_wizard(app):
         _prev_job[0] = None
         cv = cast("_PreviewCanvas", preview_cv)
         cv.delete("all")
+        _apply_event()
         ev = sel[0]
-        W = max(cv.winfo_width(), 420)
-        H = max(cv.winfo_height(), 420)
+        W = max(cv.winfo_width(), 280)
+        H = max(cv.winfo_height(), 240)
 
         # ── empty state ──────────────────────────────────────────────
         if ev is None:
@@ -866,8 +869,10 @@ def open_event_wizard(app):
             fr.bind("<Button-1>", lambda e, ev=ev: _select(ev))
 
     def _select(ev):
+        _apply_event()
         sel[0] = ev
         _populate(ev)
+        layout.canvas.yview_moveto(0)
         _refresh_list()
         _refresh_gfx_list()
         _schedule_preview()
@@ -895,7 +900,7 @@ def open_event_wizard(app):
         ev = sel[0]
         if not ev:
             return
-        _prev_img_cache.clear()  # force image reload when picture key changes
+        previous = ev.eid, ev.etype, ev.title_text
         ev.etype = v_etype.get()
         ev.eid = v_eid.get().strip()
         ev.title_text = v_title_text.get().strip()
@@ -909,15 +914,11 @@ def open_event_wizard(app):
         ev.mtth_months = v_mtth_m.get().strip()
         ev.trigger_code = t_trigger.get("1.0", "end-1c").strip()
         ev.immediate = t_immediate.get("1.0", "end-1c").strip()
-        _refresh_list()
-        _render_preview()
-        status_lbl.config(
-            text=tr("event.status.applied", "  ✓  Applied {id}", id=ev.eid)
-        )
+        if previous != (ev.eid, ev.etype, ev.title_text):
+            _refresh_list()
 
     def _on_type_change():
-        if sel[0]:
-            sel[0].etype = v_etype.get()
+        _apply_event()
         _refresh_gfx_list()
         _schedule_preview()
 
@@ -942,31 +943,7 @@ def open_event_wizard(app):
     # BUILD UI — all functions defined above, safe to reference them now
     # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-    # ── Top bar ──────────────────────────────────────────────────────
-    topbar = tk.Frame(win, bg=theme.BG_DARK, height=44)
-    topbar.pack(fill="x")
-    topbar.pack_propagate(False)
-
-    tk.Label(
-        topbar,
-        text=tr("wizard.event.header", "EVENT MAKER"),
-        bg=theme.BG_DARK,
-        fg=theme.TEXT,
-        font=(theme.UI_FONT, 11, "bold"),
-        padx=12,
-    ).pack(side="left")
-    tk.Frame(topbar, bg=theme.BORDER_G, width=1, height=24).pack(
-        side="left", padx=4, pady=10
-    )
-
-    status_lbl = tk.Label(
-        topbar,
-        text="",
-        bg=theme.BG_DARK,
-        fg=theme.TEXT_DIM,
-        font=(theme.UI_FONT, 8, "italic"),
-    )
-    status_lbl.pack(side="right", padx=14)
+    status_lbl = layout.status
 
     def _build_opt_row(parent, idx, opt):
         frm = tk.Frame(
@@ -1092,13 +1069,7 @@ def open_event_wizard(app):
         )
         eff_t.insert("1.0", opt.get("effects", ""))
         eff_t.pack(side="left", fill="x", expand=True, ipady=2)
-        eff_t.bind(
-            "<KeyRelease>",
-            lambda e, k="effects", w=eff_t: [
-                opt.update({k: w.get("1.0", "end-1c")}),
-                _schedule_preview(),
-            ],
-        )
+        on_text_change(eff_t, lambda: opt.update(effects=eff_t.get("1.0", "end-1c")))
         tk.Button(
             eff_hdr_r,
             text=tr("effect_picker.button_search", "Effect Picker"),
@@ -1154,9 +1125,11 @@ def open_event_wizard(app):
         return _generators.render_event_txt(ev)
 
     def _generate_all_txt():
+        _apply_event()
         return _generators.generate_events_txt(collect_event_state(events))
 
     def _generate_yml():
+        _apply_event()
         return _generators.generate_event_loc_yml(
             collect_event_state(events), loc_language=app.app_config.loc_language
         )
@@ -1249,6 +1222,7 @@ def open_event_wizard(app):
         )
 
     def _save_to_mod():
+        _apply_event()
         if not events:
             messagebox.showwarning(
                 tr("common.save", "Save"),
@@ -1509,46 +1483,28 @@ def open_event_wizard(app):
             preserve_aspect=True,
         )
 
-    # BUILD UI body: three-pane layout + inline GFX grid + preview canvas
-
-    def _tb_btn(lbl, cmd, fg=theme.TEXT):
-        b = tk.Button(
-            topbar,
-            text=lbl,
-            command=cmd,
-            bg=theme.BG_CARD,
-            fg=fg,
-            activebackground=theme.BORDER_G,
-            activeforeground=theme.TEXT,
-            font=(theme.UI_FONT, 9),
-            relief="flat",
-            padx=9,
-            pady=4,
-            cursor="hand2",
-            highlightthickness=1,
-            highlightbackground=theme.BORDER,
-        )
-        b.pack(side="left", padx=2, pady=6)
-        return b
-
-    _tb_btn(tr("event.new", "+ New"), _new_event, theme.GREEN)
-    _tb_btn(tr("common.import_txt", "Import .txt"), _import_txt, theme.BLUE)
+    button(layout.header, tr("event.new", "+ New"), _new_event, theme.GREEN)
+    button(
+        layout.header, tr("common.import_txt", "Import .txt"), _import_txt, theme.BLUE
+    )
     if app.index.loaded:
-        _tb_btn(tr("common.browse_mod", "Browse Mod"), _browse_mod_events, theme.BLUE)
-    _tb_btn(tr("common.export_txt", "Export .txt"), _export_txt, theme.TEXT)
-    _tb_btn(tr("common.copy_yml", "Copy .yml"), _copy_yml, theme.GOLD)
-    _tb_btn(tr("common.save_to_mod", "Save to Mod"), _save_to_mod, theme.GREEN)
-    _tb_btn(tr("common.delete", "Delete"), _delete_event, theme.RED)
+        button(
+            layout.header,
+            tr("common.browse_mod", "Browse Mod"),
+            _browse_mod_events,
+            theme.BLUE,
+        )
+    button(layout.header, tr("common.delete", "Delete"), _delete_event, theme.RED)
+    button(layout.footer, tr("common.export_txt", "Export .txt"), _export_txt)
+    button(layout.footer, tr("common.copy_yml", "Copy .yml"), _copy_yml)
+    layout.actions(
+        save=_save_to_mod,
+        save_hint=tr("common.save_to_mod", "Save to Mod"),
+        generate=_generate_all_txt,
+        close=_on_event_win_close,
+    )
 
-    tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x")
-
-    body = tk.Frame(win, bg=theme.BG_DARK)
-    body.pack(fill="both", expand=True)
-
-    # LEFT: event list
-    left_frm = tk.Frame(body, bg=theme.BG_PANEL, width=200)
-    left_frm.pack(side="left", fill="y")
-    left_frm.pack_propagate(False)
+    left_frm = layout.records
     tk.Label(
         left_frm,
         text=tr("event.list_header", "  EVENTS"),
@@ -1594,57 +1550,10 @@ def open_event_wizard(app):
     ).pack(side="left")
     tk.Frame(left_frm, bg=theme.BORDER_G, height=1).pack(fill="x")
 
-    list_cv = tk.Canvas(left_frm, bg=theme.BG_PANEL, highlightthickness=0)
-    list_sb = ThemedScrollbar(left_frm, orient="vertical", command=list_cv.yview)
-    list_inner = tk.Frame(list_cv, bg=theme.BG_PANEL)
-    _list_win = list_cv.create_window((0, 0), window=list_inner, anchor="nw")
-    list_cv.configure(yscrollcommand=list_sb.set)
-    list_inner.bind(
-        "<Configure>", lambda e: list_cv.configure(scrollregion=list_cv.bbox("all"))
-    )
-    list_cv.bind("<Configure>", lambda e: list_cv.itemconfig(_list_win, width=e.width))
-    list_cv.bind(
-        "<MouseWheel>",
-        lambda e: list_cv.yview_scroll(int(-1 * (e.delta / 120)), "units"),
-    )
-    list_sb.pack(side="right", fill="y")
-    list_cv.pack(side="left", fill="both", expand=True)
+    _, list_inner = scrolling_form(left_frm)
     _ev_filter.trace_add("write", lambda *_: _refresh_list())
-    tk.Frame(body, bg=theme.BORDER_G, width=1).pack(side="left", fill="y")
-
-    # MIDDLE: scrollable form
-    mid_frm = tk.Frame(body, bg=theme.BG_PANEL, width=420)
-    mid_frm.pack(side="left", fill="y")
-    mid_frm.pack_propagate(False)
-    tk.Label(
-        mid_frm,
-        text=tr("event.properties_header", "  EVENT PROPERTIES"),
-        bg=theme.BG_DARK,
-        fg=theme.TEXT_DIM,
-        font=(theme.UI_FONT, 9, "bold"),
-        pady=6,
-    ).pack(fill="x")
-    tk.Frame(mid_frm, bg=theme.BORDER, height=1).pack(fill="x")
-    form_wrap = tk.Frame(mid_frm, bg=theme.BG_PANEL)
-    form_wrap.pack(fill="both", expand=True)
-    form_cv = tk.Canvas(form_wrap, bg=theme.BG_PANEL, highlightthickness=0)
-    form_sb = ThemedScrollbar(form_wrap, orient="vertical", command=form_cv.yview)
-    F = tk.Frame(form_cv, bg=theme.BG_PANEL)
-    _fwid = form_cv.create_window((0, 0), window=F, anchor="nw")
-    form_cv.configure(yscrollcommand=form_sb.set)
-    F.bind("<Configure>", lambda e: form_cv.configure(scrollregion=form_cv.bbox("all")))
-    form_cv.bind("<Configure>", lambda e: form_cv.itemconfig(_fwid, width=e.width))
-    form_cv.bind(
-        "<MouseWheel>",
-        lambda e: form_cv.yview_scroll(int(-1 * (e.delta / 120)), "units"),
-    )
-    form_cv.pack(side="left", fill="both", expand=True)
-    form_sb.pack(side="right", fill="y")
-    tk.Frame(body, bg=theme.BORDER_G, width=1).pack(side="left", fill="y")
-
-    # RIGHT: tab panel
-    right_frm = tk.Frame(body, bg=theme.BG_DARK)
-    right_frm.pack(side="left", fill="both", expand=True)
+    F = layout.form
+    right_frm = layout.preview
 
     tab_bar = tk.Frame(right_frm, bg=theme.BG_DARK)
     tab_bar.pack(fill="x")
@@ -2047,7 +1956,7 @@ def open_event_wizard(app):
             wrap="word",
         )
         t.pack(fill="x", padx=8, pady=(0, 2))
-        t.bind("<KeyRelease>", _schedule_preview)
+        on_text_change(t, _schedule_preview)
         return t
 
     # ── Type ──────────────────────────────────────────────────────
@@ -2286,22 +2195,6 @@ def open_event_wizard(app):
     ).pack(side="right")
     opt_box = tk.Frame(F, bg=theme.BG_PANEL)
     opt_box.pack(fill="x", padx=6, pady=4)
-
-    # ── Apply button ──────────────────────────────────────────────
-    _hsep()
-    tk.Button(
-        F,
-        text=tr("common.apply_changes", "Apply Changes"),
-        command=_apply_event,
-        bg=theme.BG_CARD,
-        fg=theme.GREEN,
-        font=(theme.UI_FONT, 10, "bold"),
-        relief="flat",
-        pady=5,
-        cursor="hand2",
-        highlightthickness=1,
-        highlightbackground=theme.BORDER_G,
-    ).pack(fill="x", padx=8, pady=(0, 12))
 
     # ── Init ─────────────────────────────────────────────────────
     _refresh_gfx_list()

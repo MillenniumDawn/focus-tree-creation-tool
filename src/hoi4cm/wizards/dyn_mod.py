@@ -27,13 +27,13 @@ from hoi4cm.ui import (
     report_error,
     theme,
 )
-from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards._generators import (
     _parse_dyn_mod_line,
     build_dyn_mod_output,
 )
 from hoi4cm.wizards._graphics import browser_folders, collect_image_pairs
+from hoi4cm.wizards._layout import WizardLayout, button, on_text_change, raw_preview
 from hoi4cm.wizards._saves import save_dyn_mod
 from hoi4cm.wizards._session import (
     SessionSchema,
@@ -91,9 +91,9 @@ def open_dyn_mod_wizard(app):
     """Wizard to create a HOI4 dynamic modifier .txt file."""
     win = tk.Toplevel(app)
     win.title(tr("wizard.dynamic_modifier.title", "Dynamic Modifier Generator"))
-    win.configure(bg=theme.BG_DARK)
-    win.geometry("900x720")
-    win.resizable(True, True)
+    layout = WizardLayout(
+        win, tr("wizard.dynamic_modifier.header", "DYNAMIC MODIFIER GENERATOR")
+    )
     grab_when_visible(win)
     _dm_autosave_p = autosave_path("dyn_mod.json")
 
@@ -101,57 +101,10 @@ def open_dyn_mod_wizard(app):
         save_session(_dm_autosave_p, snapshot_session(_dm_svars, _dm_texts))
         win.destroy()
 
-    win.protocol("WM_DELETE_WINDOW", _dynmod_close)
     _dm_svars = {}  # scalar StringVars, filled once the form is built
     _dm_texts = {}  # editable text boxes, filled once the form is built
 
-    tk.Label(
-        win,
-        text=tr("wizard.dynamic_modifier.header", "DYNAMIC MODIFIER GENERATOR"),
-        bg=theme.BG_DARK,
-        fg=theme.TEXT,
-        font=(theme.UI_FONT, 11, "bold"),
-        pady=10,
-    ).pack(fill="x", padx=14)
-    tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x")
-
-    # Draggable split
-    dm_paned = tk.PanedWindow(
-        win,
-        orient="horizontal",
-        bg=theme.BORDER_G,
-        sashwidth=5,
-        sashrelief="flat",
-        handlesize=0,
-    )
-    dm_paned.pack(fill="both", expand=True)
-
-    # LEFT — scrollable form
-    dm_left = tk.Frame(dm_paned, bg=theme.BG_PANEL)
-    dm_paned.add(dm_left, minsize=280, width=520, stretch="always")
-    sc = tk.Canvas(dm_left, bg=theme.BG_PANEL, highlightthickness=0)
-    sb = ThemedScrollbar(dm_left, orient="vertical", command=sc.yview)
-    frm = tk.Frame(sc, bg=theme.BG_PANEL)
-    sc.create_window((0, 0), window=frm, anchor="nw")
-    sc.configure(yscrollcommand=sb.set)
-    frm.bind("<Configure>", lambda e: sc.configure(scrollregion=sc.bbox("all")))
-
-    def _wrap_labels(event):
-        # Long section labels wrap to the form instead of running off it (#538).
-        for child in frm.winfo_children():
-            if isinstance(child, tk.Label):
-                child.configure(wraplength=max(event.width - 30, 120))
-
-    frm.bind("<Configure>", _wrap_labels, add="+")
-    sc.bind(
-        "<Configure>", lambda e: sc.itemconfig(sc.find_withtag("all")[0], width=e.width)
-    )
-    sb.pack(side="right", fill="y")
-    sc.pack(fill="both", expand=True, padx=0)
-
-    # RIGHT — preview panel
-    dm_right = tk.Frame(dm_paned, bg=theme.BG_DARK)
-    dm_paned.add(dm_right, minsize=200, width=400, stretch="always")
+    frm = layout.form
 
     def lbl(text, fg=theme.TEXT_DIM, bold=False):
         tk.Label(
@@ -410,73 +363,9 @@ def open_dyn_mod_wizard(app):
 
     sep()
     # ── Right pane: preview header + text ────────────────
-    dm_prev_hdr = tk.Frame(dm_right, bg=theme.BG_DARK)
-    dm_prev_hdr.pack(fill="x", pady=(8, 2))
-    tk.Label(
-        dm_prev_hdr,
-        text=tr("common.output_preview", "  OUTPUT PREVIEW"),
-        bg=theme.BG_DARK,
-        fg=theme.TEXT_DIM,
-        font=(theme.UI_FONT, 9, "bold"),
-        anchor="w",
-    ).pack(side="left")
+    preview, _dm_edit_btn, _dm_save_raw_btn, _dm_lock_lbl = raw_preview(layout.preview)
     _dm_edit_mode = [False]
     _dm_raw_override: list[str | None] = [None]
-
-    _dm_edit_btn = tk.Button(
-        dm_prev_hdr,
-        text=tr("common.edit", "Edit"),
-        bg=theme.BG_CARD,
-        fg=theme.TEXT_DIM,
-        relief="flat",
-        font=(theme.UI_FONT, 8, "bold"),
-        padx=8,
-        pady=1,
-        cursor="hand2",
-        highlightthickness=1,
-        highlightbackground=theme.BORDER_G,
-    )
-    _dm_edit_btn.pack(side="right", padx=4)
-
-    _dm_save_raw_btn = tk.Button(
-        dm_prev_hdr,
-        text=tr("common.save_raw", "Save Raw"),
-        bg=theme.BG_CARD,
-        fg=theme.TEXT_DIM,
-        relief="flat",
-        font=(theme.UI_FONT, 8, "bold"),
-        padx=8,
-        pady=1,
-        cursor="hand2",
-        highlightthickness=1,
-        highlightbackground=theme.BORDER_G,
-    )
-    _dm_save_raw_btn.pack(side="right", padx=2)
-
-    _dm_lock_lbl = tk.Label(
-        dm_prev_hdr,
-        text=tr("common.live", "live"),
-        bg=theme.BG_DARK,
-        fg=theme.TEXT_DIM,
-        font=(theme.UI_FONT, 7, "italic"),
-    )
-    _dm_lock_lbl.pack(side="right")
-    dm_prev_sb = ThemedScrollbar(dm_right, orient="vertical")
-    dm_prev_sb.pack(side="right", fill="y", padx=(0, 4))
-    preview = tk.Text(
-        dm_right,
-        bg=theme.BG_DARK,
-        fg=theme.GREEN_PALE,
-        font=(theme.MONO_FONT, 9),
-        relief="flat",
-        highlightthickness=1,
-        highlightbackground=theme.BORDER_G,
-        wrap="none",
-        state="disabled",
-        yscrollcommand=dm_prev_sb.set,
-    )
-    dm_prev_sb.config(command=preview.yview)
-    preview.pack(fill="both", expand=True, padx=(8, 0), pady=(0, 8))
 
     def _dm_get_output():
         if _dm_raw_override[0] is not None:
@@ -804,7 +693,7 @@ def open_dyn_mod_wizard(app):
     for sv in (v_id, v_scope, v_icon, v_loc_name, v_loc_desc):
         sv.trace_add("write", _preview)
     for t in (v_enable, v_mods, v_const):
-        t.bind("<KeyRelease>", _preview)
+        on_text_change(t, _preview)
     _preview()
 
     def _try_restore():
@@ -1112,70 +1001,17 @@ def open_dyn_mod_wizard(app):
             dlg, tr("common.load_selected", "Load Selected"), _load_selected
         )
 
-    bf = tk.Frame(win, bg=theme.BG_DARK)
-    bf.pack(fill="x", padx=12, pady=8)
-    tk.Button(
-        bf,
-        text=tr("common.refresh", "Refresh"),
-        command=_preview,
-        bg=theme.BG_CARD,
-        fg=theme.TEXT,
-        font=(theme.UI_FONT, 9, "bold"),
-        relief="flat",
-        padx=12,
-        pady=5,
-        cursor="hand2",
-        highlightthickness=1,
-        highlightbackground=theme.BORDER_G,
-    ).pack(side="left", padx=2)
-
-    def _dm_copy():
-        txt = _dm_get_output()
-        win.clipboard_clear()
-        win.clipboard_append(txt)
-
-    tk.Button(
-        bf,
-        text=tr("common.copy", "Copy"),
-        command=_dm_copy,
-        bg=theme.BG_CARD,
-        fg=theme.TEXT,
-        font=(theme.UI_FONT, 9, "bold"),
-        relief="flat",
-        padx=12,
-        pady=5,
-        cursor="hand2",
-        highlightthickness=1,
-        highlightbackground=theme.BORDER_G,
-    ).pack(side="left", padx=2)
+    button(layout.footer, tr("common.refresh", "Refresh"), _preview)
     if app.index.loaded:
-        tk.Button(
-            bf,
-            text=tr("common.browse_mod", "Browse Mod"),
-            command=_browse_mod_dynmods,
-            bg=theme.BG_CARD,
-            fg=theme.BLUE,
-            font=(theme.UI_FONT, 9, "bold"),
-            relief="flat",
-            padx=12,
-            pady=5,
-            cursor="hand2",
-            highlightthickness=1,
-            highlightbackground=theme.BORDER_G,
-        ).pack(side="left", padx=2)
-    tk.Button(
-        bf,
-        text=tr("common.generate_all_files", "Generate All Files ->"),
-        command=_save_file,
-        bg=theme.GREEN_BG,
-        fg=theme.ON_ACCENT,
-        font=(theme.UI_FONT, 10, "bold"),
-        relief="flat",
-        padx=14,
-        pady=6,
-        cursor="hand2",
-        highlightthickness=0,
-    ).pack(side="right", padx=2)
-
-
-# ─────────────────── STATUS BAR ──────────────────────────────
+        button(
+            layout.header,
+            tr("common.browse_mod", "Browse Mod"),
+            _browse_mod_dynmods,
+            theme.BLUE,
+        )
+    layout.actions(
+        save=_save_file,
+        save_hint=tr("common.save_to_mod_folder", "Save to Mod Folder"),
+        generate=lambda: preview.get("1.0", "end-1c"),
+        close=_dynmod_close,
+    )

@@ -46,6 +46,7 @@ from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards import _generators
 from hoi4cm.wizards._graphics import find_catalog_image
 from hoi4cm.wizards._image_loader import TkImageLoader
+from hoi4cm.wizards._layout import WizardLayout, button, on_text_change, scrolling_form
 from hoi4cm.wizards._saves import save_decisions
 from hoi4cm.wizards._shared import (
     format_save_summary,
@@ -542,9 +543,11 @@ def open_decision_wizard(app):
     """HOI4 Decision / Decision Category maker — matches mockup layout."""
     win = tk.Toplevel(app)
     win.title(tr("wizard.decision.title", "Decision Maker"))
-    win.configure(bg=theme.BG_DARK)
-    win.geometry("1340x820")
-    win.resizable(True, True)
+    layout = WizardLayout(
+        win,
+        tr("wizard.decision.header", "DECISION MAKER"),
+        properties=tr("decision.properties_header", "  DECISION PROPERTIES"),
+    )
 
     # ── Auto-save / undo infrastructure ─────────────────────────────────────
     # Snapshot/serialize/restore/dedup live in the module-level pure helpers
@@ -608,8 +611,6 @@ def open_decision_wizard(app):
         except tk.TclError:
             pass
 
-    win.protocol("WM_DELETE_WINDOW", _on_dec_win_close)
-
     # ── safe blended colours (pre-computed, no alpha appending) ─────────────
     # blend(fg, alpha, bg=#161b27):  used for tag bg, section hr, etc.
 
@@ -637,81 +638,20 @@ def open_decision_wizard(app):
         dm_decs[:] = kept_decs
 
     # ── TITLE BAR ────────────────────────────────────────────────────────────
-    titlebar = tk.Frame(win, bg=theme.BG_DEEP, height=42)
-    titlebar.pack(fill="x")
-    titlebar.pack_propagate(False)
-    tk.Label(
-        titlebar,
-        text=tr("wizard.decision.header", "DECISION MAKER"),
-        bg=theme.BG_DEEP,
-        fg=theme.GOLD,
-        font=(theme.UI_FONT, 13, "bold"),
-    ).pack(side="left", padx=14)
-    _dm_status = tk.Label(
-        titlebar,
-        text="",
-        bg=theme.BG_DEEP,
-        fg=theme.TEXT_DIM,
-        font=(theme.UI_FONT, 9, "italic"),
-    )
-    _dm_status.pack(side="right", padx=10)
-
-    def _tbtn(text, cmd, color=theme.BLUE):
-        b = tk.Button(
-            titlebar,
-            text=text,
-            command=cmd,
-            bg=theme.BG_CARD,
-            fg=color,
-            relief="flat",
-            font=(theme.UI_FONT, 9),
-            cursor="hand2",
-            padx=10,
-            pady=4,
-            highlightthickness=1,
-            highlightbackground=color,
-        )
-        b.pack(side="left", padx=3, pady=6)
-        return b
-
-    _tbtn(
+    _dm_status = layout.status
+    button(
+        layout.header,
         tr("decision.new_category", "+ New Category"),
         lambda: (_collect(), _snapshot(), _add_cat()),
         theme.GREEN,
     )
-    _tbtn(
+    button(
+        layout.header,
         tr("decision.new_decision", "+ New Decision"),
         lambda: (_collect(), _snapshot(), _add_dec()),
         theme.BLUE,
     )
-    _tbtn(
-        tr("common.import_txt", "Import .txt"),
-        lambda: (_snapshot(), _import_txt()),
-        theme.TEAL,
-    )
-    _tbtn(
-        tr("common.import_yml_loc", "Import .yml loc"),
-        lambda: _import_yml_loc(),
-        theme.TEAL,
-    )
-    _tbtn(
-        tr("common.import_scripted_loc", "Import scripted_loc"),
-        lambda: _import_scripted_loc(),
-        theme.TEAL,
-    )
-    if app.index.loaded:
-        # Lazy lambda: _browse_mod_decisions is defined later in this function,
-        # so referencing it directly here raises UnboundLocalError and blanks
-        # the whole window. Resolve the name at click time instead.
-        _tbtn(
-            tr("common.browse_mod", "Browse Mod"),
-            lambda: _browse_mod_decisions(),
-            theme.TEAL,
-        )
-    _tbtn(tr("common.export_txt", "Export .txt"), lambda: _export_txt(), theme.GOLD)
-    _tbtn(tr("common.copy_yml", "Copy .yml"), lambda: _copy_yml(), theme.GOLD)
-    _tbtn(tr("common.save_to_mod", "Save to Mod"), lambda: _save_to_mod(), theme.GREEN)
-    _tbtn(tr("common.undo", "Undo"), lambda: _do_undo(), theme.TEXT_DIM)
+    button(layout.header, tr("common.undo", "Undo"), _do_undo)
 
     # Bound on the window, not app-wide, so the keys stay inside this wizard and
     # go away with it. Text fields keep their native Delete, Undo and Ctrl+D.
@@ -749,26 +689,7 @@ def open_decision_wizard(app):
 
     win.after(60000, _periodic_autosave)
 
-    tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x")
-
-    # ── BODY (3 panes) ───────────────────────────────────────────────────────
-    body = tk.Frame(win, bg=theme.BG_DARK)
-    body.pack(fill="both", expand=True)
-    paned = tk.PanedWindow(
-        body,
-        orient="horizontal",
-        bg=theme.BORDER_G,
-        sashwidth=4,
-        sashrelief="flat",
-        handlesize=0,
-    )
-    paned.pack(fill="both", expand=True)
-
-    # ════════════════════════════════════════════════════════════════════════
-    # LEFT  ─ tree  (220 px)
-    # ════════════════════════════════════════════════════════════════════════
-    left_f = tk.Frame(paned, bg=theme.BG_PANEL)
-    paned.add(left_f, minsize=180, width=230, stretch="never")
+    left_f = layout.records
 
     hdr_row = tk.Frame(left_f, bg=theme.BG_DARK)
     hdr_row.pack(fill="x")
@@ -891,26 +812,6 @@ def open_decision_wizard(app):
     ).pack(side="left", padx=1)
     tk.Frame(left_f, bg=theme.BORDER_G, height=1).pack(fill="x")
 
-    tree_cv = tk.Canvas(left_f, bg=theme.BG_PANEL, highlightthickness=0)
-    tree_sb = ThemedScrollbar(left_f, orient="vertical", command=tree_cv.yview)
-    tree_inner = tk.Frame(tree_cv, bg=theme.BG_PANEL)
-    _tree_win = tree_cv.create_window((0, 0), window=tree_inner, anchor="nw")
-    tree_cv.configure(yscrollcommand=tree_sb.set)
-    tree_inner.bind(
-        "<Configure>", lambda e: tree_cv.configure(scrollregion=tree_cv.bbox("all"))
-    )
-    tree_cv.bind("<Configure>", lambda e: tree_cv.itemconfig(_tree_win, width=e.width))
-    for ev in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-        tree_cv.bind(
-            ev,
-            lambda e: tree_cv.yview_scroll(
-                -1 if (e.delta > 0 if e.num not in (4, 5) else e.num == 4) else 1,
-                "units",
-            ),
-        )
-    tree_sb.pack(side="right", fill="y")
-    tree_cv.pack(fill="both", expand=True)
-
     tree_status = tk.Label(
         left_f,
         text="",
@@ -920,8 +821,8 @@ def open_decision_wizard(app):
         anchor="w",
         pady=3,
     )
-    tree_status.pack(fill="x")
-    tk.Frame(left_f, bg=theme.BORDER_G, height=1).pack(fill="x")
+    tree_status.pack(side="bottom", fill="x")
+    _, tree_inner = scrolling_form(left_f)
 
     cat_expanded = {}
     cat_visible = {}  # uid -> bool; True=shown in preview & code, False=hidden
@@ -1198,53 +1099,22 @@ def open_decision_wizard(app):
         _rebuild_tree()
         _rebuild_editor()
 
-    # ════════════════════════════════════════════════════════════════════════
-    # MIDDLE  ─ editor  (420 px)
-    # ════════════════════════════════════════════════════════════════════════
-    mid_f = tk.Frame(paned, bg=theme.BG_PANEL)
-    paned.add(mid_f, minsize=340, width=440, stretch="never")
-
-    mid_hdr = tk.Label(
-        mid_f,
-        text=tr("decision.properties_header", "  DECISION PROPERTIES"),
-        bg=theme.BG_DARK,
-        fg=theme.TEXT_DIM,
-        font=(theme.UI_FONT, 8),
-        anchor="w",
-        pady=6,
-    )
-    mid_hdr.pack(fill="x")
-    tk.Frame(mid_f, bg=theme.BORDER_G, height=1).pack(fill="x")
-
-    mid_cv = tk.Canvas(mid_f, bg=theme.BG_PANEL, highlightthickness=0)
-    mid_sb = ThemedScrollbar(mid_f, orient="vertical", command=mid_cv.yview)
-    mid_frm = tk.Frame(mid_cv, bg=theme.BG_PANEL)
-    _mid_w = mid_cv.create_window((0, 0), window=mid_frm, anchor="nw")
-    mid_cv.configure(yscrollcommand=mid_sb.set)
-    mid_frm.bind(
-        "<Configure>", lambda e: mid_cv.configure(scrollregion=mid_cv.bbox("all"))
-    )
-    mid_cv.bind("<Configure>", lambda e: mid_cv.itemconfig(_mid_w, width=e.width))
-    for ev in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-        mid_cv.bind(
-            ev,
-            lambda e: mid_cv.yview_scroll(
-                -1 if (e.delta > 0 if e.num not in (4, 5) else e.num == 4) else 1,
-                "units",
-            ),
-        )
-    mid_sb.pack(side="right", fill="y")
-    mid_cv.pack(fill="both", expand=True)
+    mid_hdr = layout.heading
+    mid_frm = layout.form
 
     # ── editor widget helpers (all target mid_frm) ───────────────────────────
     _evars = {}  # key -> tk var or Text widget
+
+    def _form_changed(*_):
+        _collect()
+        _rebuild_right()
 
     def _sv(key, val):
         if key in _evars and isinstance(_evars[key], tk.StringVar):
             return _evars[key]  # already registered, return existing var
         v = tk.StringVar(value=str(val))
         _evars[key] = v
-        v.trace_add("write", lambda *_: (_collect(), _rebuild_right()))
+        v.trace_add("write", _form_changed)
         return v
 
     def _bv(key, val):
@@ -1252,16 +1122,14 @@ def open_decision_wizard(app):
             return _evars[key]
         v = tk.BooleanVar(value=bool(val))
         _evars[key] = v
-        v.trace_add("write", lambda *_: (_collect(), _rebuild_right()))
+        v.trace_add("write", _form_changed)
         return v
 
     def _reg_text(key, widget, initial=""):
         if initial:
             widget.insert("1.0", str(initial))
         _evars[key] = widget
-        widget.bind(
-            "<KeyRelease>", lambda e: _collect() if widget.winfo_exists() else None
-        )
+        on_text_change(widget, _form_changed)
         return widget
 
     def _sec(label, color=theme.GOLD):
@@ -1340,7 +1208,7 @@ def open_decision_wizard(app):
         ).pack(side="left")
         if hint_tag:
             _inline_tag(row, hint_tag, theme.ORANGE, theme.ORANGE_BG, theme.ORANGE_BD)
-        var.trace_add("write", lambda *_: (_collect(), _rebuild_right()))
+        var.trace_add("write", _form_changed)
 
     def _inline_tag(parent, text, fg, bg, bd):
         f = tk.Frame(parent, bg=bg, highlightthickness=1, highlightbackground=bd)
@@ -3231,7 +3099,6 @@ def open_decision_wizard(app):
             else (_get_dec(uid) if new_type == "dec" else None)
         )
 
-        # Always do a full widget rebuild — fast because we skip _rebuild_right()
         for w in mid_frm.winfo_children():
             w.destroy()
         _evars.clear()
@@ -3253,17 +3120,14 @@ def open_decision_wizard(app):
             ).pack(pady=40)
         _editor_state["type"] = new_type
         _editor_state["uid"] = uid if obj else None
-        # Scroll editor back to top on selection change
-        try:
-            mid_cv.yview_moveto(0)
-        except tk.TclError:
-            pass
+        layout.canvas.yview_moveto(0)
+        if _rtab.get() == "preview":
+            _rebuild_right()
 
     # ════════════════════════════════════════════════════════════════════════
     # RIGHT  ─ Preview / Chain / Code
     # ════════════════════════════════════════════════════════════════════════
-    right_f = tk.Frame(paned, bg=theme.BG_DARK)
-    paned.add(right_f, minsize=280, width=420, stretch="always")
+    right_f = layout.preview
 
     # tab bar
     tab_bar = tk.Frame(right_f, bg=theme.BG_PANEL)
@@ -3424,11 +3288,13 @@ def open_decision_wizard(app):
                     rs = getattr(PILImage, "LANCZOS", getattr(PILImage, "ANTIALIAS", 1))
                     return pil.resize((size, size), rs)
                 except (OSError, ValueError) as _ico_err:
-                    get_logger("ico").warning(f"PIL failed {cpath}: {_ico_err}")
+                    get_logger("ico").warning("PIL failed %s: %s", cpath, _ico_err)
         else:
             get_logger("ico").warning(
-                f"no path for {gfx_key!r}  "
-                f"(decision_sprites={len(app.index.decision_sprites)}, root={bool(app.index.root)})"
+                "no path for %r  (decision_sprites=%d, root=%s)",
+                gfx_key,
+                len(app.index.decision_sprites),
+                bool(app.index.root),
             )
         return None
 
@@ -5199,7 +5065,40 @@ def open_decision_wizard(app):
         )
         _dm_status.config(text=tr("common.status.saved_to_mod", "  ok  Saved to mod"))
 
-    # ── init ─────────────────────────────────────────────────────────────────
+    button(
+        layout.header,
+        tr("common.import_txt", "Import .txt"),
+        lambda: (_snapshot(), _import_txt()),
+        theme.TEAL,
+    )
+    button(
+        layout.header,
+        tr("common.import_yml_loc", "Import .yml loc"),
+        _import_yml_loc,
+        theme.TEAL,
+    )
+    button(
+        layout.header,
+        tr("common.import_scripted_loc", "Import scripted_loc"),
+        _import_scripted_loc,
+        theme.TEAL,
+    )
+    if app.index.loaded:
+        button(
+            layout.header,
+            tr("common.browse_mod", "Browse Mod"),
+            _browse_mod_decisions,
+            theme.BLUE,
+        )
+    button(layout.footer, tr("common.export_txt", "Export .txt"), _export_txt)
+    button(layout.footer, tr("common.copy_yml", "Copy .yml"), _copy_yml)
+    layout.actions(
+        save=_save_to_mod,
+        save_hint=tr("common.save_to_mod", "Save to Mod"),
+        generate=lambda: _gen_categories_file() + "\n" + _gen_decisions_file(),
+        close=_on_dec_win_close,
+    )
+
     # ── Autosave restore prompt ──────────────────────────────────────────────
     def _try_restore():
         if not os.path.isfile(_autosave_path):
@@ -5232,14 +5131,7 @@ def open_decision_wizard(app):
                 sel["type"] = "cat"
             _rebuild_tree()
             _rebuild_editor()
-            _rebuild_right()
 
-    if not dm_cats:
-        win.after(50, _try_restore)
-    else:
-        # Data already present (passed in externally) — just build
-        sel["uid"] = dm_cats[0]["uid"]
-        sel["type"] = "cat"
-        _rebuild_tree()
-        _rebuild_editor()
-        _rebuild_right()
+    _rebuild_tree()
+    _rebuild_editor()
+    win.after(50, _try_restore)

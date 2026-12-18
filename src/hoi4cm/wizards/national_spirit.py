@@ -36,10 +36,10 @@ from hoi4cm.ui import (
     report_error,
     theme,
 )
-from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards._generators import build_national_spirit_output
 from hoi4cm.wizards._graphics import browser_folders, collect_image_pairs
+from hoi4cm.wizards._layout import WizardLayout, button, on_text_change, raw_preview
 from hoi4cm.wizards._saves import save_spirit
 from hoi4cm.wizards._session import (
     SessionSchema,
@@ -181,9 +181,9 @@ def open_national_spirit_wizard(app):
     """Visual National Spirit / Idea builder with searchable modifier cards."""
     win = tk.Toplevel(app)
     win.title(tr("wizard.national_spirit.title", "National Spirit Builder"))
-    win.configure(bg=theme.BG_DARK)
-    win.geometry("820x860")
-    win.resizable(True, True)
+    layout = WizardLayout(
+        win, tr("wizard.national_spirit.header", "NATIONAL SPIRIT BUILDER")
+    )
     grab_when_visible(win)
 
     # ── Auto-save on close ─────────────────────────────────────────────
@@ -202,133 +202,15 @@ def open_national_spirit_wizard(app):
         ).start()
         win.destroy()
 
-    win.protocol("WM_DELETE_WINDOW", _on_spirit_close)
-
     # ── State ─────────────────────────────────────────────────────────
     spirit_modifiers = []  # list of {"key": str, "value": str}
     _spirit_svars = {}  # scalar StringVars, filled once the form is built
     _spirit_texts = {}  # editable text boxes, filled once the form is built
 
-    # ── Header ────────────────────────────────────────────────────────
-    tk.Label(
-        win,
-        text=tr("wizard.national_spirit.header", "NATIONAL SPIRIT BUILDER"),
-        bg=theme.BG_DARK,
-        fg=theme.TEXT,
-        font=(theme.UI_FONT, 12, "bold"),
-        pady=10,
-    ).pack(fill="x", padx=14)
-    tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x")
-
-    # ── Two-column layout ─────────────────────────────────────────────
-    body = tk.Frame(win, bg=theme.BG_DARK)
-    body.pack(fill="both", expand=True)
-
-    # Draggable split — PanedWindow
-    paned = tk.PanedWindow(
-        body,
-        orient="horizontal",
-        bg=theme.BORDER_G,
-        sashwidth=5,
-        sashrelief="flat",
-        handlesize=0,
-    )
-    paned.pack(fill="both", expand=True)
-
-    # LEFT pane (scrollable form)
-    left_outer = tk.Frame(paned, bg=theme.BG_PANEL)
-    paned.add(left_outer, minsize=300, width=460, stretch="always")
-
-    lc = tk.Canvas(left_outer, bg=theme.BG_PANEL, highlightthickness=0)
-    lsb = ThemedScrollbar(left_outer, orient="vertical", command=lc.yview)
-    lfrm = tk.Frame(lc, bg=theme.BG_PANEL)
-    lc.create_window((0, 0), window=lfrm, anchor="nw")
-    lc.configure(yscrollcommand=lsb.set)
-    lfrm.bind("<Configure>", lambda e: lc.configure(scrollregion=lc.bbox("all")))
-    lc.bind(
-        "<Configure>",
-        lambda e: (
-            lc.itemconfig(lc.find_withtag("all")[0], width=e.width)
-            if lc.find_withtag("all")
-            else None
-        ),
-    )
-    lfrm.bind(
-        "<MouseWheel>", lambda e: lc.yview_scroll(int(-1 * (e.delta / 120)), "units")
-    )
-    lsb.pack(side="right", fill="y")
-    lc.pack(fill="both", expand=True)
-
-    # RIGHT pane (preview)
-    right_outer = tk.Frame(paned, bg=theme.BG_DARK)
-    paned.add(right_outer, minsize=200, width=360, stretch="always")
-    # Preview header with Edit toggle
-    prev_hdr = tk.Frame(right_outer, bg=theme.BG_DARK)
-    prev_hdr.pack(fill="x", pady=(8, 2))
-    tk.Label(
-        prev_hdr,
-        text=tr("common.output_preview", "  OUTPUT PREVIEW"),
-        bg=theme.BG_DARK,
-        fg=theme.TEXT_DIM,
-        font=(theme.UI_FONT, 9, "bold"),
-        anchor="w",
-    ).pack(side="left")
+    lfrm = layout.form
+    preview_txt, _edit_btn, _save_raw_btn, _lock_lbl = raw_preview(layout.preview)
     _edit_mode = [False]  # True while preview text box is editable
     _raw_override: list[str | None] = [None]
-
-    _edit_btn = tk.Button(
-        prev_hdr,
-        text=tr("common.edit", "Edit"),
-        bg=theme.BG_CARD,
-        fg=theme.TEXT_DIM,
-        relief="flat",
-        font=(theme.UI_FONT, 8, "bold"),
-        padx=8,
-        pady=1,
-        cursor="hand2",
-        highlightthickness=1,
-        highlightbackground=theme.BORDER_G,
-    )
-    _edit_btn.pack(side="right", padx=4)
-
-    _save_raw_btn = tk.Button(
-        prev_hdr,
-        text=tr("common.save_raw", "Save Raw"),
-        bg=theme.BG_CARD,
-        fg=theme.TEXT_DIM,
-        relief="flat",
-        font=(theme.UI_FONT, 8, "bold"),
-        padx=8,
-        pady=1,
-        cursor="hand2",
-        highlightthickness=1,
-        highlightbackground=theme.BORDER_G,
-    )
-    _save_raw_btn.pack(side="right", padx=2)
-
-    _lock_lbl = tk.Label(
-        prev_hdr,
-        text=tr("common.live", "live"),
-        bg=theme.BG_DARK,
-        fg=theme.TEXT_DIM,
-        font=(theme.UI_FONT, 7, "italic"),
-    )
-    _lock_lbl.pack(side="right")
-    preview_txt = tk.Text(
-        right_outer,
-        bg=theme.BG_DARK,
-        fg=theme.GREEN_PALE,
-        font=(theme.MONO_FONT, 9),
-        relief="flat",
-        highlightthickness=1,
-        highlightbackground=theme.BORDER_G,
-        wrap="none",
-        state="disabled",
-    )
-    prev_sb = ThemedScrollbar(right_outer, orient="vertical", command=preview_txt.yview)
-    prev_sb.pack(side="right", fill="y", padx=(0, 4))
-    preview_txt.configure(yscrollcommand=prev_sb.set)
-    preview_txt.pack(fill="both", expand=True, padx=(8, 0), pady=(0, 8))
 
     # ── UI helpers ────────────────────────────────────────────────────
     def _sep():
@@ -456,7 +338,7 @@ def open_national_spirit_wizard(app):
                 highlightthickness=1,
                 highlightbackground=theme.BORDER_G,
             ).pack(side="right")
-        t.bind("<KeyRelease>", lambda e: _refresh_preview())
+        on_text_change(t, lambda: _refresh_preview())
         return t
 
     # ── IDENTITY ──────────────────────────────────────────────────────
@@ -919,7 +801,7 @@ def open_national_spirit_wizard(app):
         wrap="none",
     )
     t_extra.pack(fill="x", padx=10, pady=2)
-    t_extra.bind("<KeyRelease>", lambda e: _refresh_preview())
+    on_text_change(t_extra, lambda: _refresh_preview())
     _lbl(
         tr(
             "spirit.example.custom_modifier",
@@ -1362,14 +1244,6 @@ def open_national_spirit_wizard(app):
     _refresh_mod_cards()
     _refresh_preview()
 
-    def _copy_output():
-        txt = _get_output_text()
-        win.clipboard_clear()
-        win.clipboard_append(txt)
-        app._hint(
-            tr("spirit.hint.code_copied", "National Spirit code copied to clipboard!")
-        )
-
     def _save_to_mod():
         sid = sanitize_component(
             v_id.get().strip() or "TAG_my_spirit", fallback="TAG_my_spirit"
@@ -1643,58 +1517,19 @@ def open_national_spirit_wizard(app):
             dlg, tr("common.load_selected", "Load Selected"), _load_selected
         )
 
-    tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x")
-    bot = tk.Frame(win, bg=theme.BG_DARK, pady=8)
-    bot.pack(fill="x")
-    tk.Button(
-        bot,
-        text=tr("common.copy_to_clipboard", "Copy to Clipboard"),
-        command=_copy_output,
-        bg=theme.BG_CARD,
-        fg=theme.TEXT,
-        relief="flat",
-        font=(theme.UI_FONT, 10, "bold"),
-        padx=16,
-        pady=6,
-        cursor="hand2",
-    ).pack(side="left", padx=12)
-    tk.Button(
-        bot,
-        text=tr("common.save_to_mod_folder", "Save to Mod Folder"),
-        command=_save_to_mod,
-        bg=theme.GREEN_BG_DIM,
-        fg=theme.GREEN_LIGHT,
-        relief="flat",
-        font=(theme.UI_FONT, 10, "bold"),
-        padx=16,
-        pady=6,
-        cursor="hand2",
-    ).pack(side="left", padx=4)
     if app.index.loaded:
-        tk.Button(
-            bot,
-            text=tr("common.browse_existing", "Browse Existing"),
-            command=_browse_existing_spirits,
-            bg=theme.BG_CARD,
-            fg=theme.BLUE,
-            relief="flat",
-            font=(theme.UI_FONT, 10, "bold"),
-            padx=14,
-            pady=6,
-            cursor="hand2",
-        ).pack(side="left", padx=4)
-    tk.Button(
-        bot,
-        text=tr("common.close", "Close"),
-        command=_on_spirit_close,
-        bg=theme.BG_CARD,
-        fg=theme.TEXT_DIM,
-        relief="flat",
-        font=(theme.UI_FONT, 10),
-        padx=16,
-        pady=6,
-        cursor="hand2",
-    ).pack(side="right", padx=12)
+        button(
+            layout.header,
+            tr("common.browse_existing", "Browse Existing"),
+            _browse_existing_spirits,
+            theme.BLUE,
+        )
+    layout.actions(
+        save=_save_to_mod,
+        save_hint=tr("common.save_to_mod_folder", "Save to Mod Folder"),
+        generate=lambda: preview_txt.get("1.0", "end-1c"),
+        close=_on_spirit_close,
+    )
 
     def _try_restore():
         if not win.winfo_exists():

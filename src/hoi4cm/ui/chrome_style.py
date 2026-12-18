@@ -26,7 +26,7 @@ import struct
 import tkinter as tk
 import zlib
 from tkinter import ttk
-from typing import Any
+from typing import Any, overload
 
 from hoi4cm.ui import theme
 
@@ -269,7 +269,17 @@ class ThemedScrollbar(ttk.Scrollbar):
         )
         super().__init__(master, **kw)
 
+    @overload
+    def configure(
+        self, cnf: dict[str, Any] | None = None, **kw: Any
+    ) -> dict[str, tuple[str, str, str, Any, Any]] | None: ...
+
+    @overload
+    def configure(self, cnf: str) -> tuple[str, str, str, Any, Any]: ...
+
     def configure(self, cnf=None, **kw):
+        if isinstance(cnf, str):
+            return super().configure(cnf)
         kw = {k: v for k, v in {**(cnf or {}), **kw}.items() if k not in _TK_ONLY}
         return super().configure(**kw) if kw else super().configure()
 

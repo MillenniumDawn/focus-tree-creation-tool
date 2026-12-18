@@ -889,7 +889,7 @@ class ProjectSidebar:
             self.tree.focus_set()
         self.message.config(text=self._help(item))
 
-    def _help(self, item):
+    def _help(self, item: ExplorerItem) -> str:
         """The hint line shown while ``item`` is selected."""
         help_text = {
             "focus": tr("explorer.help.focus", "Enter: open Focus Spotlight"),

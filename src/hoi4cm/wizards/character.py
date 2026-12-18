@@ -17,6 +17,7 @@ from hoi4cm.ui import (
     theme,
 )
 from hoi4cm.ui.gfx_browser import open_universal_gfx_browser
+from hoi4cm.wizards._layout import WizardLayout, button, preview_header, script_preview
 from hoi4cm.wizards.character_codec import new_character_script, parse_character_script
 
 ROLE_NAMES = (
@@ -76,131 +77,117 @@ class CharacterWizard:
             return
         self.win = tk.Toplevel(self.app)
         self.win.title(tr("wizard.character.title", "Character Editor"))
-        self.win.configure(bg=theme.BG_DARK)
-        self.win.geometry("900x680")
-        self.win.minsize(720, 520)
         self.win.transient(self.app)
-        self.win.protocol("WM_DELETE_WINDOW", self._close)
         self._build_ui()
 
     def _build_ui(self) -> None:
         self.tag_var = tk.StringVar(master=self.win, value="")
         self.id_var = tk.StringVar(master=self.win, value="")
         self.trait_var = tk.StringVar(master=self.win, value="")
-        header = tk.Frame(
-            self.win,
-            bg=theme.BG_PANEL,
-            highlightbackground=theme.BORDER_G,
-            highlightthickness=1,
+        layout = WizardLayout(
+            self.win, tr("wizard.character.title", "Character Editor")
         )
-        header.pack(fill="x", padx=10, pady=(10, 6))
+        button(layout.header, tr("wizard.character.open", "Open file"), self._open_file)
+        button(layout.header, tr("wizard.character.new", "New"), self._new_file)
+        layout.actions(
+            save=self._save,
+            save_hint=tr("wizard.character.save", "Save"),
+            generate=lambda: self.editor.get("1.0", "end-1c"),
+            close=self._close,
+        )
+        form = layout.form
         tk.Label(
-            header,
+            form,
             text=tr("wizard.character.country", "Country tag"),
             bg=theme.BG_PANEL,
-            fg=theme.TEXT,
-        ).grid(row=0, column=0, padx=(10, 4), pady=8, sticky="w")
-        tk.Entry(header, textvariable=self.tag_var, width=12).grid(
-            row=0, column=1, padx=4, pady=8
-        )
+            fg=theme.TEXT_DIM,
+        ).pack(anchor="w", padx=12, pady=(10, 2))
+        self._entry(form, self.tag_var).pack(fill="x", padx=12, ipady=4)
         tk.Label(
-            header,
+            form,
             text=tr("wizard.character.id", "Character ID"),
             bg=theme.BG_PANEL,
-            fg=theme.TEXT,
-        ).grid(row=0, column=2, padx=(12, 4), pady=8, sticky="w")
+            fg=theme.TEXT_DIM,
+        ).pack(anchor="w", padx=12, pady=(10, 2))
         ttk.Combobox(
-            header,
+            form,
             textvariable=self.id_var,
             values=tuple(self.app.index.character_ids),
-            width=32,
-        ).grid(row=0, column=3, padx=4, pady=8, sticky="ew")
-        header.columnconfigure(3, weight=1)
+        ).pack(fill="x", padx=12)
         tk.Label(
-            self.win,
+            form,
             text=tr(
                 "wizard.character.hint",
                 "Insertions go at the cursor. Place it in the character block "
                 "for roles or portraits, or a role block for traits. Unknown "
                 "fields and duplicate blocks are retained.",
             ),
-            bg=theme.BG_DARK,
+            bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
             anchor="w",
             justify="left",
-            wraplength=850,
-        ).pack(fill="x", padx=12, pady=(2, 6))
-        editor_frame = tk.Frame(self.win, bg=theme.BG_PANEL)
-        editor_frame.pack(fill="both", expand=True, padx=10, pady=4)
-        self.editor = tk.Text(
-            editor_frame,
-            wrap="none",
-            undo=True,
-            bg=theme.BG_PANEL,
+        ).pack(fill="x", padx=12, pady=(16, 6))
+        self._build_controls(form)
+        preview_header(layout.preview)
+        self.editor = script_preview(layout.preview, editable=True)
+        self._set_source("characters = {\n}\n")
+        self.tag_var.trace_add("write", self._preview_new)
+        self.id_var.trace_add("write", self._preview_new)
+
+    @staticmethod
+    def _entry(parent: tk.Frame, variable: tk.StringVar) -> tk.Entry:
+        return tk.Entry(
+            parent,
+            textvariable=variable,
+            bg=theme.BG_CARD,
             fg=theme.TEXT,
             insertbackground=theme.TEXT,
             relief="flat",
-            font=("TkFixedFont", 10),
+            width=12,
         )
-        yscroll = ttk.Scrollbar(
-            editor_frame, orient="vertical", command=self.editor.yview
-        )
-        xscroll = ttk.Scrollbar(
-            editor_frame, orient="horizontal", command=self.editor.xview
-        )
-        self.editor.configure(yscrollcommand=yscroll.set, xscrollcommand=xscroll.set)
-        self.editor.grid(row=0, column=0, sticky="nsew")
-        yscroll.grid(row=0, column=1, sticky="ns")
-        xscroll.grid(row=1, column=0, sticky="ew")
-        editor_frame.rowconfigure(0, weight=1)
-        editor_frame.columnconfigure(0, weight=1)
-        self._build_controls()
-        self._set_source("characters = {\n}\n")
 
-    def _build_controls(self) -> None:
-        controls = tk.Frame(self.win, bg=theme.BG_DARK)
-        controls.pack(fill="x", padx=10, pady=(5, 10))
-        tk.Button(
-            controls,
-            text=tr("wizard.character.open", "Open file"),
-            command=self._open_file,
-        ).pack(side="left", padx=3)
-        tk.Button(
-            controls, text=tr("wizard.character.new", "New"), command=self._new_file
-        ).pack(side="left", padx=3)
+    def _build_controls(self, form: tk.Frame) -> None:
+        roles = tk.Frame(form, bg=theme.BG_PANEL)
+        roles.pack(fill="x", padx=10, pady=5)
         self.role_var = tk.StringVar(master=self.win, value=ROLE_NAMES[0])
-        ttk.Combobox(
-            controls,
-            textvariable=self.role_var,
-            values=ROLE_NAMES,
-            state="readonly",
-            width=19,
-        ).pack(side="left", padx=(12, 3))
-        tk.Button(
-            controls,
-            text=tr("wizard.character.add_role", "Insert role block"),
-            command=self._insert_role,
-        ).pack(side="left", padx=3)
-        tk.Entry(controls, textvariable=self.trait_var, width=18).pack(
-            side="left", padx=(12, 3)
+        button(
+            roles,
+            tr("wizard.character.add_role", "Insert role block"),
+            self._insert_role,
+            side="right",
         )
-        tk.Button(
-            controls,
-            text=tr("wizard.character.add_trait", "Insert trait"),
-            command=self._insert_trait,
-        ).pack(side="left", padx=3)
-        tk.Button(
-            controls,
-            text=tr("wizard.character.portrait", "Portrait"),
-            command=self._choose_portrait,
-        ).pack(side="left", padx=3)
-        tk.Button(
-            controls,
-            text=tr("wizard.character.save", "Save"),
-            command=self._save,
-            bg=theme.BLUE,
-            fg="white",
-        ).pack(side="right", padx=3)
+        ttk.Combobox(
+            roles, textvariable=self.role_var, values=ROLE_NAMES, state="readonly"
+        ).pack(fill="x", expand=True, padx=3)
+        traits = tk.Frame(form, bg=theme.BG_PANEL)
+        traits.pack(fill="x", padx=10, pady=5)
+        button(
+            traits,
+            tr("wizard.character.add_trait", "Insert trait"),
+            self._insert_trait,
+            side="right",
+        )
+        self._entry(traits, self.trait_var).pack(fill="x", expand=True, padx=3, ipady=4)
+        portraits = tk.Frame(form, bg=theme.BG_PANEL)
+        portraits.pack(fill="x", padx=10, pady=5)
+        button(
+            portraits,
+            tr("wizard.character.portrait", "Portrait"),
+            self._choose_portrait,
+        )
+
+    def _preview_new(self, *_args: str) -> None:
+        # Only an untouched template may follow the identity fields.
+        if self.current_path or self.editor.get("1.0", "end-1c") != self.saved_text:
+            return
+        tag = sanitize_component(self.tag_var.get().upper(), fallback="")
+        character_id = sanitize_component(self.id_var.get(), fallback="")
+        try:
+            source = new_character_script(tag, character_id)
+        except ValueError:
+            source = "characters = {\n}\n"
+        self._set_source(source, character_id=character_id)
+        self.editor.edit_reset()
 
     def _set_source(
         self, source: str, path: str | None = None, character_id: str | None = None
