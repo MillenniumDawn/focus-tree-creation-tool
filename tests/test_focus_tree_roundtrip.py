@@ -12,6 +12,8 @@ import pytest
 from focus_tree_helpers import focus_summary as _summary
 from focus_tree_helpers import raw_block_renderer
 from test_focus_tree_parse import (
+    AI_RAW_BODY,
+    AI_RAW_TREE,
     COMMENT_NO_WRAPPER,
     COMMENT_TREE,
     NO_WRAPPER,
@@ -101,6 +103,24 @@ def test_quoted_assignments_do_not_replace_raw_blocks_on_round_trip(source):
     assert rewards[("TST_quoted", "available")].strip() == "has_war = no"
     assert rewards["TST_open_brace"].strip() == "add_stability = 0.1"
     assert rewards[("TST_open_brace", "available")].strip() == "has_war = yes"
+
+
+def test_quoted_focus_and_offset_do_not_create_extra_blocks_on_round_trip():
+    source = """focus_tree = {
+        id = TST_tree
+        focus = {
+            id = TST_real
+            log = "focus = { id = fake }"
+            note = "offset = { x = 9 y = 8 }"
+            offset = { x = 1 y = 2 trigger = { has_war = yes } }
+        }
+    }"""
+    focuses, text = _load_and_export_default(source)
+    assert [focus.name for focus in focuses] == ["TST_real"]
+    parsed = parse_focus_tree(text, "/tmp/quoted.txt")
+    (offset,) = parsed.raw_rewards[("TST_real", "_offsets")]
+    assert (offset["x"], offset["y"]) == (1, 2)
+    assert offset["trigger"].strip() == "has_war = yes"
 
 
 def test_fallback_block_comments_survive_default_renderer():
@@ -1056,3 +1076,48 @@ def test_scalar_refs_round_trip_through_export():
     ]
     assert "COMMENTED_shared" not in exported
     assert "INSIDE_STRING" not in exported
+
+
+def _exported_ai_block(text):
+    """Return ``(lines between the braces, the block's own indent)``."""
+    lines = text.splitlines()
+    start = next(i for i, ln in enumerate(lines) if ln.strip() == "ai_will_do = {")
+    indent = lines[start][: len(lines[start]) - len(lines[start].lstrip())]
+    end = lines.index(f"{indent}}}", start)
+    return lines[start + 1 : end], indent
+
+
+def test_ai_will_do_comparisons_comments_and_nesting_round_trip_issue_490():
+    focuses, t1 = _load_and_export_default(AI_RAW_TREE)
+    assert focuses[0].ai_will_do == 10
+    assert focuses[0].ai_will_do_raw == AI_RAW_BODY
+
+    body, indent = _exported_ai_block(t1)
+    assert body == [f"{indent}\t{line}" for line in AI_RAW_BODY.splitlines()]
+    assert "factor = 99" not in t1
+
+    _f2, t2 = _load_and_export_default(t1)
+    assert t2 == t1
+
+
+def test_ai_will_do_space_indented_source_keeps_relative_nesting_issue_490():
+    spaced = AI_RAW_TREE.replace("\t", "    ")
+    focuses, text = _load_and_export_default(spaced)
+    assert focuses[0].ai_will_do == 10
+
+    body, indent = _exported_ai_block(text)
+    assert body == [
+        f"{indent}\t{line}" for line in AI_RAW_BODY.replace("\t", "    ").splitlines()
+    ]
+
+
+def test_ai_will_do_one_line_block_keeps_its_content_issue_490():
+    src = (
+        "focus_tree = {\n\tid = t\n"
+        "\tfocus = {\n\t\tid = TST_one\n\t\tx = 0\n\t\ty = 0\n"
+        "\t\tai_will_do = { factor = 3 check_variable = { rate >= 2 } }\n"
+        "\t}\n}\n"
+    )
+    focuses, text = _load_and_export_default(src)
+    assert focuses[0].ai_will_do == 3
+    assert "factor = 3 check_variable = { rate >= 2 }" in text

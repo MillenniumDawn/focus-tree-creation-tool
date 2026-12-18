@@ -14,6 +14,7 @@ instead of real widget calls.
 from __future__ import annotations
 
 import gc
+import itertools
 import json
 import os
 import platform
@@ -52,7 +53,7 @@ _DESCRIPTIONS = {
     "parse": "parse_focus_tree on one synthetic tree (text in, ParsedFocusTree out)",
     "build": "build_focuses from an already-parsed tree (ParsedFocusTree to Focus)",
     "batch_load": "batch_load_trees over synthetic files on disk (read+parse+build)",
-    "undo": "sparse push, small mutate, undo, redo on a focus dict",
+    "undo": "sparse push, small mutate, undo, redo on a populated FocusDocument",
     "graphics_scan": "cold GraphicsCatalog.refresh over synthetic images and .gfx",
     "scene": "SceneIndex rebuild, no-op ensure, and single-focus update (drag proxy)",
     "export": "export_main_tree rendering synthetic focuses back to script text",
@@ -237,20 +238,39 @@ def _time_batch_load(files: int, per_file: int, repeats: int) -> AreaResult:
     )
 
 
-def _focus_dict(count: int) -> dict:
+def _focus_document(count: int) -> FocusDocument:
+    """Populated document of ``count`` named focuses on unique grid cells."""
     document = FocusDocument()
-    focuses = {}
+    focuses = []
     for i in range(count):
         focus = document.new_focus(i % 64, i // 64)
         focus.name = f"PERF_{i:05d}"
-        focuses[focus.id] = focus
-    return focuses
+        focuses.append(focus)
+    document.load(focuses)
+    return document
+
+
+def _undo_cycle(
+    stack: UndoStack, document: FocusDocument, first: int, second: int
+) -> list[float]:
+    """Push, mutate, undo, redo two focuses; return each step in ms."""
+    marks = [time.perf_counter()]
+    stack.push("perf", document, touched_ids=(first, second))
+    marks.append(time.perf_counter())
+    document[first].cost += 1
+    document[second].cost += 1
+    document.mark_content_changed()
+    marks.append(time.perf_counter())
+    stack.undo(document, Focus.from_dict)
+    marks.append(time.perf_counter())
+    stack.redo(document, Focus.from_dict)
+    marks.append(time.perf_counter())
+    return [(end - start) * 1000.0 for start, end in itertools.pairwise(marks)]
 
 
 def _time_undo(count: int, repeats: int) -> AreaResult:
-    focuses = _focus_dict(count)
-    ids = list(focuses)
-    first, second = ids[0], ids[1]
+    document = _focus_document(count)
+    first, second = list(document)[:2]
     stack = UndoStack()
     totals: list = []
     pushes: list = []
@@ -259,21 +279,14 @@ def _time_undo(count: int, repeats: int) -> AreaResult:
     redos: list = []
     for _ in range(repeats):
         gc.collect()
-        start = time.perf_counter()
-        mark = time.perf_counter()
-        stack.push("perf", focuses, touched_ids=(first, second))
-        pushes.append((time.perf_counter() - mark) * 1000.0)
-        mark = time.perf_counter()
-        focuses[first].cost += 1
-        focuses[second].cost += 1
-        mutates.append((time.perf_counter() - mark) * 1000.0)
-        mark = time.perf_counter()
-        stack.undo(focuses, Focus.from_dict)
-        undos.append((time.perf_counter() - mark) * 1000.0)
-        mark = time.perf_counter()
-        stack.redo(focuses, Focus.from_dict)
-        redos.append((time.perf_counter() - mark) * 1000.0)
-        totals.append((time.perf_counter() - start) * 1000.0)
+        push_ms, mutate_ms, undo_ms, redo_ms = _undo_cycle(
+            stack, document, first, second
+        )
+        pushes.append(push_ms)
+        mutates.append(mutate_ms)
+        undos.append(undo_ms)
+        redos.append(redo_ms)
+        totals.append(push_ms + mutate_ms + undo_ms + redo_ms)
     med = _median_ms
     return AreaResult(
         area="undo",
@@ -361,7 +374,7 @@ def _time_graphics_scan(images: int, repeats: int) -> AreaResult:
 
 
 def _scene_doc(count: int) -> dict:
-    focuses = _focus_dict(count)
+    focuses = dict(_focus_document(count))
     ids = list(focuses)
     for index in range(1, len(ids)):
         focuses[ids[index]].prereqs = [[ids[index - 1]]]

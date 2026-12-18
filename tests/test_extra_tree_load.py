@@ -35,6 +35,7 @@ def _shell() -> SimpleNamespace:
         _hide_form=Mock(),
         _hint=Mock(),
         cv=Mock(),
+        _delete_focus_bundle=Mock(),
         selected=None,
     )
     app._install_extra_tree = m.App._install_extra_tree.__get__(app)

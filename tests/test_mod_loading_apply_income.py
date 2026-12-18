@@ -9,6 +9,7 @@ ship to the mod.
 from __future__ import annotations
 
 import os
+import re
 
 import pytest
 from ui_fakes import AppFake
@@ -317,6 +318,80 @@ def test_wizard_tooltip_existing_key_is_unchanged(tmp_path):
     app.edit_loc_file = str(path)
     assert not _save_tooltip_localisation(app, "TAG_spirit", "TAG_tt", "Tip")
     assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    ("line", "key"),
+    [
+        (' TAG_tt: "v"', "TAG_tt"),
+        (' TAG_tt:0 "v"', "TAG_tt"),
+        (' TAG_tt:12 "v"', "TAG_tt"),
+        (' TAG_tt "v"', "TAG_tt"),
+    ],
+)
+def test_loc_key_regex_never_captures_the_colon(line, key):
+    from hoi4cm.wizards._shared import _LOC_KEY_RE
+
+    match = _LOC_KEY_RE.match(line)
+    assert match
+    assert match.group(1) == key
+
+
+@pytest.mark.parametrize("version", ["", "0"])
+def test_wizard_tooltip_unversioned_keys_keep_one_definition(tmp_path, version):
+    from hoi4cm.wizards.additional_income import _save_tooltip_localisation
+
+    app = _md_app(str(tmp_path))
+    path = tmp_path / "existing.yml"
+    original = f'l_english:\n TAG_a:{version} "Keep A"\n'.encode()
+    path.write_bytes(original)
+    app.edit_loc_file = str(path)
+
+    # TAG_a exists, TAG_b and TAG_c are new, then TAG_b and TAG_a repeat.
+    for key in ("TAG_a", "TAG_b", "TAG_c", "TAG_b", "TAG_a"):
+        result = _save_tooltip_localisation(app, "TAG_spirit", key, f"Tip {key}")
+        assert not any(line.startswith("❌") for line in result)
+
+    raw = path.read_bytes().decode("utf-8")
+    assert raw == original.decode() + ' TAG_b: "Tip TAG_b"\n TAG_c: "Tip TAG_c"\n'
+    for key in ("TAG_a", "TAG_b", "TAG_c"):
+        assert len(re.findall(rf"^ {key}:", raw, re.MULTILINE)) == 1
+
+
+@pytest.mark.parametrize("version", ["", "0"])
+def test_apply_income_unversioned_tooltip_key_keeps_one_definition(tmp_path, version):
+    root = str(tmp_path)
+    app = _md_app(root)
+    app.index.md_money_system_file = _money_system_with_block(root)
+    sloc = os.path.join(
+        root, "common", "scripted_localisation", "money_scripted_localization.txt"
+    )
+    _write(sloc, "")
+    app.index.md_money_scripted_loc_file = sloc
+    yml = os.path.join(root, "localisation", "english", "MD_money_l_english.yml")
+    head = f"l_english:\n ADDITIONAL_INCOME_REVENUES_TOOLTIP:{version} "
+    _write(yml, head + '"base"\n')
+    app.index.md_money_yml_file = yml
+
+    # Two different additions, then the first one again.
+    for idea, var in [
+        ("SPIRIT_A", "var_a"),
+        ("SPIRIT_B", "var_b"),
+        ("SPIRIT_A", "var_a"),
+    ]:
+        _saved, errs = app._apply_md_additional_income(idea, var, "0.1", f"tt_{idea}")
+        assert not errs
+
+    raw = _read(yml)
+    assert raw == head + (
+        '"base\\n[additional_income_summary_SPIRIT_A]'
+        '\\n[additional_income_summary_SPIRIT_B]"\n'
+    )
+    assert len(re.findall(r"^ ADDITIONAL_INCOME_REVENUES_TOOLTIP:", raw, re.M)) == 1
+    sloc_raw = _read(sloc)
+    for idea in ("SPIRIT_A", "SPIRIT_B"):
+        assert raw.count(f"[additional_income_summary_{idea}]") == 1
+        assert sloc_raw.count(f"name = additional_income_summary_{idea}\n") == 1
 
 
 def test_wizard_tooltip_creates_file_and_reports_missing_selection(tmp_path):

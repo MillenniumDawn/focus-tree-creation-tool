@@ -285,13 +285,19 @@ def render_focus_body(
     out.append(f"{indent}}}")
     _emit_block(out, "bypass_effect", getattr(focus, "bypass_effect", ""), indent)
 
-    out.extend(("", f"{indent}ai_will_do = {{"))
-    raw_ai = getattr(focus, "ai_will_do_raw", "").strip()
-    if raw_ai:
-        out.extend(f"{inner_indent}{line.strip()}" for line in raw_ai.splitlines())
+    out.append("")
+    if getattr(focus, "ai_will_do_raw", "").strip():
+        _emit_preserved_block(
+            out, "ai_will_do", focus.ai_will_do_raw, indent, inner_indent
+        )
     else:
-        out.append(f"{inner_indent}base = {focus.ai_will_do}")
-    out.append(f"{indent}}}")
+        out.extend(
+            (
+                f"{indent}ai_will_do = {{",
+                f"{inner_indent}base = {focus.ai_will_do}",
+                f"{indent}}}",
+            )
+        )
     return out
 
 

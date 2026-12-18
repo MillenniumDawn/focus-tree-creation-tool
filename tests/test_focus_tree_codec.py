@@ -1,9 +1,12 @@
 from copy import deepcopy
 
 import pytest
+from test_focus_tree_parse import AI_RAW_BODY, AI_RAW_TREE
 
+from hoi4cm.focus_tree.build import build_focuses
 from hoi4cm.focus_tree.codec import apply_focus_code, render_focus_block
 from hoi4cm.focus_tree.operations import build_focus_name_lookup
+from hoi4cm.focus_tree.parse import parse_focus_tree
 from hoi4cm.models import Focus
 
 
@@ -79,6 +82,22 @@ def test_code_block_apply_round_trips_all_editable_fields():
         {"x": -2, "y": 4, "trigger": ""},
     ]
     assert "base = 3" in focus.ai_will_do_raw
+
+
+def test_code_block_apply_keeps_ai_will_do_comparisons_and_comments_issue_490():
+    parsed = parse_focus_tree(AI_RAW_TREE, "/tmp/ai_raw.txt")
+    focus = build_focuses(parsed, tree_idx=1)[0]
+    lookup = {focus.id: focus}
+
+    code = render_focus_block(
+        focus,
+        focus_lookup=lookup,
+        focus_name_lookup=build_focus_name_lookup(lookup.values()),
+    )
+    apply_focus_code(focus, code, focus_lookup=lookup)
+
+    assert focus.ai_will_do == 10
+    assert focus.ai_will_do_raw == AI_RAW_BODY
 
 
 def test_code_apply_failure_does_not_mutate_existing_focus():

@@ -182,8 +182,9 @@ class WizardImageCaches:
 
 
 # ── Pre-compiled regex used by the additional-income wizard ────────
-# Pulls the localisation-key token out of a quoted HOI4 string.
-_LOC_KEY_RE = re.compile(r'\s+(\S+?)(?::\d+)?\s*"')
+# Pulls the localisation-key token out of a quoted HOI4 string. The version
+# digits are optional so `KEY: "v"` does not capture the colon as part of KEY.
+_LOC_KEY_RE = re.compile(r'\s+(\S+?)(?::\d*)?\s*"')
 
 
 def render_script_snippet(key, definition, values, *, is_trigger=False):

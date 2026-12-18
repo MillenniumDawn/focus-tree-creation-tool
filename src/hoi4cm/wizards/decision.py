@@ -514,6 +514,28 @@ def new_decision_record(cat_uid: object = "") -> dict[str, object]:
     )
 
 
+_TEXT_EDITING_WIDGET_CLASSES = frozenset(
+    {"Entry", "Text", "Spinbox", "TEntry", "TCombobox", "TSpinbox"}
+)
+
+
+def record_shortcut_applies(widget_class: str) -> bool:
+    """Return False when the key belongs to native text editing."""
+    return widget_class not in _TEXT_EDITING_WIDGET_CLASSES
+
+
+def _record_key_handler(action):
+    """Wrap a record shortcut so it yields to a focused text field."""
+
+    def _handler(event):
+        widget = event.widget
+        widget_class = widget.winfo_class() if isinstance(widget, tk.Misc) else ""
+        if record_shortcut_applies(widget_class):
+            action()
+
+    return _handler
+
+
 def _bind_preview_cache_release(win, app, cache):
     """Release a decision window's preview cache when the window itself
     is destroyed, so wm-protocol close, direct destroy() and parent
@@ -712,25 +734,27 @@ def open_decision_wizard(app):
     _tbtn(tr("common.save_to_mod", "Save to Mod"), lambda: _save_to_mod(), GREEN)
     _tbtn(tr("common.undo", "Undo"), lambda: _do_undo(), TEXT_DIM)
 
-    win.bind_all("<Control-z>", lambda e: _do_undo())
-    win.bind_all("<Control-Z>", lambda e: _do_undo())
+    # Bound on the window, not app-wide, so the keys stay inside this wizard and
+    # go away with it. Text fields keep their native Delete, Undo and Ctrl+D.
+    win.bind("<Control-z>", _record_key_handler(_do_undo))
+    win.bind("<Control-Z>", _record_key_handler(_do_undo))
 
-    def _key_delete(e=None):
+    def _key_delete():
         if sel["type"] == "dec" and sel["uid"]:
             _delete_dec(sel["uid"])
         elif sel["type"] == "cat" and sel["uid"]:
             _delete_cat(sel["uid"])
 
-    win.bind_all("<Delete>", _key_delete)
+    win.bind("<Delete>", _record_key_handler(_key_delete))
 
-    def _key_duplicate(e=None):
+    def _key_duplicate():
         if sel["type"] == "dec" and sel["uid"]:
             _duplicate_dec(sel["uid"])
         elif sel["type"] == "cat" and sel["uid"]:
             _duplicate_cat(sel["uid"])
 
-    win.bind_all("<Control-d>", _key_duplicate)
-    win.bind_all("<Control-D>", _key_duplicate)
+    win.bind("<Control-d>", _record_key_handler(_key_duplicate))
+    win.bind("<Control-D>", _record_key_handler(_key_duplicate))
 
     # Auto-save every 60 seconds while window is open
     def _periodic_autosave():

@@ -25,7 +25,7 @@ from hoi4cm.script.syntax import (
 MAX_RAW_BLOCK_RESCANS = 4_096
 MAX_RAW_BLOCK_RESCAN_CHARS = 8_000_000
 
-# Conditional/effect blocks preserved verbatim from a focus block.
+# Conditional/effect/AI blocks preserved verbatim from a focus block.
 _COND_KEYS = (
     "available",
     "bypass",
@@ -35,6 +35,7 @@ _COND_KEYS = (
     "select_effect",
     "bypass_effect",
     "allow_branch",
+    "ai_will_do",
 )
 
 # focus_tree = { ... } wrapper keys already captured by named ParsedFocusTree
@@ -94,24 +95,14 @@ class ParsedFocusTree:
 # ``bypass``.
 _RAW_KEYS = ("completion_reward", *_COND_KEYS, "joint_trigger")
 _RAW_KEY_RE = re.compile(rf"(?P<key>{'|'.join(_RAW_KEYS)})\s*=\s*\{{")
-
-
 _QUOTED_RE = re.compile(r'"[^"]*"?')
 
 
-def _blank_quoted(source):
-    """Blank text inside quotes, keeping the quotes and every offset.
-
-    Raw-key scans run on this so a string such as
-    `"completion_reward = { fake = yes }"` is never read as an assignment.
-    """
-
-    def blank(match):
-        text = match.group()
-        closed = len(text) > 1 and text.endswith('"')
-        return f'"{" " * (len(text) - 1 - closed)}' + ('"' if closed else "")
-
-    return _QUOTED_RE.sub(blank, source) if '"' in source else source
+def _mask_quoted(source: str) -> str:
+    """Keep offsets and prevent whitespace matches from spanning a string."""
+    if '"' not in source:
+        return source
+    return _QUOTED_RE.sub(lambda match: "!" * len(match.group()), source)
 
 
 def _dedent_raw_block(source, start, end, measure_source=None):
@@ -189,7 +180,7 @@ def extract_raw_block(source, key, cancelled=None, budget=None, raw_source=None)
     match the key. It defaults to ``source``.
     """
     raw_source = source if raw_source is None else raw_source
-    scan_source = _blank_quoted(source)
+    scan_source = _mask_quoted(source)
     m = re.search(key + r"\s*=\s*\{", scan_source)
     if not m:
         return ""
@@ -200,19 +191,17 @@ def extract_raw_block(source, key, cancelled=None, budget=None, raw_source=None)
     return _dedent_raw_block(raw_source, start, end, measure_source=source)
 
 
-def _extract_raw_key_blocks(source, cancelled=None, budget=None, raw_source=None):
+def _extract_raw_key_blocks(scan_source, source, raw_source, cancelled, budget):
     """Return ``{key: dedented inner}`` for the first hit of each raw key.
 
     One pass over the focus block replaces eleven independent
     :func:`extract_raw_block` calls, most of which find nothing and pay a full
     scan of the block to say so.
 
-    ``raw_source``, when given, is an aligned comment-bearing text the dedented
-    blocks are sliced from; scanning stays on ``source``.
+    Match on the quote mask, measure indent on the comment mask and slice
+    blocks from the original text.
     """
-    raw_source = source if raw_source is None else raw_source
     found = {}
-    scan_source = _blank_quoted(source)
     for match in _RAW_KEY_RE.finditer(scan_source):
         key = match.group("key")
         if key in found:  # first hit wins, as a per-key ``re.search`` would
@@ -236,7 +225,7 @@ _FOCUS_BLOCK_RE = re.compile(r"\b(?:shared_focus|joint_focus|focus)\s*=\s*\{")
 
 def focus_block_starts(txt):
     """Return the ``{`` index of every ``focus``/``shared_focus`` block."""
-    return [m.end() - 1 for m in _FOCUS_BLOCK_RE.finditer(txt)]
+    return [m.end() - 1 for m in _FOCUS_BLOCK_RE.finditer(_mask_quoted(txt))]
 
 
 def block_to_str(block, depth=1):
@@ -302,8 +291,9 @@ def _extract_raw_rewards(
         fid = _top_level_focus_id(mask_block)
         if fid is None:
             continue
+        scan_block = _mask_quoted(mask_block)
         blocks = _extract_raw_key_blocks(
-            mask_block, cancelled, budget, raw_source=fblock
+            scan_block, mask_block, fblock, cancelled, budget
         )
         reward = blocks.get("completion_reward")
         if reward:
@@ -314,15 +304,15 @@ def _extract_raw_rewards(
                 raw_rewards[(fid, ck)] = cv
         # offset = { x = N y = M trigger = { ... } } blocks as structured data
         offsets = []
-        for om in re.finditer(r"\boffset\s*=\s*\{", mask_block):
+        for om in re.finditer(r"\boffset\s*=\s*\{", scan_block):
             _check_cancelled(cancelled)
             os_ = om.end() - 1
-            offset_end = _scan_brace(mask_block, os_, cancelled, budget)
+            offset_end = _scan_brace(scan_block, os_, cancelled, budget)
             if offset_end is None:
                 break
             oinner = fblock[os_ + 1 : offset_end]
-            oxm = re.search(r"\bx\s*=\s*(-?\d+)", mask_block[os_ + 1 : offset_end])
-            oym = re.search(r"\by\s*=\s*(-?\d+)", mask_block[os_ + 1 : offset_end])
+            oxm = re.search(r"\bx\s*=\s*(-?\d+)", scan_block[os_ + 1 : offset_end])
+            oym = re.search(r"\by\s*=\s*(-?\d+)", scan_block[os_ + 1 : offset_end])
             ox = int(oxm.group(1)) if oxm else 0
             oy = int(oym.group(1)) if oym else 0
             otrig = extract_raw_block(

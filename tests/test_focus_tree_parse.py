@@ -210,6 +210,46 @@ focus_tree = {
 }
 """
 
+# ai_will_do with `<`/`>` comparisons, comments and nested modifiers (issue
+# #490). The tokenizer reads none of `<`, `>` or the comments, so only the
+# verbatim body survives a round trip. The commented-out block must not match.
+AI_RAW_TREE = """\
+focus_tree = {
+\tid = ai_raw_tree
+\tfocus = {
+\t\tid = TST_ai
+\t\tx = 0
+\t\ty = 0
+\t\t# ai_will_do = { factor = 99 }
+\t\tai_will_do = {
+\t\t\tbase = 10
+\t\t\t# prefer the high-rate path
+\t\t\tmodifier = {
+\t\t\t\tfactor = 2
+\t\t\t\tcheck_variable = { interest_rate > 5 }
+\t\t\t\tcheck_variable = { stockpile < 0.5 } # starved
+\t\t\t\tOR = {
+\t\t\t\t\thas_war = yes
+\t\t\t\t\tthreat > 0.3
+\t\t\t\t}
+\t\t\t}
+\t\t}
+\t}
+}
+"""
+AI_RAW_BODY = """\
+base = 10
+# prefer the high-rate path
+modifier = {
+\tfactor = 2
+\tcheck_variable = { interest_rate > 5 }
+\tcheck_variable = { stockpile < 0.5 } # starved
+\tOR = {
+\t\thas_war = yes
+\t\tthreat > 0.3
+\t}
+}"""
+
 # focus_tree = { } wrappers holding only shared_focus/joint_focus blocks (or a
 # mix), used to pin issue #123: had_wrapper must reflect that a wrapper was
 # parsed, not just that a plain `focus` key was found.
@@ -363,6 +403,11 @@ def test_parse_raw_rewards_and_conditions():
     assert "add_political_power = 120" in p.raw_rewards["TST_alpha"]
     assert "has_war = no" in p.raw_rewards[("TST_alpha", "available")]
     assert "add_stability = 0.05" in p.raw_rewards["TST_beta"]
+
+
+def test_parse_keeps_ai_will_do_body_verbatim():
+    p = parse_focus_tree(AI_RAW_TREE, "/tmp/ai_raw.txt")
+    assert p.raw_rewards[("TST_ai", "ai_will_do")].strip() == AI_RAW_BODY
 
 
 def test_raw_key_scan_does_not_confuse_prefixed_and_suffixed_keys():

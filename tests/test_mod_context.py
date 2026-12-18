@@ -21,7 +21,7 @@ from hoi4cm.core.app_config import AppConfig
 from hoi4cm.core.paths import read_file
 from hoi4cm.mod import scan_cache as scan_cache_mod
 from hoi4cm.mod.context import detect_loc_file, find_loc_files
-from hoi4cm.mod.index import ModIndex, ScanSettings
+from hoi4cm.mod.index import _IDEAS_DOMAIN, ModIndex, ScanSettings
 from hoi4cm.mod.workspace_files import notifying_workspace_files
 from hoi4cm.ui import sprite_images
 from hoi4cm.ui.sprite_images import SpriteImageCache
@@ -773,7 +773,7 @@ def _cached_rows(root, domain):
         ),
         (
             ("common", "ideas"),
-            "ideas",
+            _IDEAS_DOMAIN,
             "idea_ids",
             {
                 "empty.txt": "{}",
@@ -792,7 +792,7 @@ def test_scan_cache_rereads_structurally_invalid_rows(
     directory.mkdir(parents=True)
     body = {
         "focus": "focus = { id = %s }\n",
-        "ideas": "ideas = { country = { %s = { } } }\n",
+        _IDEAS_DOMAIN: "ideas = { country = { %s = { } } }\n",
     }[domain]
     for name in (*bad_rows, "good.txt"):
         (directory / name).write_text(body % name[:-4].upper())
@@ -1318,10 +1318,30 @@ def test_unparsable_file_is_not_cached_and_is_reported_again(mod_index, tmp_path
         for name, cached in (("a_good", True), ("b_deep", False), ("c_good", True)):
             path = ideas / f"{name}.txt"
             stat = path.stat()
-            row = cache.get("ideas", str(path), stat.st_mtime, stat.st_size)
+            row = cache.get(_IDEAS_DOMAIN, str(path), stat.st_mtime, stat.st_size)
             assert (row is not None) is cached
     finally:
         cache.close()
+
+
+def test_scan_rereads_ideas_cached_by_the_old_extractor(mod_index, tmp_path):
+    """The old extractor cached [] for a file that repeats its ideas block."""
+    path = tmp_path / "common" / "ideas" / "spirits.txt"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        "ideas = { country = { A = { } } }\nideas = { hidden = { B = { } } }"
+    )
+    stat = path.stat()
+    cache = scan_cache_mod.ScanCache(str(tmp_path))
+    try:
+        cache.put("ideas", str(path), stat.st_mtime, stat.st_size, [])
+        cache.commit()
+    finally:
+        cache.close()
+
+    mod_index.scan(str(tmp_path))
+
+    assert mod_index.idea_ids == ["A", "B"]
 
 
 def test_single_unparsable_file_is_reported_and_not_cached(mod_index, tmp_path):

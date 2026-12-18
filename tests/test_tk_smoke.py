@@ -24,6 +24,7 @@ import pytest
 from ui_fakes import AppFake
 
 import hoi4_content_maker as main_mod
+from hoi4cm.core import tr
 from hoi4cm.mod.index import ModIndex, ScanSettings
 from hoi4cm.models import Focus
 from hoi4cm.ui import settings_dialog
@@ -39,6 +40,7 @@ from hoi4cm.ui.lifecycle import TkOwner
 from hoi4cm.ui.theme import BORDER_G, RED, TEXT_DIM, XGRID, YGRID
 from hoi4cm.ui.thumbnail_grid import ThumbnailItem, VirtualThumbnailGrid
 from hoi4cm.ui.widgets import grab_when_visible
+from hoi4cm.wizards import decision as decision_wizard
 from hoi4cm.wizards._shared import open_effect_picker, open_trigger_picker
 
 pytestmark = pytest.mark.tk
@@ -204,6 +206,121 @@ def test_destroyed_decision_wizard_releases_its_preview_cache(app, opened):
     windows[0].destroy()
     app.update()
     assert len(app.wiz_img_caches.window_caches) == baseline
+
+
+def _press(app: tk.Tk, widget: tk.Misc, sequence: str) -> None:
+    widget.focus_force()
+    app.update()
+    widget.event_generate(sequence, when="now")
+    app.update()
+
+
+def test_decision_wizard_record_shortcuts_stay_inside_the_wizard(
+    app, opened, monkeypatch, tmp_path
+):
+    """#445: Delete, Undo and Duplicate act on records only inside the wizard,
+    leave text fields alone, and do not outlive the window."""
+    wizard_events: list[str] = []
+    editor_events: list[str] = []
+    callback_errors: list[object] = []
+    delete_title = tr("decision.dialog.delete_category.title", "Delete Category")
+
+    monkeypatch.setattr(
+        decision_wizard, "autosave_path", lambda name: str(tmp_path / name)
+    )
+    real_push = decision_wizard.push_decision_undo
+    real_restore = decision_wizard.restore_decision_state
+
+    def counting_push(*args, **kwargs):
+        wizard_events.append("snapshot")
+        return real_push(*args, **kwargs)
+
+    def counting_restore(*args, **kwargs):
+        wizard_events.append("undo")
+        return real_restore(*args, **kwargs)
+
+    def confirm(title, *args, **kwargs):
+        if title == delete_title:
+            wizard_events.append("delete")
+        return False
+
+    monkeypatch.setattr(decision_wizard, "push_decision_undo", counting_push)
+    monkeypatch.setattr(decision_wizard, "restore_decision_state", counting_restore)
+    monkeypatch.setattr("tkinter.messagebox.askyesno", confirm)
+    monkeypatch.setattr(app, "_undo", lambda: editor_events.append("undo"))
+    monkeypatch.setattr(app, "_key_delete", lambda: editor_events.append("delete"))
+    monkeypatch.setattr(
+        app, "_duplicate_focus", lambda: editor_events.append("duplicate")
+    )
+    monkeypatch.setattr(
+        app, "report_callback_exception", lambda *exc: callback_errors.append(exc)
+    )
+
+    record_keys = ("<Delete>", "<Control-z>", "<Control-Z>", "<Control-d>")
+    editor_commands = ["undo", "delete", "duplicate"]
+    for sequence in record_keys:
+        assert app.bind_all(sequence) == ""
+
+    for cycle in (1, 2):
+        wizard_events.clear()
+        app._decision_wizard()
+        (win,) = opened()
+        new_category = next(
+            widget
+            for widget in _descendants(win)
+            if isinstance(widget, tk.Button)
+            and widget.cget("text") == tr("decision.new_category", "+ New Category")
+        )
+        new_category.invoke()
+        assert wizard_events == ["snapshot"]
+        for sequence in record_keys:
+            assert app.bind_all(sequence) == ""
+
+        # Text fields keep their native Delete, Undo and Ctrl+D.
+        entry = next(w for w in _descendants(win) if isinstance(w, tk.Entry))
+        entry.delete(0, "end")
+        entry.insert(0, "abc")
+        entry.icursor(0)
+        _press(app, entry, "<Delete>")
+        assert entry.get() == "bc"
+        text = next(w for w in _descendants(win) if isinstance(w, tk.Text))
+        text.delete("1.0", "end")
+        text.insert("1.0", "abc")
+        text.mark_set("insert", "1.0")
+        _press(app, text, "<Delete>")
+        assert text.get("1.0", "end-1c") == "bc"
+        for field in (entry, text):
+            for sequence in ("<Control-z>", "<Control-Z>", "<Control-d>"):
+                _press(app, field, sequence)
+        assert wizard_events == ["snapshot"]
+
+        # Outside text fields each shortcut runs one record action.
+        _press(app, win, "<Delete>")
+        assert wizard_events == ["snapshot", "delete"]
+        _press(app, win, "<Control-d>")
+        assert wizard_events == ["snapshot", "delete", "snapshot"]
+        _press(app, win, "<Control-z>")
+        assert wizard_events == ["snapshot", "delete", "snapshot", "undo"]
+        assert editor_events == editor_commands * (2 * (cycle - 1))
+
+        # Keys in the main editor run its commands once and skip the wizard.
+        wizard_events.clear()
+        for sequence in ("<Control-z>", "<Delete>", "<Control-d>"):
+            _press(app, app.cv, sequence)
+        assert editor_events == editor_commands * (2 * (cycle - 1) + 1)
+        assert wizard_events == []
+
+        _close_wizard_window(win, app)
+        for sequence in record_keys:
+            assert app.bind_all(sequence) == ""
+
+        # With the wizard gone, no callback is left behind.
+        for sequence in ("<Control-z>", "<Delete>", "<Control-d>"):
+            _press(app, app.cv, sequence)
+        assert editor_events == editor_commands * (2 * cycle)
+        assert wizard_events == []
+
+    assert callback_errors == []
 
 
 def test_additional_income_wizard_opens_in_md_mode(app, opened, monkeypatch):
@@ -704,6 +821,97 @@ def test_focus_callbacks_released_on_cull_lod_and_external_delete(app):
             fake._reclaim_focus_bundles(set())
     finally:
         cv.destroy()
+        gc.collect()
+
+
+def _click_card(root: main_mod.App, focus: Focus) -> None:
+    x, y = root.w2c(focus.x, focus.y)
+    root.cv.event_generate("<Motion>", x=x, y=y)
+    root.cv.event_generate("<ButtonPress-1>", x=x, y=y)
+    root.cv.event_generate("<ButtonRelease-1>", x=x, y=y)
+    root.update()
+
+
+def _assert_card_live(root: main_mod.App, focus: Focus, lod: str) -> None:
+    """The bundle owns exactly the live Tk items drawn at the focus position."""
+    root.update()
+    bundle = root._focus_bundles[focus.id]
+    assert bundle.lod == lod
+    assert all(root.cv.type(item) for item in bundle.items)
+    assert set(root.cv.find_withtag(f"F{focus.id}")) == set(bundle.items)
+    box = bundle.items[1 if lod == "compact" else 2]
+    x1, y1, x2, y2 = root.cv.coords(box)
+    assert ((x1 + x2) / 2, (y1 + y2) / 2) == pytest.approx(root.w2c(focus.x, focus.y))
+    root.selected = None
+    _click_card(root, focus)
+    assert root.selected is focus
+
+
+@pytest.mark.parametrize(("zoom", "lod"), [(1.0, "full"), (0.3, "compact")])
+def test_undo_redo_keep_the_canvas_card_live_and_clickable(monkeypatch, zoom, lod):
+    """#432: undo/redo drop a changed focus's bundle with its Tk items."""
+    monkeypatch.setattr(main_mod.App, "_run_startup_prompts", lambda self: None)
+    root = main_mod.App()
+    try:
+        focus = Focus(id=1, x=3, y=2)
+        root.focuses.extend([focus])
+        root.zoom = zoom
+        root.update()
+        root._redraw_now(RedrawChannel.VIEW | RedrawChannel.SCENE, reason="test")
+        _assert_card_live(root, focus, lod)
+        _pump(root, 0.1)  # settle redraw jobs, which register Tcl commands too
+        baseline = _tcl_commands(root.cv)
+        broker = root._image_broker
+        assert broker is not None
+        released = []
+        release = broker.release
+        monkeypatch.setattr(
+            broker, "release", lambda owner: (released.append(owner), release(owner))
+        )
+
+        # Drag the card two cells right through the real item bindings.
+        x, y = root.w2c(focus.x, focus.y)
+        step = round(2 * XGRID * zoom)
+        root.cv.event_generate("<Motion>", x=x, y=y)
+        root.cv.event_generate("<ButtonPress-1>", x=x, y=y)
+        root.cv.event_generate("<B1-Motion>", x=x + step, y=y)
+        root.cv.event_generate("<ButtonRelease-1>", x=x + step, y=y)
+        root.update()
+        assert (focus.x, focus.y) == (5, 2)
+        root._redraw_now(RedrawChannel.VIEW | RedrawChannel.SCENE, reason="test")
+        _assert_card_live(root, focus, lod)
+
+        # Edit it through the sidebar autosave.
+        root._select(focus)
+        root._fv_loc_name.set("Renamed")
+        root._fv_y.set("4")
+        root._autosave()
+        assert (focus.x, focus.y, focus.loc_name) == (5, 4, "Renamed")
+        root._redraw_now(RedrawChannel.VIEW | RedrawChannel.SCENE, reason="test")
+        _assert_card_live(root, focus, lod)
+
+        for step_fn, state in (
+            (root._undo, (5, 2, "")),
+            (root._undo, (3, 2, "")),
+            (root._redo, (5, 2, "")),
+            (root._redo, (5, 4, "Renamed")),
+        ):
+            released.clear()
+            step_fn()
+            # The stale bundle and its image pin go before any frame draws.
+            assert 1 not in root._focus_bundles
+            assert ("canvas", 1) in released
+            root._redraw_now(RedrawChannel.VIEW | RedrawChannel.SCENE, reason="test")
+            focus = root.focuses[1]
+            assert (focus.x, focus.y, focus.loc_name) == state
+            _assert_card_live(root, focus, lod)
+            _pump(root, 0.1)
+            # Names embed object ids, so compare counts: a leak would grow them.
+            assert len(_tcl_commands(root.cv)) == len(baseline)
+    finally:
+        assert root._lifecycle is not None
+        root._lifecycle.finish_close()
+        root.destroy()
         gc.collect()
 
 
