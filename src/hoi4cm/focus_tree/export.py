@@ -9,7 +9,7 @@ import re
 from hoi4cm.script.effects import render_effect
 from hoi4cm.script.syntax import emit_scalar, serialize_block
 
-from .codec import render_focus_body, render_focus_icon
+from .codec import place_focus_comments, render_focus_body, render_focus_icon
 from .identifiers import checked_focus_names, focus_identifier
 from .operations import build_focus_name_lookup
 from .parse import TREE_COMMENTS_KEY
@@ -164,9 +164,10 @@ def export_focus_tree(
         for f in focuses_in_tree:
             comments.put(out, f"focus:{f.name}", "")
             out.append(f"{block_kw} = {{")
-            out.append(f"\tid = {emit_scalar(exported_names[f.name])}")
-            out.extend(render_focus_icon(f, "\t"))
-            write_focus_body(f, out, "\t")
+            body = [f"\tid = {emit_scalar(exported_names[f.name])}"]
+            body.extend(render_focus_icon(f, "\t"))
+            write_focus_body(f, body, "\t")
+            out.extend(place_focus_comments(body, f, "\t"))
             out.append("}")
             out.append("")
         comments.put_rest(out, "")
@@ -213,9 +214,10 @@ def export_focus_tree(
         for f in focuses_in_tree:
             comments.put(out, f"focus:{f.name}", "\t")
             out.append("\tfocus = {")
-            out.append(f"\t\tid = {emit_scalar(exported_names[f.name])}")
-            out.extend(render_focus_icon(f, "\t\t"))
-            write_focus_body(f, out, "\t\t")
+            body = [f"\t\tid = {emit_scalar(exported_names[f.name])}"]
+            body.extend(render_focus_icon(f, "\t\t"))
+            write_focus_body(f, body, "\t\t")
+            out.extend(place_focus_comments(body, f, "\t\t"))
             out.append("\t}")
             out.append("")
         comments.put(out, "end", "\t")
@@ -309,9 +311,9 @@ def export_main_tree(
     for f in focuses_in_tree:
         comments.put(out, f"focus:{f.name}", "\t")
         out.append("\tfocus = {")
-        out.append(f"\t\tid = {emit_scalar(exported_names[f.name])}")
-        out.extend(render_focus_icon(f, "\t\t"))
-        out.extend(
+        body = [f"\t\tid = {emit_scalar(exported_names[f.name])}"]
+        body.extend(render_focus_icon(f, "\t\t"))
+        body.extend(
             render_focus_body(
                 f,
                 focus_lookup=focus_lookup,
@@ -323,7 +325,7 @@ def export_main_tree(
                 include_joint_extra=True,
             )
         )
-
+        out.extend(place_focus_comments(body, f, "\t\t"))
         out.append("\t}")
         out.append("")
 

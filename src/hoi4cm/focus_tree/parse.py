@@ -53,8 +53,9 @@ _KNOWN_TREE_FIELDS = frozenset(
 )
 
 
-# tree_extras key holding the comments written outside focus blocks. ``#``
-# cannot start a script key, so it never collides with a real wrapper key.
+# tree_extras (and a focus's _script_extras) key holding the comments written
+# outside focus blocks (inside one, for a focus). ``#`` cannot start a script
+# key, so it never collides with a real key.
 TREE_COMMENTS_KEY = "#comments"
 
 
@@ -303,6 +304,9 @@ def _extract_raw_rewards(
         reward = blocks.get("completion_reward")
         if reward:
             raw_rewards[fid] = reward
+        comments = _block_comments(fblock, mask_block)
+        if comments:
+            raw_rewards[(fid, "_comments")] = comments
         for ck in _COND_KEYS:
             cv = blocks.get(ck)
             if cv:
@@ -434,6 +438,42 @@ def _outer_comments(raw, comment_mask):
     return comments
 
 
+def _block_comments(raw, comment_mask):
+    """Return the comments directly inside one block, keyed like tree comments.
+
+    ``raw`` and ``comment_mask`` are the block's contents without its braces.
+    A comment belongs to the key that starts its line when it follows code,
+    otherwise to the next key (``key:<name>``), or to ``end`` when no key
+    follows. Comments in nested blocks are left to whoever keeps that block
+    (issue #546).
+    """
+    starts = _comment_starts(raw, comment_mask)
+    if not starts:
+        return {}
+    scan = _mask_quoted(comment_mask)
+    comments: dict[str, list[str]] = {}
+    depth = 0
+    counted = 0
+    for start in starts:
+        depth += scan.count("{", counted, start) - scan.count("}", counted, start)
+        counted = start
+        if depth:
+            continue
+        end = raw.find("\n", start)
+        end = len(raw) if end < 0 else end
+        line_start = raw.rfind("\n", 0, start) + 1
+        before = scan[line_start:start]
+        key = _OUTER_TOKEN_RE.search(before)
+        if key and before.count("{") == before.count("}") and key.group() != "}":
+            anchor = f"key:{key.group()}"
+        else:
+            found = _NON_SPACE_RE.search(scan, end)
+            name = _OUTER_TOKEN_RE.match(scan, found.start()) if found else None
+            anchor = f"key:{name.group()}" if name and name.group() != "}" else "end"
+        comments.setdefault(anchor, []).append(raw[start:end].rstrip())
+    return comments
+
+
 def _anchor_at(scan, comment_mask, position, depth):
     """Name the element that starts at ``position`` for :func:`_outer_comments`."""
     if scan[position] == "}":
@@ -545,7 +585,9 @@ def parse_focus_tree(raw, path, cancelled=None):
                         country_tag = tag
             # Preserve the full country block verbatim so it can be written
             # back unchanged on export.
-            country_raw = extract_raw_block(txt, "country", cancelled, rescan_budget)
+            country_raw = extract_raw_block(
+                comment_mask, "country", cancelled, rescan_budget, raw_source=raw
+            )
             _raise_if_budget_exhausted(path, rescan_budget)
             tree_extras = {
                 key: value

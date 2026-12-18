@@ -4,7 +4,7 @@
     "cfp_x": 20,
     "cfp_y": 300,
     "country_tag": "TST",
-    "country_raw": "factor = 0\n\nmodifier = {\n\tadd = 20\n\toriginal_tag = TST\n}\n\t",
+    "country_raw": "factor = 0\n# a comment on its own line inside a block\nmodifier = {\n\tadd = 20\n\toriginal_tag = TST\n}\n\t",
     "shared_refs": [],
     "joint_refs": [],
     "had_wrapper": true

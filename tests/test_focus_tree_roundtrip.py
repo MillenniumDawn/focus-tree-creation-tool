@@ -244,18 +244,23 @@ def test_scanner_edge_case_fixture_round_trips():
     assert t1 == t2
     assert _summary(f1) == _summary(f2)
     # Comments inside captured raw blocks survive import (issue #372), and so
-    # do the ones outside focus blocks (issue #534). The rest of a focus
-    # block's comments are still dropped.
+    # do the ones outside focus blocks (#534), directly inside one and in the
+    # country block (#546).
     assert _unquoted_comment_tails(t1) == [
         "# Edge cases for the regex script scanners in script/syntax.py.",
         "# Braces and hashes inside quoted strings, comments in every position a",
         "# comment can occupy, and the trailing-backslash icon path that must not",
         "# swallow its own closing quote.",
         "# trailing comment after a value",
+        "# a comment on its own line inside a block",
         "# and here",
+        "# path ends in a backslash",
         "# comment as the first line of a raw block",
         "# comment after a nested block",
+        "# completion_reward = { add_stability = 0.5 }",
+        "# the commented-out block above must not be picked up as raw text",
         "# quoted, commented",
+        "# tail comment",
         "# 2%",
         "#",
     ]
@@ -1101,7 +1106,8 @@ def test_ai_will_do_comparisons_comments_and_nesting_round_trip_issue_490():
 
     body, indent = _exported_ai_block(t1)
     assert body == [f"{indent}\t{line}" for line in AI_RAW_BODY.splitlines()]
-    assert "factor = 99" not in t1
+    # The commented-out block comes back as a comment, never as script.
+    assert not any("factor = 99" in line.split("#")[0] for line in t1.splitlines())
 
     _f2, t2 = _load_and_export_default(t1)
     assert t2 == t1
@@ -1241,3 +1247,50 @@ def test_comment_of_a_renamed_focus_is_kept_at_the_tree_end():
     lines = _lines(text)
     assert lines.index("# Economy tree") < lines.index("}", len(lines) - 3)
     assert lines.count("# Economy tree") == 1
+
+
+_COMMENTED_FOCUS = """\
+shared_focus = {
+\tid = TST_union
+\t# Members
+\tavailable = {
+\t\tis_ai = no
+\t}
+\t#Libya
+\t#Nigeria
+\tx = 4  # column
+\ty = 0
+\tcost = 5
+\t# closing note
+}
+"""
+
+
+def test_comments_inside_a_focus_block_survive_export():
+    """Issue #546: comments between a focus's keys keep their place."""
+    focuses, text = _load_and_export(_COMMENTED_FOCUS, "shared")
+    lines = _lines(text)
+    assert lines[lines.index("# Members") + 1] == "available = {"
+    assert lines[lines.index("#Libya") : lines.index("#Libya") + 4] == [
+        "#Libya",
+        "#Nigeria",
+        "# column",
+        "x = 4",
+    ]
+    assert lines[-2:] == ["# closing note", "}"]
+    _, again = _load_and_export(text, "shared")
+    assert again == text
+
+
+def test_focus_comments_show_in_the_code_tab_and_survive_applying_it():
+    from hoi4cm.focus_tree.codec import apply_focus_code, render_focus_block
+
+    parsed = parse_focus_tree(_COMMENTED_FOCUS, "/tmp/x.txt")
+    [focus] = build_focuses(parsed, tree_idx=1)
+    lookup = {focus.id: focus}
+    names = {focus.name: focus}
+    code = render_focus_block(focus, focus_lookup=lookup, focus_name_lookup=names)
+    assert "\t\t#Libya" in code.splitlines()
+    apply_focus_code(focus, code, focus_lookup=lookup)
+    again = render_focus_block(focus, focus_lookup=lookup, focus_name_lookup=names)
+    assert again == code
