@@ -1624,13 +1624,16 @@ def _click_card(root: main_mod.App, focus: Focus) -> None:
 def _assert_card_live(root: main_mod.App, focus: Focus, lod: str) -> None:
     """The bundle owns exactly the live Tk items drawn at the focus position."""
     root.update()
+    x, y = root.w2c(focus.x, focus.y)
+    assert 0 <= x < root.cv.winfo_width()
+    assert 0 <= y < root.cv.winfo_height()
     bundle = root._focus_bundles[focus.id]
     assert bundle.lod == lod
     assert all(root.cv.type(item) for item in bundle.items)
     assert set(root.cv.find_withtag(f"F{focus.id}")) == set(bundle.items)
     box = bundle.items[1 if lod == "compact" else 2]
     x1, y1, x2, y2 = root.cv.coords(box)
-    assert ((x1 + x2) / 2, (y1 + y2) / 2) == pytest.approx(root.w2c(focus.x, focus.y))
+    assert ((x1 + x2) / 2, (y1 + y2) / 2) == pytest.approx((x, y))
     root.selected = None
     _click_card(root, focus)
     assert root.selected is focus
@@ -1648,7 +1651,13 @@ def test_undo_redo_keep_the_canvas_card_live_and_clickable(monkeypatch, zoom, lo
         focus = Focus(id=1, x=3, y=2)
         root.focuses.extend([focus])
         root.zoom = zoom
+        root.geometry("1024x600")
         root.update()
+        # Center the full (3, 2) to (5, 4) path so no test card gets culled.
+        root.offset[:] = [
+            root.cv.winfo_width() / 2 - 4 * XGRID * zoom,
+            root.cv.winfo_height() / 2 - 3 * YGRID * zoom,
+        ]
         root._redraw_now(RedrawChannel.VIEW | RedrawChannel.SCENE, reason="test")
         _assert_card_live(root, focus, lod)
         _pump(root, 0.1)  # settle redraw jobs, which register Tcl commands too
