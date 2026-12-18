@@ -1,5 +1,6 @@
 """Tests for the monolith's Tk shells around the export-plan pipeline."""
 
+import os
 from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
@@ -538,3 +539,67 @@ def test_save_all_shares_one_lookup_across_plans(dialogs, mod_files, tmp_path):
     assert len(captured) == 2
     assert captured[0].focus_lookup is captured[1].focus_lookup
     assert captured[0].focus_name_lookup is captured[1].focus_name_lookup
+
+
+def _new_tree_app(mod_files):
+    """A tree with no file in the mod yet, as after File > New Tree."""
+    mod_files.focus_target = ""
+    mod_files.loc_target = ""
+    return _App([_focus("TST_root")], mod_files=mod_files)
+
+
+def test_export_to_mod_writes_a_new_tree_without_a_file_dialog(
+    dialogs, mod_files, monkeypatch
+):
+    mod_files.focus.unlink()
+    monkeypatch.setattr(
+        m.messagebox, "askyesno", lambda *_a, **_k: pytest.fail("nothing to replace")
+    )
+    app = _new_tree_app(mod_files)
+
+    _export(app, to_mod=True)
+
+    assert "TST_root" in mod_files.focus.read_text(encoding="utf-8")
+    assert os.path.samefile(app.edit_focus_file, mod_files.focus)
+    assert dialogs.error == []
+
+
+def test_export_to_mod_writes_back_after_the_first_export(
+    dialogs, mod_files, monkeypatch
+):
+    mod_files.focus.unlink()
+    monkeypatch.setattr(
+        m.messagebox, "askyesno", lambda *_a, **_k: pytest.fail("own file prompted")
+    )
+    app = _new_tree_app(mod_files)
+
+    _export(app, to_mod=True)
+    _export(app, to_mod=True)
+
+    assert "TST_root" in mod_files.focus.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("replace", [True, False])
+def test_export_to_mod_asks_before_replacing_another_file(
+    dialogs, mod_files, monkeypatch, replace
+):
+    asked = []
+    monkeypatch.setattr(
+        m.messagebox, "askyesno", lambda *args, **_k: asked.append(args) or replace
+    )
+
+    _export(_new_tree_app(mod_files), to_mod=True)
+
+    assert len(asked) == 1
+    text = mod_files.focus.read_text(encoding="utf-8")
+    assert ("TST_root" in text) is replace
+    assert ("the user's real tree" in text) is not replace
+
+
+def test_export_to_mod_without_a_mod_asks_for_one(dialogs, mod_files):
+    app = _new_tree_app(mod_files)
+    app.index.root = None
+
+    assert _export(app, to_mod=True) is None
+    assert len(dialogs.warning) == 1
+    assert "the user's real tree" in mod_files.focus.read_text(encoding="utf-8")

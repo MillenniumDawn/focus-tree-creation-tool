@@ -385,6 +385,8 @@
   "dialog.no_focuses_in_tree": "该国策树中没有国策。",
   "dialog.no_gfx_files": "未找到 .dds/.png/.tga 文件。",
   "dialog.no_main_focuses_export": "没有可导出的主国策树国策。\n请使用“保存全部”或 Loaded Trees 面板导出 shared/joint 国策树。",
+  "dialog.export_mod.no_mod": "请先加载 Mod（文件 > 加载 Mod），或使用“导出 .txt”选择文件。",
+  "dialog.export_mod.overwrite": "{path} 已存在，且不是此国策树的文件。\n\n要替换吗？",
   "dialog.parse_error.body": "无法解析你的编辑内容：\n{error}\n\n请查看错误日志了解详情。",
   "dialog.parse_error.title": "解析错误",
   "dialog.project_saved": "项目已保存：\n{path}",

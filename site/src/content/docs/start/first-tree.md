@@ -55,8 +55,10 @@ bad icon reference it reports before you write files into a mod.
 
 ## 8. Export and save
 
-- **File > Export .txt** (`Ctrl+E`) writes the tree and its localization. For a
-  new tree, it asks where to save. Pick your mod's `common/national_focus` folder.
+- **File > Export to Mod** (`Ctrl+Shift+E`) writes the tree and its
+  localization into the loaded mod's `common/national_focus` folder.
+- **File > Export .txt** (`Ctrl+E`) does the same but asks where to save a new
+  tree.
 - **File > Save Project** (`Ctrl+S`) saves the editable project `.json`, so you
   can reopen the canvas later. Export does not replace this.
 

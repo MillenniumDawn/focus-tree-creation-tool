@@ -13,7 +13,8 @@ sidebar:
 | `Ctrl+O` | Load project |
 | `Ctrl+S` | Save project |
 | `Ctrl+Shift+S` | Save project as |
-| `Ctrl+E` | Export the tree |
+| `Ctrl+E` | Export the tree, asking where to save a new one |
+| `Ctrl+Shift+E` | Export the tree into the loaded mod |
 
 ## Editing
 
