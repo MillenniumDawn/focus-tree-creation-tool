@@ -103,6 +103,10 @@ the version by hand. See `AGENTS.md`.
 - Fix the GFX placement editor so typing an x, y, width or height updates the
   preview and generated code, and dragging an item updates its fields.
 
+- Turning off the scan cache now also stops the graphics catalog from reading or
+  writing its SQLite snapshot, and the snapshot is skipped when the cache
+  folder cannot be made private. Graphics scanning still works from memory (#450).
+
 - Keep a sprite's icon when a .gfx rewrite moves its name between the focus and
   ideas icon folders. The image found on disk for that name shows again instead
   of the icon going missing until the next refresh (#456).

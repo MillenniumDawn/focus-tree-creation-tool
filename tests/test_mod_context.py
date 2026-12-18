@@ -832,6 +832,51 @@ def test_scan_with_cache_disabled_matches(mod_index, tmp_path):
     assert {"A1", "A2"} <= set(mod_index.focus_ids)
 
 
+def test_graphics_scan_with_cache_disabled_creates_no_database(mod_index, mod_tree):
+    mod_index.use_cache = False
+    mod_index.scan(str(mod_tree))
+    image = mod_tree / "gfx" / "interface" / "goals" / "USA_first_focus.dds"
+    image.write_bytes(b"changed")
+    mod_index.note_file_written(str(image))
+    mod_index.graphics_catalog.flush_cache()
+
+    assert "GFX_focus_USA_first_focus" in mod_index.sprites
+    assert not os.path.exists(os.path.join(scan_cache_mod.STATE_DIR, "scan_cache"))
+
+
+def test_disabling_cache_skips_pending_graphics_flush(mod_index, mod_tree, monkeypatch):
+    mod_index.scan(str(mod_tree))
+    image = mod_tree / "gfx" / "interface" / "goals" / "USA_first_focus.dds"
+    image.write_bytes(b"changed")
+    mod_index.note_file_written(str(image))
+
+    def unexpected_connect(*args, **kwargs):
+        pytest.fail("disabled rescan opened the cache database")
+
+    monkeypatch.setattr(sqlite3, "connect", unexpected_connect)
+    mod_index.scan(str(mod_tree), ScanSettings(use_cache=False))
+    mod_index.graphics_catalog.flush_cache()
+    assert "GFX_focus_USA_first_focus" in mod_index.sprites
+
+
+def test_graphics_scan_skips_database_when_restriction_fails(
+    mod_index, mod_tree, monkeypatch
+):
+    def fail(path):
+        raise PermissionError(path)
+
+    def unexpected_connect(*args, **kwargs):
+        pytest.fail("graphics reopened the database after the scan cache failed")
+
+    monkeypatch.setattr(scan_cache_mod, "restrict_directory", fail)
+    monkeypatch.setattr(sqlite3, "connect", unexpected_connect)
+    mod_index.scan(str(mod_tree))
+    mod_index.graphics_catalog.flush_cache()
+
+    assert "GFX_focus_USA_first_focus" in mod_index.sprites
+    assert not mod_index.failed_steps
+
+
 # ── GFX unification characterization ──────────────────────────────────────
 #
 # These pin down the exact merge/precedence rules of the three gfx scanners

@@ -93,6 +93,26 @@ def test_corrupt_json_degrades_to_none(tmp_path):
     )
 
 
+def test_restriction_failure_blocks_graphics_reads_and_writes(cache, monkeypatch):
+    def fail(path):
+        raise PermissionError(path)
+
+    def unexpected_connect(*args, **kwargs):
+        pytest.fail("opened graphics database without a private directory")
+
+    monkeypatch.setattr("hoi4cm.mod.workspace_cache.restrict_directory", fail)
+    monkeypatch.setattr("sqlite3.connect", unexpected_connect)
+    assert (
+        cache.load_graphics(
+            schema_version=1, root_identity="root-1", config_fingerprint="fp"
+        )
+        is None
+    )
+    assert not cache.store_graphics(
+        {"a": 1}, schema_version=1, root_identity="root-1", config_fingerprint="fp"
+    )
+
+
 def test_unreadable_database_degrades_to_none(tmp_path, monkeypatch):
     cache = WorkspaceCache(tmp_path / "state" / "cache.db")
     monkeypatch.setattr(cache, "_connect", lambda: (_ for _ in ()).throw(OSError("x")))

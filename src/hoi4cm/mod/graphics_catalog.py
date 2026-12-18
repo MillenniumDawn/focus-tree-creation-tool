@@ -300,6 +300,7 @@ class GraphicsCatalog:
         self._last_declarer: dict[str, tuple[int, PathReference]] = {}
         self._file_order: dict[PathReference, int] = {}
         self._root = ""
+        self._use_cache = True
         self._config = GraphicsScanConfig("", "")
         self._goals_root = ""
         self._ideas_root = ""
@@ -321,8 +322,12 @@ class GraphicsCatalog:
         *,
         read_text: Callable[[str], str | None],
         cancelled: threading.Event | None = None,
+        use_cache: bool = True,
     ) -> GraphicsMaps:
         """Rebuild the catalog from *root*'s interface/gfx/extra trees.
+
+        With *use_cache* false the SQLite snapshot is neither read nor written,
+        including by later deferred flushes.
 
         Raises :class:`ScanCancelled` when *cancelled* is set during the
         inventory walk; committed catalog state is left untouched in that
@@ -331,17 +336,19 @@ class GraphicsCatalog:
         previous_metrics = self.last_metrics
         previous_cache_dirty = self._cache_dirty
         self.last_metrics = GraphicsMetrics()
-        self._flush_cache()
+        if use_cache:
+            self._flush_cache()
         root = os.path.abspath(root)
         source_roots = self._source_roots_for(root, config)
         root_identity = _root_identity(root)
         config_fingerprint = _config_fingerprint(config)
-        cache = WorkspaceCache(scan_cache.database_path(root))
-        cached_data = cache.load_graphics(
-            schema_version=_CACHE_VERSION,
-            root_identity=root_identity,
-            config_fingerprint=config_fingerprint,
-        )
+        cached_data = None
+        if use_cache:
+            cached_data = WorkspaceCache(scan_cache.database_path(root)).load_graphics(
+                schema_version=_CACHE_VERSION,
+                root_identity=root_identity,
+                config_fingerprint=config_fingerprint,
+            )
 
         try:
             snapshot = self._load_snapshot(
@@ -365,6 +372,7 @@ class GraphicsCatalog:
         self._source_roots = source_roots
         self._scan_roots = self._extra_scan_roots(root, config)
         self._root = root
+        self._use_cache = use_cache
         self._config = config
         self._goals_root = _configured_path(root, config.path_goals)
         if not os.path.isdir(self._goals_root):
@@ -481,7 +489,7 @@ class GraphicsCatalog:
         self._flush_cache()
 
     def _flush_cache(self) -> None:
-        if not self._cache_dirty or not self._root:
+        if not self._cache_dirty or not self._root or not self._use_cache:
             return
         snapshot = self._snapshot_for_store()
         if not snapshot.cacheable:
