@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import os
+import weakref
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from hoi4cm.mod.discovery import IMAGE_EXTENSIONS, walk_image_paths
 from hoi4cm.mod.graphics_catalog import AssetRef
@@ -60,9 +61,10 @@ def collect_image_pairs(
             paths = walk_image_paths(folder, recursive=recursive)
 
     search_text = search.casefold()
+    folder_key = os.path.normcase(os.path.abspath(folder))
     pairs = []
     for path in paths:
-        if not recursive and not _same_directory(path, folder):
+        if not recursive and not _same_directory(path, folder_key):
             continue
         filename = os.path.basename(path)
         if search_text and search_text not in filename.casefold():
@@ -80,31 +82,61 @@ def find_catalog_image(
     recursive: bool = True,
 ) -> str | None:
     extension_order = {extension: index for index, extension in enumerate(extensions)}
-    candidates = []
+    candidates = [
+        (depth, directory, extension_order[extension], path_key, path)
+        for depth, directory, extension, path_key, path in _stem_index(
+            catalog, folder, recursive
+        ).get(stem.casefold(), ())
+        if extension in extension_order
+    ]
+    if not candidates:
+        return None
+    return min(candidates)[-1]
+
+
+# Per catalog generation: (folder, recursive) -> casefolded stem -> candidates.
+# A decision import looks up hundreds of icons; listing the folder once per
+# icon made it icons x catalog size.
+_STEM_INDEXES: weakref.WeakKeyDictionary[Any, tuple[object, dict]] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _stem_index(catalog: ImageCatalog, folder: str, recursive: bool) -> dict:
+    generation = getattr(catalog, "generation", None)
+    cached = None
+    if generation is not None:
+        try:
+            cached = _STEM_INDEXES.get(catalog)
+        except TypeError:
+            generation = None
+    if cached is None or cached[0] != generation:
+        cached = (generation, {})
+        if generation is not None:
+            _STEM_INDEXES[catalog] = cached
+    indexes = cached[1]
+    key = (folder, recursive)
+    index = indexes.get(key)
+    if index is not None:
+        return index
+    index = {}
+    folder_key = os.path.normcase(os.path.abspath(folder))
     for path in catalog_image_paths(catalog, under=folder):
-        if not recursive and not _same_directory(path, folder):
+        if not recursive and not _same_directory(path, folder_key):
             continue
         filename_stem, extension = os.path.splitext(os.path.basename(path))
-        extension = extension.casefold()
-        if (
-            filename_stem.casefold() != stem.casefold()
-            or extension not in extension_order
-        ):
-            continue
         relative = os.path.relpath(path, folder)
-        depth = len(Path(relative).parts) - 1
-        candidates.append(
+        index.setdefault(filename_stem.casefold(), []).append(
             (
-                depth,
+                len(Path(relative).parts) - 1,
                 os.path.dirname(relative).casefold(),
-                extension_order[extension],
+                extension.casefold(),
                 path.casefold(),
                 path,
             )
         )
-    if not candidates:
-        return None
-    return min(candidates)[-1]
+    indexes[key] = index
+    return index
 
 
 def catalog_image_paths(catalog: ImageCatalog, *, under: str) -> tuple[str, ...]:
@@ -127,7 +159,6 @@ def _filesystem_browser_folders(folder: str, root_label: str) -> list[tuple[str,
     return folders
 
 
-def _same_directory(path: str, folder: str) -> bool:
-    return os.path.normcase(os.path.abspath(os.path.dirname(path))) == os.path.normcase(
-        os.path.abspath(folder)
-    )
+def _same_directory(path: str, folder_key: str) -> bool:
+    """Whether *path* sits directly in the normalised folder *folder_key*."""
+    return os.path.normcase(os.path.abspath(os.path.dirname(path))) == folder_key

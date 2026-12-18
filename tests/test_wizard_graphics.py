@@ -136,3 +136,26 @@ def test_find_catalog_image_prefers_flat_path_and_extension_order(tmp_path):
     result = find_catalog_image(FakeCatalog(paths), str(root), "ICON")
 
     assert result == str(root / "icon.tga")
+
+
+class _GenerationCatalog(FakeCatalog):
+    generation = 1
+
+
+def test_find_catalog_image_lists_a_folder_once_per_generation(tmp_path):
+    """#530: repeated icon lookups reuse one stem index per catalog generation."""
+    root = tmp_path / "decisions"
+    paths = (str(root / "a.dds"), str(root / "b.png"), str(root / "sub" / "c.dds"))
+    catalog = _GenerationCatalog(paths)
+
+    assert find_catalog_image(catalog, str(root), "A") == str(root / "a.dds")
+    assert find_catalog_image(catalog, str(root), "b") == str(root / "b.png")
+    assert find_catalog_image(catalog, str(root), "missing") is None
+    assert len(catalog.queries) == 1
+    assert find_catalog_image(catalog, str(root), "c", recursive=False) is None
+    assert find_catalog_image(catalog, str(root), "c") == str(root / "sub" / "c.dds")
+    assert len(catalog.queries) == 2
+
+    catalog.generation = 2
+    assert find_catalog_image(catalog, str(root), "a") == str(root / "a.dds")
+    assert len(catalog.queries) == 3
