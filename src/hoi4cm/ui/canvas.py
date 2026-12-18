@@ -164,6 +164,7 @@ class CanvasMixin(_CanvasState):
             lambda e: self._redraw(RedrawChannel.VIEW, reason="configure"),
         )
         c.bind("<Leave>", lambda e: self._coord_lbl.config(text="  —  "))
+        self._bind_focus_tag()
 
     def _poll_images(self):
         self._image_poll_job = None
@@ -909,13 +910,7 @@ class CanvasMixin(_CanvasState):
     def _delete_focus_bundle(self, focus_id):
         bundle = self._focus_bundles.pop(focus_id, None)
         if bundle is not None:
-            for item in bundle.items:
-                self.cv.delete(item)
-            # Deleting a canvas item removes its bindings, but Tcl's registered
-            # Python commands live until explicitly released (or widget close).
-            # This also works after an external cv.delete("all").
-            for command in bundle.bindings:
-                self.cv.deletecommand(command)
+            self.cv.delete(*bundle.items)
         image_broker = self._image_broker
         if image_broker is not None:
             image_broker.release(("canvas", focus_id))
@@ -924,29 +919,49 @@ class CanvasMixin(_CanvasState):
         for focus_id in self._focus_bundles.keys() - visible_ids:
             self._delete_focus_bundle(focus_id)
 
-    def _bind_focus_items(self, items, focus_id):
-        bundle = self._focus_bundles[focus_id]
+    def _bind_focus_tag(self):
+        """Bind focus-card input once on the shared "focus" tag.
 
-        def bind(item, sequence, callback):
-            command = self.cv.tag_bind(item, sequence, callback)
-            bundle.bindings.append(command)
+        Per-item bindings registered a Python command per item and event, and
+        releasing them on cull was quadratic in the number of live commands.
+        """
 
-        for item in items:
-            bind(item, "<ButtonPress-1>", lambda e, i=focus_id: self._foc_pr(i, e))
-            bind(item, "<B1-Motion>", lambda e, i=focus_id: self._foc_mv(i, e))
-            bind(item, "<ButtonRelease-1>", lambda e, i=focus_id: self._foc_rl(i))
-            bind(item, "<Enter>", lambda e, i=focus_id: self._foc_en(i))
-            bind(
-                item,
-                "<Leave>",
-                lambda e: self._hint(
-                    tr(
-                        "hint.canvas_controls",
-                        "Right-click canvas to place a focus  -  Ctrl+drag to pan  -  "
-                        "Scroll to zoom",
-                    )
-                ),
-            )
+        def on_focus(handler, *, with_event=True):
+            def dispatch(e):
+                fid = self._current_focus_id()
+                if fid is None:
+                    return None
+                return handler(fid, e) if with_event else handler(fid)
+
+            return dispatch
+
+        cv = self.cv
+        cv.tag_bind("focus", "<ButtonPress-1>", on_focus(self._foc_pr))
+        cv.tag_bind("focus", "<B1-Motion>", on_focus(self._foc_mv))
+        cv.tag_bind(
+            "focus", "<ButtonRelease-1>", on_focus(self._foc_rl, with_event=False)
+        )
+        cv.tag_bind("focus", "<Enter>", on_focus(self._foc_en, with_event=False))
+        cv.tag_bind(
+            "focus",
+            "<Leave>",
+            lambda e: self._hint(
+                tr(
+                    "hint.canvas_controls",
+                    "Right-click canvas to place a focus  -  Ctrl+drag to pan  -  "
+                    "Scroll to zoom",
+                )
+            ),
+        )
+
+    def _current_focus_id(self):
+        """Id of the focus owning Tk's current canvas item, or None."""
+        for tag in self.cv.gettags("current"):
+            if len(tag) > 1 and tag[0] == "F" and tag[1:].isdigit():
+                fid = int(tag[1:])
+                if fid in self.focuses:
+                    return fid
+        return None
 
     def _draw_focus(self, f, vis_rect=None):
         """Create once; skip update if state unchanged for near-zero idle cost."""
@@ -1026,7 +1041,6 @@ class CanvasMixin(_CanvasState):
                 )
                 bundle = FocusCanvasBundle((shadow, box_rect, center), lod)
                 self._focus_bundles[f.id] = bundle
-                self._bind_focus_items(bundle.items, f.id)
             shadow, box_rect, center = bundle.items
             dot = max(1, int(3 * z))
             self.cv.coords(shadow, cx - h + sd, cy - h + sd, cx + h + sd, cy + h + sd)
@@ -1180,7 +1194,6 @@ class CanvasMixin(_CanvasState):
             bundle = FocusCanvasBundle(items, lod)
             self._focus_bundles[f.id] = bundle
             self._focus_line_stack_dirty = True
-            self._bind_focus_items(items, fid)
         bundle.draw_key = state_key
 
         # Guard: recreate if item count is stale (14 items:
