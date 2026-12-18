@@ -36,8 +36,8 @@ the version by hand. See `AGENTS.md`.
   The event and decision previews keep HOI4's own colors. A few near-identical
   shades in Dark Professional now share one value. Closes #520.
 
-- Settings is now a page instead of a pop-up window. Open it from **Settings**
-  at the bottom of the left sidebar or from **Tools > Settings**. A list on the
+- Settings is now a page instead of a pop-up window. Open it with the gear at
+  the top of the left sidebar or from **Tools > Settings**. A list on the
   left jumps to Appearance, Language, Mod, Graphics, Session log and Decision
   preview, and **Back to editor** returns to the tree. Tree shortcuts such as
   Undo, Delete and the arrow keys do nothing while the page is open. The

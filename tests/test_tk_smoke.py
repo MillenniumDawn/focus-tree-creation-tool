@@ -111,7 +111,6 @@ def test_app_builds_its_chrome(app):
         "Dynamic Modifiers",
         "Character Editor",
         "Add Income",
-        "Settings",
     ]
     income = app._editor_chrome.navigation_buttons["Add Income"]
     assert app._project_sidebar._income_row.winfo_manager() == ""
@@ -883,7 +882,8 @@ def test_destroy_before_mapping_cancels_deferred_grab(app):
 
 
 def test_settings_page_covers_the_canvas_until_navigation_leaves_it(app, opened):
-    app._open_settings()
+    gear = app._project_sidebar.settings_button
+    gear.invoke()
     app.update()
     page = app._settings_page
 
@@ -891,6 +891,7 @@ def test_settings_page_covers_the_canvas_until_navigation_leaves_it(app, opened)
     assert page.winfo_toplevel() is app
     assert opened() == []  # a page in the main window, not a pop-up
     assert app._editor_chrome.active_content == "Settings"
+    assert gear.cget("background") == theme.SIDEBAR_ACTIVE
     assert page.winfo_children()
 
     app._editor_chrome.navigate("Focus Trees")
@@ -899,6 +900,7 @@ def test_settings_page_covers_the_canvas_until_navigation_leaves_it(app, opened)
     assert not page.winfo_exists()
     assert app._settings_page is None
     assert app._editor_chrome.active_content == "Focus Trees"
+    assert gear.cget("background") == theme.SIDEBAR_BG
 
 
 def test_settings_page_closes_when_a_wizard_opens(app, opened):

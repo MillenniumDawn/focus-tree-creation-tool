@@ -5,8 +5,9 @@ sidebar:
   order: 2
 ---
 
-Open **Settings** at the bottom of the left sidebar, or **Tools > Settings**. The
-page takes the place of the canvas. The list on its left jumps to each section.
+Open **Settings** with the gear at the top of the left sidebar, next to the
+collapse button, or from **Tools > Settings**. The page takes the place of the
+canvas. The list on its left jumps to each section.
 **Back to editor**, or any other sidebar entry, returns to your tree.
 
 Most changes save as you make them, to `~/.hoi4_focus_maker.json`.

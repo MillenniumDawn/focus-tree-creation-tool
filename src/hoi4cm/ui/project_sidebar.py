@@ -104,6 +104,32 @@ class ProjectSidebar:
             highlightcolor=theme.BLUE,
         ).pack(side="right")
         chrome = app._editor_chrome
+        # A header button, not a nav row: another row would push the project
+        # explorer off a 768 px screen.
+        self.settings_icon = sidebar_icon(app, "nav_settings", 24, scale)
+        self.settings_button = tk.Button(
+            header,
+            image=self.settings_icon,
+            command=lambda: chrome.navigate("Settings"),
+            bg=theme.SIDEBAR_BG,
+            activebackground=theme.SIDEBAR_ACTIVE,
+            relief="flat",
+            bd=0,
+            takefocus=True,
+            highlightthickness=1,
+            highlightbackground=theme.SIDEBAR_BG,
+            highlightcolor=theme.BLUE,
+            cursor="hand2",
+        )
+        self.settings_button.pack(side="right", padx=(0, 6))
+        Tooltip(
+            self.settings_button,
+            tr(
+                "menu.settings.tip",
+                "Configure mod path, GFX directories, MD detection, and UI options.",
+            ),
+        )
+        chrome.titles["Settings"] = tr("menu.settings", "Settings")
         self.accents = {}
         self.icons = []
         for index, (label, display, command, tip) in enumerate(
@@ -158,16 +184,6 @@ class ProjectSidebar:
                         "and wires up all money system files automatically.",
                     ),
                 ),
-                (
-                    "Settings",
-                    tr("menu.settings", "Settings"),
-                    None,
-                    tr(
-                        "menu.settings.tip",
-                        "Configure mod path, GFX directories, MD detection, "
-                        "and UI options.",
-                    ),
-                ),
             )
         ):
             row = tk.Frame(self.panel, bg=theme.SIDEBAR_BG)
@@ -182,7 +198,6 @@ class ProjectSidebar:
                 "nav_dynamic_modifiers",
                 "file_generic",
                 "nav_ideas",
-                "nav_settings",
             )[index]
             icon = sidebar_icon(app, icon_name, 36, scale)
             self.icons.append(icon)
@@ -566,6 +581,13 @@ class ProjectSidebar:
             app._editor_chrome.navigation_buttons[label].config(
                 bg=theme.SIDEBAR_ACTIVE if active else theme.SIDEBAR_BG
             )
+        self.settings_button.config(
+            bg=(
+                theme.SIDEBAR_ACTIVE
+                if app._editor_chrome.active_content == "Settings"
+                else theme.SIDEBAR_BG
+            )
+        )
 
     def _placeholders(self, prefix, text):
         return tuple(
