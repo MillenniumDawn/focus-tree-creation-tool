@@ -452,6 +452,61 @@ def test_raw_key_scan_keeps_the_first_occurrence_of_a_repeated_key():
     assert "second" not in rewards[("dup_focus", "available")]
 
 
+QUOTED_FAKE_TREE = """\
+focus_tree = {
+\tid = quoted_tree
+\tfocus = {
+\t\tid = TST_quoted
+\t\tlog = "completion_reward = { fake = yes }"
+\t\tnote = "available = { fake_gate = yes }"
+\t\tavailable = {
+\t\t\thas_war = no
+\t\t}
+\t\tcompletion_reward = {
+\t\t\t# real reward
+\t\t\tadd_political_power = 5
+\t\t}
+\t}
+\tfocus = {
+\t\tid = TST_open_brace
+\t\tlog = "completion_reward = {"
+\t\tnote = "available = {"
+\t\tavailable = {
+\t\t\thas_war = yes
+\t\t}
+\t\tcompletion_reward = {
+\t\t\tadd_stability = 0.1
+\t\t}
+\t}
+}
+"""
+
+
+def test_parse_raw_blocks_ignore_quoted_fake_assignments():
+    rewards = parse_focus_tree(QUOTED_FAKE_TREE, "/tmp/quoted.txt").raw_rewards
+
+    reward = rewards["TST_quoted"]
+    assert "add_political_power = 5" in reward
+    assert "# real reward" in reward
+    assert "fake" not in reward
+    available = rewards[("TST_quoted", "available")]
+    assert "has_war = no" in available
+    assert "fake_gate" not in available
+
+
+def test_parse_raw_blocks_ignore_quoted_open_brace_without_close():
+    rewards = parse_focus_tree(QUOTED_FAKE_TREE, "/tmp/quoted.txt").raw_rewards
+
+    assert rewards["TST_open_brace"].strip() == "add_stability = 0.1"
+    assert rewards[("TST_open_brace", "available")].strip() == "has_war = yes"
+
+
+def test_extract_raw_block_ignores_quoted_key():
+    source = 'x = "available = { fake = yes }"\navailable = { real = yes }'
+
+    assert parse_module.extract_raw_block(source, "available").strip() == "real = yes"
+
+
 def test_parse_preserves_reward_and_condition_comments():
     p = parse_focus_tree(COMMENT_TREE, "/tmp/comment_tree.txt")
     reward = p.raw_rewards["TST_commented"]

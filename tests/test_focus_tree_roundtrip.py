@@ -17,6 +17,7 @@ from test_focus_tree_parse import (
     COMMENT_NO_WRAPPER,
     COMMENT_TREE,
     NO_WRAPPER,
+    QUOTED_FAKE_TREE,
     SHALLOW_COMMENT_TREE,
     WRAPPED,
     WRAPPED_JOINT_ONLY,
@@ -85,6 +86,41 @@ def test_reward_comments_survive_default_renderer_import_export():
     assert "# policy note kept during import" in t2
     assert "# war gate documented in place" in t2
     assert t1 == t2
+
+
+@pytest.mark.parametrize(
+    "source",
+    [QUOTED_FAKE_TREE, QUOTED_FAKE_TREE.replace('= "', '= "first line\n')],
+    ids=["single-line", "multiline"],
+)
+def test_quoted_assignments_do_not_replace_raw_blocks_on_round_trip(source):
+    _, text = _load_and_export_default(source)
+    rewards = parse_focus_tree(text, "/tmp/quoted.txt").raw_rewards
+
+    assert 'completion_reward = { fake = yes }"' in text
+    assert "# real reward" in rewards["TST_quoted"]
+    assert "add_political_power = 5" in rewards["TST_quoted"]
+    assert rewards[("TST_quoted", "available")].strip() == "has_war = no"
+    assert rewards["TST_open_brace"].strip() == "add_stability = 0.1"
+    assert rewards[("TST_open_brace", "available")].strip() == "has_war = yes"
+
+
+def test_quoted_focus_and_offset_do_not_create_extra_blocks_on_round_trip():
+    source = """focus_tree = {
+        id = TST_tree
+        focus = {
+            id = TST_real
+            log = "focus = { id = fake }"
+            note = "offset = { x = 9 y = 8 }"
+            offset = { x = 1 y = 2 trigger = { has_war = yes } }
+        }
+    }"""
+    focuses, text = _load_and_export_default(source)
+    assert [focus.name for focus in focuses] == ["TST_real"]
+    parsed = parse_focus_tree(text, "/tmp/quoted.txt")
+    (offset,) = parsed.raw_rewards[("TST_real", "_offsets")]
+    assert (offset["x"], offset["y"]) == (1, 2)
+    assert offset["trigger"].strip() == "has_war = yes"
 
 
 def test_fallback_block_comments_survive_default_renderer():
