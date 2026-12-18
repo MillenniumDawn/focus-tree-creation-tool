@@ -407,13 +407,14 @@ tests. Widget construction still needs a live `App` against a loaded mod:
   the mod label updates on load/unload.
 - **First-launch tutorial**: start with `tutorial_disabled` absent, dismiss any
   autosave-recovery prompt, and confirm all eight translated steps appear in
-  order. The Tools/File steps must pin the real dropdown open, highlight the
+  order. The File menu steps must pin the real dropdown open, highlight the
   intended rows, and leave those commands non-interactive. Resize or move the
   app between steps, finish with "Don't show this again" selected, restart to
   confirm it stays hidden, then use Help > Start Tutorial to relaunch it.
-- **Toolbar sweep**: click every canvas toolbar button (Prereq, Mutex, Search
-  Focuses, Reveal Selected, Focus Actions, Fit, zoom, Multi, Del Selected,
-  Clear All) and each content entry in the sidebar (Decisions, Events, Ideas,
+- **Toolbar sweep**: click every canvas toolbar button (Save Project, Validate,
+  Export, + Focus, Prereq, Mutex, Reveal Selected, Focus Actions, Tree Settings,
+  Fit, zoom, Multi), Edit > Delete Selected and Edit > Clear All, the header's
+  sidebar toggle and theme dropdown, `Ctrl+F`, and each content entry in the sidebar (Decisions, Events, Ideas,
   Dyn Mod), and confirm each opens the right dialog or performs the right
   canvas action. In Tree Settings, try +Shared, +Joint, Load All and Save All,
   and type into the Continuous Focus Position x/y fields, tab out, and confirm

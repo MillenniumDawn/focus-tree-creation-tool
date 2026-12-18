@@ -9,33 +9,16 @@ from hoi4cm.ui.widgets import Tooltip
 
 
 def build_toolbar_row2(app, toolbar):
-    """Put the project actions and editor status in the menu bar row.
+    """Put the page title and its save and validation state in the header.
 
-    One header row: menus and the page title on the left, then save and
-    validation state; Save, Validate and Export sit beside the theme picker,
-    the Settings gear and the log on the right.
+    The header row is the app's: menus, then what is open and its state, then
+    the theme picker, the Settings gear and the log. The document's own
+    commands lead the tool row above the canvas.
     """
     del toolbar  # everything lands in the menu bar built just before
     app._editor_chrome = EditorChrome(app)
     bar = app._menubar
     background = theme.BG_DEEP
-
-    def button(label, command, bg):
-        widget = app._mk_btn(bar, label, command, bg=bg, padx=8, pady=1)
-        widget.configure(
-            takefocus=True, highlightcolor=theme.BLUE, highlightthickness=2
-        )
-        return widget
-
-    actions = (
-        button(tr("menu.save_project", "Save Project"), app._save, theme.GREEN_BG),
-        button(tr("toolbar.validate", "Validate"), app._validate_tree, theme.BLUE_BG),
-        button(tr("toolbar.export", "Export"), app._export, theme.ORANGE_BD),
-    )
-    # Right-packed widgets fill from the edge inward, so each goes in just
-    # after the separator to read Save, Validate, Export from left to right.
-    for widget in actions:
-        widget.pack(side="right", padx=2, pady=3, after=app._header_separator)
     tk.Frame(bar, bg=theme.BORDER_G, width=1, height=18).pack(side="left", padx=8)
     app._editor_context_lbl = tk.Label(
         bar,
@@ -143,20 +126,15 @@ def build_canvas_toolbar(app, toolbar):
         return widget
 
     tools = row()
-    app._sidebar_toggle_btn = button(
-        tools,
-        tr("toolbar.sidebar", "Sidebar"),
-        app._toggle_focus_list,
-        tip=tr("toolbar.sidebar.tip", "Collapse or restore sidebar (F)"),
-    )
-    app._sidebar_toggle_btn.config(
-        image=app._project_sidebar.collapse_icon, compound="left"
-    )
+    button(tools, tr("menu.save_project", "Save Project"), app._save, bg=theme.BLUE_BG)
+    button(tools, tr("toolbar.validate", "Validate"), app._validate_tree)
+    button(tools, tr("toolbar.export", "Export"), app._export)
+    separator(tools)
     app._add_focus_btn = button(
         tools,
         tr("toolbar.add_focus", "+ Focus"),
         app._add_focus,
-        bg=theme.FC_SEL,
+        bg=theme.BLUE_BG,
         tip=tr(
             "toolbar.add_focus.tip", "Add a new focus.\nAlso: right-click the canvas."
         ),
@@ -177,15 +155,6 @@ def build_canvas_toolbar(app, toolbar):
         tip=tr("toolbar.mutex.tip", "Draw a mutually exclusive link."),
     )
     separator(tools)
-    button(
-        tools,
-        tr("toolbar.search_focuses", "Search Focuses"),
-        chrome.search,
-        tip=tr(
-            "toolbar.search_focuses.tip",
-            "Open the focus list and search by focus ID or name.",
-        ),
-    )
     button(tools, tr("toolbar.reveal_selected", "Reveal Selected"), chrome.reveal)
     app._focus_actions_btn = button(
         tools, tr("toolbar.focus_actions", "Focus Actions"), chrome.actions
@@ -197,7 +166,8 @@ def build_canvas_toolbar(app, toolbar):
         lambda: app._focus_editor.open_tree_settings(),
     )
 
-    view = row()
+    separator(tools)
+    view = tools
     button(view, tr("toolbar.fit", "Fit"), app._fit_all)
     button(
         view,
@@ -221,34 +191,17 @@ def build_canvas_toolbar(app, toolbar):
             "Toggle multi-select mode.\nCtrl+click focuses, then Delete.",
         ),
     )
-    button(
-        view,
-        tr("toolbar.delete_selected", "Del Selected"),
-        app._delete_selected,
-        bg=theme.RED_BG,
-        tip=tr("toolbar.delete_selected.tip", "Delete all selected focuses."),
-    )
-    button(
-        view,
-        tr("toolbar.clear_all", "Clear All"),
-        app._clear_all,
-        bg=theme.RED_DEEP,
-        tip=tr(
-            "toolbar.clear_all.tip", "Delete ALL focuses from the canvas.\nSave first!"
-        ),
-    )
     app._coord_lbl = tk.Label(
-        view,
+        app._statusbar,
         text="  x=0  y=0  ",
-        bg=background,
+        bg=theme.BG_DEEP,
         fg=theme.TEXT_DIM,
         font=(theme.UI_FONT, 9),
         padx=4,
     )
-    app._coord_lbl.pack(side="right", padx=4)
+    app._coord_lbl.pack(side="left", padx=4)
     Tooltip(app._coord_lbl, f"{tr('toolbar.cursor', 'Cursor:')} x / y")
-    for frame in (tools, view):
-        _wrap_commands(app, frame)
+    _wrap_commands(app, tools)
 
 
 def _wrap_commands(app, frame):

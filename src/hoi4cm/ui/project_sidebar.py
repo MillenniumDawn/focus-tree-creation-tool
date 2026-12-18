@@ -91,18 +91,6 @@ class ProjectSidebar:
             fg=theme.SIDEBAR_MUTED,
             font=(theme.UI_FONT, 9, "bold"),
         ).pack(side="left")
-        self.collapse_icon = sidebar_icon(app, "sidebar_collapse", 28, scale)
-        self.expand_icon = sidebar_icon(app, "sidebar_expand", 28, scale)
-        tk.Button(
-            header,
-            image=self.collapse_icon,
-            command=self.toggle,
-            bg=theme.SIDEBAR_BG,
-            fg=theme.SIDEBAR_MUTED,
-            relief="flat",
-            takefocus=True,
-            highlightcolor=theme.BLUE,
-        ).pack(side="right")
         chrome = app._editor_chrome
         chrome.titles["Settings"] = tr("menu.settings", "Settings")
         self.accents = {}
@@ -953,8 +941,9 @@ class ProjectSidebar:
                 stretch="never",
             )
         app._left_panel_visible = not app._left_panel_visible
+        collapse, expand = app._sidebar_icons
         app._sidebar_toggle_btn.config(
-            image=self.collapse_icon if app._left_panel_visible else self.expand_icon
+            image=collapse if app._left_panel_visible else expand
         )
 
     def close(self):

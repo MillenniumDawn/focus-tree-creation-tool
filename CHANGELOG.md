@@ -8,12 +8,17 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
-- Tidy the main window. The menus, the page title, the save and validation
-  state, **Save Project**, **Validate**, **Export**, a new theme dropdown, the
-  Settings gear and the log now share one header row. **File** holds the
-  project, mod, export, tool and view commands, a new **Import** menu holds
-  **Focus Tree (.txt)** and **Draw.io Diagram**, and Settings also opens with
-  `Ctrl+,`. Menu items take one line each, with their descriptions as tooltips.
+- Tidy the main window. One header row holds the sidebar toggle, the menus,
+  the page title with its save and validation state, a new theme dropdown,
+  the Settings gear and the log. One tool row above the canvas starts with
+  **Save Project**, **Validate** and **Export**. The hint, the cursor position
+  and the mod summary move to the status bar.
+- **File** holds the project, mod, export, tool and view commands, and a new
+  **Import** menu holds **Focus Tree (.txt)** and **Draw.io Diagram**. Menu
+  items take one line each, with their descriptions as tooltips.
+- **Delete Selected** and **Clear All** move to the **Edit** menu, and the
+  Sidebar and Search Focuses buttons are gone: use the header toggle or `F`
+  for the sidebar, and `Ctrl+F` to search. Settings opens with `Ctrl+,`.
 - Radio buttons, checkboxes, buttons and menu items no longer show a pale box
   around them on dark themes, and radio and check marks are drawn smoothly in
   the theme's colors. Dropdowns and scrollbars follow the theme too.

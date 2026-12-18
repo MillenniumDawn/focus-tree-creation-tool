@@ -2137,3 +2137,23 @@ def test_radio_and_check_indicators_are_theme_images_without_a_pale_ring(app):
             assert widget.cget("highlightcolor") == theme.BLUE
     finally:
         frame.destroy()
+
+
+def test_header_sidebar_toggle_hides_and_restores_the_sidebar(app):
+    collapse, expand = app._sidebar_icons
+    assert app._left_panel_visible
+    try:
+        app._sidebar_toggle_btn.invoke()
+        app.update()
+        assert not app._left_panel_visible
+        assert app._sidebar_toggle_btn.cget("image") == str(expand)
+    finally:
+        if not app._left_panel_visible:
+            app._sidebar_toggle_btn.invoke()
+            app.update()
+    assert app._sidebar_toggle_btn.cget("image") == str(collapse)
+
+
+def test_status_bar_holds_the_hint_cursor_and_mod_summary(app):
+    for name in ("_hint_lbl", "_coord_lbl", "_mod_lbl"):
+        assert getattr(app, name).master is app._statusbar
