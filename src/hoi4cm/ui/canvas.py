@@ -910,7 +910,8 @@ class CanvasMixin(_CanvasState):
     def _delete_focus_bundle(self, focus_id):
         bundle = self._focus_bundles.pop(focus_id, None)
         if bundle is not None:
-            self.cv.delete(*bundle.items)
+            if bundle.items:
+                self.cv.delete(*bundle.items)
         image_broker = self._image_broker
         if image_broker is not None:
             image_broker.release(("canvas", focus_id))

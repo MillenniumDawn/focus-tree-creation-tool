@@ -126,7 +126,7 @@ def test_undo_clears_selected_focus_after_removal():
     assert app.selected is None
     app._hide_form.assert_called_once_with()
     assert focus.id not in app._focus_bundles
-    assert app.cv.delete.call_args_list == [call(11), call(12)]
+    assert app.cv.delete.call_args_list == [call(11, 12)]
 
 
 def test_make_prereq_pushes_child_id():
