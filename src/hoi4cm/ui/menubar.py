@@ -802,6 +802,7 @@ def build_status_notes(app, statusbar):
         padx=10,
     )
     app._mod_lbl.pack(side="right")
+    app._mod_tip = Tooltip(app._mod_lbl, tr("status.no_mod_loaded", "No mod loaded"))
     tk.Frame(statusbar, bg=theme.BORDER_G, width=1).pack(side="right", fill="y")
     app._hint_lbl = tk.Label(
         statusbar,

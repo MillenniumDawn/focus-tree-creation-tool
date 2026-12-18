@@ -17,7 +17,7 @@ from textwrap import dedent
 from hoi4cm.models import Focus, FocusDocument
 from hoi4cm.script import dict_to_raw
 
-from .parse import ParsedFocusTree, block_to_str
+from .parse import TREE_COMMENTS_KEY, ParsedFocusTree, block_to_str
 
 _KNOWN_FOCUS_FIELDS = frozenset(
     {
@@ -365,6 +365,9 @@ def build_focuses(
             for key, value in rf.items()
             if key not in _KNOWN_FOCUS_FIELDS
         }
+        comments = raw_rewards.get((fid_str, "_comments"))
+        if comments:
+            extras[TREE_COMMENTS_KEY] = deepcopy(comments)
         if extras:
             f._script_extras = extras
         raw_rw = raw_rewards.get(fid_str, "")

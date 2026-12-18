@@ -13,12 +13,14 @@ The Focus Tree Editor is the main screen. It has five parts:
 - **Content sidebar** on the left. Switch between Focus Trees, Decisions,
   Events, Ideas, Dynamic Modifiers and Character Editor, and browse your
   project. Hide or restore it with the toggle at the left of the header, or
-  `F`.
+  `F`. In a window narrower than 1000 pixels it hides itself, and it comes back
+  when the window is wider again.
 - **Toolbar** above the canvas. The focus tools, **Tree Settings**, zoom and
   **Multi**. Save, validate and export are in the **File** menu.
 - **Canvas** in the middle, where you place and connect focuses.
 - **Status bar** at the bottom. The tree, focus count, selection, zoom, cursor
-  position, the latest hint and the loaded mod.
+  position, the latest hint and the loaded mod. Hover the mod name for its
+  counts and edit targets.
 
 ## Canvas controls
 
@@ -138,7 +140,8 @@ The project explorer in the sidebar also lists unopened tree files from
 ## Tips
 
 - **Edit > Bulk Rename Prefix** swaps a prefix across every focus ID,
-  prerequisite and mutex link.
+  prerequisite and mutex link. It refuses an empty new prefix and a rename that
+  would give two focuses the same ID.
 - `Ctrl+F` jumps to the sidebar search, which finds a focus by ID or name.
   **Reveal Selected** centers the canvas on the selected focus.
 - **Edit > Delete Selected** and **Edit > Clear All** remove the selection or

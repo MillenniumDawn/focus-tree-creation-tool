@@ -39,6 +39,7 @@ def _shell():
         _redraw=Mock(),
         _invalidate_focus_list_structure=Mock(),
         _fit_all=Mock(),
+        _hint=Mock(),
         _import_generation=0,
         _confirm_discard=Mock(return_value=True),
         _push_undo=Mock(),
@@ -152,7 +153,9 @@ def test_import_success_assigns_targets_after_build(tmp_path, monkeypatch):
     assert [focus.name for focus in app.focuses.values()] == ["TST_new_focus"]
     assert app._last_project_path is None
     assert warnings == []
-    assert infos
+    # The result is a status bar hint, not a modal (#536).
+    assert infos == []
+    app._hint.assert_called_once()
 
 
 @pytest.mark.parametrize(
@@ -190,4 +193,5 @@ def test_import_nonfinite_ai_commits_the_built_document(
     assert app.edit_loc_file == str(loc_path)
     assert app._last_project_path is None
     assert warnings == []
-    assert len(infos) == 1
+    assert infos == []
+    app._hint.assert_called_once()

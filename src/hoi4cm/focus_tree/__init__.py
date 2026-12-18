@@ -34,6 +34,7 @@ from .loc import (
 from .operations import (
     build_focus_name_lookup,
     group_focuses_by_tree,
+    prefix_rename_problem,
 )
 from .parse import (
     EmptyFocusTreeError,
@@ -65,6 +66,7 @@ __all__ = [
     "apply_focus_code",
     "build_focuses",
     "build_focus_name_lookup",
+    "prefix_rename_problem",
     "export_focus_tree",
     "export_main_tree",
     "ExportPlan",

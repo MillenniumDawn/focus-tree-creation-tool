@@ -135,7 +135,8 @@ def _msg_default_icon(name: str) -> str:
 def _msg_gfx_missing(name: str, gfx: str) -> str:
     return tr(
         "validation.issue.gfx_missing",
-        "[{name}] icon '{gfx}' not found in loaded sprites",
+        "[{name}] icon '{gfx}' is not defined in the mod's .gfx files "
+        "(base-game icons are not checked)",
         name=name,
         gfx=gfx,
     )

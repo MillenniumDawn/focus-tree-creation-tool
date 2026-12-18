@@ -13,9 +13,14 @@ from hoi4cm.script.syntax import emit_scalar, serialize_block, strip_comments
 
 from .build import build_focuses
 from .identifiers import focus_identifier
-from .parse import parse_focus_tree
+from .parse import TREE_COMMENTS_KEY, parse_focus_tree
 
-__all__ = ["apply_focus_code", "render_focus_block", "render_focus_body"]
+__all__ = [
+    "apply_focus_code",
+    "place_focus_comments",
+    "render_focus_block",
+    "render_focus_body",
+]
 
 EffectRenderer = Callable[[Mapping[str, object]], str]
 CoordinatePolicy = Literal["canvas", "raw"]
@@ -177,7 +182,11 @@ def render_focus_body(
             out.append(f"{inner_indent}}}")
         out.append(f"{indent}}}")
 
-    extras = getattr(focus, "_script_extras", None)
+    extras = {
+        key: value
+        for key, value in (getattr(focus, "_script_extras", None) or {}).items()
+        if key != TREE_COMMENTS_KEY
+    }
     if extras:
         rendered_extras = serialize_block(
             extras, indent=indent, include_bare_values=True, strip_strings=True
@@ -301,6 +310,29 @@ def render_focus_body(
     return out
 
 
+def place_focus_comments(lines: list[str], focus: Focus, indent: str) -> list[str]:
+    """Put a focus's imported comments back in front of their keys (#546).
+
+    ``lines`` are the focus block's inner lines at ``indent``. A comment goes
+    before the first line for its key; one whose key is no longer written, and
+    the ones that closed the block, go at the end.
+    """
+    stored = (getattr(focus, "_script_extras", None) or {}).get(TREE_COMMENTS_KEY)
+    if not stored:
+        return lines
+    pending = {anchor: list(texts) for anchor, texts in stored.items()}
+    out: list[str] = []
+    for line in lines:
+        if line.startswith(indent) and not line.startswith(indent + "\t"):
+            key = re.match(r"[^\s=<>{}]+", line[len(indent) :])
+            if key:
+                out.extend(indent + text for text in pending.pop(f"key:{key[0]}", ()))
+        out.append(line)
+    for texts in pending.values():
+        out.extend(indent + text for text in texts)
+    return out
+
+
 def render_focus_icon(focus: Focus, indent: str) -> list[str]:
     """Render imported conditional/repeated icons without losing their order."""
     script = getattr(focus, "_icon_script", None)
@@ -320,13 +352,10 @@ def render_focus_block(
 ) -> str:
     """Render the editable Code-tab block for one focus."""
     indent = "\t\t"
-    out = [
-        "focus = {",
+    body = [
         f"{indent}id = {focus.name}",
         *render_focus_icon(focus, indent),
-    ]
-    out.extend(
-        render_focus_body(
+        *render_focus_body(
             focus,
             focus_lookup=focus_lookup,
             focus_name_lookup=focus_name_lookup,
@@ -334,10 +363,9 @@ def render_focus_block(
             effect_renderer=effect_renderer,
             completion_reward_policy="preview",
             include_joint_extra=True,
-        )
-    )
-    out.append("}")
-    return "\n".join(out)
+        ),
+    ]
+    return "\n".join(["focus = {", *place_focus_comments(body, focus, indent), "}"])
 
 
 def apply_focus_code(

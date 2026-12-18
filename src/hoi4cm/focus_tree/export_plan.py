@@ -12,8 +12,10 @@ from hoi4cm.mod import append_sprite_types
 from hoi4cm.mod.workspace_files import WriteEntry
 from hoi4cm.models import Focus
 
+from .build import build_focuses
 from .export import export_focus_tree, export_main_tree
 from .loc import build_loc_yml
+from .parse import parse_focus_tree
 
 _log = get_logger("export_plan")
 
@@ -109,6 +111,54 @@ def make_extra_export_plan(
     )
 
 
+def _source_exports_the_same(
+    plan: ExportPlan,
+    out_text: str,
+    read_text: Callable[[str], str | None],
+    is_file: Callable[[str], bool],
+) -> bool:
+    """Whether the file on disk already holds the tree being exported (#547).
+
+    The file is parsed and exported the same way as the tree. When both give
+    the same text, the tree has no change the file lacks, so the file is left
+    byte for byte as it is rather than rewritten in the tool's own layout. Any
+    difference, or a file that cannot be read or parsed, means export as usual.
+    """
+    tree_idx = 0 if plan.tree_type == "main" else plan.extra_tree_idx
+    if tree_idx is None or not is_file(plan.focus_path):
+        return False
+    try:
+        source = read_text(plan.focus_path)
+        if source is None:
+            return False
+        parsed = parse_focus_tree(source, plan.focus_path)
+        focuses = build_focuses(parsed, tree_idx=tree_idx)
+    except (OSError, ValueError, RecursionError) as error:
+        _log.debug("could not compare with %s: %s", plan.focus_path, error)
+        return False
+    info = {
+        **plan.tree_info,
+        "tree_id": parsed.tree_id,
+        "cfp_x": parsed.cfp_x,
+        "cfp_y": parsed.cfp_y,
+        "country_raw": parsed.country_raw,
+        "tree_extras": parsed.tree_extras,
+        "shared_focuses": parsed.shared_refs,
+        "joint_focuses": parsed.joint_refs,
+        "had_wrapper": parsed.had_wrapper,
+    }
+    lookup = {**plan.focus_lookup}
+    for focus in plan.focuses:
+        lookup.pop(focus.id, None)
+    lookup.update((focus.id, focus) for focus in focuses)
+    names = {**plan.focus_name_lookup}
+    names.update((focus.name, focus) for focus in focuses)
+    export = export_main_tree if plan.tree_type == "main" else export_focus_tree
+    return export(focuses, info, focus_lookup=lookup, focus_name_lookup=names) == (
+        out_text
+    )
+
+
 def render_export_plan(
     plan: ExportPlan,
     *,
@@ -149,6 +199,8 @@ def render_export_plan(
                 language=plan.loc_language,
             )
         writes = [(plan.focus_path, out_text, "utf-8")]
+        if _source_exports_the_same(plan, out_text, read_text, is_file):
+            writes.clear()
         if new_loc_text is not None and plan.loc_path is not None:
             writes.append((plan.loc_path, new_loc_text, "utf-8-sig"))
     else:
@@ -159,6 +211,8 @@ def render_export_plan(
             focus_name_lookup=plan.focus_name_lookup,
         )
         writes = [(plan.focus_path, out_text, "utf-8")]
+        if _source_exports_the_same(plan, out_text, read_text, is_file):
+            writes.clear()
         added_count = 0
 
     if plan.gfx_path is not None and plan.gfx_entries:

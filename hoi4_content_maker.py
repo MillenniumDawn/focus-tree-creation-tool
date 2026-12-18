@@ -79,6 +79,7 @@ from hoi4cm.core import (  # noqa: E402
     make_main_export_plan,
     parse_drawio_graph,
     parse_focus_tree,
+    prefix_rename_problem,
     read_file_with_encoding,
     render_focus_block,
     safe_join,
@@ -3255,12 +3256,16 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             highlightbackground=theme.BORDER_G,
         )
         preview_frame.pack(fill="x", padx=24, pady=8)
+        placeholder = tr(
+            "focus.new_tree.preview_placeholder",
+            "The script preview appears once you enter a country tag.",
+        )
         preview_lbl = tk.Label(
             preview_frame,
-            text="",
+            text=placeholder,
             bg=theme.HEADER_BG,
-            fg=theme.GREEN_LIGHT,
-            font=(theme.UI_FONT, 9),
+            fg=theme.TEXT_DIM,
+            font=(theme.UI_FONT, 9, "italic"),
             justify="left",
             anchor="w",
             padx=10,
@@ -3277,6 +3282,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 var_tree.set(tree_id)
                 var_foc.set(foc_pfx)
                 preview_lbl.config(
+                    fg=theme.GREEN_LIGHT,
+                    font=(theme.MONO_FONT, 9),
                     text=(
                         "focus_tree = {\n"
                         f"    id = {tree_id}\n"
@@ -3284,10 +3291,14 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                         "        factor = 0\n"
                         f"        modifier = {{ add = 20  original_tag = {tag} }}\n"
                         "    }\n}"
-                    )
+                    ),
                 )
             else:
-                preview_lbl.config(text="")
+                preview_lbl.config(
+                    text=placeholder,
+                    fg=theme.TEXT_DIM,
+                    font=(theme.UI_FONT, 9, "italic"),
+                )
 
         var_tag.trace_add("write", _update)
         var_name.trace_add("write", _update)
@@ -4704,30 +4715,16 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             self._redraw()
             self._invalidate_focus_list_structure()
             self._fit_all()
-            _sf_info = (
-                f"\nshared_focus: {len(self._shared_focuses)} ref(s)"
-                if self._shared_focuses
-                else ""
-            )
-            _jf_info = (
-                f"\njoint_focus:  {len(self._joint_focuses)} ref(s)"
-                if self._joint_focuses
-                else ""
-            )
-            messagebox.showinfo(
-                tr("dialog.import_complete.title", "Import Complete"),
+            # The result goes to the status bar, not a modal (#536).
+            self._hint(
                 tr(
-                    "dialog.import_complete.body",
-                    "Imported {count} focuses from:\n{file}\n\n"
-                    "Tree ID: {tree}{shared}{joint}\n\n"
-                    "Note: available/bypass conditions and complex effects\n"
-                    "may need manual review.",
+                    "hint.import_complete",
+                    "Imported {count} focuses from {file} (tree {tree}). "
+                    "Check available, bypass and complex effects.",
                     count=len(self.focuses),
                     file=os.path.basename(path),
                     tree=parsed.tree_id,
-                    shared=_sf_info,
-                    joint=_jf_info,
-                ),
+                )
             )
 
         def on_error(exc):
@@ -6229,6 +6226,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         for key, title in titles.items():
             titles[key] = translate(title, ("chrome title", key)) or title
         self._editor_chrome.refresh()
+        self._project_sidebar.relabel()
         self._invalidate_tree_badges()
         self._redraw_now()
         return saved
@@ -6378,7 +6376,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         win = tk.Toplevel(self)
         win.title(tr("bulk_rename.window_title", "Bulk Rename Prefix"))
         win.configure(bg=theme.BG_DARK)
-        win.geometry("480x380")
+        win.geometry("480x420")
         win.resizable(False, False)
         grab_when_visible(win)
 
@@ -6467,6 +6465,33 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             state="disabled",
         )
         prev_txt.pack(fill="x", padx=16, pady=4)
+        problem_lbl = tk.Label(
+            win,
+            text="",
+            bg=theme.BG_DARK,
+            fg=theme.ORANGE,
+            font=(theme.UI_FONT, 9),
+            anchor="w",
+        )
+        problem_lbl.pack(fill="x", padx=16)
+        problems = {
+            "empty_from": tr("bulk_rename.from_empty", "From prefix cannot be empty."),
+            "empty_to": tr(
+                "bulk_rename.to_empty",
+                "To prefix cannot be empty: it would strip the prefix from every ID.",
+            ),
+            "unchanged": tr("bulk_rename.unchanged", "To is the same as From."),
+            "no_match": tr("bulk_rename.no_match", "No focus ID starts with From."),
+            "duplicate": tr(
+                "bulk_rename.duplicate",
+                "A renamed ID would match an existing focus ID.",
+            ),
+        }
+
+        def _check():
+            return prefix_rename_problem(
+                [f.name for f in self.focuses.values()], v_from.get(), v_to.get()
+            )
 
         def _update_preview(*_):
             fr = v_from.get()
@@ -6491,13 +6516,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         def _apply():
             fr = v_from.get()
             to = v_to.get()
-            if not fr:
-                messagebox.showwarning(
-                    tr("bulk_rename.rename_title", "Rename"),
-                    tr("bulk_rename.from_empty", "From prefix cannot be empty."),
-                )
+            n, problem = _check()
+            if problem:
                 return
-            n = len({f.name for f in self.focuses.values() if f.name.startswith(fr)})
             touched_ids = self.focuses.prefix_rename_touched_ids(fr)
             self._push_undo("bulk_rename", touched_ids=touched_ids)
             self.focuses.rename_prefix(fr, to)
@@ -6523,11 +6544,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             cursor="hand2",
             font=(theme.UI_FONT, 9, "bold"),
         ).pack(side="right", padx=4)
-        tk.Button(
+        apply_btn = tk.Button(
             bf,
-            text=tr(
-                "bulk_rename.apply_all", "Apply to All {count}", count=len(self.focuses)
-            ),
+            text="",
             command=_apply,
             bg=theme.GREEN_BG,
             fg=theme.GREEN_LIGHT,
@@ -6536,7 +6555,20 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             pady=5,
             cursor="hand2",
             font=(theme.UI_FONT, 10, "bold"),
-        ).pack(side="right")
+        )
+        apply_btn.pack(side="right")
+
+        def _refresh_state(*_):
+            count, problem = _check()
+            problem_lbl.config(text=problems.get(problem, ""))
+            apply_btn.config(
+                text=tr("bulk_rename.apply_count", "Rename {count} IDs", count=count),
+                state="disabled" if problem else "normal",
+            )
+
+        v_from.trace_add("write", _refresh_state)
+        v_to.trace_add("write", _refresh_state)
+        _refresh_state()
 
     # ─────────────────── SELECT ALL ──────────────────────────────
     def _select_all_focuses(self):
@@ -6893,7 +6925,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                     "  .txt  ->  common/national_focus/{default_filename}\n\n"
                     "Reminders:\n  - Replace placeholder icons with real GFX keys\n"
                     "  - Add shared_focus lines if using shared trees",
-                    focus_file=os.path.basename(plan.focus_path),
+                    focus_file=os.path.basename(plan.focus_path)
+                    + (
+                        ""
+                        if plan.focus_path in result.written_paths
+                        else "  "
+                        + tr("export.focus_unchanged", "(no changes, left as is)")
+                    ),
                     loc_saved=loc_saved,
                     default_filename=os.path.basename(plan.focus_path),
                 ),

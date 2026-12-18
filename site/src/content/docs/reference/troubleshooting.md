@@ -26,6 +26,10 @@ This only happens when you run from source.
 GFX references. Fix each one before you export into a mod, or players will see
 missing icons and focuses they can never take.
 
+An icon reported as not defined in the mod's `.gfx` files may be a base-game
+icon. The app only reads your mod's sprite definitions, so base-game icons are
+not checked.
+
 ## The Decision Maker preview is slow
 
 Hide categories you aren't editing with the 👁 / 🚫 buttons, or click **Solo** to

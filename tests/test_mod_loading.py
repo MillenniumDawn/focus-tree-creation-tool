@@ -298,13 +298,14 @@ def test_format_mod_label_appends_targets_without_parsing_the_base(
 
 
 def _mod_loaded_app(monkeypatch: pytest.MonkeyPatch) -> tuple[AppFake, list[str]]:
-    """A fake app whose Mod Loaded dialog text is collected into the list."""
+    """A fake app whose Mod Loaded dialogs and status hints go into the list."""
     dialogs: list[str] = []
-    monkeypatch.setattr(
-        mod_loading.messagebox,
-        "showinfo",
-        lambda _title, message, **_kwargs: dialogs.append(message),
-    )
+    for name in ("showinfo", "showwarning"):
+        monkeypatch.setattr(
+            mod_loading.messagebox,
+            name,
+            lambda _title, message, **_kwargs: dialogs.append(message),
+        )
     app = AppFake()
     app.wiz_img_caches = WizardImageCaches()
     app.index.is_md = False
@@ -321,6 +322,7 @@ def _mod_loaded_app(monkeypatch: pytest.MonkeyPatch) -> tuple[AppFake, list[str]
     app_any._invalidate_canvas_images = lambda: None
     app_any._redraw_now = lambda: None
     app_any.after = lambda _delay, _callback: None
+    app_any._hint = lambda message: dialogs.append(f"hint: {message}")
     return app, dialogs
 
 
@@ -351,9 +353,8 @@ def test_on_mod_loaded_adds_nothing_for_a_clean_scan(
 
     ModLoadingMixin._on_mod_loaded(app, "/mods/sample-mod")
 
-    assert len(dialogs) == 1
-    assert "failed" not in dialogs[0]
-    assert "parsed" not in dialogs[0]
+    # A clean load reports in the status bar, with no modal (#536).
+    assert dialogs == ["hint: Loaded sample-mod. Hover the mod name for its contents."]
     assert error_buffer == []
 
 
