@@ -391,10 +391,9 @@ class CanvasMixin(_CanvasState):
     def _visible_rect(self):
         """World-coord viewport rect (plus card margin), or None to cull nothing.
 
-        Returns None before the window has mapped (``winfo_width/height``
-        report 1 pre-map), and while zoomed out enough that BOX*zoom rounds
-        to 0 (division-by-zero territory in ``visible_world_rect`` — treat
-        it the same as "not mapped yet": don't cull anything).
+        Returns None only before the window has mapped (``winfo_width/height``
+        report 1 pre-map). ``visible_world_rect`` guards a zero zoom itself, so
+        that case still returns a rect.
         """
         W = self.cv.winfo_width()
         H = self.cv.winfo_height()
