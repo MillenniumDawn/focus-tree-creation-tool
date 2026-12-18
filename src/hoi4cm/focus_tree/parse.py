@@ -53,6 +53,11 @@ _KNOWN_TREE_FIELDS = frozenset(
 )
 
 
+# tree_extras key holding the comments written outside focus blocks. ``#``
+# cannot start a script key, so it never collides with a real wrapper key.
+TREE_COMMENTS_KEY = "#comments"
+
+
 class EmptyFocusTreeError(ValueError):
     """Raised when a focus-tree file holds no recognizable focus data.
 
@@ -354,6 +359,96 @@ def _scalar_focus_refs(txt):
     return shared, joint
 
 
+_OUTER_TOKEN_RE = re.compile(r"[{}]|[^\s{}=]+")
+_OPENS_BLOCK_RE = re.compile(r"\s*=\s*\{")
+_WRAPPER_RE = re.compile(r"(?<![\w.])focus_tree\s*=\s*\{")
+_NON_SPACE_RE = re.compile(r"\S")
+_FOCUS_KEYS = frozenset({"focus", "shared_focus", "joint_focus"})
+
+
+def _comment_starts(raw, comment_mask):
+    """Return the index of the ``#`` that opens each comment."""
+    starts = []
+    line_end = -1
+    for match in re.finditer("#", raw):
+        start = match.start()
+        if start > line_end and comment_mask[start] == " ":
+            starts.append(start)
+            line_end = raw.find("\n", start)
+            if line_end < 0:
+                break
+    return starts
+
+
+def _outer_comments(raw, comment_mask):
+    """Return the comments outside focus blocks, keyed by where they belong.
+
+    Only comments at file level or directly inside ``focus_tree`` count. A
+    comment after code on its line belongs to the key that starts the line;
+    any other one to the next element at its level: ``focus:<id>`` for a
+    focus block, ``key:<name>`` for another wrapper key, ``head`` for the
+    ``focus_tree`` line, ``end`` for its closing brace and ``tail`` for the
+    end of the file. Export writes each group in front of that element
+    (issue #534).
+
+    Brace depth is counted with ``str.count`` between comments rather than
+    token by token, because a large tree has hundreds of thousands of tokens
+    and only a few hundred comments.
+    """
+    starts = _comment_starts(raw, comment_mask)
+    if not starts:
+        return {}
+    scan = _mask_quoted(comment_mask)
+    wrapper = _WRAPPER_RE.search(scan)
+    wrapper_open = wrapper.end() - 1 if wrapper else -1
+    wrapper_close = match_brace(scan, wrapper_open) if wrapper else -1
+    comments: dict[str, list[str]] = {}
+    anchors: dict[int, str] = {}
+    depth = 0
+    counted = 0
+
+    def next_anchor(after):
+        found = _NON_SPACE_RE.search(scan, after)
+        if found is None:
+            return "tail" if depth == 0 else "end"
+        position = found.start()
+        if position not in anchors:
+            anchors[position] = _anchor_at(scan, comment_mask, position, depth)
+        return anchors[position]
+
+    for start in starts:
+        depth += scan.count("{", counted, start) - scan.count("}", counted, start)
+        counted = start
+        if depth != 0 and not (depth == 1 and wrapper_open < start < wrapper_close):
+            continue
+        end = raw.find("\n", start)
+        end = len(raw) if end < 0 else end
+        line_start = raw.rfind("\n", 0, start) + 1
+        before = scan[line_start:start]
+        key = _OUTER_TOKEN_RE.search(before)
+        if key and before.count("{") == before.count("}") and key.group() != "}":
+            anchor = _anchor_at(scan, comment_mask, line_start + key.start(), depth)
+        else:
+            anchor = next_anchor(end)
+        comments.setdefault(anchor, []).append(raw[start:end].rstrip())
+    return comments
+
+
+def _anchor_at(scan, comment_mask, position, depth):
+    """Name the element that starts at ``position`` for :func:`_outer_comments`."""
+    if scan[position] == "}":
+        return "end" if depth else "tail"
+    name = _OUTER_TOKEN_RE.match(scan, position).group()
+    if name == "focus_tree":
+        return "head"
+    opens = _OPENS_BLOCK_RE.match(scan, position + len(name))
+    if name in _FOCUS_KEYS and opens:
+        brace = opens.end() - 1
+        fid = _top_level_focus_id(comment_mask[brace + 1 : match_brace(scan, brace)])
+        return f"focus:{fid}" if fid else "end"
+    return f"key:{name}"
+
+
 def _raise_if_budget_exhausted(path, budget, block_count=None):
     if budget.exhausted or (
         block_count is not None and block_count > MAX_RAW_BLOCK_RESCANS
@@ -539,6 +634,10 @@ def parse_focus_tree(raw, path, cancelled=None):
         raise EmptyFocusTreeError(
             f"No focus data found in {os.path.basename(path)}\n\n{detail}"
         )
+
+    comments = _outer_comments(raw, comment_mask)
+    if comments:
+        tree_extras = {**tree_extras, TREE_COMMENTS_KEY: comments}
 
     return ParsedFocusTree(
         tree_id=tree_name,

@@ -1005,3 +1005,14 @@ def test_parse_quoted_hash_and_braces_without_losing_following_fields():
     assert parsed.focuses_data[0]["custom_text"] == "value # with { braces } inside"
     assert parsed.focuses_data[0]["x"] == "3"
     assert parsed.focuses_data[0]["y"] == "4"
+
+
+def test_parse_keeps_one_line_focus_trailing_comment_on_that_focus():
+    src = (
+        "focus_tree = {\n\tid = T\n"
+        "\tfocus = { id = TST_one x = 0 y = 0 }  # one-liner\n"
+        "\tfocus = {\n\t\tid = TST_two\n\t}  # closes two\n"
+        "}\n"
+    )
+    comments = parse_focus_tree(src, "x.txt").tree_extras["#comments"]
+    assert comments == {"focus:TST_one": ["# one-liner"], "end": ["# closes two"]}
