@@ -8,6 +8,19 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Tidy the main window. The menus, the page title, the save and validation
+  state, **Save Project**, **Validate**, **Export**, a new theme dropdown, the
+  Settings gear and the log now share one header row. **File** holds the
+  project, mod, export, tool and view commands, a new **Import** menu holds
+  **Focus Tree (.txt)** and **Draw.io Diagram**, and Settings also opens with
+  `Ctrl+,`. Menu items take one line each, with their descriptions as tooltips.
+- Radio buttons, checkboxes, buttons and menu items no longer show a pale box
+  around them on dark themes, and radio and check marks are drawn smoothly in
+  the theme's colors. Dropdowns and scrollbars follow the theme too.
+- The interface uses one font throughout (Segoe UI on Windows), keeping a
+  monospace font for code and IDs. Character Editor has a person icon instead
+  of a blank file.
+
 - Add a user guide at
   <https://millenniumdawn.github.io/focus-tree-creation-tool/>, and open it from
   **Help > Documentation**. It covers installing, a first focus tree, the Focus

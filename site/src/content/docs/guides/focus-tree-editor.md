@@ -5,11 +5,15 @@ sidebar:
   order: 1
 ---
 
-The Focus Tree Editor is the main screen. It has three parts:
+The Focus Tree Editor is the main screen. It has four parts:
 
+- **Header row** at the top. The **File**, **Import**, **Edit** and **Help**
+  menus, the page you are on with its save and validation state, then
+  **Save Project**, **Validate**, **Export**, the theme dropdown, the Settings
+  gear and the log.
 - **Content sidebar** on the left. Switch between Focus Trees, Decisions,
-  Events, Ideas, Dynamic Modifiers and Character Editor, open Settings with the
-  gear at the top, and browse your project.
+  Events, Ideas, Dynamic Modifiers and Character Editor, and browse your
+  project.
 - **Canvas** in the middle, where you place and connect focuses.
 - **Toolbar** above the canvas.
 
@@ -123,9 +127,9 @@ The project explorer in the sidebar also lists unopened tree files from
 
 ## Importing
 
-- **File > Import .txt** reads an existing HOI4 focus tree. Fields the app has no
+- **Import > Focus Tree (.txt)** reads an existing HOI4 focus tree. Fields the app has no
   form for are kept, so an import and export round-trip doesn't drop them.
-- **File > Import Draw.io** turns a Draw.io diagram into focuses and
+- **Import > Draw.io Diagram** turns a Draw.io diagram into focuses and
   prerequisite arrows.
 
 ## Tips

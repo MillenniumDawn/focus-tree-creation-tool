@@ -46,7 +46,7 @@ project `.json`, so you can reopen the canvas later.
 
 Use **Save to Mod** where a tool offers it to write straight into the loaded mod.
 Otherwise use the tool's **Export** or **Copy** buttons and place the output
-yourself. **Tools > Set Edit Targets** picks which existing ideas and events
+yourself. **File > Set Edit Targets** picks which existing ideas and events
 files new content is appended to.
 
 ## Localization language

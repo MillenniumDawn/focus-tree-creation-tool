@@ -85,7 +85,7 @@ class _ChecklistRow:
             self.frame,
             bg=theme.BG_CARD,
             fg=theme.TEXT,
-            font=("Courier", 8),
+            font=(theme.UI_FONT, 8),
             anchor="w",
         )
         self.name_label.pack(side="left", fill="x", expand=True, padx=2)
@@ -93,7 +93,7 @@ class _ChecklistRow:
             self.frame,
             bg=theme.BG_CARD,
             fg=theme.GREEN_LIGHT,
-            font=("Helvetica", 8, "italic"),
+            font=(theme.UI_FONT, 8, "italic"),
         )
         self.marker.pack(side="left")
         type_frame = tk.Frame(self.frame, bg=theme.BG_CARD)
@@ -109,7 +109,7 @@ class _ChecklistRow:
                 fg=color,
                 selectcolor=theme.BG_DARK,
                 activebackground=theme.BG_CARD,
-                font=("Helvetica", 8),
+                font=(theme.UI_FONT, 8),
                 relief="flat",
             )
             btn.pack(side="left")

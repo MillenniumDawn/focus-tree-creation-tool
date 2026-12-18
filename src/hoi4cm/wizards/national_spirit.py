@@ -36,6 +36,7 @@ from hoi4cm.ui import (
     report_error,
     theme,
 )
+from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards._generators import build_national_spirit_output
 from hoi4cm.wizards._graphics import browser_folders, collect_image_pairs
@@ -214,7 +215,7 @@ def open_national_spirit_wizard(app):
         text=tr("wizard.national_spirit.header", "NATIONAL SPIRIT BUILDER"),
         bg=theme.BG_DARK,
         fg=theme.TEXT,
-        font=("Helvetica", 12, "bold"),
+        font=(theme.UI_FONT, 12, "bold"),
         pady=10,
     ).pack(fill="x", padx=14)
     tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x")
@@ -239,7 +240,7 @@ def open_national_spirit_wizard(app):
     paned.add(left_outer, minsize=300, width=460, stretch="always")
 
     lc = tk.Canvas(left_outer, bg=theme.BG_PANEL, highlightthickness=0)
-    lsb = tk.Scrollbar(left_outer, orient="vertical", command=lc.yview)
+    lsb = ThemedScrollbar(left_outer, orient="vertical", command=lc.yview)
     lfrm = tk.Frame(lc, bg=theme.BG_PANEL)
     lc.create_window((0, 0), window=lfrm, anchor="nw")
     lc.configure(yscrollcommand=lsb.set)
@@ -269,7 +270,7 @@ def open_national_spirit_wizard(app):
         text=tr("common.output_preview", "  OUTPUT PREVIEW"),
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9, "bold"),
+        font=(theme.UI_FONT, 9, "bold"),
         anchor="w",
     ).pack(side="left")
     _edit_mode = [False]  # True while preview text box is editable
@@ -281,7 +282,7 @@ def open_national_spirit_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT_DIM,
         relief="flat",
-        font=("Helvetica", 8, "bold"),
+        font=(theme.UI_FONT, 8, "bold"),
         padx=8,
         pady=1,
         cursor="hand2",
@@ -296,7 +297,7 @@ def open_national_spirit_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT_DIM,
         relief="flat",
-        font=("Helvetica", 8, "bold"),
+        font=(theme.UI_FONT, 8, "bold"),
         padx=8,
         pady=1,
         cursor="hand2",
@@ -310,21 +311,21 @@ def open_national_spirit_wizard(app):
         text=tr("common.live", "live"),
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 7, "italic"),
+        font=(theme.UI_FONT, 7, "italic"),
     )
     _lock_lbl.pack(side="right")
     preview_txt = tk.Text(
         right_outer,
         bg=theme.BG_DARK,
         fg=theme.GREEN_PALE,
-        font=("Courier", 9),
+        font=(theme.MONO_FONT, 9),
         relief="flat",
         highlightthickness=1,
         highlightbackground=theme.BORDER_G,
         wrap="none",
         state="disabled",
     )
-    prev_sb = tk.Scrollbar(right_outer, orient="vertical", command=preview_txt.yview)
+    prev_sb = ThemedScrollbar(right_outer, orient="vertical", command=preview_txt.yview)
     prev_sb.pack(side="right", fill="y", padx=(0, 4))
     preview_txt.configure(yscrollcommand=prev_sb.set)
     preview_txt.pack(fill="both", expand=True, padx=(8, 0), pady=(0, 8))
@@ -339,7 +340,7 @@ def open_national_spirit_wizard(app):
             text=text,
             bg=theme.BG_PANEL,
             fg=theme.TEXT,
-            font=("Helvetica", 9, "bold"),
+            font=(theme.UI_FONT, 9, "bold"),
             anchor="w",
             padx=10,
             pady=4,
@@ -351,7 +352,7 @@ def open_national_spirit_wizard(app):
             text=text,
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8),
+            font=(theme.UI_FONT, 8),
             anchor="w",
             padx=12,
         ).pack(fill="x")
@@ -364,7 +365,7 @@ def open_national_spirit_wizard(app):
             text=label,
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             width=14,
             anchor="w",
         ).pack(side="left")
@@ -375,7 +376,7 @@ def open_national_spirit_wizard(app):
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             insertbackground=theme.BLUE,
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
@@ -392,7 +393,7 @@ def open_national_spirit_wizard(app):
             text=label,
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             width=14,
             anchor="w",
         ).pack(side="left")
@@ -401,7 +402,7 @@ def open_national_spirit_wizard(app):
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             activebackground=theme.BORDER_G,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             relief="flat",
             anchor="w",
             highlightthickness=1,
@@ -422,7 +423,7 @@ def open_national_spirit_wizard(app):
             text=label,
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             anchor="nw",
         ).pack(side="left")
         t = tk.Text(
@@ -430,7 +431,7 @@ def open_national_spirit_wizard(app):
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             insertbackground=theme.BLUE,
-            font=("Courier", 9),
+            font=(theme.MONO_FONT, 9),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
@@ -448,7 +449,7 @@ def open_national_spirit_wizard(app):
                 bg=theme.BG_CARD,
                 fg=theme.BLUE,
                 relief="flat",
-                font=("Helvetica", 8),
+                font=(theme.UI_FONT, 8),
                 cursor="hand2",
                 padx=6,
                 pady=1,
@@ -476,7 +477,7 @@ def open_national_spirit_wizard(app):
         text=tr("spirit.field.picture_gfx", "Picture GFX:"),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         width=14,
         anchor="w",
     ).pack(side="left")
@@ -486,7 +487,7 @@ def open_national_spirit_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         insertbackground=theme.BLUE,
-        font=("Helvetica", 10),
+        font=(theme.UI_FONT, 10),
         relief="flat",
         highlightthickness=1,
         highlightbackground=theme.BORDER_G,
@@ -499,7 +500,7 @@ def open_national_spirit_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT_DIM,
         relief="flat",
-        font=("Helvetica", 11),
+        font=(theme.UI_FONT, 11),
         cursor="hand2",
         highlightthickness=1,
         highlightbackground=theme.BORDER_G,
@@ -611,7 +612,7 @@ def open_national_spirit_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT_DIM,
         insertbackground=theme.BLUE,
-        font=("Helvetica", 10),
+        font=(theme.UI_FONT, 10),
         relief="flat",
         highlightthickness=1,
         highlightbackground=theme.BORDER_G,
@@ -640,7 +641,7 @@ def open_national_spirit_wizard(app):
         text=tr("common.category", "Category:"),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
     ).pack(side="left")
     _mc = tk.StringVar(value=MODIFIER_CATS[0])
     cat_om = tk.OptionMenu(
@@ -650,7 +651,7 @@ def open_national_spirit_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         activebackground=theme.BORDER_G,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         relief="flat",
         highlightthickness=1,
         highlightbackground=theme.BORDER_G,
@@ -661,7 +662,7 @@ def open_national_spirit_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         activebackground=theme.BORDER_G,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
     )
     cat_om.pack(side="left", padx=4)
 
@@ -736,7 +737,7 @@ def open_national_spirit_wizard(app):
                 text=tr("modifier.none_found", "No modifiers found"),
                 bg=theme.BG_PANEL,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 9),
+                font=(theme.UI_FONT, 9),
             ).pack(anchor="w")
             return
         _mt.set(matches[0][0])
@@ -759,7 +760,7 @@ def open_national_spirit_wizard(app):
         command=lambda: _add_mod_card(),
         bg=theme.GREEN_BG,
         fg=theme.GREEN_LIGHT,
-        font=("Helvetica", 10, "bold"),
+        font=(theme.UI_FONT, 10, "bold"),
         relief="flat",
         pady=6,
         cursor="hand2",
@@ -771,7 +772,7 @@ def open_national_spirit_wizard(app):
         text=tr("modifier.added", "  ADDED MODIFIERS"),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8, "bold"),
+        font=(theme.UI_FONT, 8, "bold"),
         anchor="w",
     ).pack(fill="x")
 
@@ -787,7 +788,7 @@ def open_national_spirit_wizard(app):
                 text=tr("modifier.none_added", "None -- add modifiers above"),
                 bg=theme.BG_PANEL,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 9, "italic"),
+                font=(theme.UI_FONT, 9, "italic"),
             ).pack(anchor="w", padx=6)
             return
         for i, mod in enumerate(spirit_modifiers):
@@ -815,7 +816,7 @@ def open_national_spirit_wizard(app):
             text=f"[{cat}]  {key}",
             bg=hdr_bg,
             fg=theme.TEXT_DIM if known else theme.ORANGE,
-            font=("Helvetica", 9, "bold"),
+            font=(theme.UI_FONT, 9, "bold"),
             anchor="w",
             padx=6,
         ).pack(side="left", fill="x", expand=True)
@@ -838,7 +839,7 @@ def open_national_spirit_wizard(app):
             text=tr("common.value_label", "value:"),
             bg=theme.BG_CARD,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             width=6,
             anchor="w",
         ).pack(side="left")
@@ -849,7 +850,7 @@ def open_national_spirit_wizard(app):
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             insertbackground=theme.BLUE,
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
@@ -864,7 +865,7 @@ def open_national_spirit_wizard(app):
                 text=info,
                 bg=theme.BG_CARD,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 8),
+                font=(theme.UI_FONT, 8),
                 anchor="w",
                 padx=6,
             ).pack(fill="x", pady=(0, 3))
@@ -910,7 +911,7 @@ def open_national_spirit_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         insertbackground=theme.BLUE,
-        font=("Courier", 10),
+        font=(theme.MONO_FONT, 10),
         relief="flat",
         highlightthickness=1,
         highlightbackground=theme.BORDER_G,
@@ -1475,7 +1476,7 @@ def open_national_spirit_wizard(app):
             text=tr("spirit.browse_existing.header", "BROWSE EXISTING SPIRITS"),
             bg=theme.BG_DARK,
             fg=theme.TEXT,
-            font=("Helvetica", 11, "bold"),
+            font=(theme.UI_FONT, 11, "bold"),
             pady=8,
         ).pack(fill="x", padx=12)
         tk.Label(
@@ -1486,7 +1487,7 @@ def open_national_spirit_wizard(app):
             ),
             bg=theme.BG_DARK,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
         ).pack(fill="x", padx=12)
         tk.Frame(dlg, bg=theme.BORDER_G, height=1).pack(fill="x", pady=(4, 0))
 
@@ -1497,7 +1498,7 @@ def open_national_spirit_wizard(app):
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             insertbackground=theme.BLUE,
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
@@ -1505,7 +1506,7 @@ def open_national_spirit_wizard(app):
 
         frm_list = tk.Frame(dlg, bg=theme.BG_DARK)
         frm_list.pack(fill="both", expand=True, padx=10)
-        lb = make_scrolled_listbox(frm_list, font=("Courier", 9))
+        lb = make_scrolled_listbox(frm_list, font=(theme.MONO_FONT, 9))
 
         _filtered = list(spirits)
 
@@ -1540,7 +1541,7 @@ def open_national_spirit_wizard(app):
             ),
             bg=theme.BG_DARK,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8),
+            font=(theme.UI_FONT, 8),
         )
         info_lbl.pack(padx=10, anchor="w", pady=(2, 0))
 
@@ -1652,7 +1653,7 @@ def open_national_spirit_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         relief="flat",
-        font=("Helvetica", 10, "bold"),
+        font=(theme.UI_FONT, 10, "bold"),
         padx=16,
         pady=6,
         cursor="hand2",
@@ -1664,7 +1665,7 @@ def open_national_spirit_wizard(app):
         bg=theme.GREEN_BG_DIM,
         fg=theme.GREEN_LIGHT,
         relief="flat",
-        font=("Helvetica", 10, "bold"),
+        font=(theme.UI_FONT, 10, "bold"),
         padx=16,
         pady=6,
         cursor="hand2",
@@ -1677,7 +1678,7 @@ def open_national_spirit_wizard(app):
             bg=theme.BG_CARD,
             fg=theme.BLUE,
             relief="flat",
-            font=("Helvetica", 10, "bold"),
+            font=(theme.UI_FONT, 10, "bold"),
             padx=14,
             pady=6,
             cursor="hand2",
@@ -1689,7 +1690,7 @@ def open_national_spirit_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT_DIM,
         relief="flat",
-        font=("Helvetica", 10),
+        font=(theme.UI_FONT, 10),
         padx=16,
         pady=6,
         cursor="hand2",

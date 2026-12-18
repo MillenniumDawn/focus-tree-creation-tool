@@ -14,9 +14,21 @@ roles by value, so a shared value would recolor the wrong widgets.
 
 from __future__ import annotations
 
+import os
+import sys
 from dataclasses import dataclass
 
 DEFAULT_THEME = "dark_professional"
+
+# One UI family and one code family. Fonts do not change with the theme.
+UI_FONT = os.environ.get("HOI4CM_UI_FONT") or {
+    "win32": "Segoe UI",
+    "darwin": "Helvetica Neue",
+}.get(sys.platform, "DejaVu Sans")
+MONO_FONT = os.environ.get("HOI4CM_MONO_FONT") or {
+    "win32": "Consolas",
+    "darwin": "Menlo",
+}.get(sys.platform, "DejaVu Sans Mono")
 
 # ── Roles (Dark Professional values) ─────────────────────────────────
 # Neutrals, darkest first

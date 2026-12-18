@@ -41,6 +41,7 @@ from hoi4cm.ui import (
     report_write_failure,
     theme,
 )
+from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards import _generators
 from hoi4cm.wizards._graphics import find_catalog_image
@@ -644,14 +645,14 @@ def open_decision_wizard(app):
         text=tr("wizard.decision.header", "DECISION MAKER"),
         bg=theme.BG_DEEP,
         fg=theme.GOLD,
-        font=("Courier", 13, "bold"),
+        font=(theme.UI_FONT, 13, "bold"),
     ).pack(side="left", padx=14)
     _dm_status = tk.Label(
         titlebar,
         text="",
         bg=theme.BG_DEEP,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9, "italic"),
+        font=(theme.UI_FONT, 9, "italic"),
     )
     _dm_status.pack(side="right", padx=10)
 
@@ -663,7 +664,7 @@ def open_decision_wizard(app):
             bg=theme.BG_CARD,
             fg=color,
             relief="flat",
-            font=("Courier", 9),
+            font=(theme.UI_FONT, 9),
             cursor="hand2",
             padx=10,
             pady=4,
@@ -776,7 +777,7 @@ def open_decision_wizard(app):
         text=tr("decision.tree_header", "  CATEGORIES & DECISIONS"),
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Courier", 8),
+        font=(theme.UI_FONT, 8),
         anchor="w",
         pady=6,
     ).pack(side="left", fill="x", expand=True)
@@ -791,7 +792,7 @@ def open_decision_wizard(app):
         text="🔍",
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
     ).pack(side="left", padx=(2, 0))
     filter_entry = tk.Entry(
         search_row,
@@ -800,7 +801,7 @@ def open_decision_wizard(app):
         fg=theme.TEXT,
         insertbackground=theme.BLUE,
         relief="flat",
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         highlightthickness=1,
         highlightbackground=theme.BORDER_G,
     )
@@ -813,7 +814,7 @@ def open_decision_wizard(app):
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
         relief="flat",
-        font=("Helvetica", 8),
+        font=(theme.UI_FONT, 8),
         cursor="hand2",
         padx=2,
     ).pack(side="left")
@@ -825,7 +826,7 @@ def open_decision_wizard(app):
         text=tr("common.preview", "Preview:"),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8),
+        font=(theme.UI_FONT, 8),
     ).pack(side="left", padx=(2, 4))
 
     def _set_all_cats_visible(value):
@@ -857,7 +858,7 @@ def open_decision_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEAL,
         relief="flat",
-        font=("Helvetica", 8),
+        font=(theme.UI_FONT, 8),
         cursor="hand2",
         padx=6,
         pady=2,
@@ -869,7 +870,7 @@ def open_decision_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT_DIM,
         relief="flat",
-        font=("Helvetica", 8),
+        font=(theme.UI_FONT, 8),
         cursor="hand2",
         padx=6,
         pady=2,
@@ -881,7 +882,7 @@ def open_decision_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.GOLD,
         relief="flat",
-        font=("Helvetica", 8),
+        font=(theme.UI_FONT, 8),
         cursor="hand2",
         padx=6,
         pady=2,
@@ -891,7 +892,7 @@ def open_decision_wizard(app):
     tk.Frame(left_f, bg=theme.BORDER_G, height=1).pack(fill="x")
 
     tree_cv = tk.Canvas(left_f, bg=theme.BG_PANEL, highlightthickness=0)
-    tree_sb = tk.Scrollbar(left_f, orient="vertical", command=tree_cv.yview)
+    tree_sb = ThemedScrollbar(left_f, orient="vertical", command=tree_cv.yview)
     tree_inner = tk.Frame(tree_cv, bg=theme.BG_PANEL)
     _tree_win = tree_cv.create_window((0, 0), window=tree_inner, anchor="nw")
     tree_cv.configure(yscrollcommand=tree_sb.set)
@@ -915,7 +916,7 @@ def open_decision_wizard(app):
         text="",
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8),
+        font=(theme.UI_FONT, 8),
         anchor="w",
         pady=3,
     )
@@ -983,7 +984,7 @@ def open_decision_wizard(app):
                 text="▼" if exp else "▶",
                 bg=bg_c,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 8),
+                font=(theme.UI_FONT, 8),
                 width=2,
             ).pack(side="left", padx=(6, 2), pady=6)
             # Try to show category icon GFX, fall back to folder emoji
@@ -994,7 +995,7 @@ def open_decision_wizard(app):
                 _tree_icon_refs.append(_cicon_img)
                 _cicon_lbl.pack(side="left", padx=(0, 2))
             else:
-                tk.Label(inn, text="📁", bg=bg_c, font=("Helvetica", 12)).pack(
+                tk.Label(inn, text="📁", bg=bg_c, font=(theme.UI_FONT, 12)).pack(
                     side="left"
                 )
             info = tk.Frame(inn, bg=bg_c)
@@ -1009,7 +1010,7 @@ def open_decision_wizard(app):
                 + _cat_disp,
                 bg=bg_c,
                 fg=_vis_fg,
-                font=("Helvetica", 10),
+                font=(theme.UI_FONT, 10),
                 anchor="w",
             ).pack(fill="x")
             tk.Label(
@@ -1017,7 +1018,7 @@ def open_decision_wizard(app):
                 text=cat["cat_id"],
                 bg=bg_c,
                 fg=theme.TEXT_DIM,
-                font=("Courier", 8),
+                font=(theme.UI_FONT, 8),
                 anchor="w",
             ).pack(fill="x")
             # visibility + count tag area
@@ -1029,7 +1030,7 @@ def open_decision_wizard(app):
                 bg=bg_c,
                 fg=theme.TEAL if vis else theme.RED,
                 relief="flat",
-                font=("Helvetica", 10),
+                font=(theme.UI_FONT, 10),
                 cursor="hand2",
                 padx=4,
                 pady=0,
@@ -1058,7 +1059,7 @@ def open_decision_wizard(app):
                 text=str(len(decs)),
                 bg=theme.YELLOW_BG if vis else theme.BG_CARD,
                 fg=theme.GOLD if vis else theme.TEXT_DIM,
-                font=("Courier", 9),
+                font=(theme.UI_FONT, 9),
                 padx=5,
                 pady=1,
             ).pack()
@@ -1097,9 +1098,9 @@ def open_decision_wizard(app):
                         _tree_icon_refs.append(_dicon_img)
                         _dicon_lbl.pack(side="left", padx=(28, 2), pady=5)
                     else:
-                        tk.Label(dinn, text="📋", bg=bg_d, font=("Helvetica", 10)).pack(
-                            side="left", padx=(28, 4), pady=5
-                        )
+                        tk.Label(
+                            dinn, text="📋", bg=bg_d, font=(theme.UI_FONT, 10)
+                        ).pack(side="left", padx=(28, 4), pady=5)
                     dinfo = tk.Frame(dinn, bg=bg_d)
                     dinfo.pack(side="left", fill="x", expand=True, pady=4)
                     _dec_disp = _strip_loc_codes(dec["loc_name"] or dec["dec_id"])
@@ -1108,7 +1109,7 @@ def open_decision_wizard(app):
                         text=_dec_disp,
                         bg=bg_d,
                         fg=theme.TEXT,
-                        font=("Helvetica", 10),
+                        font=(theme.UI_FONT, 10),
                         anchor="w",
                     ).pack(fill="x")
                     # tag row
@@ -1164,7 +1165,9 @@ def open_decision_wizard(app):
     def _tag(parent, text, fg, bg, bd):
         f = tk.Frame(parent, bg=bg, highlightthickness=1, highlightbackground=bd)
         f.pack(side="left", padx=(0, 3), pady=1)
-        tk.Label(f, text=text, bg=bg, fg=fg, font=("Courier", 8), padx=4, pady=0).pack()
+        tk.Label(
+            f, text=text, bg=bg, fg=fg, font=(theme.UI_FONT, 8), padx=4, pady=0
+        ).pack()
 
     def _add_cat():
         c = new_category_record()
@@ -1206,7 +1209,7 @@ def open_decision_wizard(app):
         text=tr("decision.properties_header", "  DECISION PROPERTIES"),
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Courier", 8),
+        font=(theme.UI_FONT, 8),
         anchor="w",
         pady=6,
     )
@@ -1214,7 +1217,7 @@ def open_decision_wizard(app):
     tk.Frame(mid_f, bg=theme.BORDER_G, height=1).pack(fill="x")
 
     mid_cv = tk.Canvas(mid_f, bg=theme.BG_PANEL, highlightthickness=0)
-    mid_sb = tk.Scrollbar(mid_f, orient="vertical", command=mid_cv.yview)
+    mid_sb = ThemedScrollbar(mid_f, orient="vertical", command=mid_cv.yview)
     mid_frm = tk.Frame(mid_cv, bg=theme.BG_PANEL)
     _mid_w = mid_cv.create_window((0, 0), window=mid_frm, anchor="nw")
     mid_cv.configure(yscrollcommand=mid_sb.set)
@@ -1270,7 +1273,7 @@ def open_decision_wizard(app):
             text=label.upper(),
             bg=theme.BG_PANEL,
             fg=color,
-            font=("Courier", 9, "bold"),
+            font=(theme.UI_FONT, 9, "bold"),
             anchor="w",
         ).pack(fill="x")
         tk.Frame(mid_frm, bg=color, height=1).pack(fill="x", padx=14, pady=(0, 4))
@@ -1285,7 +1288,7 @@ def open_decision_wizard(app):
             text=lbl_text,
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Courier", 8),
+            font=(theme.UI_FONT, 8),
             anchor="w",
         ).pack(fill="x")
         ent = tk.Entry(
@@ -1294,7 +1297,7 @@ def open_decision_wizard(app):
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             insertbackground=theme.BLUE,
-            font=("Courier" if mono else "Helvetica", 10),
+            font=(theme.MONO_FONT if mono else theme.UI_FONT, 10),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
@@ -1306,7 +1309,7 @@ def open_decision_wizard(app):
                 text=hint,
                 bg=theme.BG_PANEL,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 8, "italic"),
+                font=(theme.UI_FONT, 8, "italic"),
             ).pack(fill="x")
         return ent
 
@@ -1322,14 +1325,18 @@ def open_decision_wizard(app):
             activebackground=theme.BG_PANEL,
             selectcolor=theme.GREEN,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             cursor="hand2",
             relief="flat",
             bd=0,
         )
         chk.pack(side="left")
         tk.Label(
-            row, text=label, bg=theme.BG_PANEL, fg=theme.TEXT_DIM, font=("Helvetica", 9)
+            row,
+            text=label,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
+            font=(theme.UI_FONT, 9),
         ).pack(side="left")
         if hint_tag:
             _inline_tag(row, hint_tag, theme.ORANGE, theme.ORANGE_BG, theme.ORANGE_BD)
@@ -1338,7 +1345,7 @@ def open_decision_wizard(app):
     def _inline_tag(parent, text, fg, bg, bd):
         f = tk.Frame(parent, bg=bg, highlightthickness=1, highlightbackground=bd)
         f.pack(side="left", padx=4)
-        tk.Label(f, text=text, bg=bg, fg=fg, font=("Courier", 8), padx=4).pack()
+        tk.Label(f, text=text, bg=bg, fg=fg, font=(theme.UI_FONT, 8), padx=4).pack()
 
     def _triggerblock(label, key, initial="", hint=None, rows=2):
         """Trigger / code textarea — matches TriggerBlock."""
@@ -1351,7 +1358,7 @@ def open_decision_wizard(app):
             text=label.upper(),
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Courier", 8),
+            font=(theme.UI_FONT, 8),
             anchor="w",
         ).pack(side="left")
         if hint:
@@ -1361,7 +1368,7 @@ def open_decision_wizard(app):
             bg=theme.BG_CARD,
             fg=theme.GREEN,
             insertbackground=theme.BLUE,
-            font=("Courier", 9),
+            font=(theme.MONO_FONT, 9),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
@@ -1379,7 +1386,7 @@ def open_decision_wizard(app):
             bg=theme.BG_CARD,
             fg=theme.BLUE,
             relief="flat",
-            font=("Courier", 8),
+            font=(theme.UI_FONT, 8),
             cursor="hand2",
             padx=6,
             pady=1,
@@ -1397,7 +1404,7 @@ def open_decision_wizard(app):
             text=label.upper(),
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Courier", 8),
+            font=(theme.UI_FONT, 8),
             anchor="w",
         ).pack(fill="x")
         t = tk.Text(
@@ -1405,7 +1412,7 @@ def open_decision_wizard(app):
             bg=theme.BG_CARD,
             fg=theme.GREEN,
             insertbackground=theme.BLUE,
-            font=("Courier", 9),
+            font=(theme.MONO_FONT, 9),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
@@ -1423,7 +1430,7 @@ def open_decision_wizard(app):
             bg=theme.BG_CARD,
             fg=theme.BLUE,
             relief="flat",
-            font=("Courier", 8),
+            font=(theme.UI_FONT, 8),
             cursor="hand2",
             padx=8,
             pady=2,
@@ -1441,7 +1448,7 @@ def open_decision_wizard(app):
             text=label.upper(),
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Courier", 8),
+            font=(theme.UI_FONT, 8),
             anchor="w",
         ).pack(fill="x", pady=(0, 2))
         drop_outer = tk.Frame(
@@ -1456,7 +1463,7 @@ def open_decision_wizard(app):
             text="🖼",
             bg=theme.BG_CARD,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 14),
+            font=(theme.UI_FONT, 14),
         )
         icon_lbl.pack(side="left", padx=6, pady=5)
         sv = _sv(key, initial)
@@ -1466,7 +1473,7 @@ def open_decision_wizard(app):
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             insertbackground=theme.BLUE,
-            font=("Courier", 10),
+            font=(theme.MONO_FONT, 10),
             relief="flat",
             highlightthickness=0,
         )
@@ -1476,7 +1483,7 @@ def open_decision_wizard(app):
             text=tr("gfx.drag_drop_hint", "<- drag .dds/.png/.tga"),
             bg=theme.BG_CARD,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 7),
+            font=(theme.UI_FONT, 7),
         ).pack(side="left", padx=3)
 
         def _browse():
@@ -1499,7 +1506,7 @@ def open_decision_wizard(app):
             bg=theme.BG_CARD,
             fg=theme.PURPLE,
             relief="flat",
-            font=("Courier", 8),
+            font=(theme.UI_FONT, 8),
             cursor="hand2",
             padx=8,
             pady=4,
@@ -1532,7 +1539,7 @@ def open_decision_wizard(app):
                 text="ℹ  " + prefix_note,
                 bg=theme.BG_PANEL,
                 fg=theme.TEAL,
-                font=("Helvetica", 8),
+                font=(theme.UI_FONT, 8),
                 anchor="w",
                 wraplength=380,
             ).pack(fill="x")
@@ -1542,7 +1549,7 @@ def open_decision_wizard(app):
                 text="⚠  " + warn,
                 bg=theme.BG_PANEL,
                 fg=theme.ORANGE,
-                font=("Helvetica", 8),
+                font=(theme.UI_FONT, 8),
                 anchor="w",
                 wraplength=380,
             ).pack(fill="x")
@@ -1551,7 +1558,7 @@ def open_decision_wizard(app):
         f = tk.Frame(parent, bg=bg, highlightthickness=1, highlightbackground=bd)
         f.pack(side="left", padx=(0, 6))
         tk.Label(
-            f, text=text, bg=bg, fg=fg, font=("Courier", 9, "bold"), padx=6, pady=2
+            f, text=text, bg=bg, fg=fg, font=(theme.UI_FONT, 9, "bold"), padx=6, pady=2
         ).pack()
 
     # ── collect current editor state back into data model ────────────────────
@@ -1801,7 +1808,7 @@ def open_decision_wizard(app):
             text=cat["cat_id"],
             bg=theme.BG_PANEL,
             fg=theme.TEXT,
-            font=("Courier", 11),
+            font=(theme.UI_FONT, 11),
         ).pack(side="left")
         # Delete + Duplicate buttons (right-aligned)
         tk.Button(
@@ -1811,7 +1818,7 @@ def open_decision_wizard(app):
             bg=theme.BG_CARD,
             fg=theme.TEAL,
             relief="flat",
-            font=("Helvetica", 8),
+            font=(theme.UI_FONT, 8),
             cursor="hand2",
             padx=6,
             pady=2,
@@ -1823,7 +1830,7 @@ def open_decision_wizard(app):
             bg=theme.BG_CARD,
             fg=theme.RED,
             relief="flat",
-            font=("Helvetica", 8),
+            font=(theme.UI_FONT, 8),
             cursor="hand2",
             padx=6,
             pady=2,
@@ -1892,7 +1899,7 @@ def open_decision_wizard(app):
             bg=theme.YELLOW_BG,
             fg=theme.GOLD,
             relief="flat",
-            font=("Courier", 9),
+            font=(theme.UI_FONT, 9),
             cursor="hand2",
             padx=10,
             pady=5,
@@ -1970,7 +1977,7 @@ def open_decision_wizard(app):
                 text=tr("decision.section.on_map_area_config", "  ON MAP AREA CONFIG"),
                 bg=theme.BG_CARD,
                 fg=theme.TEAL,
-                font=("Courier", 9, "bold"),
+                font=(theme.UI_FONT, 9, "bold"),
                 pady=4,
                 anchor="w",
             ).pack(fill="x")
@@ -1991,7 +1998,7 @@ def open_decision_wizard(app):
                     text=lbl2.upper(),
                     bg=theme.BG_CARD,
                     fg=theme.TEXT_DIM,
-                    font=("Courier", 8),
+                    font=(theme.UI_FONT, 8),
                     anchor="w",
                 ).pack(fill="x")
                 tk.Entry(
@@ -2000,7 +2007,7 @@ def open_decision_wizard(app):
                     bg=theme.BG_DARK,
                     fg=theme.TEXT,
                     insertbackground=theme.BLUE,
-                    font=("Courier", 9),
+                    font=(theme.MONO_FONT, 9),
                     relief="flat",
                     highlightthickness=1,
                     highlightbackground=theme.BORDER_G,
@@ -2011,14 +2018,14 @@ def open_decision_wizard(app):
                         text=ht2,
                         bg=theme.BG_CARD,
                         fg=theme.TEXT_DIM,
-                        font=("Helvetica", 8, "italic"),
+                        font=(theme.UI_FONT, 8, "italic"),
                     ).pack(fill="x")
             tk.Label(
                 cf,
                 text="  TARGET_ROOT_TRIGGER",
                 bg=theme.BG_CARD,
                 fg=theme.TEXT_DIM,
-                font=("Courier", 8),
+                font=(theme.UI_FONT, 8),
                 anchor="w",
                 padx=8,
             ).pack(fill="x")
@@ -2027,7 +2034,7 @@ def open_decision_wizard(app):
                 bg=theme.BG_DARK,
                 fg=theme.GREEN,
                 insertbackground=theme.BLUE,
-                font=("Courier", 9),
+                font=(theme.MONO_FONT, 9),
                 relief="flat",
                 highlightthickness=1,
                 highlightbackground=theme.BORDER_G,
@@ -2059,7 +2066,7 @@ def open_decision_wizard(app):
             text=dec["dec_id"],
             bg=theme.BG_PANEL,
             fg=theme.TEXT,
-            font=("Courier", 11),
+            font=(theme.UI_FONT, 11),
         ).pack(side="left")
         tk.Button(
             top,
@@ -2068,7 +2075,7 @@ def open_decision_wizard(app):
             bg=theme.BG_CARD,
             fg=theme.TEAL,
             relief="flat",
-            font=("Helvetica", 8),
+            font=(theme.UI_FONT, 8),
             cursor="hand2",
             padx=6,
             pady=2,
@@ -2080,7 +2087,7 @@ def open_decision_wizard(app):
             bg=theme.BG_CARD,
             fg=theme.RED,
             relief="flat",
-            font=("Helvetica", 8),
+            font=(theme.UI_FONT, 8),
             cursor="hand2",
             padx=6,
             pady=2,
@@ -2180,7 +2187,7 @@ def open_decision_wizard(app):
                     text=tr("decision.cost_pp", "COST (POLITICAL POWER)"),
                     bg=theme.BG_PANEL,
                     fg=theme.TEXT_DIM,
-                    font=("Courier", 8),
+                    font=(theme.UI_FONT, 8),
                 ).pack(fill="x")
                 sv2 = _sv("cost", dec["cost"])
                 tk.Entry(
@@ -2189,7 +2196,7 @@ def open_decision_wizard(app):
                     bg=theme.BG_CARD,
                     fg=theme.TEXT,
                     insertbackground=theme.BLUE,
-                    font=("Courier", 10),
+                    font=(theme.MONO_FONT, 10),
                     relief="flat",
                     highlightthickness=1,
                     highlightbackground=theme.BORDER_G,
@@ -2199,7 +2206,7 @@ def open_decision_wizard(app):
                     text=tr("decision.cost_hint", "Can be a variable.  Default = 0"),
                     bg=theme.BG_PANEL,
                     fg=theme.TEXT_DIM,
-                    font=("Helvetica", 8, "italic"),
+                    font=(theme.UI_FONT, 8, "italic"),
                 ).pack(fill="x")
             else:
                 _evars["cost_type"] = tk.StringVar(value="custom")
@@ -2216,7 +2223,7 @@ def open_decision_wizard(app):
                     text="CUSTOM_COST_TRIGGER",
                     bg=theme.BG_CARD,
                     fg=theme.TEXT_DIM,
-                    font=("Courier", 8),
+                    font=(theme.UI_FONT, 8),
                     padx=4,
                 ).pack(fill="x", pady=(4, 0))
                 ct = tk.Text(
@@ -2224,7 +2231,7 @@ def open_decision_wizard(app):
                     bg=theme.BG_DARK,
                     fg=theme.GREEN,
                     insertbackground=theme.BLUE,
-                    font=("Courier", 9),
+                    font=(theme.MONO_FONT, 9),
                     relief="flat",
                     highlightthickness=1,
                     highlightbackground=theme.BORDER_G,
@@ -2260,7 +2267,7 @@ def open_decision_wizard(app):
                         text=lbl2.upper(),
                         bg=theme.BG_CARD,
                         fg=theme.TEXT_DIM,
-                        font=("Courier", 8),
+                        font=(theme.UI_FONT, 8),
                     ).pack(fill="x")
                     tk.Entry(
                         r2,
@@ -2268,7 +2275,7 @@ def open_decision_wizard(app):
                         bg=theme.BG_DARK,
                         fg=theme.TEXT,
                         insertbackground=theme.BLUE,
-                        font=("Courier", 9),
+                        font=(theme.MONO_FONT, 9),
                         relief="flat",
                         highlightthickness=1,
                         highlightbackground=theme.BORDER_G,
@@ -2279,7 +2286,7 @@ def open_decision_wizard(app):
                             text=ht2,
                             bg=theme.BG_CARD,
                             fg=theme.TEXT_DIM,
-                            font=("Helvetica", 8, "italic"),
+                            font=(theme.UI_FONT, 8, "italic"),
                         ).pack(fill="x")
                 # warning banner inside card
                 wb = tk.Frame(
@@ -2298,7 +2305,7 @@ def open_decision_wizard(app):
                     ),
                     bg=theme.ORANGE_BG,
                     fg=theme.ORANGE,
-                    font=("Helvetica", 8),
+                    font=(theme.UI_FONT, 8),
                     justify="left",
                     padx=6,
                     pady=4,
@@ -2377,7 +2384,7 @@ def open_decision_wizard(app):
                     text=lbl2.upper(),
                     bg=theme.BG_CARD,
                     fg=theme.TEXT_DIM,
-                    font=("Courier", 8),
+                    font=(theme.UI_FONT, 8),
                 ).pack(fill="x")
                 tk.Entry(
                     r2,
@@ -2385,7 +2392,7 @@ def open_decision_wizard(app):
                     bg=theme.BG_DARK,
                     fg=theme.TEXT,
                     insertbackground=theme.BLUE,
-                    font=("Courier", 9),
+                    font=(theme.MONO_FONT, 9),
                     relief="flat",
                     highlightthickness=1,
                     highlightbackground=theme.BORDER_G,
@@ -2401,7 +2408,7 @@ def open_decision_wizard(app):
                     bg=theme.BG_CARD,
                     activebackground=theme.BG_CARD,
                     selectcolor=theme.GREEN,
-                    font=("Helvetica", 9),
+                    font=(theme.UI_FONT, 9),
                     cursor="hand2",
                 ).pack(side="left")
                 tk.Label(
@@ -2409,7 +2416,7 @@ def open_decision_wizard(app):
                     text=lbl3,
                     bg=theme.BG_CARD,
                     fg=theme.TEXT_DIM,
-                    font=("Helvetica", 9),
+                    font=(theme.UI_FONT, 9),
                 ).pack(side="left")
 
             _mtoggle(
@@ -2437,7 +2444,7 @@ def open_decision_wizard(app):
                 ),
                 bg=theme.BG_CARD,
                 fg=theme.TEXT_DIM,
-                font=("Courier", 8),
+                font=(theme.UI_FONT, 8),
                 padx=6,
             ).pack(fill="x", pady=(4, 0))
             at = tk.Text(
@@ -2445,7 +2452,7 @@ def open_decision_wizard(app):
                 bg=theme.BG_DARK,
                 fg=theme.GREEN,
                 insertbackground=theme.BLUE,
-                font=("Courier", 9),
+                font=(theme.MONO_FONT, 9),
                 relief="flat",
                 highlightthickness=1,
                 highlightbackground=theme.BORDER_G,
@@ -2470,7 +2477,7 @@ def open_decision_wizard(app):
                 ),
                 bg=theme.ORANGE_BG,
                 fg=theme.ORANGE,
-                font=("Helvetica", 8),
+                font=(theme.UI_FONT, 8),
                 padx=4,
                 pady=3,
             ).pack(fill="x")
@@ -2483,7 +2490,7 @@ def open_decision_wizard(app):
                 ),
                 bg=theme.BG_CARD,
                 fg=theme.TEXT_DIM,
-                font=("Courier", 8),
+                font=(theme.UI_FONT, 8),
                 padx=6,
             ).pack(fill="x", pady=(4, 0))
             te = tk.Text(
@@ -2491,7 +2498,7 @@ def open_decision_wizard(app):
                 bg=theme.BG_DARK,
                 fg=theme.GREEN,
                 insertbackground=theme.BLUE,
-                font=("Courier", 9),
+                font=(theme.MONO_FONT, 9),
                 relief="flat",
                 highlightthickness=1,
                 highlightbackground=theme.BORDER_G,
@@ -2537,7 +2544,7 @@ def open_decision_wizard(app):
             bg=theme.BG_PANEL,
             activebackground=theme.BG_PANEL,
             selectcolor=theme.GREEN,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             cursor="hand2",
         ).pack(side="left")
         tk.Label(
@@ -2547,7 +2554,7 @@ def open_decision_wizard(app):
             ),
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
         ).pack(side="left")
         tgt_country_v.trace_add("write", _on_tgt_country)
         row_tst = tk.Frame(mid_frm, bg=theme.BG_PANEL)
@@ -2558,7 +2565,7 @@ def open_decision_wizard(app):
             bg=theme.BG_PANEL,
             activebackground=theme.BG_PANEL,
             selectcolor=theme.GREEN,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             cursor="hand2",
         ).pack(side="left")
         tk.Label(
@@ -2566,7 +2573,7 @@ def open_decision_wizard(app):
             text=tr("decision.targeted_state", "State targeted (FROM = target state)"),
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
         ).pack(side="left")
         tgt_state_v.trace_add("write", _on_tgt_state)
 
@@ -2606,7 +2613,7 @@ def open_decision_wizard(app):
                         bg=theme.BG_CARD,
                         activebackground=theme.BG_CARD,
                         selectcolor=theme.GREEN,
-                        font=("Helvetica", 9),
+                        font=(theme.UI_FONT, 9),
                         cursor="hand2",
                     ).pack(side="left")
                     tk.Label(
@@ -2614,7 +2621,7 @@ def open_decision_wizard(app):
                         text=lbl3,
                         bg=theme.BG_CARD,
                         fg=theme.TEXT_DIM,
-                        font=("Helvetica", 9),
+                        font=(theme.UI_FONT, 9),
                     ).pack(side="left")
 
                 _mtog2("war_with_on_complete = TAG", war_c_v)
@@ -2635,7 +2642,7 @@ def open_decision_wizard(app):
                             text=tr("decision.field.target_tag", "TARGET TAG"),
                             bg=theme.BG_CARD,
                             fg=theme.TEXT_DIM,
-                            font=("Courier", 8),
+                            font=(theme.UI_FONT, 8),
                         ).pack(fill="x")
                         tk.Entry(
                             rr2,
@@ -2645,7 +2652,7 @@ def open_decision_wizard(app):
                             bg=theme.BG_DARK,
                             fg=theme.TEXT,
                             insertbackground=theme.BLUE,
-                            font=("Courier", 9),
+                            font=(theme.MONO_FONT, 9),
                             relief="flat",
                             highlightthickness=1,
                             highlightbackground=theme.BORDER_G,
@@ -2692,7 +2699,7 @@ def open_decision_wizard(app):
                     bg=theme.BLUE_BG if is_active else theme.BG_CARD,
                     fg=theme.BLUE if is_active else theme.TEXT_DIM,
                     relief="flat",
-                    font=("Courier", 9),
+                    font=(theme.UI_FONT, 9),
                     cursor="hand2",
                     padx=8,
                     pady=3,
@@ -2707,7 +2714,7 @@ def open_decision_wizard(app):
                     text="TARGETS = { TAG TAG TAG ... }",
                     bg=theme.BG_CARD,
                     fg=theme.TEXT_DIM,
-                    font=("Courier", 8),
+                    font=(theme.UI_FONT, 8),
                 ).pack(fill="x")
                 tk.Entry(
                     r2,
@@ -2715,7 +2722,7 @@ def open_decision_wizard(app):
                     bg=theme.BG_DARK,
                     fg=theme.TEXT,
                     insertbackground=theme.BLUE,
-                    font=("Courier", 9),
+                    font=(theme.MONO_FONT, 9),
                     relief="flat",
                     highlightthickness=1,
                     highlightbackground=theme.BORDER_G,
@@ -2731,7 +2738,7 @@ def open_decision_wizard(app):
                         bg=theme.BG_CARD,
                         activebackground=theme.BG_CARD,
                         selectcolor=theme.GREEN,
-                        font=("Helvetica", 9),
+                        font=(theme.UI_FONT, 9),
                         cursor="hand2",
                     ).pack(side="left")
                     tk.Label(
@@ -2739,7 +2746,7 @@ def open_decision_wizard(app):
                         text=lbl3,
                         bg=theme.BG_CARD,
                         fg=theme.TEXT_DIM,
-                        font=("Helvetica", 9),
+                        font=(theme.UI_FONT, 9),
                     ).pack(side="left")
 
                 _mtog3(
@@ -2768,7 +2775,7 @@ def open_decision_wizard(app):
                     ),
                     bg=theme.BG_CARD,
                     fg=theme.TEXT_DIM,
-                    font=("Courier", 8),
+                    font=(theme.UI_FONT, 8),
                 ).pack(fill="x")
                 tk.Entry(
                     r2,
@@ -2776,7 +2783,7 @@ def open_decision_wizard(app):
                     bg=theme.BG_DARK,
                     fg=theme.TEXT,
                     insertbackground=theme.BLUE,
-                    font=("Courier", 9),
+                    font=(theme.MONO_FONT, 9),
                     relief="flat",
                     highlightthickness=1,
                     highlightbackground=theme.BORDER_G,
@@ -2789,7 +2796,7 @@ def open_decision_wizard(app):
                     ),
                     bg=theme.BG_CARD,
                     fg=theme.TEXT_DIM,
-                    font=("Helvetica", 8, "italic"),
+                    font=(theme.UI_FONT, 8, "italic"),
                 ).pack(fill="x")
             else:  # trigger
                 tk.Label(
@@ -2800,7 +2807,7 @@ def open_decision_wizard(app):
                     ),
                     bg=theme.BG_CARD,
                     fg=theme.TEXT_DIM,
-                    font=("Courier", 8),
+                    font=(theme.UI_FONT, 8),
                     padx=6,
                 ).pack(fill="x", pady=(4, 0))
                 tt = tk.Text(
@@ -2808,7 +2815,7 @@ def open_decision_wizard(app):
                     bg=theme.BG_DARK,
                     fg=theme.GREEN,
                     insertbackground=theme.BLUE,
-                    font=("Courier", 9),
+                    font=(theme.MONO_FONT, 9),
                     relief="flat",
                     highlightthickness=1,
                     highlightbackground=theme.BORDER_G,
@@ -2827,7 +2834,7 @@ def open_decision_wizard(app):
                 ),
                 bg=theme.BG_CARD,
                 fg=theme.TEXT_DIM,
-                font=("Courier", 7),
+                font=(theme.UI_FONT, 7),
                 padx=6,
                 wraplength=380,
             ).pack(fill="x", pady=(6, 0))
@@ -2836,7 +2843,7 @@ def open_decision_wizard(app):
                 bg=theme.BG_DARK,
                 fg=theme.GREEN,
                 insertbackground=theme.BLUE,
-                font=("Courier", 9),
+                font=(theme.MONO_FONT, 9),
                 relief="flat",
                 highlightthickness=1,
                 highlightbackground=theme.BORDER_G,
@@ -2853,7 +2860,7 @@ def open_decision_wizard(app):
                     text=tr("decision.field.state_target_scope", "STATE_TARGET SCOPE"),
                     bg=theme.BG_CARD,
                     fg=theme.TEXT_DIM,
-                    font=("Courier", 8),
+                    font=(theme.UI_FONT, 8),
                 ).pack(fill="x")
                 scope_opts = [
                     "yes",
@@ -2877,7 +2884,7 @@ def open_decision_wizard(app):
                     relief="flat",
                     highlightthickness=1,
                     highlightbackground=theme.BORDER_G,
-                    font=("Courier", 9),
+                    font=(theme.MONO_FONT, 9),
                 )
                 om["menu"].config(bg=theme.BG_DARK, fg=theme.TEXT)
                 om.pack(fill="x", pady=2)
@@ -2886,7 +2893,7 @@ def open_decision_wizard(app):
                     text="any / any_owned_state / any_controlled_state / europe / africa ...",
                     bg=theme.BG_CARD,
                     fg=theme.TEXT_DIM,
-                    font=("Helvetica", 8, "italic"),
+                    font=(theme.UI_FONT, 8, "italic"),
                 ).pack(fill="x")
                 r4 = tk.Frame(cf, bg=theme.BG_CARD)
                 r4.pack(fill="x", padx=6, pady=2)
@@ -2895,7 +2902,7 @@ def open_decision_wizard(app):
                     text="ON_MAP_MODE",
                     bg=theme.BG_CARD,
                     fg=theme.TEXT_DIM,
-                    font=("Courier", 8),
+                    font=(theme.UI_FONT, 8),
                 ).pack(fill="x")
                 mode_opts = ["map_only", "decision_view_only", "map_and_decisions_view"]
                 sv_mode = _sv("on_map_mode", dec["on_map_mode"])
@@ -2907,7 +2914,7 @@ def open_decision_wizard(app):
                     relief="flat",
                     highlightthickness=1,
                     highlightbackground=theme.BORDER_G,
-                    font=("Courier", 9),
+                    font=(theme.MONO_FONT, 9),
                 )
                 om2["menu"].config(bg=theme.BG_DARK, fg=theme.TEXT)
                 om2.pack(fill="x", pady=2)
@@ -2919,7 +2926,7 @@ def open_decision_wizard(app):
                 ),
                 bg=theme.BG_CARD,
                 fg=theme.RED,
-                font=("Courier", 9, "bold"),
+                font=(theme.UI_FONT, 9, "bold"),
                 padx=6,
                 pady="8 2",
             ).pack(fill="x")
@@ -2934,7 +2941,7 @@ def open_decision_wizard(app):
                     bg=theme.BG_CARD,
                     activebackground=theme.BG_CARD,
                     selectcolor=theme.GREEN,
-                    font=("Helvetica", 9),
+                    font=(theme.UI_FONT, 9),
                     cursor="hand2",
                 ).pack(side="left")
                 tk.Label(
@@ -2942,7 +2949,7 @@ def open_decision_wizard(app):
                     text=lbl3,
                     bg=theme.BG_CARD,
                     fg=theme.TEXT_DIM,
-                    font=("Helvetica", 9),
+                    font=(theme.UI_FONT, 9),
                 ).pack(side="left")
 
             _wt(
@@ -2978,7 +2985,7 @@ def open_decision_wizard(app):
             ),
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8, "italic"),
+            font=(theme.UI_FONT, 8, "italic"),
             wraplength=380,
         ).pack(fill="x", padx=14)
         _triggerblock(
@@ -3035,14 +3042,14 @@ def open_decision_wizard(app):
                     text=lbl3.upper(),
                     bg=theme.BG_PANEL,
                     fg=theme.TEXT_DIM,
-                    font=("Courier", 8),
+                    font=(theme.UI_FONT, 8),
                 ).pack(fill="x")
                 t2 = tk.Text(
                     sf,
                     bg=theme.BG_CARD,
                     fg=theme.GREEN,
                     insertbackground=theme.BLUE,
-                    font=("Courier", 9),
+                    font=(theme.MONO_FONT, 9),
                     relief="flat",
                     highlightthickness=1,
                     highlightbackground=theme.BORDER_G,
@@ -3060,7 +3067,7 @@ def open_decision_wizard(app):
                     bg=theme.BG_CARD,
                     fg=theme.BLUE,
                     relief="flat",
-                    font=("Courier", 8),
+                    font=(theme.UI_FONT, 8),
                     cursor="hand2",
                     padx=8,
                     pady=2,
@@ -3077,14 +3084,14 @@ def open_decision_wizard(app):
                     text=lbl3.upper(),
                     bg=theme.BG_PANEL,
                     fg=theme.TEXT_DIM,
-                    font=("Courier", 8),
+                    font=(theme.UI_FONT, 8),
                 ).pack(fill="x")
                 t2 = tk.Text(
                     sf,
                     bg=theme.BG_CARD,
                     fg=theme.GREEN,
                     insertbackground=theme.BLUE,
-                    font=("Courier", 9),
+                    font=(theme.MONO_FONT, 9),
                     relief="flat",
                     highlightthickness=1,
                     highlightbackground=theme.BORDER_G,
@@ -3105,7 +3112,7 @@ def open_decision_wizard(app):
                     bg=theme.BG_PANEL,
                     activebackground=theme.BG_PANEL,
                     selectcolor=theme.GREEN,
-                    font=("Helvetica", 9),
+                    font=(theme.UI_FONT, 9),
                     cursor="hand2",
                 ).pack(side="left")
                 tk.Label(
@@ -3113,7 +3120,7 @@ def open_decision_wizard(app):
                     text=lbl3,
                     bg=theme.BG_PANEL,
                     fg=theme.TEXT_DIM,
-                    font=("Helvetica", 9),
+                    font=(theme.UI_FONT, 9),
                 ).pack(side="left")
 
             _sub_effectblock(
@@ -3185,7 +3192,7 @@ def open_decision_wizard(app):
             ),
             bg=theme.RED_BG,
             fg=theme.RED,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             padx=6,
             pady=4,
         ).pack(fill="x")
@@ -3241,7 +3248,7 @@ def open_decision_wizard(app):
                 ),
                 bg=theme.BG_PANEL,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 10),
+                font=(theme.UI_FONT, 10),
                 justify="center",
             ).pack(pady=40)
         _editor_state["type"] = new_type
@@ -3281,7 +3288,7 @@ def open_decision_wizard(app):
             bg=theme.BG_DARK,
             fg=theme.TEXT,
             relief="flat",
-            font=("Courier", 10),
+            font=(theme.UI_FONT, 10),
             cursor="hand2",
             padx=14,
             pady=8,
@@ -3296,7 +3303,7 @@ def open_decision_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEAL,
         relief="flat",
-        font=("Courier", 8),
+        font=(theme.UI_FONT, 8),
         cursor="hand2",
         padx=8,
         pady=2,
@@ -3308,7 +3315,7 @@ def open_decision_wizard(app):
         text=tr("decision.preview.approximate_hint", "approximate in-game appearance"),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8, "italic"),
+        font=(theme.UI_FONT, 8, "italic"),
     ).pack(side="right", padx=10)
     tk.Frame(tab_bar, bg=theme.BORDER_G, height=1).pack(side="bottom", fill="x")
 
@@ -3709,14 +3716,14 @@ def open_decision_wizard(app):
                     ),
                     bg=theme.ORANGE_BG,
                     fg=theme.AMBER,
-                    font=("Helvetica", 8),
+                    font=(theme.UI_FONT, 8),
                     pady=4,
                     padx=8,
                 ).pack(anchor="w")
 
         # ── scrollable container ──────────────────────────────────────────────
         cv = tk.Canvas(right_body, bg=theme.BG_DARK, highlightthickness=0)
-        sb = tk.Scrollbar(right_body, orient="vertical", command=cv.yview)
+        sb = ThemedScrollbar(right_body, orient="vertical", command=cv.yview)
         frm = tk.Frame(cv, bg=theme.BG_DARK)
         wid = cv.create_window((0, 0), window=frm, anchor="nw")
         cv.configure(yscrollcommand=sb.set)
@@ -3777,7 +3784,7 @@ def open_decision_wizard(app):
                         bg=theme.BG_CARD,
                         fg=theme.TEXT,
                         activebackground=theme.BLUE,
-                        font=("Helvetica", 9),
+                        font=(theme.UI_FONT, 9),
                     )
                     m.add_command(
                         label=tr(
@@ -3833,7 +3840,7 @@ def open_decision_wizard(app):
                             pic_box,
                             text="🎖",
                             bg=theme.GAME_TILE,
-                            font=("Helvetica", 24),
+                            font=(theme.UI_FONT, 24),
                         )
                         ph.pack(expand=True)
 
@@ -3905,7 +3912,7 @@ def open_decision_wizard(app):
                             bg=theme.BG_CARD,
                             fg=theme.TEXT,
                             activebackground=theme.BLUE,
-                            font=("Helvetica", 9),
+                            font=(theme.UI_FONT, 9),
                         )
                         m.add_command(
                             label=tr(
@@ -3929,7 +3936,7 @@ def open_decision_wizard(app):
                 else:
                     ic = CHAIN_ICONS.get(dec.get("chain", "").lower(), "⚖")
                     fallback = tk.Label(
-                        icon_box, text=ic, bg=theme.GAME_TILE, font=("Helvetica", 9)
+                        icon_box, text=ic, bg=theme.GAME_TILE, font=(theme.UI_FONT, 9)
                     )
                     fallback.pack(expand=True)
                     if dec_icon_key:
@@ -3980,14 +3987,14 @@ def open_decision_wizard(app):
                 # cost
                 cost_widgets = []
                 if dec["cost_type"] == "pp" and dec.get("cost", "").strip():
-                    lpp = tk.Label(drow, text="🏛", bg=bg_d, font=("Helvetica", 9))
+                    lpp = tk.Label(drow, text="🏛", bg=bg_d, font=(theme.UI_FONT, 9))
                     lpp.pack(side="left", padx=(0, 1))
                     lco = tk.Label(
                         drow,
                         text=dec["cost"],
                         bg=bg_d,
                         fg=theme.GAME_CODE_Y,
-                        font=("Courier", 9),
+                        font=(theme.UI_FONT, 9),
                     )
                     lco.pack(side="left", padx=(0, 6))
                     cost_widgets = [lpp, lco]
@@ -4020,7 +4027,7 @@ def open_decision_wizard(app):
     def _build_chain():
         _collect()
         cv = tk.Canvas(right_body, bg=theme.BG_DARK, highlightthickness=0)
-        sb = tk.Scrollbar(right_body, orient="vertical", command=cv.yview)
+        sb = ThemedScrollbar(right_body, orient="vertical", command=cv.yview)
         frm = tk.Frame(cv, bg=theme.BG_DARK)
         wid = cv.create_window((0, 0), window=frm, anchor="nw")
         cv.configure(yscrollcommand=sb.set)
@@ -4045,7 +4052,7 @@ def open_decision_wizard(app):
             ),
             bg=theme.BG_DARK,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8, "italic"),
+            font=(theme.UI_FONT, 8, "italic"),
             pady=8,
         ).pack(fill="x")
 
@@ -4081,7 +4088,7 @@ def open_decision_wizard(app):
                 ),
                 bg=theme.BG_DARK,
                 fg=cc,
-                font=("Courier", 9, "bold"),
+                font=(theme.UI_FONT, 9, "bold"),
                 anchor="w",
             ).pack(fill="x", padx=10, pady=(10, 4))
 
@@ -4105,7 +4112,7 @@ def open_decision_wizard(app):
                     text=dec["loc_name"] or dec["dec_id"],
                     bg=theme.BG_CARD,
                     fg=theme.TEXT,
-                    font=("Courier", 10),
+                    font=(theme.UI_FONT, 10),
                     anchor="w",
                     padx=10,
                     pady=5,
@@ -4148,7 +4155,7 @@ def open_decision_wizard(app):
             text=tr("decision.chain.assignment", "  CHAIN ASSIGNMENT"),
             bg=theme.BG_CARD,
             fg=theme.GOLD,
-            font=("Courier", 9, "bold"),
+            font=(theme.UI_FONT, 9, "bold"),
             pady=4,
         ).pack(anchor="w")
         tk.Label(
@@ -4159,7 +4166,7 @@ def open_decision_wizard(app):
             ),
             bg=theme.BG_CARD,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             wraplength=360,
             justify="left",
         ).pack(fill="x", padx=6)
@@ -4170,7 +4177,7 @@ def open_decision_wizard(app):
             bg=theme.BG_DARK,
             fg=theme.TEXT,
             insertbackground=theme.BLUE,
-            font=("Courier", 10),
+            font=(theme.MONO_FONT, 10),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
@@ -4183,7 +4190,7 @@ def open_decision_wizard(app):
             bg=theme.CYAN_BG,
             fg=theme.TEAL,
             relief="flat",
-            font=("Courier", 9),
+            font=(theme.UI_FONT, 9),
             cursor="hand2",
             padx=10,
             pady=4,
@@ -4199,14 +4206,14 @@ def open_decision_wizard(app):
         sub_f.pack(fill="x")
         ctab_v = tk.StringVar(value="decisions")
         cv = tk.Canvas(right_body, bg=theme.BG_DARK, highlightthickness=0)
-        sb = tk.Scrollbar(right_body, orient="vertical", command=cv.yview)
-        sb_h = tk.Scrollbar(right_body, orient="horizontal")
+        sb = ThemedScrollbar(right_body, orient="vertical", command=cv.yview)
+        sb_h = ThemedScrollbar(right_body, orient="horizontal")
         code_t = tk.Text(
             cv,
             bg=theme.BG_DEEP,
             fg=theme.TEXT_MUTED,
             insertbackground=theme.BLUE,
-            font=("Courier", 9),
+            font=(theme.MONO_FONT, 9),
             relief="flat",
             wrap="none",
             undo=True,
@@ -4340,7 +4347,7 @@ def open_decision_wizard(app):
                 bg=theme.BG_PANEL,
                 fg=theme.TEXT_DIM,
                 relief="flat",
-                font=("Courier", 9),
+                font=(theme.UI_FONT, 9),
                 cursor="hand2",
                 padx=12,
                 pady=5,
@@ -4452,7 +4459,7 @@ def open_decision_wizard(app):
             bg=theme.BG_CARD,
             fg=theme.GREEN,
             relief="flat",
-            font=("Courier", 9, "bold"),
+            font=(theme.UI_FONT, 9, "bold"),
             cursor="hand2",
             padx=10,
             pady=3,
@@ -4467,7 +4474,7 @@ def open_decision_wizard(app):
             ),
             bg=theme.BG_DARK,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8, "italic"),
+            font=(theme.UI_FONT, 8, "italic"),
         ).pack(side="left")
         tk.Button(
             bot,
@@ -4480,7 +4487,7 @@ def open_decision_wizard(app):
             bg=theme.BG_CARD,
             fg=theme.TEXT_DIM,
             relief="flat",
-            font=("Courier", 9),
+            font=(theme.UI_FONT, 9),
             cursor="hand2",
             padx=10,
             pady=3,
@@ -4492,7 +4499,7 @@ def open_decision_wizard(app):
             bg=theme.BG_CARD,
             fg=theme.TEXT_DIM,
             relief="flat",
-            font=("Courier", 9),
+            font=(theme.UI_FONT, 9),
             cursor="hand2",
             padx=10,
             pady=3,
@@ -4504,7 +4511,7 @@ def open_decision_wizard(app):
             text="",
             bg=theme.BG_DARK,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8),
+            font=(theme.UI_FONT, 8),
             anchor="e",
         )
         _line_lbl.pack(side="right", padx=8)
@@ -4649,7 +4656,7 @@ def open_decision_wizard(app):
             text=tr("decision.browse_mod_decisions.header", "BROWSE MOD DECISIONS"),
             bg=theme.BG_DARK,
             fg=theme.TEXT,
-            font=("Helvetica", 11, "bold"),
+            font=(theme.UI_FONT, 11, "bold"),
             pady=8,
         ).pack(fill="x", padx=12)
         tk.Label(
@@ -4660,7 +4667,7 @@ def open_decision_wizard(app):
             ),
             bg=theme.BG_DARK,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
         ).pack(fill="x", padx=12)
         tk.Frame(dlg, bg=theme.BORDER_G, height=1).pack(fill="x", pady=(4, 0))
 

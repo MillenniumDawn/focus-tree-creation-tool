@@ -8,7 +8,7 @@ from hoi4cm.ui import tutorial as tutorial_mod
 
 def test_tutorial_has_complete_beginner_workflow():
     assert len(tutorial_mod.TUTORIAL_STEPS) == 8
-    assert tutorial_mod.TUTORIAL_STEPS[4].menu_key == "tools"
+    assert tutorial_mod.TUTORIAL_STEPS[4].menu_key == "file"
     assert tutorial_mod.TUTORIAL_STEPS[6].menu_key == "file"
     assert tutorial_mod.TUTORIAL_STEPS[6].menu_item_keys == ("load_mod",)
     assert tutorial_mod.TUTORIAL_STEPS[-1].menu_key == "file"

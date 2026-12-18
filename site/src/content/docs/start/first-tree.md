@@ -50,7 +50,7 @@ rules) and the Code tab, where you can read or edit the script.
 
 ## 7. Validate
 
-Run **Tools > Validate Tree**. Fix every broken prerequisite, missing effect and
+Run **File > Validate Tree**. Fix every broken prerequisite, missing effect and
 bad icon reference it reports before you write files into a mod.
 
 ## 8. Export and save

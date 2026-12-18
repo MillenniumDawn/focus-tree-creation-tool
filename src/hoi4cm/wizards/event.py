@@ -34,6 +34,7 @@ from hoi4cm.ui import (
     report_error,
     theme,
 )
+from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards import _generators
 from hoi4cm.wizards._graphics import (
@@ -471,7 +472,7 @@ def open_event_wizard(app):
                     "event.empty_preview", "+ Create or select an event\nto see preview"
                 ),
                 fill=theme.TEXT_DIM,
-                font=("Helvetica", 11, "italic"),
+                font=(theme.UI_FONT, 11, "italic"),
                 justify="center",
             )
             return
@@ -671,7 +672,7 @@ def open_event_wizard(app):
                 cy - int(8 * scale),
                 text=f"[ {gfx_short} ]",
                 fill=theme.GAME_EVENT_BADGE,
-                font=("Courier", fs_gfx),
+                font=(theme.MONO_FONT, fs_gfx),
                 width=ev_w - 20,
             )
             cv.create_text(
@@ -679,7 +680,7 @@ def open_event_wizard(app):
                 cy + int(10 * scale),
                 text=f"{exp_w2} × {exp_h2}",
                 fill=theme.GAME_EVENT_INNER,
-                font=("Courier", max(6, fs_gfx - 1)),
+                font=(theme.MONO_FONT, max(6, fs_gfx - 1)),
             )
 
         # ── gold divider ─────────────────────────────────────────────
@@ -803,7 +804,7 @@ def open_event_wizard(app):
             by0 + bh // 2,
             text=badge,
             fill=badge_fg,
-            font=("Courier", fs_b, "bold"),
+            font=(theme.MONO_FONT, fs_b, "bold"),
         )
 
         # ── major badge (top-right) ───────────────────────────────────
@@ -813,7 +814,7 @@ def open_event_wizard(app):
                 y0 - bh // 2,
                 text=tr("event.preview.major", "★  MAJOR EVENT"),
                 fill=theme.GOLD,
-                font=("Courier", fs_b, "bold"),
+                font=(theme.MONO_FONT, fs_b, "bold"),
                 anchor="e",
             )
 
@@ -848,7 +849,7 @@ def open_event_wizard(app):
                 text="N" if ev.etype == "news_event" else "C",
                 bg=badge_col,
                 fg=theme.BG_DARK,
-                font=("Courier", 8, "bold"),
+                font=(theme.UI_FONT, 8, "bold"),
                 width=2,
             ).pack(side="left")
             tk.Label(
@@ -856,7 +857,7 @@ def open_event_wizard(app):
                 text=ev.eid,
                 bg=bg,
                 fg=theme.TEXT if is_sel else theme.TEXT_DIM,
-                font=("Courier", 9),
+                font=(theme.UI_FONT, 9),
                 anchor="w",
                 cursor="hand2",
             ).pack(side="left", fill="x", expand=True, padx=4)
@@ -951,7 +952,7 @@ def open_event_wizard(app):
         text=tr("wizard.event.header", "EVENT MAKER"),
         bg=theme.BG_DARK,
         fg=theme.TEXT,
-        font=("Helvetica", 11, "bold"),
+        font=(theme.UI_FONT, 11, "bold"),
         padx=12,
     ).pack(side="left")
     tk.Frame(topbar, bg=theme.BORDER_G, width=1, height=24).pack(
@@ -963,7 +964,7 @@ def open_event_wizard(app):
         text="",
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8, "italic"),
+        font=(theme.UI_FONT, 8, "italic"),
     )
     status_lbl.pack(side="right", padx=14)
 
@@ -982,7 +983,7 @@ def open_event_wizard(app):
             text=tr("event.option.header", "  Option {number}", number=idx + 1),
             bg=theme.BG_DARK,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8, "bold"),
+            font=(theme.UI_FONT, 8, "bold"),
         ).pack(side="left")
         tk.Button(
             hdr,
@@ -991,7 +992,7 @@ def open_event_wizard(app):
             bg=theme.BG_DARK,
             fg=theme.RED,
             relief="flat",
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             cursor="hand2",
             padx=4,
         ).pack(side="right")
@@ -1004,7 +1005,7 @@ def open_event_wizard(app):
                 text=lbl,
                 bg=theme.BG_CARD,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 8),
+                font=(theme.UI_FONT, 8),
                 width=10,
                 anchor="w",
             ).pack(side="left")
@@ -1014,7 +1015,7 @@ def open_event_wizard(app):
                     bg=theme.BG_DARK,
                     fg=theme.TEXT,
                     insertbackground=theme.BLUE,
-                    font=("Courier", 9),
+                    font=(theme.MONO_FONT, 9),
                     relief="flat",
                     highlightthickness=1,
                     highlightbackground=theme.BORDER,
@@ -1038,7 +1039,7 @@ def open_event_wizard(app):
                     bg=theme.BG_DARK,
                     fg=theme.TEXT,
                     insertbackground=theme.BLUE,
-                    font=("Helvetica", 9),
+                    font=(theme.UI_FONT, 9),
                     relief="flat",
                     highlightthickness=1,
                     highlightbackground=theme.BORDER,
@@ -1061,7 +1062,7 @@ def open_event_wizard(app):
             text="effects:",
             bg=theme.BG_CARD,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8),
+            font=(theme.UI_FONT, 8),
             width=10,
             anchor="w",
         ).pack(side="left")
@@ -1073,7 +1074,7 @@ def open_event_wizard(app):
             text="",
             bg=theme.BG_CARD,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8),
+            font=(theme.UI_FONT, 8),
             width=10,
             anchor="w",
         ).pack(side="left")
@@ -1082,7 +1083,7 @@ def open_event_wizard(app):
             bg=theme.BG_DARK,
             fg=theme.TEXT,
             insertbackground=theme.BLUE,
-            font=("Courier", 9),
+            font=(theme.MONO_FONT, 9),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER,
@@ -1104,7 +1105,7 @@ def open_event_wizard(app):
             bg=theme.BG_CARD,
             fg=theme.BLUE,
             relief="flat",
-            font=("Helvetica", 8),
+            font=(theme.UI_FONT, 8),
             cursor="hand2",
             padx=6,
             pady=1,
@@ -1336,7 +1337,7 @@ def open_event_wizard(app):
             text=tr("event.browser.header", "BROWSE MOD EVENTS"),
             bg=theme.BG_DARK,
             fg=theme.TEXT,
-            font=("Helvetica", 11, "bold"),
+            font=(theme.UI_FONT, 11, "bold"),
             pady=8,
         ).pack(fill="x", padx=12)
         tk.Label(
@@ -1347,7 +1348,7 @@ def open_event_wizard(app):
             ),
             bg=theme.BG_DARK,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
         ).pack(fill="x", padx=12)
         tk.Frame(dlg, bg=theme.BORDER_G, height=1).pack(fill="x", pady=(4, 0))
 
@@ -1519,7 +1520,7 @@ def open_event_wizard(app):
             fg=fg,
             activebackground=theme.BORDER_G,
             activeforeground=theme.TEXT,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             relief="flat",
             padx=9,
             pady=4,
@@ -1553,7 +1554,7 @@ def open_event_wizard(app):
         text=tr("event.list_header", "  EVENTS"),
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9, "bold"),
+        font=(theme.UI_FONT, 9, "bold"),
         pady=6,
     ).pack(fill="x")
     tk.Frame(left_frm, bg=theme.BORDER, height=1).pack(fill="x")
@@ -1566,7 +1567,7 @@ def open_event_wizard(app):
         text="🔍",
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
     ).pack(side="left", padx=(2, 0))
     ev_filter_ent = tk.Entry(
         ev_search_row,
@@ -1575,7 +1576,7 @@ def open_event_wizard(app):
         fg=theme.TEXT,
         insertbackground=theme.BLUE,
         relief="flat",
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         highlightthickness=1,
         highlightbackground=theme.BORDER_G,
     )
@@ -1587,14 +1588,14 @@ def open_event_wizard(app):
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
         relief="flat",
-        font=("Helvetica", 8),
+        font=(theme.UI_FONT, 8),
         cursor="hand2",
         padx=2,
     ).pack(side="left")
     tk.Frame(left_frm, bg=theme.BORDER_G, height=1).pack(fill="x")
 
     list_cv = tk.Canvas(left_frm, bg=theme.BG_PANEL, highlightthickness=0)
-    list_sb = tk.Scrollbar(left_frm, orient="vertical", command=list_cv.yview)
+    list_sb = ThemedScrollbar(left_frm, orient="vertical", command=list_cv.yview)
     list_inner = tk.Frame(list_cv, bg=theme.BG_PANEL)
     _list_win = list_cv.create_window((0, 0), window=list_inner, anchor="nw")
     list_cv.configure(yscrollcommand=list_sb.set)
@@ -1620,14 +1621,14 @@ def open_event_wizard(app):
         text=tr("event.properties_header", "  EVENT PROPERTIES"),
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9, "bold"),
+        font=(theme.UI_FONT, 9, "bold"),
         pady=6,
     ).pack(fill="x")
     tk.Frame(mid_frm, bg=theme.BORDER, height=1).pack(fill="x")
     form_wrap = tk.Frame(mid_frm, bg=theme.BG_PANEL)
     form_wrap.pack(fill="both", expand=True)
     form_cv = tk.Canvas(form_wrap, bg=theme.BG_PANEL, highlightthickness=0)
-    form_sb = tk.Scrollbar(form_wrap, orient="vertical", command=form_cv.yview)
+    form_sb = ThemedScrollbar(form_wrap, orient="vertical", command=form_cv.yview)
     F = tk.Frame(form_cv, bg=theme.BG_PANEL)
     _fwid = form_cv.create_window((0, 0), window=F, anchor="nw")
     form_cv.configure(yscrollcommand=form_sb.set)
@@ -1652,7 +1653,7 @@ def open_event_wizard(app):
         text=tr("event.tab.live_preview", "  LIVE PREVIEW  "),
         bg=theme.BORDER_G,
         fg=theme.TEXT,
-        font=("Helvetica", 9, "bold"),
+        font=(theme.UI_FONT, 9, "bold"),
         relief="flat",
         padx=10,
         pady=5,
@@ -1665,7 +1666,7 @@ def open_event_wizard(app):
         text=tr("event.tab.gfx_picker", "  GFX PICKER  "),
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9, "bold"),
+        font=(theme.UI_FONT, 9, "bold"),
         relief="flat",
         padx=10,
         pady=5,
@@ -1682,7 +1683,7 @@ def open_event_wizard(app):
         text=tr("event.preview_hint", "  approximate in-game appearance"),
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 7, "italic"),
+        font=(theme.UI_FONT, 7, "italic"),
         pady=2,
     ).pack(fill="x")
     tk.Frame(preview_panel, bg=theme.BORDER, height=1).pack(fill="x")
@@ -1700,7 +1701,7 @@ def open_event_wizard(app):
         text=tr("event.picture_browser_header", "  EVENT PICTURE BROWSER"),
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9, "bold"),
+        font=(theme.UI_FONT, 9, "bold"),
         pady=6,
     ).pack(side="left")
     gfx_dim_lbl = tk.Label(
@@ -1708,7 +1709,7 @@ def open_event_wizard(app):
         text="",
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8, "italic"),
+        font=(theme.UI_FONT, 8, "italic"),
         anchor="e",
         padx=8,
     )
@@ -1722,7 +1723,7 @@ def open_event_wizard(app):
         text=tr("common.filter", "Filter:"),
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
     ).pack(side="left")
     v_gfx_search = tk.StringVar()
     tk.Entry(
@@ -1731,7 +1732,7 @@ def open_event_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         insertbackground=theme.BLUE,
-        font=("Helvetica", 10),
+        font=(theme.UI_FONT, 10),
         relief="flat",
         highlightthickness=1,
         highlightbackground=theme.BORDER_G,
@@ -1741,7 +1742,7 @@ def open_event_wizard(app):
         text=tr("event.gfx_load_hint", "load a mod or Browse GFX >"),
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8),
+        font=(theme.UI_FONT, 8),
     )
     gfx_status_lbl.pack(side="right", padx=4)
 
@@ -1750,7 +1751,7 @@ def open_event_wizard(app):
         text="",
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8, "bold"),
+        font=(theme.UI_FONT, 8, "bold"),
         anchor="w",
         padx=10,
     )
@@ -1803,7 +1804,7 @@ def open_event_wizard(app):
     _gfx_bot = tk.Frame(gfx_panel, bg=theme.BG_DARK)
     _gfx_bot.pack(fill="x", padx=8, pady=6)
     _gfx_sel_lbl = tk.Label(
-        _gfx_bot, text="", bg=theme.BG_DARK, fg=theme.BLUE, font=("Helvetica", 9)
+        _gfx_bot, text="", bg=theme.BG_DARK, fg=theme.BLUE, font=(theme.UI_FONT, 9)
     )
     _gfx_sel_lbl.pack(side="left", padx=4)
     tk.Button(
@@ -1813,7 +1814,7 @@ def open_event_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT_DIM,
         relief="flat",
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         cursor="hand2",
         padx=10,
         pady=4,
@@ -1824,7 +1825,7 @@ def open_event_wizard(app):
         bg=theme.GREEN_BG_DIM,
         fg=theme.GREEN_DIM,
         relief="flat",
-        font=("Helvetica", 10, "bold"),
+        font=(theme.UI_FONT, 10, "bold"),
         padx=14,
         pady=4,
         cursor="arrow",
@@ -1983,7 +1984,7 @@ def open_event_wizard(app):
             text=f"  {text}",
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8, "bold"),
+            font=(theme.UI_FONT, 8, "bold"),
             pady=3,
         ).pack(fill="x")
 
@@ -1993,7 +1994,7 @@ def open_event_wizard(app):
             text=text,
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 7, "italic"),
+            font=(theme.UI_FONT, 7, "italic"),
             anchor="w",
             padx=10,
         ).pack(fill="x")
@@ -2005,7 +2006,7 @@ def open_event_wizard(app):
                 text=label,
                 bg=theme.BG_PANEL,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 8),
+                font=(theme.UI_FONT, 8),
                 anchor="w",
             ).pack(fill="x", padx=8, pady=(3, 0))
         sv = tk.StringVar(value=default)
@@ -2015,7 +2016,7 @@ def open_event_wizard(app):
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             insertbackground=theme.BLUE,
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER,
@@ -2030,7 +2031,7 @@ def open_event_wizard(app):
                 text=label,
                 bg=theme.BG_PANEL,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 8),
+                font=(theme.UI_FONT, 8),
                 anchor="w",
             ).pack(fill="x", padx=8, pady=(3, 0))
         t = tk.Text(
@@ -2038,7 +2039,7 @@ def open_event_wizard(app):
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             insertbackground=theme.BLUE,
-            font=("Courier", 9),
+            font=(theme.MONO_FONT, 9),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER,
@@ -2067,7 +2068,7 @@ def open_event_wizard(app):
             fg=theme.TEXT,
             selectcolor=theme.BG_DARK,
             activebackground=theme.BG_PANEL,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             command=_on_type_change,
         ).pack(side="left", padx=8)
     v_etype.trace_add(
@@ -2098,7 +2099,7 @@ def open_event_wizard(app):
         text=tr("event.field.gfx_key", "GFX key:"),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8),
+        font=(theme.UI_FONT, 8),
     ).pack(side="left")
     v_picture = tk.StringVar(value="GFX_report_event_generic_handshake")
     tk.Entry(
@@ -2107,7 +2108,7 @@ def open_event_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         insertbackground=theme.BLUE,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         relief="flat",
         highlightthickness=1,
         highlightbackground=theme.BORDER,
@@ -2119,7 +2120,7 @@ def open_event_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT_DIM,
         relief="flat",
-        font=("Helvetica", 8),
+        font=(theme.UI_FONT, 8),
         cursor="hand2",
         padx=6,
     ).pack(side="right")
@@ -2149,7 +2150,7 @@ def open_event_wizard(app):
             fg=theme.TEXT_DIM,
             selectcolor=theme.BG_DARK,
             activebackground=theme.BG_PANEL,
-            font=("Helvetica", 8),
+            font=(theme.UI_FONT, 8),
             cursor="hand2",
         ).pack(anchor="w")
         v.trace_add("write", _schedule_preview)
@@ -2169,7 +2170,7 @@ def open_event_wizard(app):
         text=tr("event.field.days", "days:"),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8),
+        font=(theme.UI_FONT, 8),
         width=7,
     ).pack(side="left")
     v_mtth_d = tk.StringVar()
@@ -2179,7 +2180,7 @@ def open_event_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         insertbackground=theme.BLUE,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         relief="flat",
         highlightthickness=1,
         highlightbackground=theme.BORDER,
@@ -2190,7 +2191,7 @@ def open_event_wizard(app):
         text=tr("event.field.months", "months:"),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8),
+        font=(theme.UI_FONT, 8),
         width=8,
     ).pack(side="left")
     v_mtth_m = tk.StringVar()
@@ -2200,7 +2201,7 @@ def open_event_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         insertbackground=theme.BLUE,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         relief="flat",
         highlightthickness=1,
         highlightbackground=theme.BORDER,
@@ -2224,7 +2225,7 @@ def open_event_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.BLUE,
         relief="flat",
-        font=("Helvetica", 8),
+        font=(theme.UI_FONT, 8),
         cursor="hand2",
         padx=6,
         pady=1,
@@ -2240,7 +2241,7 @@ def open_event_wizard(app):
         text=tr("event.section.immediate_effects", "IMMEDIATE EFFECTS  (optional)"),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8, "bold"),
+        font=(theme.UI_FONT, 8, "bold"),
     ).pack(side="left")
     tk.Button(
         imm_hdr,
@@ -2248,7 +2249,7 @@ def open_event_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.BLUE,
         relief="flat",
-        font=("Helvetica", 8),
+        font=(theme.UI_FONT, 8),
         cursor="hand2",
         padx=6,
         pady=1,
@@ -2267,7 +2268,7 @@ def open_event_wizard(app):
         text=tr("event.section.options", "OPTIONS"),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8, "bold"),
+        font=(theme.UI_FONT, 8, "bold"),
     ).pack(side="left")
     tk.Button(
         opt_hdr,
@@ -2276,7 +2277,7 @@ def open_event_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.GREEN,
         relief="flat",
-        font=("Helvetica", 8),
+        font=(theme.UI_FONT, 8),
         cursor="hand2",
         padx=6,
         pady=2,
@@ -2294,7 +2295,7 @@ def open_event_wizard(app):
         command=_apply_event,
         bg=theme.BG_CARD,
         fg=theme.GREEN,
-        font=("Helvetica", 10, "bold"),
+        font=(theme.UI_FONT, 10, "bold"),
         relief="flat",
         pady=5,
         cursor="hand2",

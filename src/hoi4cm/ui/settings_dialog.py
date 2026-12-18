@@ -14,6 +14,7 @@ from hoi4cm.core.i18n import I18N_LANGS, get_language, set_language, tr
 from hoi4cm.core.paths import default_hoi4_mod_dir
 from hoi4cm.focus_tree.loc import LOC_LANGUAGE_NAMES
 from hoi4cm.ui import theme
+from hoi4cm.ui.chrome_style import ThemedScrollbar
 
 # Built-in vanilla HOI4 tag names, used as the "Load Vanilla HOI4 Tags" quick-fill.
 VANILLA_COUNTRY_TAGS = {
@@ -161,7 +162,7 @@ def open_settings(app):
         text=tr("settings.title", "Settings"),
         bg=theme.BG_DARK,
         fg=theme.TEXT,
-        font=("Helvetica", 14, "bold"),
+        font=(theme.UI_FONT, 14, "bold"),
         pady=10,
     ).pack(side="left", padx=16)
     tk.Button(
@@ -188,7 +189,7 @@ def open_settings(app):
     content = tk.Frame(body, bg=theme.BG_PANEL)
     content.pack(side="left", fill="both", expand=True)
     sc = tk.Canvas(content, bg=theme.BG_PANEL, highlightthickness=0)
-    sb = tk.Scrollbar(content, orient="vertical", command=sc.yview)
+    sb = ThemedScrollbar(content, orient="vertical", command=sc.yview)
     frm = tk.Frame(sc, bg=theme.BG_PANEL)
     sc.create_window((0, 0), window=frm, anchor="nw")
     sc.configure(yscrollcommand=sb.set)
@@ -212,7 +213,7 @@ def open_settings(app):
             text=text,
             bg=theme.BG_PANEL,
             fg=theme.TEXT,
-            font=("Helvetica", 9, "bold"),
+            font=(theme.UI_FONT, 9, "bold"),
             anchor="w",
             padx=10,
             pady=3,
@@ -227,7 +228,7 @@ def open_settings(app):
             text=text,
             bg=theme.BG_PANEL,
             fg=fg,
-            font=("Helvetica", 8),
+            font=(theme.UI_FONT, 8),
             anchor="w",
             padx=14,
         ).pack(fill="x")
@@ -240,7 +241,7 @@ def open_settings(app):
             text=label,
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             width=18,
             anchor="w",
         ).pack(side="left")
@@ -251,7 +252,7 @@ def open_settings(app):
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             insertbackground=theme.BLUE,
-            font=("Courier", 9),
+            font=(theme.MONO_FONT, 9),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
@@ -286,7 +287,7 @@ def open_settings(app):
             bg=theme.BG_CARD,
             fg=theme.TEXT_DIM,
             relief="flat",
-            font=("Helvetica", 8),
+            font=(theme.UI_FONT, 8),
             padx=8,
             pady=2,
             cursor="hand2",
@@ -327,7 +328,7 @@ def open_settings(app):
             activeforeground=theme.TEXT,
             highlightcolor=theme.BLUE,
             anchor="w",
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
         ).pack(side="left")
         swatch_row = tk.Frame(row, bg=theme.BG_PANEL)
         swatch_row.pack(side="right")
@@ -362,7 +363,7 @@ def open_settings(app):
         text=tr("settings.language.label", "UI language:"),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         width=18,
         anchor="w",
     ).pack(side="left")
@@ -380,7 +381,7 @@ def open_settings(app):
         text=I18N_LANGS.get(lang_var.get(), ""),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8),
+        font=(theme.UI_FONT, 8),
         padx=8,
     )
     lang_name.pack(side="left")
@@ -409,7 +410,7 @@ def open_settings(app):
         text=tr("settings.loc_language.label", "HOI4 localisation:"),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         width=18,
         anchor="w",
     ).pack(side="left")
@@ -427,7 +428,7 @@ def open_settings(app):
         text=LOC_LANGUAGE_NAMES.get(loc_lang_var.get(), ""),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8),
+        font=(theme.UI_FONT, 8),
         padx=8,
     )
     loc_lang_name.pack(side="left")
@@ -513,7 +514,7 @@ def open_settings(app):
         bg=theme.PURPLE_BG,
         fg=theme.PURPLE,
         relief="flat",
-        font=("Helvetica", 9, "bold"),
+        font=(theme.UI_FONT, 9, "bold"),
         padx=12,
         pady=4,
         cursor="hand2",
@@ -525,7 +526,7 @@ def open_settings(app):
         bg=theme.GREEN_BG_DIM,
         fg=theme.GREEN_LIGHT,
         relief="flat",
-        font=("Helvetica", 9, "bold"),
+        font=(theme.UI_FONT, 9, "bold"),
         padx=12,
         pady=4,
         cursor="hand2",
@@ -535,7 +536,7 @@ def open_settings(app):
         text="",
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8),
+        font=(theme.UI_FONT, 8),
         anchor="w",
         padx=14,
     )
@@ -564,7 +565,7 @@ def open_settings(app):
         text=tr("settings.mod_folder", "Mod folder:"),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         width=14,
         anchor="w",
     ).pack(side="left")
@@ -575,7 +576,7 @@ def open_settings(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         insertbackground=theme.BLUE,
-        font=("Courier", 9),
+        font=(theme.MONO_FONT, 9),
         relief="flat",
         highlightthickness=1,
         highlightbackground=theme.BORDER_G,
@@ -612,7 +613,7 @@ def open_settings(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         relief="flat",
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         padx=10,
         pady=3,
         cursor="hand2",
@@ -624,7 +625,7 @@ def open_settings(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT_DIM,
         relief="flat",
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         padx=10,
         pady=3,
         cursor="hand2",
@@ -666,7 +667,7 @@ def open_settings(app):
         text=tr("settings.presets", "Presets:"),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8),
+        font=(theme.UI_FONT, 8),
     ).pack(side="left", padx=(0, 8))
 
     for pname, pg, pi in GFX_PATH_PRESETS:
@@ -691,7 +692,7 @@ def open_settings(app):
             bg=theme.BG_CARD,
             fg=theme.TEXT_DIM,
             relief="flat",
-            font=("Helvetica", 8),
+            font=(theme.UI_FONT, 8),
             padx=8,
             pady=3,
             cursor="hand2",
@@ -747,7 +748,7 @@ def open_settings(app):
         text=tr("settings.active_profile", "Active profile:"),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         width=16,
         anchor="w",
     ).pack(side="left")
@@ -757,7 +758,7 @@ def open_settings(app):
         textvariable=_prof_var,
         state="readonly",
         width=22,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
     )
     _prof_cb.pack(side="left", padx=4)
 
@@ -802,14 +803,14 @@ def open_settings(app):
                 text=badge,
                 bg=theme.BG_CARD,
                 fg=theme.GREEN_LIGHT if is_active else theme.TEXT_DIM,
-                font=("Helvetica", 8, "bold"),
+                font=(theme.UI_FONT, 8, "bold"),
             ).pack(side="left")
             tk.Label(
                 row,
                 text=f"{pname}",
                 bg=theme.BG_CARD,
                 fg=theme.TEXT,
-                font=("Helvetica", 9, "bold"),
+                font=(theme.UI_FONT, 9, "bold"),
                 width=18,
                 anchor="w",
             ).pack(side="left")
@@ -825,7 +826,7 @@ def open_settings(app):
                 ),
                 bg=theme.BG_CARD,
                 fg=theme.TEXT_DIM,
-                font=("Courier", 8),
+                font=(theme.UI_FONT, 8),
             ).pack(side="left", padx=8)
             if pname != "vanilla":
                 tk.Button(
@@ -835,7 +836,7 @@ def open_settings(app):
                     bg=theme.BG_CARD,
                     fg=theme.RED,
                     relief="flat",
-                    font=("Helvetica", 9),
+                    font=(theme.UI_FONT, 9),
                     cursor="hand2",
                     padx=4,
                 ).pack(side="right")
@@ -875,7 +876,7 @@ def open_settings(app):
     np_nh = tk.StringVar(value="330")
 
     def _lbl_s(parent, text, w=None):
-        kw = {"bg": theme.BG_PANEL, "fg": theme.TEXT_DIM, "font": ("Helvetica", 8)}
+        kw = {"bg": theme.BG_PANEL, "fg": theme.TEXT_DIM, "font": (theme.UI_FONT, 8)}
         if w:
             kw["width"] = w
         tk.Label(parent, text=text, **kw).pack(side="left", padx=2)
@@ -890,7 +891,7 @@ def open_settings(app):
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             width=width,
         ).pack(side="left", padx=2)
 
@@ -946,7 +947,7 @@ def open_settings(app):
         bg=theme.BG_CARD,
         fg=theme.GREEN_LIGHT,
         relief="flat",
-        font=("Helvetica", 9, "bold"),
+        font=(theme.UI_FONT, 9, "bold"),
         padx=12,
         pady=4,
         cursor="hand2",
@@ -979,7 +980,7 @@ def open_settings(app):
                 text=tr("settings.none_added", "  None added."),
                 bg=theme.BG_PANEL,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 9, "italic"),
+                font=(theme.UI_FONT, 9, "italic"),
             ).pack(anchor="w")
             return
         for i, d in enumerate(list(app.app_config.custom_gfx_dirs)):
@@ -995,7 +996,7 @@ def open_settings(app):
                 text=d,
                 bg=theme.BG_CARD,
                 fg=theme.TEXT,
-                font=("Courier", 8),
+                font=(theme.UI_FONT, 8),
                 anchor="w",
                 padx=6,
             ).pack(side="left", fill="x", expand=True)
@@ -1033,7 +1034,7 @@ def open_settings(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         relief="flat",
-        font=("Helvetica", 9, "bold"),
+        font=(theme.UI_FONT, 9, "bold"),
         padx=12,
         pady=4,
         cursor="hand2",
@@ -1056,12 +1057,12 @@ def open_settings(app):
     )
     log_box_frame.pack(fill="x", padx=10, pady=4)
 
-    log_sb = tk.Scrollbar(log_box_frame, orient="vertical")
+    log_sb = ThemedScrollbar(log_box_frame, orient="vertical")
     log_txt = tk.Text(
         log_box_frame,
         bg=theme.BG_DARK,
         fg=theme.TEXT_SOFT,
-        font=("Courier", 8),
+        font=(theme.MONO_FONT, 8),
         relief="flat",
         wrap="none",
         height=10,
@@ -1115,7 +1116,7 @@ def open_settings(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         relief="flat",
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         padx=10,
         pady=3,
         cursor="hand2",
@@ -1127,7 +1128,7 @@ def open_settings(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         relief="flat",
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         padx=10,
         pady=3,
         cursor="hand2",
@@ -1148,7 +1149,7 @@ def open_settings(app):
         bg=theme.RED_BG,
         fg=theme.RED_LIGHT,
         relief="flat",
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         padx=10,
         pady=3,
         cursor="hand2",
@@ -1191,7 +1192,7 @@ def open_settings(app):
                 ),
                 bg=theme.BG_PANEL,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 8, "italic"),
+                font=(theme.UI_FONT, 8, "italic"),
             ).pack(anchor="w")
         else:
             hdr = tk.Frame(tag_table, bg=theme.BG_DARK)
@@ -1207,7 +1208,7 @@ def open_settings(app):
                     text=txt,
                     bg=theme.BG_DARK,
                     fg=theme.TEXT_DIM,
-                    font=("Courier", 8, "bold"),
+                    font=(theme.UI_FONT, 8, "bold"),
                     width=w,
                     anchor="w",
                 ).pack(side="left", padx=2)
@@ -1229,7 +1230,7 @@ def open_settings(app):
                     bg=theme.BG_CARD,
                     fg=theme.GOLD,
                     insertbackground=theme.GOLD,
-                    font=("Courier", 9, "bold"),
+                    font=(theme.MONO_FONT, 9, "bold"),
                     relief="flat",
                     width=6,
                     highlightthickness=0,
@@ -1240,7 +1241,7 @@ def open_settings(app):
                     text="→",
                     bg=theme.BG_CARD,
                     fg=theme.TEXT_DIM,
-                    font=("Helvetica", 9),
+                    font=(theme.UI_FONT, 9),
                 ).pack(side="left")
                 ne = tk.Entry(
                     row,
@@ -1248,7 +1249,7 @@ def open_settings(app):
                     bg=theme.BG_CARD,
                     fg=theme.TEXT,
                     insertbackground=theme.TEXT,
-                    font=("Helvetica", 9),
+                    font=(theme.UI_FONT, 9),
                     relief="flat",
                     width=24,
                     highlightthickness=0,
@@ -1281,7 +1282,7 @@ def open_settings(app):
                     bg=theme.BG_CARD,
                     fg=theme.RED,
                     relief="flat",
-                    font=("Helvetica", 9),
+                    font=(theme.UI_FONT, 9),
                     cursor="hand2",
                     padx=4,
                 ).pack(side="right")
@@ -1298,7 +1299,7 @@ def open_settings(app):
         text=tr("settings.tag", "TAG:"),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
     ).pack(side="left")
     tk.Entry(
         add_tag_row,
@@ -1306,7 +1307,7 @@ def open_settings(app):
         bg=theme.BG_CARD,
         fg=theme.GOLD,
         insertbackground=theme.GOLD,
-        font=("Courier", 9, "bold"),
+        font=(theme.MONO_FONT, 9, "bold"),
         relief="flat",
         width=7,
         highlightthickness=1,
@@ -1317,7 +1318,7 @@ def open_settings(app):
         text=tr("settings.name", "Name:"),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
     ).pack(side="left")
     tk.Entry(
         add_tag_row,
@@ -1325,7 +1326,7 @@ def open_settings(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         insertbackground=theme.TEXT,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         relief="flat",
         width=22,
         highlightthickness=1,
@@ -1355,7 +1356,7 @@ def open_settings(app):
         bg=theme.BG_CARD,
         fg=theme.GREEN,
         relief="flat",
-        font=("Helvetica", 9, "bold"),
+        font=(theme.UI_FONT, 9, "bold"),
         padx=10,
         pady=3,
         cursor="hand2",
@@ -1387,7 +1388,7 @@ def open_settings(app):
         bg=theme.GREEN_BG_DIM,
         fg=theme.GREEN_LIGHT,
         relief="flat",
-        font=("Helvetica", 9, "bold"),
+        font=(theme.UI_FONT, 9, "bold"),
         padx=12,
         pady=4,
         cursor="hand2",
@@ -1403,7 +1404,7 @@ def open_settings(app):
         bg=theme.RED_BG,
         fg=theme.RED,
         relief="flat",
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         padx=12,
         pady=4,
         cursor="hand2",
@@ -1480,7 +1481,7 @@ def open_settings(app):
             fg=theme.TEXT,
             selectcolor=theme.BG_CARD,
             activebackground=theme.BG_PANEL,
-            font=("Courier", 9),
+            font=(theme.UI_FONT, 9),
             cursor="hand2",
             command=_on_tok_change,
         ).pack(side="left")
@@ -1489,7 +1490,7 @@ def open_settings(app):
             text=f"  — {hint}",
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8),
+            font=(theme.UI_FONT, 8),
         ).pack(side="left")
 
     # Live preview
@@ -1502,14 +1503,14 @@ def open_settings(app):
         text=tr("settings.preview_token_parsing", "  Preview token parsing:"),
         bg=theme.BG_CARD,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8),
+        font=(theme.UI_FONT, 8),
     ).pack(anchor="w", padx=6, pady=(4, 0))
     tok_prev_lbl = tk.Label(
         tok_prev,
         text="",
         bg=theme.BG_CARD,
         fg=theme.BLUE_PALE,
-        font=("Courier", 9),
+        font=(theme.UI_FONT, 9),
         anchor="w",
         padx=12,
         pady=4,
@@ -1529,7 +1530,7 @@ def open_settings(app):
         text=tr("settings.saved_to", "  Settings saved to:  {path}", path=CONFIG_PATH),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 7, "italic"),
+        font=(theme.UI_FONT, 7, "italic"),
         anchor="w",
         padx=10,
         pady=4,
@@ -1544,7 +1545,7 @@ def open_settings(app):
         bg=theme.GREEN_BG,
         fg=theme.GREEN_LIGHT,
         relief="flat",
-        font=("Helvetica", 10, "bold"),
+        font=(theme.UI_FONT, 10, "bold"),
         padx=16,
         pady=6,
         cursor="hand2",
@@ -1556,7 +1557,7 @@ def open_settings(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT_DIM,
         relief="flat",
-        font=("Helvetica", 10),
+        font=(theme.UI_FONT, 10),
         padx=16,
         pady=6,
         cursor="hand2",
@@ -1584,7 +1585,7 @@ def open_settings(app):
             padx=18,
             pady=6,
             cursor="hand2",
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
         ).pack(fill="x")
 
     def _wheel(event):

@@ -9,6 +9,7 @@ from math import ceil, floor
 from hoi4cm.core.image import PIL_OK
 from hoi4cm.mod.graphics_catalog import AssetRef, FileStamp
 from hoi4cm.ui import theme
+from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.image_broker import ImageBroker, ImageTransform
 from hoi4cm.ui.tasks import get_executor
 
@@ -114,7 +115,7 @@ class VirtualThumbnailGrid(tk.Frame):
         self._transform = ImageTransform(image_size, preserve_aspect=preserve_aspect)
 
         self.canvas = tk.Canvas(self, bg=background, highlightthickness=0)
-        scrollbar = tk.Scrollbar(self, orient="vertical", command=self._scrollbar)
+        scrollbar = ThemedScrollbar(self, orient="vertical", command=self._scrollbar)
         self.canvas.configure(yscrollcommand=self._set_scrollbar)
         scrollbar.pack(side="right", fill="y")
         self.canvas.pack(side="left", fill="both", expand=True)
@@ -218,7 +219,7 @@ class VirtualThumbnailGrid(tk.Frame):
             y + self.image_y,
             text="..." if PIL_OK else "?",
             fill=theme.TEXT_DIM,
-            font=("Helvetica", 14 if PIL_OK else 20),
+            font=(theme.UI_FONT, 14 if PIL_OK else 20),
             tags=("thumbnail", f"thumbnail-{index}"),
         )
         label = self.canvas.create_text(
@@ -226,7 +227,7 @@ class VirtualThumbnailGrid(tk.Frame):
             y + self.tile_height - 14,
             text=self._label_text(item),
             fill=theme.TEXT_DIM,
-            font=("Helvetica", 7),
+            font=(theme.UI_FONT, 7),
             width=self.tile_width - 8,
             tags=("thumbnail", f"thumbnail-{index}"),
         )

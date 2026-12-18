@@ -699,7 +699,7 @@ class CanvasMixin(_CanvasState):
             # Label every unit when zoomed in, every 2 when small
             interval = 1 if step >= 80 else 2
             fsz = max(7, min(10, int(step * 0.075)))
-            font = ("Courier", fsz, "bold")
+            font = (theme.MONO_FONT, fsz, "bold")
 
             # ── X axis labels (top row) ──────────────────────────
             world_left = -self.offset[0] / stepx
@@ -770,7 +770,7 @@ class CanvasMixin(_CanvasState):
                 oy - ms - 3,
                 text="(0,0)",
                 fill=theme.RULER_ORIGIN,
-                font=("Courier", 8, "bold"),
+                font=(theme.MONO_FONT, 8, "bold"),
                 anchor="sw",
             )
 
@@ -1140,7 +1140,7 @@ class CanvasMixin(_CanvasState):
                 0,
                 0,
                 text=label_text,
-                font=("Helvetica", lbl_size),
+                font=(theme.UI_FONT, lbl_size),
                 fill=theme.TEXT,
                 anchor="n",
                 tags=("focus", "focus_lbl", tag),
@@ -1149,7 +1149,7 @@ class CanvasMixin(_CanvasState):
                 0,
                 0,
                 text="",
-                font=("Helvetica", max(5, int(5 * z)), "bold"),
+                font=(theme.UI_FONT, max(5, int(5 * z)), "bold"),
                 fill=theme.SHADOW,
                 tags=("focus", tag),
             )
@@ -1157,7 +1157,7 @@ class CanvasMixin(_CanvasState):
                 0,
                 0,
                 text="",
-                font=("Helvetica", max(4, int(4 * z)), "bold"),
+                font=(theme.UI_FONT, max(4, int(4 * z)), "bold"),
                 fill=theme.CYAN,
                 tags=("focus", tag),
             )
@@ -1318,7 +1318,7 @@ class CanvasMixin(_CanvasState):
         cv.itemconfig(
             lbl,
             text=label_text,
-            font=("Helvetica", lbl_size),
+            font=(theme.UI_FONT, lbl_size),
             fill=theme.TEXT,
             width=0,
             anchor="n",
@@ -1329,7 +1329,7 @@ class CanvasMixin(_CanvasState):
             cv.itemconfig(
                 badge,
                 text=badge_txt,
-                font=("Helvetica", badge_sz, "bold"),
+                font=(theme.UI_FONT, badge_sz, "bold"),
                 fill=tree_col,
                 state="normal",
             )
@@ -1342,7 +1342,7 @@ class CanvasMixin(_CanvasState):
             cv.itemconfig(
                 off_ind,
                 text="⊕",
-                font=("Helvetica", off_sz, "bold"),
+                font=(theme.UI_FONT, off_sz, "bold"),
                 fill=theme.CYAN,
                 state="normal",
             )
@@ -1664,7 +1664,7 @@ class CanvasMixin(_CanvasState):
                     text=label,
                     fill=color,
                     anchor="sw",
-                    font=("Helvetica", 8),
+                    font=(theme.UI_FONT, 8),
                     state="normal",
                 )
             else:
@@ -1674,7 +1674,7 @@ class CanvasMixin(_CanvasState):
                     text=label,
                     fill=color,
                     anchor="sw",
-                    font=("Helvetica", 8),
+                    font=(theme.UI_FONT, 8),
                     tags="legend",
                 )
                 pool.append(item)
@@ -1734,7 +1734,7 @@ class CanvasMixin(_CanvasState):
                 text=label,
                 fill=color,
                 anchor="center",
-                font=("Helvetica", font_sz, "bold"),
+                font=(theme.UI_FONT, font_sz, "bold"),
                 width=max(60, int(h * 1.8)),
                 tags="cfp_marker",
             )
@@ -1797,7 +1797,7 @@ class CanvasMixin(_CanvasState):
                     text="×",
                     bg=theme.BG_DEEP,
                     fg=theme.TEXT_DIM,
-                    font=("Helvetica", 9, "bold"),
+                    font=(theme.UI_FONT, 9, "bold"),
                     cursor="hand2",
                 )
                 close_lbl.place(relx=1.0, rely=0, anchor="ne", x=-2, y=2)
@@ -2054,7 +2054,7 @@ class CanvasMixin(_CanvasState):
             text=tr("canvas.minimap_label", "M — minimap"),
             fill=theme.BORDER,
             anchor="sw",
-            font=("Helvetica", 7),
+            font=(theme.UI_FONT, 7),
             tags="mm_overlay",
         )
 

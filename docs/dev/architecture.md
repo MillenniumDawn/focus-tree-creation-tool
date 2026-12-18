@@ -601,15 +601,16 @@ real block declarations (comments and quoted strings are ignored) so utility fil
 are excluded. It does not parse or build any focus. The entries
 are source filenames,
 not guessed country ownership or parsed tree IDs. Enter/double-click delegates to
-`App._import_txt(path=...)` with the same draft/save/discard guards as File > Import.
+`App._import_txt(path=...)` with the same draft/save/discard guards as Import > Focus Tree (.txt).
 Loaded main/shared/joint source paths are excluded from the unopened list. A
 persistent New Focus Tree button uses the existing setup dialog after flushing
 pending edits. The inventory is cached with other mod source discovery.
 
 Validation table styling is local to Val.Treeview in
 `editor_chrome.configure_validation_style`. Its table area and heading border
-avoid native white fills without calling `theme_use`, which would invalidate the
-project explorer's styles elsewhere in the same Tk interpreter.
+avoid native white fills. The one `theme_use` call is in
+`chrome_style.install`, before any style is configured: a later call would drop
+the project explorer's styles elsewhere in the same Tk interpreter.
 
 ## Color themes
 
@@ -631,6 +632,19 @@ decision previews use fixed `GAME_*` constants, which no preset may reuse, so
 the recolor pass leaves them alone. `App._set_theme` runs the switch, saves
 `AppConfig.ui_theme`, and redraws the canvas. The saved theme is applied before
 the splash and before `App` builds any widget.
+
+`ui/chrome_style.py` polishes Tk's classic widgets once, for the whole app.
+`install()` runs first in `App._build_ui`: it switches ttk to `clam` (the only
+built-in theme that honours field and arrow colors) before any other style is
+configured, styles comboboxes and scrollbars, and binds `<Map>` on Button,
+Radiobutton, Checkbutton, Entry, Spinbox and Listbox. On first map a widget's
+unfocused ring takes its parent's background, so the platform's light default
+no longer draws a pale box on dark panels, and radio and check buttons switch
+to antialiased indicator images in theme colors. `refresh()` redraws those
+images after a theme switch. `tk.Scrollbar` is native on Windows and ignores
+colors, so code builds `ThemedScrollbar` instead; `tests/test_chrome_style.py`
+fails on a new `tk.Scrollbar(` and on font family literals, which come from
+`theme.UI_FONT` and `theme.MONO_FONT`.
 
 The Settings page (`settings_dialog.open_settings`) is a frame placed over the
 canvas host, not a Toplevel. `EditorChrome.navigate` opens it for "Settings" and

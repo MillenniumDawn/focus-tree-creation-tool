@@ -11,6 +11,7 @@ from collections.abc import Callable
 from typing import Any
 
 from hoi4cm.ui import theme
+from hoi4cm.ui.chrome_style import ThemedScrollbar
 
 
 class UnderlinedTabButton(tk.Button):
@@ -196,7 +197,7 @@ class ScrollableDropdown(tk.Frame):
         bg=None,
         fg=None,
         activebg=None,
-        font=("Helvetica", 9),
+        font=None,
     ):
         super().__init__(master)
         self._items = list(items or [])
@@ -206,6 +207,7 @@ class ScrollableDropdown(tk.Frame):
         self._bg = bg
         self._fg = fg
         self._activebg = activebg
+        font = font or (theme.UI_FONT, 9)
         self._font = font
         self._popup: tk.Toplevel | None = None
         self._lb: tk.Listbox | None = None
@@ -287,7 +289,7 @@ class ScrollableDropdown(tk.Frame):
             exportselection=False,
             width=self._width,
         )
-        sb = tk.Scrollbar(pop, orient="vertical", command=lb.yview)
+        sb = ThemedScrollbar(pop, orient="vertical", command=lb.yview)
         lb.configure(yscrollcommand=sb.set)
         for _v, label in self._items:
             lb.insert("end", label)
@@ -435,7 +437,7 @@ class Tooltip:
             text=self.text,
             bg=theme.BG_PANEL,
             fg=theme.TEXT_SOFT,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             padx=10,
             pady=5,
             justify="left",

@@ -90,11 +90,12 @@ TUTORIAL_STEPS = (
         "Use a wizard for related content",
         "tutorial.step.wizards.body",
         (
-            "The Tools menu contains guided builders for national spirits, dynamic "
-            "modifiers, decisions, and events. Each wizard previews its generated HOI4 "
-            "script and can connect that content to your focus effects."
+            "The Tools section of the File menu contains guided builders for "
+            "national spirits, dynamic modifiers, decisions, and events. Each wizard "
+            "previews its generated HOI4 script and can connect that content to your "
+            "focus effects."
         ),
-        menu_key="tools",
+        menu_key="file",
         menu_item_keys=(
             "national_spirit_builder",
             "dynamic_modifier",
@@ -111,7 +112,7 @@ TUTORIAL_STEPS = (
             "effects, and invalid GFX references, then correct every reported problem "
             "before writing files into a mod."
         ),
-        menu_key="tools",
+        menu_key="file",
         menu_item_keys=("validate_tree",),
     ),
     TutorialStep(
@@ -329,7 +330,7 @@ class TutorialController:
             textvariable=self._progress_var,
             bg=theme.BG_PANEL,
             fg=theme.YELLOW,
-            font=("Helvetica", 8, "bold"),
+            font=(theme.UI_FONT, 8, "bold"),
             anchor="w",
         ).pack(fill="x", padx=18, pady=(16, 4))
         tk.Label(
@@ -337,7 +338,7 @@ class TutorialController:
             textvariable=self._title_var,
             bg=theme.BG_PANEL,
             fg=theme.TEXT,
-            font=("Helvetica", 14, "bold"),
+            font=(theme.UI_FONT, 14, "bold"),
             anchor="w",
         ).pack(fill="x", padx=18)
         tk.Label(
@@ -345,7 +346,7 @@ class TutorialController:
             textvariable=self._body_var,
             bg=theme.BG_PANEL,
             fg=theme.TEXT,
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
             justify="left",
             anchor="nw",
             wraplength=430,
@@ -360,7 +361,7 @@ class TutorialController:
             activebackground=theme.BG_PANEL,
             activeforeground=theme.TEXT,
             selectcolor=theme.BG_CARD,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             anchor="w",
         ).pack(fill="x", padx=15, pady=(0, 12))
 
@@ -381,7 +382,7 @@ class TutorialController:
                 padx=14,
                 pady=7,
                 cursor="hand2",
-                font=("Helvetica", 9, "bold"),
+                font=(theme.UI_FONT, 9, "bold"),
             )
             return button
 

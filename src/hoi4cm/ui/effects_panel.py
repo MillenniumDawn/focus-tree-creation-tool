@@ -17,6 +17,7 @@ from hoi4cm.core.undo import UndoStack
 from hoi4cm.mod.index import ModIndex
 from hoi4cm.models import Focus, FocusDocument
 from hoi4cm.ui import theme
+from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.widgets import grab_when_visible
 
 
@@ -230,7 +231,7 @@ class EffectsMixin:
             text=tr("focus.effects.added", "  ADDED EFFECTS"),
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8, "bold"),
+            font=(theme.UI_FONT, 8, "bold"),
             anchor="w",
             padx=10,
         ).pack(fill="x", pady=(6, 2))
@@ -281,7 +282,11 @@ class EffectsMixin:
         top = tk.Frame(win, bg=theme.BG_DARK)
         top.pack(fill="x", padx=12, pady=(12, 8))
         tk.Label(
-            top, text="🔍", bg=theme.BG_DARK, fg=theme.TEXT_DIM, font=("Helvetica", 12)
+            top,
+            text="🔍",
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
+            font=(theme.UI_FONT, 12),
         ).pack(side="left", padx=(0, 6))
         search_var = tk.StringVar()
         search = tk.Entry(
@@ -290,7 +295,7 @@ class EffectsMixin:
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             insertbackground=theme.BLUE,
-            font=("Helvetica", 11),
+            font=(theme.UI_FONT, 11),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
@@ -310,7 +315,7 @@ class EffectsMixin:
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
             width=18,
             activestyle="none",
             exportselection=False,
@@ -323,7 +328,7 @@ class EffectsMixin:
         card_wrap = tk.Frame(body, bg=theme.BG_DARK)
         card_wrap.pack(side="left", fill="both", expand=True, padx=(10, 0))
         card_cv = tk.Canvas(card_wrap, bg=theme.BG_PANEL, highlightthickness=0)
-        card_sb = tk.Scrollbar(card_wrap, orient="vertical", command=card_cv.yview)
+        card_sb = ThemedScrollbar(card_wrap, orient="vertical", command=card_cv.yview)
         card_holder = tk.Frame(card_cv, bg=theme.BG_PANEL)
         card_win = card_cv.create_window((0, 0), window=card_holder, anchor="nw")
         card_cv.configure(yscrollcommand=card_sb.set)
@@ -345,7 +350,7 @@ class EffectsMixin:
         foot = tk.Frame(win, bg=theme.BG_DARK)
         foot.pack(fill="x", padx=12, pady=12)
         status = tk.Label(
-            foot, text="", bg=theme.BG_DARK, fg=theme.TEXT_DIM, font=("Helvetica", 9)
+            foot, text="", bg=theme.BG_DARK, fg=theme.TEXT_DIM, font=(theme.UI_FONT, 9)
         )
         status.pack(side="left")
         self._eb_status = status
@@ -379,7 +384,7 @@ class EffectsMixin:
                     text=tr("focus.effects.none_found", "No effects found"),
                     bg=theme.BG_PANEL,
                     fg=theme.TEXT_DIM,
-                    font=("Helvetica", 10, "italic"),
+                    font=(theme.UI_FONT, 10, "italic"),
                     anchor="w",
                 ).pack(fill="x", padx=6, pady=8)
             elif total > CAP:
@@ -392,7 +397,7 @@ class EffectsMixin:
                     ),
                     bg=theme.BG_PANEL,
                     fg=theme.TEXT_DIM,
-                    font=("Helvetica", 9, "italic"),
+                    font=(theme.UI_FONT, 9, "italic"),
                     anchor="w",
                 ).pack(fill="x", padx=6, pady=(4, 8))
             card_cv.yview_moveto(0)
@@ -438,7 +443,7 @@ class EffectsMixin:
             text=defn["label"],
             bg=theme.BG_CARD,
             fg=theme.TEXT,
-            font=("Helvetica", 10, "bold"),
+            font=(theme.UI_FONT, 10, "bold"),
             anchor="w",
         )
         lbl_name.pack(side="left")
@@ -447,7 +452,7 @@ class EffectsMixin:
             text=defn.get("cat", ""),
             bg=theme.BG_CARD,
             fg=theme.BLUE,
-            font=("Helvetica", 7, "bold"),
+            font=(theme.UI_FONT, 7, "bold"),
             anchor="e",
         )
         lbl_cat.pack(side="right")
@@ -456,7 +461,7 @@ class EffectsMixin:
             text=key,
             bg=theme.BG_CARD,
             fg=theme.TEXT_DIM,
-            font=("Courier", 8),
+            font=(theme.UI_FONT, 8),
             anchor="w",
         )
         lbl_code.pack(fill="x", padx=8)
@@ -465,7 +470,7 @@ class EffectsMixin:
             text=self._effect_desc(defn),
             bg=theme.BG_CARD,
             fg=theme.TEXT_MUTED,
-            font=("Helvetica", 8),
+            font=(theme.UI_FONT, 8),
             anchor="w",
             justify="left",
             wraplength=380,
@@ -518,7 +523,7 @@ class EffectsMixin:
             text=defn.get("label", key),
             bg=theme.BG_DARK,
             fg=theme.TEXT,
-            font=("Helvetica", 12, "bold"),
+            font=(theme.UI_FONT, 12, "bold"),
             anchor="w",
         ).pack(fill="x", padx=14, pady=(12, 0))
         tk.Label(
@@ -526,7 +531,7 @@ class EffectsMixin:
             text=key,
             bg=theme.BG_DARK,
             fg=theme.TEXT_DIM,
-            font=("Courier", 8),
+            font=(theme.UI_FONT, 8),
             anchor="w",
         ).pack(fill="x", padx=14)
         note = defn.get("_note")
@@ -536,7 +541,7 @@ class EffectsMixin:
                 text=note,
                 bg=theme.BG_DARK,
                 fg=theme.TEXT_MUTED,
-                font=("Helvetica", 9),
+                font=(theme.UI_FONT, 9),
                 anchor="w",
                 justify="left",
                 wraplength=380,
@@ -554,7 +559,7 @@ class EffectsMixin:
                 text=fname,
                 bg=theme.BG_DARK,
                 fg=theme.TEXT,
-                font=("Helvetica", 9, "bold"),
+                font=(theme.UI_FONT, 9, "bold"),
                 anchor="w",
             ).pack(fill="x")
             if wtype.startswith("dropdown:"):
@@ -565,7 +570,7 @@ class EffectsMixin:
                     bg=theme.BG_CARD,
                     fg=theme.TEXT,
                     activebackground=theme.BG_HOVER,
-                    font=("Helvetica", 10),
+                    font=(theme.UI_FONT, 10),
                     relief="flat",
                     highlightthickness=1,
                     highlightbackground=theme.BORDER_G,
@@ -575,7 +580,7 @@ class EffectsMixin:
                     bg=theme.BG_CARD,
                     fg=theme.TEXT,
                     activebackground=theme.SEL_BG,
-                    font=("Helvetica", 10),
+                    font=(theme.UI_FONT, 10),
                 )
                 om.pack(fill="x", pady=(2, 0))
                 getters[fname] = var.get
@@ -587,7 +592,7 @@ class EffectsMixin:
                     bg=theme.BG_CARD,
                     fg=theme.TEXT,
                     insertbackground=theme.BLUE,
-                    font=("Helvetica", 10),
+                    font=(theme.UI_FONT, 10),
                     relief="flat",
                     highlightthickness=1,
                     highlightbackground=theme.BORDER_G,
@@ -600,7 +605,7 @@ class EffectsMixin:
                     text=hint,
                     bg=theme.BG_DARK,
                     fg=theme.TEXT_DIM,
-                    font=("Helvetica", 8, "italic"),
+                    font=(theme.UI_FONT, 8, "italic"),
                     anchor="w",
                     justify="left",
                     wraplength=380,
@@ -675,7 +680,7 @@ class EffectsMixin:
                 text=tr("common.none", "None"),
                 bg=theme.BG_PANEL,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 9, "italic"),
+                font=(theme.UI_FONT, 9, "italic"),
             ).pack(anchor="w")
             return
         for i, eff in enumerate(effects):
@@ -723,7 +728,7 @@ class EffectsMixin:
             text=str(i + 1),
             bg=hdr_bg,
             fg=theme.TEXT_DIM,
-            font=("Courier", 8, "bold"),
+            font=(theme.UI_FONT, 8, "bold"),
             padx=6,
         ).pack(side="left")
         tk.Label(
@@ -731,7 +736,7 @@ class EffectsMixin:
             text=label,
             bg=hdr_bg,
             fg=(theme.TEXT if known else theme.ORANGE),
-            font=("Helvetica", 9, "bold"),
+            font=(theme.UI_FONT, 9, "bold"),
             anchor="w",
         ).pack(side="left", fill="x", expand=True, pady=4)
         tk.Label(
@@ -739,7 +744,7 @@ class EffectsMixin:
             text=cat,
             bg=hdr_bg,
             fg=(theme.BLUE if known else theme.ORANGE),
-            font=("Helvetica", 7, "bold"),
+            font=(theme.UI_FONT, 7, "bold"),
             padx=6,
         ).pack(side="left")
         tk.Button(
@@ -773,7 +778,7 @@ class EffectsMixin:
                     bg=theme.BG_CARD,
                     fg=theme.TEXT_DIM,
                     insertbackground=theme.BLUE,
-                    font=("Courier", 9),
+                    font=(theme.MONO_FONT, 9),
                     relief="flat",
                     highlightthickness=1,
                     highlightbackground=theme.BORDER_G,
@@ -807,7 +812,7 @@ class EffectsMixin:
                 bg=theme.BG_CARD,
                 fg=(theme.TEXT_DIM if structured else theme.TEXT),
                 insertbackground=theme.BLUE,
-                font=("Helvetica", 10),
+                font=(theme.UI_FONT, 10),
                 relief="flat",
                 highlightthickness=1,
                 highlightbackground=theme.BORDER_G,
@@ -839,7 +844,7 @@ class EffectsMixin:
                     text=f"{fname}:",
                     bg=theme.BG_CARD,
                     fg=theme.TEXT_DIM,
-                    font=("Helvetica", 9),
+                    font=(theme.UI_FONT, 9),
                     width=10,
                     anchor="w",
                 ).pack(side="left")
@@ -849,7 +854,7 @@ class EffectsMixin:
                         bg=theme.BG_CARD,
                         fg=theme.TEXT,
                         insertbackground=theme.BLUE,
-                        font=("Courier", 10),
+                        font=(theme.MONO_FONT, 10),
                         relief="flat",
                         highlightthickness=1,
                         highlightbackground=theme.BORDER_G,
@@ -872,7 +877,7 @@ class EffectsMixin:
                         bg=theme.BG_CARD,
                         fg=theme.TEXT,
                         activebackground=theme.BORDER_G,
-                        font=("Helvetica", 9),
+                        font=(theme.UI_FONT, 9),
                         relief="flat",
                         highlightthickness=1,
                         highlightbackground=theme.BORDER_G,
@@ -882,7 +887,7 @@ class EffectsMixin:
                         bg=theme.BG_CARD,
                         fg=theme.TEXT,
                         activebackground=theme.BORDER_G,
-                        font=("Helvetica", 9),
+                        font=(theme.UI_FONT, 9),
                     )
                     om.pack(side="left", padx=2, fill="x", expand=True)
                     var.trace_add(
@@ -900,7 +905,7 @@ class EffectsMixin:
                         bg=theme.BG_CARD,
                         fg=theme.TEXT,
                         insertbackground=theme.BLUE,
-                        font=("Helvetica", 10),
+                        font=(theme.UI_FONT, 10),
                         relief="flat",
                         highlightthickness=1,
                         highlightbackground=theme.BORDER_G,
@@ -927,7 +932,7 @@ class EffectsMixin:
                         text="?",
                         bg=theme.BG_CARD,
                         fg=theme.TEXT_DIM,
-                        font=("Helvetica", 8),
+                        font=(theme.UI_FONT, 8),
                         cursor="question_arrow",
                     )
                     hl.pack(side="left", padx=2)
@@ -956,14 +961,14 @@ class EffectsMixin:
                     ),
                     bg=theme.BG_CARD,
                     fg=theme.TEXT_DIM,
-                    font=("Helvetica", 8, "italic"),
+                    font=(theme.UI_FONT, 8, "italic"),
                 ).pack(anchor="w", padx=6, pady=(2, 0))
                 raw_txt = tk.Text(
                     ef,
                     bg=theme.BG_DARK,
                     fg=theme.GREEN_PALE,
                     insertbackground=theme.BLUE,
-                    font=("Courier", 9),
+                    font=(theme.MONO_FONT, 9),
                     relief="flat",
                     highlightthickness=1,
                     highlightbackground=theme.ORANGE,
@@ -1000,7 +1005,7 @@ class EffectsMixin:
                 bg=theme.BG_CARD,
                 fg=theme.TEXT_DIM,
                 relief="flat",
-                font=("Helvetica", 8),
+                font=(theme.UI_FONT, 8),
                 cursor="hand2",
                 pady=1,
             ).pack(anchor="w", padx=6, pady=(0, 3))

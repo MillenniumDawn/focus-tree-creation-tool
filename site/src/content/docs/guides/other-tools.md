@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-Open each tool from the content sidebar or the **Tools** menu. Each one previews
+Open each tool from the content sidebar or the **Tools** section of the **File** menu. Each one previews
 the HOI4 script it will write, and most can link what you build to a focus
 effect.
 

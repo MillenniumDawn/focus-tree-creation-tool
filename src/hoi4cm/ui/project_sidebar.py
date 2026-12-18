@@ -89,7 +89,7 @@ class ProjectSidebar:
             text=tr("explorer.content", "CONTENT"),
             bg=theme.SIDEBAR_BG,
             fg=theme.SIDEBAR_MUTED,
-            font=("Segoe UI", 9, "bold"),
+            font=(theme.UI_FONT, 9, "bold"),
         ).pack(side="left")
         self.collapse_icon = sidebar_icon(app, "sidebar_collapse", 28, scale)
         self.expand_icon = sidebar_icon(app, "sidebar_expand", 28, scale)
@@ -104,31 +104,6 @@ class ProjectSidebar:
             highlightcolor=theme.BLUE,
         ).pack(side="right")
         chrome = app._editor_chrome
-        # A header button, not a nav row: another row would push the project
-        # explorer off a 768 px screen.
-        self.settings_icon = sidebar_icon(app, "nav_settings", 24, scale)
-        self.settings_button = tk.Button(
-            header,
-            image=self.settings_icon,
-            command=lambda: chrome.navigate("Settings"),
-            bg=theme.SIDEBAR_BG,
-            activebackground=theme.SIDEBAR_ACTIVE,
-            relief="flat",
-            bd=0,
-            takefocus=True,
-            highlightthickness=1,
-            highlightbackground=theme.SIDEBAR_BG,
-            highlightcolor=theme.BLUE,
-            cursor="hand2",
-        )
-        self.settings_button.pack(side="right", padx=(0, 6))
-        Tooltip(
-            self.settings_button,
-            tr(
-                "menu.settings.tip",
-                "Configure mod path, GFX directories, MD detection, and UI options.",
-            ),
-        )
         chrome.titles["Settings"] = tr("menu.settings", "Settings")
         self.accents = {}
         self.icons = []
@@ -196,7 +171,7 @@ class ProjectSidebar:
                 "nav_events",
                 "nav_ideas",
                 "nav_dynamic_modifiers",
-                "file_generic",
+                "nav_characters",
                 "nav_ideas",
             )[index]
             icon = sidebar_icon(app, icon_name, 36, scale)
@@ -214,7 +189,7 @@ class ProjectSidebar:
                 fg=theme.TEXT,
                 activebackground=theme.SIDEBAR_ACTIVE,
                 activeforeground=theme.TEXT,
-                font=("Segoe UI", 11),
+                font=(theme.UI_FONT, 11),
                 relief="flat",
                 bd=0,
                 padx=16,
@@ -242,7 +217,7 @@ class ProjectSidebar:
             text=tr("explorer.project", "PROJECT"),
             bg=theme.SIDEBAR_BG,
             fg=theme.SIDEBAR_MUTED,
-            font=("Segoe UI", 10, "bold"),
+            font=(theme.UI_FONT, 10, "bold"),
         ).pack(side="left")
         refresh = tk.Button(
             project_header,
@@ -271,7 +246,7 @@ class ProjectSidebar:
             fg=theme.TEXT,
             insertbackground=theme.TEXT,
             relief="flat",
-            font=("Segoe UI", 10),
+            font=(theme.UI_FONT, 10),
             highlightthickness=1,
             highlightbackground=theme.SIDEBAR_DIVIDER,
             highlightcolor=theme.BLUE,
@@ -296,7 +271,7 @@ class ProjectSidebar:
             compound="left",
             bg=theme.SIDEBAR_BG,
             fg=theme.SIDEBAR_MUTED,
-            font=("Segoe UI", 10),
+            font=(theme.UI_FONT, 10),
             cursor="xterm",
         )
         self.search_hint.place(x=8, rely=0.5, anchor="w")
@@ -347,7 +322,7 @@ class ProjectSidebar:
             ),
             bg=theme.SIDEBAR_BG,
             fg=theme.SIDEBAR_MUTED,
-            font=("Segoe UI", 10),
+            font=(theme.UI_FONT, 10),
         ).pack(pady=12)
         tk.Button(
             self.empty,
@@ -417,7 +392,7 @@ class ProjectSidebar:
             fieldbackground=theme.SIDEBAR_BG,
             foreground=theme.TEXT,
             rowheight=int(34 * scale),
-            font=("Segoe UI", 10),
+            font=(theme.UI_FONT, 10),
             borderwidth=0,
             indent=int(18 * scale),
             indicatorsize=int(12 * scale),
@@ -518,7 +493,7 @@ class ProjectSidebar:
             self.panel,
             bg=theme.SIDEBAR_BG,
             fg=theme.SIDEBAR_MUTED,
-            font=("Segoe UI", 9),
+            font=(theme.UI_FONT, 9),
             anchor="w",
             justify="left",
             wraplength=int(240 * scale),
@@ -581,13 +556,15 @@ class ProjectSidebar:
             app._editor_chrome.navigation_buttons[label].config(
                 bg=theme.SIDEBAR_ACTIVE if active else theme.SIDEBAR_BG
             )
-        self.settings_button.config(
-            bg=(
-                theme.SIDEBAR_ACTIVE
-                if app._editor_chrome.active_content == "Settings"
-                else theme.SIDEBAR_BG
+        settings = getattr(app, "_settings_btn", None)
+        if settings is not None:
+            settings.config(
+                bg=(
+                    theme.SIDEBAR_ACTIVE
+                    if app._editor_chrome.active_content == "Settings"
+                    else theme.BG_DEEP
+                )
             )
-        )
 
     def _placeholders(self, prefix, text):
         return tuple(

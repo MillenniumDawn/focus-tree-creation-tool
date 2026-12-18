@@ -29,6 +29,7 @@ from hoi4cm.mod.discovery import script_paths
 from hoi4cm.mod.index import ModIndex
 from hoi4cm.ui import theme
 from hoi4cm.ui.canvas_renderer import FocusCanvasBundle
+from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.error_report import report_error
 from hoi4cm.ui.lifecycle import ApplicationLifecycle, TkOwner
 from hoi4cm.ui.sprite_images import SpriteImageCache
@@ -435,7 +436,7 @@ class ModLoadingMixin:
             text=tr("edit_targets.header", "  SET EDIT TARGETS"),
             bg=theme.BG_DARK,
             fg=theme.TEXT,
-            font=("Helvetica", 11, "bold"),
+            font=(theme.UI_FONT, 11, "bold"),
             pady=10,
             anchor="w",
         ).pack(fill="x")
@@ -449,7 +450,7 @@ class ModLoadingMixin:
             ),
             bg=theme.BG_DARK,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             justify="left",
             anchor="w",
         ).pack(fill="x", padx=10)
@@ -463,7 +464,7 @@ class ModLoadingMixin:
         # ── Scrollable body ────────────────────────────────────────────────
         _body_outer = tk.Frame(dlg, bg=theme.BG_DARK)
         _body_outer.pack(fill="both", expand=True)
-        _body_vsb = tk.Scrollbar(_body_outer, orient="vertical")
+        _body_vsb = ThemedScrollbar(_body_outer, orient="vertical")
         _body_vsb.pack(side="right", fill="y")
         _body_cv = tk.Canvas(
             _body_outer,
@@ -531,7 +532,7 @@ class ModLoadingMixin:
                 text=title,
                 bg=theme.BG_DARK,
                 fg=theme.TEXT,
-                font=("Helvetica", 9, "bold"),
+                font=(theme.UI_FONT, 9, "bold"),
                 anchor="w",
             ).pack(fill="x", pady=(10, 2))
             row = tk.Frame(parent, bg=theme.BG_DARK)
@@ -542,7 +543,7 @@ class ModLoadingMixin:
                 bg=theme.BG_CARD,
                 fg=theme.TEXT,
                 insertbackground=theme.BLUE,
-                font=("Courier", 9),
+                font=(theme.MONO_FONT, 9),
                 relief="flat",
                 highlightthickness=1,
                 highlightbackground=theme.BORDER_G,
@@ -566,7 +567,7 @@ class ModLoadingMixin:
                 bg=theme.BG_CARD,
                 fg=theme.TEXT_DIM,
                 relief="flat",
-                font=("Helvetica", 9),
+                font=(theme.UI_FONT, 9),
                 cursor="hand2",
                 padx=8,
                 pady=3,
@@ -580,7 +581,7 @@ class ModLoadingMixin:
                     ),
                     bg=theme.BG_DARK,
                     fg=theme.TEXT_DIM,
-                    font=("Helvetica", 8, "italic"),
+                    font=(theme.UI_FONT, 8, "italic"),
                     anchor="w",
                 ).pack(fill="x", pady=(4, 0))
                 lbf = tk.Frame(parent, bg=theme.BG_DARK)
@@ -591,7 +592,7 @@ class ModLoadingMixin:
                     fg=theme.TEXT_DIM,
                     selectbackground=theme.SEL_BG,
                     selectforeground=theme.TEXT,
-                    font=("Courier", 9),
+                    font=(theme.MONO_FONT, 9),
                     height=min(4, len(file_list)),
                     relief="flat",
                     bd=0,
@@ -599,7 +600,7 @@ class ModLoadingMixin:
                     highlightbackground=theme.BORDER_G,
                     activestyle="none",
                 )
-                sb = tk.Scrollbar(lbf, orient="vertical", command=lb.yview)
+                sb = ThemedScrollbar(lbf, orient="vertical", command=lb.yview)
                 lb.configure(yscrollcommand=sb.set)
                 sb.pack(side="right", fill="y")
                 lb.pack(side="left", fill="x", expand=True)
@@ -651,7 +652,7 @@ class ModLoadingMixin:
                 textvariable=hint_var,
                 bg=theme.BG_DARK,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 8, "italic"),
+                font=(theme.UI_FONT, 8, "italic"),
                 anchor="w",
             ).pack(fill="x")
 
@@ -783,7 +784,7 @@ class ModLoadingMixin:
             ),
             bg=theme.BG_DARK,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8, "italic"),
+            font=(theme.UI_FONT, 8, "italic"),
         ).pack(side="left")
 
         def _skip():
@@ -848,7 +849,7 @@ class ModLoadingMixin:
             bg=theme.BG_CARD,
             fg=theme.TEXT_DIM,
             relief="flat",
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
             cursor="hand2",
             padx=12,
             pady=5,
@@ -860,7 +861,7 @@ class ModLoadingMixin:
             bg=theme.GREEN_BG,
             fg=theme.GREEN_PALE,
             relief="flat",
-            font=("Helvetica", 10, "bold"),
+            font=(theme.UI_FONT, 10, "bold"),
             cursor="hand2",
             padx=16,
             pady=5,

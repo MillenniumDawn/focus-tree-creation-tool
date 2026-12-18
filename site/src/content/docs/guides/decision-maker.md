@@ -18,7 +18,7 @@ decisions.
 
 ## Opening it
 
-Choose **Decisions** in the content sidebar, or **Tools > Decision Maker**.
+Choose **Decisions** in the content sidebar, or **File > Decision Maker**.
 
 ## The tree panel (left)
 

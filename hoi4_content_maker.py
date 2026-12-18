@@ -137,6 +137,7 @@ from hoi4cm.ui import (  # noqa: E402
     ValidationController,
     _safe_after,
     build_canvas_toolbar,
+    chrome_style,
     grab_when_visible,
     invalidate_recovery,
     make_progress,
@@ -156,6 +157,7 @@ from hoi4cm.ui.checklist import (  # noqa: E402
     default_tree_type,
     is_loadable,
 )
+from hoi4cm.ui.chrome_style import ThemedScrollbar  # noqa: E402
 from hoi4cm.ui.editor_chrome import (  # noqa: E402
     EditorChrome,
     configure_validation_style,
@@ -699,7 +701,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             fg=fg or theme.TEXT,
             activebackground=theme.BORDER_G,
             activeforeground=theme.TEXT,
-            font=("Helvetica", font_size, "bold" if bold else "normal"),
+            font=(theme.UI_FONT, font_size, "bold" if bold else "normal"),
             relief="flat",
             padx=padx,
             pady=pady,
@@ -714,6 +716,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
     def _build_ui(self):
         """Orchestrate full UI construction."""
+        chrome_style.install(self)
         self._init_error_log()
         self._tree_id = tk.StringVar(value="TAG_focus_tree")
         # Continuous focus position widgets (values initialized in __init__)
@@ -777,6 +780,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self.bind("<Up>", _on_tree(lambda e: self._nudge_selection(0, -1)))
         self.bind("<Down>", _on_tree(lambda e: self._nudge_selection(0, 1)))
         self.bind("<F1>", lambda e: self._tutorial.start(manual=True))
+        self.bind("<Control-comma>", lambda e: self._open_settings())
         self.bind("<KeyPress-g>", _guard(self._toggle_grid))
         self.bind("<KeyPress-m>", _guard(self._toggle_minimap))
         self.bind("<KeyPress-f>", _guard(self._toggle_focus_list))
@@ -804,7 +808,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 text=text,
                 bg=theme.BG_DEEP,
                 fg=fg,
-                font=("Courier", 9),
+                font=(theme.UI_FONT, 9),
                 padx=10,
                 pady=3,
             )
@@ -820,7 +824,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text=tr("status.no_tree", "no tree"),
             bg=theme.BG_DEEP,
             fg=theme.YELLOW,
-            font=("Courier", 9),
+            font=(theme.UI_FONT, 9),
             padx=0,
         )
         self._sb_tree_val.pack(side="left")
@@ -838,7 +842,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text="HOI4 Content Maker  [Wiki Accurate v2]",
             bg=theme.BG_DEEP,
             fg=theme.TEXT_FAINT,
-            font=("Courier", 8),
+            font=(theme.UI_FONT, 8),
             padx=10,
         ).pack(side="right")
 
@@ -917,7 +921,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text=tr("error_log.header", "  !  Error Log"),
             bg=theme.BG_DEEP,
             fg=theme.RED_LIGHT,
-            font=("Courier", 12, "bold"),
+            font=(theme.UI_FONT, 12, "bold"),
         ).pack(side="left", padx=8)
         tk.Button(
             hdr,
@@ -925,7 +929,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             command=lambda: _clear(),
             bg=theme.RED_BG,
             fg=theme.RED_LIGHT,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             relief="flat",
             padx=8,
             pady=3,
@@ -937,7 +941,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             command=win.destroy,
             bg=theme.BG_DEEP,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
             relief="flat",
             cursor="hand2",
             padx=8,
@@ -953,7 +957,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             ),
             bg=theme.BG_DARK,
             fg=theme.GREEN,
-            font=("Courier", 11),
+            font=(theme.UI_FONT, 11),
             justify="left",
             anchor="nw",
         )
@@ -961,13 +965,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         # Scrollable log area
         frm = tk.Frame(win, bg=theme.BG_DARK)
         frm.pack(fill="both", expand=True)
-        sb = tk.Scrollbar(frm, orient="vertical")
+        sb = ThemedScrollbar(frm, orient="vertical")
         sb.pack(side="right", fill="y")
         txt = tk.Text(
             frm,
             bg=theme.BG_DARK,
             fg=theme.TEXT_SOFT,
-            font=("Courier", 9),
+            font=(theme.MONO_FONT, 9),
             relief="flat",
             yscrollcommand=sb.set,
             wrap="none",
@@ -1287,7 +1291,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 text=tr("common.none_parenthesized", "  (none)"),
                 bg=theme.BG_CARD,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 8, "italic"),
+                font=(theme.UI_FONT, 8, "italic"),
             ).pack(anchor="w", padx=2)
             return
         shown = refs[: self.TREE_META_REF_CAP]
@@ -1297,7 +1301,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 text=f"  {ref}",
                 bg=theme.BG_CARD,
                 fg=color,
-                font=("Courier", 8),
+                font=(theme.UI_FONT, 8),
                 anchor="w",
             ).pack(fill="x", padx=2, pady=1)
         hidden = len(refs) - len(shown)
@@ -1307,7 +1311,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 text=tr("sidebar.tree_refs_more", "  +{count} more", count=hidden),
                 bg=theme.BG_CARD,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 8, "italic"),
+                font=(theme.UI_FONT, 8, "italic"),
             ).pack(fill="x", padx=2, pady=1)
 
     # ── SIDEBAR ──────────────────────────────────────────────────
@@ -1322,7 +1326,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text=tr("sidebar.loaded_trees", "  LOADED TREES"),
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 7, "bold"),
+            font=(theme.UI_FONT, 7, "bold"),
             anchor="w",
         ).pack(fill="x", padx=4, pady=(3, 0))
         self._loaded_trees_empty = tk.Label(
@@ -1330,7 +1334,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text=tr("sidebar.no_extra_trees", "  No extra trees loaded"),
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8, "italic"),
+            font=(theme.UI_FONT, 8, "italic"),
             anchor="w",
         )
         # Fixed-height box (~3 rows before scrolling); wraps the pooled list
@@ -1357,7 +1361,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text=tr("sidebar.tree_references", "  TREE REFERENCES"),
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 7, "bold"),
+            font=(theme.UI_FONT, 7, "bold"),
             anchor="w",
         ).pack(fill="x", padx=4, pady=(3, 0))
         # Shared focuses row
@@ -1368,7 +1372,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text="shared_focus:",
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 7),
+            font=(theme.UI_FONT, 7),
             anchor="w",
             width=14,
         ).pack(side="left")
@@ -1387,7 +1391,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text="joint_focus:",
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 7),
+            font=(theme.UI_FONT, 7),
             anchor="w",
             width=14,
         ).pack(side="left")
@@ -1410,7 +1414,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text=tr("sidebar.focus_properties", "  FOCUS PROPERTIES"),
             bg=theme.BG_DARK,
             fg=theme.TEXT,
-            font=("Helvetica", 10, "bold"),
+            font=(theme.UI_FONT, 10, "bold"),
             anchor="w",
             pady=8,
         ).pack(side="left")
@@ -1419,7 +1423,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text="",
             bg=theme.BG_DARK,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8, "italic"),
+            font=(theme.UI_FONT, 8, "italic"),
             anchor="e",
             padx=6,
         )
@@ -1438,7 +1442,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             ),
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 10, "italic"),
+            font=(theme.UI_FONT, 10, "italic"),
             justify="left",
             anchor="nw",
         )
@@ -1494,7 +1498,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 text=tlabel,
                 bg=theme.BG_DARK,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 9, "bold"),
+                font=(theme.UI_FONT, 9, "bold"),
                 relief="flat",
                 activebackground=theme.BG_PANEL,
                 activeforeground=theme.BLUE,
@@ -1520,7 +1524,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
         def _make_scroll_panel(parent):
             cv = tk.Canvas(parent, bg=theme.BG_PANEL, highlightthickness=0)
-            scr = tk.Scrollbar(parent, orient="vertical", command=cv.yview)
+            scr = ThemedScrollbar(parent, orient="vertical", command=cv.yview)
             frm = tk.Frame(cv, bg=theme.BG_PANEL)
             win = cv.create_window((0, 0), window=frm, anchor="nw")
             cv.configure(yscrollcommand=scr.set)
@@ -1571,7 +1575,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text="X:",
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
             width=2,
         ).pack(side="left")
         self._fv_x = tk.StringVar(value="0")
@@ -1581,7 +1585,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             insertbackground=theme.BLUE,
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
@@ -1593,7 +1597,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text="Y:",
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
             width=2,
         ).pack(side="left")
         self._fv_y = tk.StringVar(value="0")
@@ -1603,7 +1607,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             insertbackground=theme.BLUE,
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
@@ -1615,7 +1619,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text=tr("focus.field.grid_hint", "(grid)"),
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8, "italic"),
+            font=(theme.UI_FONT, 8, "italic"),
         ).pack(side="left", padx=4)
 
         basic_form = self._sb_frm
@@ -1631,7 +1635,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text=tr("focus.offsets.title", "OFFSETS"),
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8, "bold"),
+            font=(theme.UI_FONT, 8, "bold"),
             anchor="w",
         ).pack(side="left")
         tk.Label(
@@ -1639,7 +1643,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text=tr("focus.offsets.hint", "(conditional position shifts)"),
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 7, "italic"),
+            font=(theme.UI_FONT, 7, "italic"),
             anchor="w",
         ).pack(side="left", padx=4)
         self._offset_entries = []  # list of (x_var, y_var, trig_text) per offset block
@@ -1651,7 +1655,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             command=self._add_offset,
             bg=theme.BG_CARD,
             fg=theme.CYAN,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             relief="flat",
             padx=6,
             pady=3,
@@ -1681,7 +1685,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text="ai_will_do = {",
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             anchor="w",
         ).pack(side="left", fill="x", expand=True)
         tk.Label(
@@ -1689,14 +1693,14 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text="}",
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
         ).pack(side="right")
         self._fv_ai_raw = tk.Text(
             f_ai,
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             insertbackground=theme.BLUE,
-            font=("Courier", 9),
+            font=(theme.MONO_FONT, 9),
             relief="flat",
             height=5,
             highlightthickness=1,
@@ -1731,7 +1735,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             command=self._pick_prereq,
             bg=theme.BG_CARD,
             fg=theme.BLUE,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             relief="flat",
             padx=6,
             pady=4,
@@ -1753,7 +1757,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             command=self._toggle_mutex,
             bg=theme.BG_CARD,
             fg=theme.ORANGE,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             relief="flat",
             padx=6,
             pady=4,
@@ -1773,7 +1777,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             command=self._apply,
             bg=theme.GREEN_BG,
             fg=theme.ON_ACCENT,
-            font=("Helvetica", 10, "bold"),
+            font=(theme.UI_FONT, 10, "bold"),
             relief="flat",
             pady=6,
             cursor="hand2",
@@ -1785,7 +1789,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             command=self._delete_focus,
             bg=theme.RED_DEEP,
             fg=theme.ON_ACCENT,
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
             relief="flat",
             pady=5,
             cursor="hand2",
@@ -1797,7 +1801,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             command=self._view_code,
             bg=theme.BG_CARD,
             fg=theme.TEXT,
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
             relief="flat",
             pady=5,
             cursor="hand2",
@@ -1834,7 +1838,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 text=tr("common.none", "None"),
                 bg=theme.BG_PANEL,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 9, "italic"),
+                font=(theme.UI_FONT, 9, "italic"),
             ).pack(anchor="w")
             return
         for i, off in enumerate(offsets):
@@ -1854,7 +1858,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 text="x:",
                 bg=theme.BG_CARD,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 9),
+                font=(theme.UI_FONT, 9),
                 width=2,
             ).pack(side="left")
             x_var = tk.StringVar(value=str(off.get("x", 0)))
@@ -1863,7 +1867,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 textvariable=x_var,
                 bg=theme.BG_PANEL,
                 fg=theme.TEXT,
-                font=("Helvetica", 9),
+                font=(theme.UI_FONT, 9),
                 relief="flat",
                 width=5,
                 highlightthickness=1,
@@ -1874,7 +1878,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 text="y:",
                 bg=theme.BG_CARD,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 9),
+                font=(theme.UI_FONT, 9),
                 width=2,
             ).pack(side="left")
             y_var = tk.StringVar(value=str(off.get("y", 0)))
@@ -1883,7 +1887,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 textvariable=y_var,
                 bg=theme.BG_PANEL,
                 fg=theme.TEXT,
-                font=("Helvetica", 9),
+                font=(theme.UI_FONT, 9),
                 relief="flat",
                 width=5,
                 highlightthickness=1,
@@ -1907,7 +1911,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 text="trigger = {",
                 bg=theme.BG_CARD,
                 fg=theme.TEXT_DIM,
-                font=("Courier", 8),
+                font=(theme.UI_FONT, 8),
                 anchor="w",
             ).pack(fill="x", padx=4)
             trig_text = tk.Text(
@@ -1915,7 +1919,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 bg=theme.BG_PANEL,
                 fg=theme.TEXT,
                 insertbackground=theme.BLUE,
-                font=("Courier", 8),
+                font=(theme.MONO_FONT, 8),
                 height=3,
                 relief="flat",
                 wrap="none",
@@ -1931,7 +1935,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 bg=theme.BG_PANEL,
                 fg=theme.BLUE,
                 relief="flat",
-                font=("Helvetica", 8),
+                font=(theme.UI_FONT, 8),
                 cursor="hand2",
                 padx=6,
                 pady=1,
@@ -1943,7 +1947,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 text="}",
                 bg=theme.BG_CARD,
                 fg=theme.TEXT_DIM,
-                font=("Courier", 8),
+                font=(theme.UI_FONT, 8),
                 anchor="w",
             ).pack(fill="x", padx=4)
             self._offset_entries.append((x_var, y_var, trig_text))
@@ -2055,7 +2059,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             bg=theme.BG_CARD,
             fg=theme.TEXT_DIM,
             relief="flat",
-            font=("Helvetica", 8, "bold"),
+            font=(theme.UI_FONT, 8, "bold"),
             padx=8,
             pady=2,
             cursor="hand2",
@@ -2068,7 +2072,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text=tr("common.live", "live"),
             bg=theme.BG_DARK,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 7, "italic"),
+            font=(theme.UI_FONT, 7, "italic"),
         )
         self._code_mode_lbl.pack(side="right")
 
@@ -2084,7 +2088,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             bg=theme.BG_CARD,
             fg=theme.TEXT_DIM,
             relief="flat",
-            font=("Helvetica", 8, "bold"),
+            font=(theme.UI_FONT, 8, "bold"),
             padx=8,
             pady=2,
             cursor="hand2",
@@ -2133,13 +2137,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
         self._code_edit_btn.config(command=_toggle_code_edit)
         # code text widget
-        code_sb = tk.Scrollbar(code_outer, orient="vertical")
+        code_sb = ThemedScrollbar(code_outer, orient="vertical")
         code_sb.pack(side="right", fill="y", padx=(0, 4))
         self._code_txt = tk.Text(
             code_outer,
             bg=theme.BG_DEEP,
             fg=theme.GREEN_PALE,
-            font=("Courier", 9),
+            font=(theme.MONO_FONT, 9),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
@@ -2169,7 +2173,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text=f"  {t}",
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8, "bold"),
+            font=(theme.UI_FONT, 8, "bold"),
             anchor="w",
         ).pack(fill="x", pady=(4, 1))
 
@@ -2181,7 +2185,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text=label,
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             anchor="w",
         ).pack(fill="x")
         var = tk.StringVar(value=default)
@@ -2191,7 +2195,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             insertbackground=theme.BLUE,
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
@@ -2218,7 +2222,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             activebackground=theme.BORDER_G,
-            font=("Helvetica", 13),
+            font=(theme.UI_FONT, 13),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
@@ -2238,7 +2242,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text=label,
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             anchor="w",
         ).pack(fill="x")
         t = tk.Text(
@@ -2246,7 +2250,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             insertbackground=theme.BLUE,
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER,
@@ -2266,7 +2270,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text=label,
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             anchor="w",
         ).pack(side="left", fill="x", expand=True)
         tk.Label(
@@ -2274,7 +2278,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text="}",
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             anchor="e",
         ).pack(side="right")
         t = tk.Text(
@@ -2282,7 +2286,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             insertbackground=theme.BLUE,
-            font=("Courier", 10),
+            font=(theme.MONO_FONT, 10),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
@@ -2298,7 +2302,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             bg=theme.BG_CARD,
             fg=theme.BLUE,
             relief="flat",
-            font=("Helvetica", 8),
+            font=(theme.UI_FONT, 8),
             cursor="hand2",
             padx=6,
             pady=1,
@@ -2317,7 +2321,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             fg=theme.TEXT,
             selectcolor=theme.BG_CARD,
             activebackground=theme.BG_PANEL,
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
             anchor="w",
             cursor="hand2",
         ).pack(fill="x")
@@ -2363,7 +2367,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text=tr("focus.field.icon_gfx_export", "Icon GFX name (export):"),
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             anchor="w",
         ).pack(fill="x")
         row = tk.Frame(f, bg=theme.BG_PANEL)
@@ -2375,7 +2379,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             insertbackground=theme.BLUE,
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
@@ -2394,7 +2398,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             bg=theme.BG_CARD,
             fg=theme.TEXT_DIM,
             relief="flat",
-            font=("Helvetica", 11),
+            font=(theme.UI_FONT, 11),
             cursor="hand2",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
@@ -2445,14 +2449,14 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 bg=theme.BG_CARD,
                 fg=theme.TEXT,
                 selectbackground=theme.BLUE,
-                font=("Courier", 9),
+                font=(theme.MONO_FONT, 9),
                 relief="flat",
                 bd=1,
                 activestyle="none",
                 cursor="hand2",
                 selectforeground=theme.TEXT,
             )
-            sb = tk.Scrollbar(pw, orient="vertical", command=lb.yview)
+            sb = ThemedScrollbar(pw, orient="vertical", command=lb.yview)
             lb.configure(yscrollcommand=sb.set)
             sb.pack(side="right", fill="y")
             lb.pack(fill="both", expand=True)
@@ -2838,7 +2842,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 text=tr("common.none", "None"),
                 bg=theme.BG_PANEL,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 9, "italic"),
+                font=(theme.UI_FONT, 9, "italic"),
             ).pack(anchor="w")
             return
         for gi, grp in enumerate(groups):
@@ -2856,7 +2860,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 + tr("focus.prereq.group_separator", " OR ").join(names),
                 bg=theme.BG_CARD,
                 fg=theme.TEXT,
-                font=("Helvetica", 9),
+                font=(theme.UI_FONT, 9),
                 anchor="w",
                 padx=4,
             ).pack(side="left", fill="x", expand=True)
@@ -2958,7 +2962,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text=f"  📄  {f.name}",
             bg=theme.BG_PANEL,
             fg=theme.TEXT,
-            font=("Courier", 11, "bold"),
+            font=(theme.UI_FONT, 11, "bold"),
         ).pack(side="left", padx=6)
         tk.Button(
             hdr,
@@ -2966,7 +2970,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             command=win.destroy,
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
             relief="flat",
             cursor="hand2",
             activebackground=theme.BORDER_G,
@@ -2991,7 +2995,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             command=copy_code,
             bg=theme.BG_PANEL,
             fg=theme.BLUE,
-            font=("Helvetica", 9, "bold"),
+            font=(theme.UI_FONT, 9, "bold"),
             relief="flat",
             padx=8,
             pady=3,
@@ -3067,7 +3071,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             command=toggle_edit,
             bg=theme.BG_PANEL,
             fg=theme.TEXT,
-            font=("Helvetica", 9, "bold"),
+            font=(theme.UI_FONT, 9, "bold"),
             relief="flat",
             padx=8,
             pady=3,
@@ -3082,7 +3086,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             command=discard_edit,
             bg=theme.RED_BG,
             fg=theme.RED_LIGHT,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             relief="flat",
             padx=8,
             pady=3,
@@ -3094,16 +3098,16 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text=tr("focus_code.read_only", "Read-only - press Edit to modify"),
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8, "italic"),
+            font=(theme.UI_FONT, 8, "italic"),
         )
         mode_lbl.pack(side="right", padx=4)
 
         # Scrollable code area
         frm = tk.Frame(win, bg=theme.BG_PANEL)
         frm.pack(fill="both", expand=True, padx=8, pady=(0, 8))
-        sb_y = tk.Scrollbar(frm, orient="vertical")
+        sb_y = ThemedScrollbar(frm, orient="vertical")
         sb_y.pack(side="right", fill="y")
-        sb_x = tk.Scrollbar(frm, orient="horizontal")
+        sb_x = ThemedScrollbar(frm, orient="horizontal")
         sb_x.pack(side="bottom", fill="x")
         # Edit mode toggle
         _edit_mode = [False]
@@ -3111,7 +3115,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             frm,
             bg=theme.BG_DARK,
             fg=theme.TEXT_SOFT,
-            font=("Courier", 10),
+            font=(theme.MONO_FONT, 10),
             relief="flat",
             yscrollcommand=sb_y.set,
             xscrollcommand=sb_x.set,
@@ -3128,12 +3132,12 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
         # Syntax highlighting tags
         txt.tag_configure(
-            "kw", foreground=theme.BLUE_LIGHT, font=("Courier", 10, "bold")
+            "kw", foreground=theme.BLUE_LIGHT, font=(theme.MONO_FONT, 10, "bold")
         )
         txt.tag_configure("val", foreground=theme.YELLOW)
         txt.tag_configure("brace", foreground=theme.TEXT_DIM)
         txt.tag_configure(
-            "comment", foreground=theme.GREEN, font=("Courier", 10, "italic")
+            "comment", foreground=theme.GREEN, font=(theme.MONO_FONT, 10, "italic")
         )
         txt.tag_configure("str_val", foreground=theme.ORANGE)
 
@@ -3193,7 +3197,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 text=label,
                 bg=theme.BG_DARK,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 9),
+                font=(theme.UI_FONT, 9),
                 width=22,
                 anchor="w",
             ).pack(side="left")
@@ -3204,7 +3208,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 bg=theme.BG_CARD,
                 fg=theme.TEXT,
                 insertbackground=theme.BLUE,
-                font=("Helvetica", 11),
+                font=(theme.UI_FONT, 11),
                 relief="flat",
                 highlightthickness=1,
                 highlightbackground=theme.BORDER_G,
@@ -3217,7 +3221,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text=tr("focus.new_tree.header", "NEW FOCUS TREE"),
             bg=theme.BG_DARK,
             fg=theme.TEXT,
-            font=("Helvetica", 12, "bold"),
+            font=(theme.UI_FONT, 12, "bold"),
             pady=14,
         ).pack()
         tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x", padx=16)
@@ -3248,7 +3252,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text="",
             bg=theme.HEADER_BG,
             fg=theme.GREEN_LIGHT,
-            font=("Courier", 9),
+            font=(theme.UI_FONT, 9),
             justify="left",
             anchor="w",
             padx=10,
@@ -3361,7 +3365,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             relief="flat",
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
             padx=16,
             pady=6,
             cursor="hand2",
@@ -3373,7 +3377,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             bg=theme.YELLOW,
             fg=theme.ON_ACCENT,
             relief="flat",
-            font=("Helvetica", 10, "bold"),
+            font=(theme.UI_FONT, 10, "bold"),
             padx=16,
             pady=6,
             cursor="hand2",
@@ -3651,14 +3655,14 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text=tr("focus.prereq.select_for", "Select prerequisite(s) for:"),
             bg=theme.BG_DARK,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
         ).pack(anchor="w", padx=12, pady=(10, 0))
         tk.Label(
             win,
             text=child.name,
             bg=theme.BG_DARK,
             fg=theme.GOLD_LT,
-            font=("Helvetica", 10, "bold"),
+            font=(theme.UI_FONT, 10, "bold"),
         ).pack(anchor="w", padx=12, pady=(0, 6))
         tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x", padx=10)
 
@@ -3670,7 +3674,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             bg=theme.BG_PANEL,
             fg=theme.TEXT,
             insertbackground=theme.TEXT,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
@@ -3704,7 +3708,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             textvariable=_counter_var,
             bg=theme.BG_DARK,
             fg=theme.BLUE,
-            font=("Helvetica", 9, "bold"),
+            font=(theme.UI_FONT, 9, "bold"),
         )
         counter_lbl.pack(anchor="e", padx=14)
 
@@ -3765,7 +3769,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             ),
             bg=theme.HEADER_BG,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8),
+            font=(theme.UI_FONT, 8),
             justify="left",
             anchor="w",
             padx=4,
@@ -3827,7 +3831,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             command=_confirm_or,
             bg=theme.GREEN_BG,
             fg=theme.GREEN_LIGHT,
-            font=("Helvetica", 9, "bold"),
+            font=(theme.UI_FONT, 9, "bold"),
             relief="flat",
             padx=10,
             pady=5,
@@ -3839,7 +3843,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             command=_confirm_and,
             bg=theme.FC_SEL,
             fg=theme.BLUE_PALE,
-            font=("Helvetica", 9, "bold"),
+            font=(theme.UI_FONT, 9, "bold"),
             relief="flat",
             padx=10,
             pady=5,
@@ -3851,7 +3855,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             command=win.destroy,
             bg=theme.RED_BG,
             fg=theme.RED_LIGHT,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             relief="flat",
             padx=10,
             pady=5,
@@ -4029,7 +4033,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text=tr("drawio.setup.header", "  Draw.io Import - Focus Tree Setup"),
             bg=theme.PURPLE_BG,
             fg=theme.PURPLE,
-            font=("Helvetica", 12, "bold"),
+            font=(theme.UI_FONT, 12, "bold"),
         ).pack(side="left", padx=10)
         tk.Frame(setup, bg=theme.BORDER_G, height=1).pack(fill="x")
 
@@ -4043,7 +4047,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             ),
             bg=theme.BG_DARK,
             fg=theme.BLUE_LIGHT,
-            font=("Helvetica", 10, "bold"),
+            font=(theme.UI_FONT, 10, "bold"),
             pady=8,
             anchor="w",
         ).pack(fill="x", padx=16)
@@ -4057,7 +4061,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 text=label,
                 bg=theme.BG_DARK,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 9),
+                font=(theme.UI_FONT, 9),
                 width=26,
                 anchor="w",
             ).pack(side="left")
@@ -4068,7 +4072,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 bg=theme.BG_CARD,
                 fg=theme.TEXT,
                 insertbackground=theme.BLUE,
-                font=("Helvetica", 11),
+                font=(theme.UI_FONT, 11),
                 relief="flat",
                 highlightthickness=1,
                 highlightbackground=theme.BORDER_G,
@@ -4098,7 +4102,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             prev_frame,
             bg=theme.BG_DEEP,
             fg=theme.GREEN_LIGHT,
-            font=("Courier", 8),
+            font=(theme.MONO_FONT, 8),
             height=5,
             relief="flat",
             highlightthickness=1,
@@ -4169,7 +4173,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             relief="flat",
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
             padx=14,
             pady=6,
             cursor="hand2",
@@ -4181,7 +4185,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             bg=theme.PURPLE,
             fg=theme.ON_ACCENT,
             relief="flat",
-            font=("Helvetica", 10, "bold"),
+            font=(theme.UI_FONT, 10, "bold"),
             padx=14,
             pady=6,
             cursor="hand2",
@@ -4219,7 +4223,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             ),
             bg=theme.BG_PANEL,
             fg=theme.PURPLE,
-            font=("Helvetica", 12, "bold"),
+            font=(theme.UI_FONT, 12, "bold"),
         ).pack(side="left", padx=10)
         tk.Frame(prev_win, bg=theme.BORDER, height=1).pack(fill="x")
 
@@ -4245,7 +4249,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 bg=theme.BG_DARK,
                 fg=theme.TEXT_DIM,
                 relief="flat",
-                font=("Helvetica", 9, "bold"),
+                font=(theme.UI_FONT, 9, "bold"),
                 padx=14,
                 pady=6,
                 cursor="hand2",
@@ -4256,13 +4260,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         # ── Focuses pane ──
         lf = tk.Frame(pane_focuses, bg=theme.BG_DARK)
         lf.pack(fill="both", expand=True, padx=10, pady=6)
-        lsb = tk.Scrollbar(lf)
+        lsb = ThemedScrollbar(lf)
         lsb.pack(side="right", fill="y")
         lst = tk.Text(
             lf,
             bg=theme.BG_DARK,
             fg=theme.TEXT_SOFT,
-            font=("Courier", 9),
+            font=(theme.MONO_FONT, 9),
             relief="flat",
             yscrollcommand=lsb.set,
             wrap="none",
@@ -4271,7 +4275,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         )
         lst.pack(fill="both", expand=True)
         lsb.config(command=lst.yview)
-        lst.tag_configure("hdr", foreground=theme.PURPLE, font=("Courier", 9, "bold"))
+        lst.tag_configure(
+            "hdr", foreground=theme.PURPLE, font=(theme.MONO_FONT, 9, "bold")
+        )
         lst.tag_configure("focus", foreground=theme.BLUE_LIGHT)
         lst.tag_configure("arrow", foreground=theme.GREEN)
         lst.tag_configure("dim", foreground=theme.BORDER_G)
@@ -4294,15 +4300,15 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         # ── Code preview pane ──
         cf = tk.Frame(pane_code, bg=theme.BG_DARK)
         cf.pack(fill="both", expand=True, padx=10, pady=6)
-        csb = tk.Scrollbar(cf)
+        csb = ThemedScrollbar(cf)
         csb.pack(side="right", fill="y")
-        cxsb = tk.Scrollbar(cf, orient="horizontal")
+        cxsb = ThemedScrollbar(cf, orient="horizontal")
         cxsb.pack(side="bottom", fill="x")
         ctxt = tk.Text(
             cf,
             bg=theme.BG_DARK,
             fg=theme.TEXT_SOFT,
-            font=("Courier", 9),
+            font=(theme.MONO_FONT, 9),
             relief="flat",
             yscrollcommand=csb.set,
             xscrollcommand=cxsb.set,
@@ -4314,7 +4320,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         csb.config(command=ctxt.yview)
         cxsb.config(command=ctxt.xview)
         ctxt.tag_configure(
-            "kw", foreground=theme.BLUE_LIGHT, font=("Courier", 9, "bold")
+            "kw", foreground=theme.BLUE_LIGHT, font=(theme.MONO_FONT, 9, "bold")
         )
         ctxt.tag_configure("val", foreground=theme.YELLOW)
         ctxt.tag_configure("cmt", foreground=theme.GREEN)
@@ -4424,7 +4430,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             ),
             bg=theme.BG_DARK,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8, "italic"),
+            font=(theme.UI_FONT, 8, "italic"),
             anchor="w",
             pady=4,
         )
@@ -4444,7 +4450,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             command=_go,
             bg=theme.GREEN_BG_DIM,
             fg=theme.GREEN_LIGHT,
-            font=("Helvetica", 10, "bold"),
+            font=(theme.UI_FONT, 10, "bold"),
             relief="flat",
             padx=16,
             pady=6,
@@ -4456,7 +4462,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             command=prev_win.destroy,
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
             relief="flat",
             padx=12,
             pady=6,
@@ -4468,7 +4474,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             command=prev_win.destroy,
             bg=theme.RED_BG,
             fg=theme.RED_LIGHT,
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
             relief="flat",
             padx=12,
             pady=6,
@@ -5127,14 +5133,14 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             ),
             bg=theme.BG_DARK,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
         ).pack(anchor="w", padx=12, pady=(10, 0))
         tk.Label(
             win,
             text=f"  {init_dir}",
             bg=theme.BG_DARK,
             fg=theme.TEXT_DIM,
-            font=("Courier", 8),
+            font=(theme.UI_FONT, 8),
         ).pack(anchor="w", padx=12, pady=(0, 6))
         tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x", padx=10)
 
@@ -5146,7 +5152,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text=tr("load_all.column.load", "Load"),
             bg=theme.HEADER_BG,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8, "bold"),
+            font=(theme.UI_FONT, 8, "bold"),
             width=5,
         ).pack(side="left")
         tk.Label(
@@ -5154,14 +5160,14 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text=tr("load_all.column.filename", "Filename"),
             bg=theme.HEADER_BG,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8, "bold"),
+            font=(theme.UI_FONT, 8, "bold"),
         ).pack(side="left", padx=(0, 20))
         tk.Label(
             hdr,
             text=tr("load_all.column.type", "Type"),
             bg=theme.HEADER_BG,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8, "bold"),
+            font=(theme.UI_FONT, 8, "bold"),
         ).pack(side="right", padx=20)
 
         # Scrollable checklist. Rows are pooled and recycled (ui/checklist.py),
@@ -5211,7 +5217,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 command=lambda m=mode: apply_select_mode(rows, m),
                 bg=theme.BG_CARD,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 8),
+                font=(theme.UI_FONT, 8),
                 relief="flat",
                 padx=6,
                 pady=2,
@@ -5415,7 +5421,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             command=_do_load,
             bg=theme.FC_SEL,
             fg=theme.BLUE_PALE,
-            font=("Helvetica", 9, "bold"),
+            font=(theme.UI_FONT, 9, "bold"),
             relief="flat",
             padx=12,
             pady=6,
@@ -5427,7 +5433,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             command=win.destroy,
             bg=theme.RED_BG,
             fg=theme.RED_LIGHT,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             relief="flat",
             padx=12,
             pady=6,
@@ -6202,6 +6208,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     def _set_theme(self, theme_id):
         """Switch theme live and remember it; the open tree is untouched."""
         self.app_config.ui_theme = switch_theme(self, theme_id)
+        chrome_style.refresh(self)
+        self._sync_theme_picker()
         self.save_user_config()
         self._invalidate_tree_badges()
         self._redraw_now()
@@ -6356,7 +6364,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text=tr("bulk_rename.header", "BULK RENAME PREFIX"),
             bg=theme.BG_DARK,
             fg=theme.TEXT,
-            font=("Helvetica", 11, "bold"),
+            font=(theme.UI_FONT, 11, "bold"),
             pady=12,
         ).pack(fill="x", padx=16)
         tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x")
@@ -6371,7 +6379,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             ),
             bg=theme.BG_DARK,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             justify="left",
             anchor="w",
             pady=6,
@@ -6385,7 +6393,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 text=label,
                 bg=theme.BG_DARK,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 9),
+                font=(theme.UI_FONT, 9),
                 width=8,
                 anchor="w",
             ).pack(side="left")
@@ -6396,7 +6404,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 bg=theme.BG_CARD,
                 fg=theme.TEXT,
                 insertbackground=theme.BLUE,
-                font=("Courier", 10),
+                font=(theme.MONO_FONT, 10),
                 relief="flat",
                 highlightthickness=1,
                 highlightbackground=theme.BORDER_G,
@@ -6421,14 +6429,14 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text=tr("bulk_rename.preview", "Preview (first 5):"),
             bg=theme.BG_DARK,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8, "bold"),
+            font=(theme.UI_FONT, 8, "bold"),
             anchor="w",
         ).pack(fill="x", padx=16)
         prev_txt = tk.Text(
             win,
             bg=theme.BG_DEEP,
             fg=theme.GREEN_LIGHT,
-            font=("Courier", 9),
+            font=(theme.MONO_FONT, 9),
             relief="flat",
             height=5,
             highlightthickness=1,
@@ -6490,7 +6498,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             padx=12,
             pady=5,
             cursor="hand2",
-            font=("Helvetica", 9, "bold"),
+            font=(theme.UI_FONT, 9, "bold"),
         ).pack(side="right", padx=4)
         tk.Button(
             bf,
@@ -6504,7 +6512,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             padx=14,
             pady=5,
             cursor="hand2",
-            font=("Helvetica", 10, "bold"),
+            font=(theme.UI_FONT, 10, "bold"),
         ).pack(side="right")
 
     # ─────────────────── SELECT ALL ──────────────────────────────
@@ -6617,7 +6625,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text="",
             bg=theme.BG_DEEP,
             fg=theme.YELLOW,
-            font=("Helvetica", 11, "bold"),
+            font=(theme.UI_FONT, 11, "bold"),
             pady=8,
         )
         hdr_lbl.pack(side="left", padx=8)
@@ -6643,7 +6651,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             text=tr("validation.filter", "Filter:"),
             bg=theme.BG_DARK,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
         ).pack(side="left")
         for val, label in (
             ("all", tr("validation.filter_all", "All")),
@@ -6688,7 +6696,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             padx=10,
             pady=2,
             cursor="hand2",
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
         ).pack(side="right", padx=4)
         tk.Button(
             filt_row,
@@ -6700,12 +6708,12 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             padx=10,
             pady=2,
             cursor="hand2",
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
         ).pack(side="right")
         frm = tk.Frame(win, bg=theme.BG_DARK)
         frm.pack(fill="both", expand=True, padx=8, pady=(0, 8))
         # Treeview with scrollbar
-        sb = tk.Scrollbar(frm)
+        sb = ThemedScrollbar(frm)
         sb.pack(side="right", fill="y")
         configure_validation_style(self)
         tree = ttk.Treeview(
@@ -6735,7 +6743,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             ),
             bg=theme.BG_DARK,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8),
+            font=(theme.UI_FONT, 8),
             anchor="w",
         )
         hint.pack(fill="x", padx=8, pady=(0, 6))

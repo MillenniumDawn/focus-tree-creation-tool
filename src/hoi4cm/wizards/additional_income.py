@@ -16,6 +16,7 @@ from hoi4cm.core.paths import separate_line_append
 from hoi4cm.ui import (
     theme,
 )
+from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards import _generators
 from hoi4cm.wizards._shared import (
@@ -130,7 +131,7 @@ def open_additional_income_wizard(app):
         text=tr("wizard.additional_income.header", "Additional Income Wizard"),
         bg=theme.GREEN_BG_DIM,
         fg=theme.GREEN_LIGHT,
-        font=("Helvetica", 13, "bold"),
+        font=(theme.UI_FONT, 13, "bold"),
     ).pack(side="left", padx=12)
     tk.Label(
         hdr,
@@ -141,7 +142,7 @@ def open_additional_income_wizard(app):
         ),
         bg=theme.GREEN_BG_DIM,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8),
+        font=(theme.UI_FONT, 8),
     ).pack(side="left", padx=4)
     tk.Button(
         hdr,
@@ -150,7 +151,7 @@ def open_additional_income_wizard(app):
         bg=theme.GREEN_BG_DIM,
         fg=theme.TEXT_DIM,
         relief="flat",
-        font=("Helvetica", 10),
+        font=(theme.UI_FONT, 10),
         cursor="hand2",
     ).pack(side="right", padx=10)
 
@@ -160,7 +161,7 @@ def open_additional_income_wizard(app):
 
     def _lbl(parent, text, bold=False, dim=False):
         fg = theme.TEXT_DIM if dim else theme.TEXT
-        font = ("Helvetica", 9, "bold") if bold else ("Helvetica", 9)
+        font = (theme.UI_FONT, 9, "bold") if bold else (theme.UI_FONT, 9)
         tk.Label(
             parent, text=text, bg=theme.BG_PANEL, fg=fg, font=font, anchor="w"
         ).pack(fill="x", pady=(6, 1))
@@ -173,7 +174,7 @@ def open_additional_income_wizard(app):
             text=label,
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             width=22,
             anchor="w",
         ).pack(side="left")
@@ -183,7 +184,7 @@ def open_additional_income_wizard(app):
             textvariable=var,
             bg=theme.BG_CARD,
             fg=theme.TEXT,
-            font=("Courier", 9),
+            font=(theme.MONO_FONT, 9),
             relief="flat",
             width=width,
             highlightthickness=1,
@@ -197,7 +198,7 @@ def open_additional_income_wizard(app):
                 text=hint,
                 bg=theme.BG_PANEL,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 8, "italic"),
+                font=(theme.UI_FONT, 8, "italic"),
             ).pack(side="left", padx=4)
         return var
 
@@ -221,7 +222,7 @@ def open_additional_income_wizard(app):
         text=tr("income.section.identity", "  INCOME SOURCE IDENTITY"),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8, "bold"),
+        font=(theme.UI_FONT, 8, "bold"),
         anchor="w",
     ).pack(fill="x")
     tk.Frame(inner, bg=theme.BORDER_G, height=1).pack(fill="x", pady=(2, 6))
@@ -249,7 +250,7 @@ def open_additional_income_wizard(app):
         text=tr("income.section.rate", "  INCOME RATE"),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8, "bold"),
+        font=(theme.UI_FONT, 8, "bold"),
         anchor="w",
     ).pack(fill="x")
     tk.Frame(inner, bg=theme.BORDER_G, height=1).pack(fill="x", pady=(2, 6))
@@ -277,7 +278,7 @@ def open_additional_income_wizard(app):
         text=tr("income.field.formula_type", "Formula Type:"),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         width=22,
         anchor="w",
     ).pack(side="left")
@@ -303,7 +304,7 @@ def open_additional_income_wizard(app):
             bg=theme.BG_PANEL,
             fg=theme.TEXT,
             selectcolor=theme.BG_CARD,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             activebackground=theme.BG_PANEL,
         ).pack(side="left", padx=6)
 
@@ -313,7 +314,7 @@ def open_additional_income_wizard(app):
         text="",
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8),
+        font=(theme.UI_FONT, 8),
         anchor="w",
     )
     hint_lbl.pack(fill="x", padx=4, pady=(0, 4))
@@ -361,7 +362,7 @@ def open_additional_income_wizard(app):
         ),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8, "bold"),
+        font=(theme.UI_FONT, 8, "bold"),
         anchor="w",
     ).pack(fill="x")
     tk.Frame(inner, bg=theme.BORDER_G, height=1).pack(fill="x", pady=(2, 6))
@@ -393,7 +394,7 @@ def open_additional_income_wizard(app):
         text=tr("income.section.tooltip_text", "  LOCALISATION TOOLTIP TEXT"),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8, "bold"),
+        font=(theme.UI_FONT, 8, "bold"),
         anchor="w",
     ).pack(fill="x")
     tk.Frame(inner, bg=theme.BORDER_G, height=1).pack(fill="x", pady=(2, 6))
@@ -431,7 +432,7 @@ def open_additional_income_wizard(app):
         ),
         bg=theme.BG_DEEP,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8),
+        font=(theme.UI_FONT, 8),
         anchor="w",
         justify="left",
         wraplength=620,
@@ -475,7 +476,7 @@ def open_additional_income_wizard(app):
         command=_refresh_status,
         bg=theme.BG_CARD,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8),
+        font=(theme.UI_FONT, 8),
         relief="flat",
         padx=6,
         pady=2,
@@ -494,7 +495,7 @@ def open_additional_income_wizard(app):
         text=tr("income.field.action", "Action:"),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         width=22,
         anchor="w",
     ).pack(side="left")
@@ -509,7 +510,7 @@ def open_additional_income_wizard(app):
         bg=theme.BG_PANEL,
         fg=theme.TEXT,
         selectcolor=theme.BG_CARD,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         activebackground=theme.BG_PANEL,
     ).pack(side="left", padx=4)
     tk.Radiobutton(
@@ -520,7 +521,7 @@ def open_additional_income_wizard(app):
         bg=theme.BG_PANEL,
         fg=theme.TEXT,
         selectcolor=theme.BG_CARD,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         activebackground=theme.BG_PANEL,
     ).pack(side="left", padx=4)
 
@@ -536,13 +537,13 @@ def open_additional_income_wizard(app):
         result_frm,
         bg=theme.BG_DEEP,
         fg=theme.GREEN_PALE,
-        font=("Courier", 8),
+        font=(theme.MONO_FONT, 8),
         relief="flat",
         height=8,
         state="disabled",
         wrap="word",
     )
-    result_sb = tk.Scrollbar(result_frm, orient="vertical", command=result_txt.yview)
+    result_sb = ThemedScrollbar(result_frm, orient="vertical", command=result_txt.yview)
     result_txt.config(yscrollcommand=result_sb.set)
     result_sb.pack(side="right", fill="y")
     result_txt.pack(fill="both", expand=True, padx=4, pady=4)
@@ -657,7 +658,7 @@ def open_additional_income_wizard(app):
         command=_apply,
         bg=theme.GREEN_BG,
         fg=theme.GREEN_LIGHT,
-        font=("Helvetica", 10, "bold"),
+        font=(theme.UI_FONT, 10, "bold"),
         relief="flat",
         pady=8,
         cursor="hand2",
