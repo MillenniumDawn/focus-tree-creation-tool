@@ -29,7 +29,7 @@ from hoi4cm.editor.project_codec import read_project
 from hoi4cm.editor.workspace_autosave import sibling_autosave_path
 from hoi4cm.mod.index import ModIndex, ScanSettings
 from hoi4cm.models import Focus
-from hoi4cm.ui import theme, theming
+from hoi4cm.ui import settings_dialog, theme, theming
 from hoi4cm.ui.canvas import CanvasMixin
 from hoi4cm.ui.canvas_scheduler import RedrawChannel
 from hoi4cm.ui.gfx_browser import (
@@ -932,32 +932,71 @@ def test_tree_keys_do_nothing_while_the_settings_page_is_open(app):
     app._editor_chrome.navigate("Focus Trees")
 
 
+def _leaves(value):
+    if isinstance(value, (list, tuple)):
+        for part in value:
+            yield from _leaves(part)
+    else:
+        yield str(value).lower()
+
+
+def _stale_options(where, options, others, stale):
+    for option, value in (options or {}).items():
+        if isinstance(value, tuple) and len(value) == 5 and value[0] == option:
+            value = value[4]  # a configure() row: name, db name, class, default, value
+        stale.extend((where, option, leaf) for leaf in _leaves(value) if leaf in others)
+
+
 def _stale_colors(app, theme_id):
-    """Widgets or canvas items still showing a color from another theme."""
+    """Anything still showing a color from another theme.
+
+    Reads every option Tk reports, not the recolor pass's own option lists, so
+    an option that pass skips shows up here.
+    """
+    from tkinter import ttk
+
     current = set(theme.THEMES[theme_id].colors.values())
     others = {
         value for other in theme.THEMES.values() for value in other.colors.values()
     } - current
     stale = []
+    style = ttk.Style(app)
+    styles = {"."}
     for widget in theming.walk(app):
         if str(widget).rsplit(".", 1)[-1].startswith("swatch"):
             continue  # the Settings page previews every theme on purpose
-        for option in theming.WIDGET_OPTIONS:
-            try:
-                value = str(widget.cget(option)).lower()
-            except tk.TclError:
-                continue
-            if value in others:
-                stale.append((str(widget), option, value))
+        name = str(widget)
+        _stale_options(name, widget.configure(), others, stale)
         if isinstance(widget, tk.Canvas):
             for item in widget.find_all():
-                for option in theming.ITEM_OPTIONS:
-                    try:
-                        value = widget.itemcget(item, option).lower()
-                    except tk.TclError:
-                        continue
-                    if value in others:
-                        stale.append((str(widget), item, option, value))
+                _stale_options(
+                    f"{name} item {item}", widget.itemconfigure(item), others, stale
+                )
+        elif isinstance(widget, tk.Text):
+            for tag in widget.tag_names():
+                _stale_options(
+                    f"{name} tag {tag}", widget.tag_configure(tag), others, stale
+                )
+        elif isinstance(widget, tk.Menu):
+            last = widget.index("end")
+            for index in range(0 if last is None else last + 1):
+                _stale_options(
+                    f"{name} entry {index}",
+                    widget.entryconfigure(index),
+                    others,
+                    stale,
+                )
+        if isinstance(widget, ttk.Treeview):
+            for tag in widget.tk.splitlist(widget.tk.call(widget, "tag", "names")):
+                _stale_options(
+                    f"{name} tag {tag}", widget.tag_configure(tag), others, stale
+                )
+        if isinstance(widget, ttk.Widget):
+            used = str(widget.cget("style")) or widget.winfo_class()
+            styles.update({used, f"{used}.Heading"})
+    for name in styles:
+        _stale_options(f"style {name}", style.configure(name), others, stale)
+        _stale_options(f"style map {name}", style.map(name), others, stale)
     return stale
 
 
@@ -967,10 +1006,15 @@ def test_theme_switch_keeps_the_tree_and_recolors_every_widget(app, opened):
     from hoi4cm.core.app_config import AppConfig
     from hoi4cm.ui.editor_chrome import pending_editor_changes
 
-    # The check below must see a widget the recolor pass missed.
-    probe = tk.Frame(app, bg=theme.THEMES["nord"].colors["BG_PANEL"])
-    assert _stale_colors(app, theme.current_theme_id())
-    probe.destroy()
+    # The check below must see a widget and a ttk style the recolor pass missed.
+    nord = theme.THEMES["nord"].colors["BG_PANEL"]
+    ttk.Style(app).map("Probe.Treeview", background=[("selected", nord)])
+    frame = tk.Frame(app, bg=nord)
+    tree = ttk.Treeview(app, style="Probe.Treeview")
+    stale = _stale_colors(app, theme.current_theme_id())
+    assert {where for where, *_ in stale} == {str(frame), "style map Probe.Treeview"}
+    frame.destroy()
+    tree.destroy()
     # Open wizards are recolored in place too.
     app._decision_wizard()
     app._event_wizard()
@@ -1016,17 +1060,36 @@ def test_theme_switch_keeps_the_tree_and_recolors_every_widget(app, opened):
 
         app._open_settings()
         app.update()
+        page = app._settings_page
+        widgets = list(theming.walk(page))
         radio = next(
             w
-            for w in theming.walk(app._settings_page)
+            for w in widgets
             if isinstance(w, tk.Radiobutton) and w.cget("value") == "dark_professional"
         )
+        # The new-profile name is only stored on "+ Add Profile".
+        draft = next(
+            w for w in widgets if isinstance(w, tk.Entry) and w.get() == "My Mod"
+        )
+        draft.delete(0, "end")
+        draft.insert(0, "Unsaved profile")
         radio.invoke()
         app.update()
 
         assert theme.current_theme_id() == "dark_professional"
         assert AppConfig.load().ui_theme == "dark_professional"
-        assert app._settings_page.winfo_ismapped()  # rebuilt for the new palette
+        assert app._settings_page is page and draft.winfo_exists()
+        assert draft.get() == "Unsaved profile"
+        swatch_colors = {
+            w.cget("background")
+            for w in widgets
+            if str(w).rsplit(".", 1)[-1].startswith("swatch")
+        }
+        assert swatch_colors == {
+            preset.colors[role]
+            for preset in theme.THEMES.values()
+            for role in settings_dialog.SWATCH_ROLES
+        }
         assert _stale_colors(app, "dark_professional") == []
     finally:
         app._set_theme(theme.DEFAULT_THEME)

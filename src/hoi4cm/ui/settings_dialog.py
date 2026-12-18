@@ -299,11 +299,14 @@ def open_settings(app):
         tr("settings.nav.appearance", "Appearance"),
     )
     theme_var = tk.StringVar(master=win, value=theme.current_theme_id())
+    swatches = []  # (frame, preset color)
 
     def _apply_theme():
+        # Recolored in place, so text typed on this page is kept.
         app._set_theme(theme_var.get())
-        # Rebuild so the swatches and the selected row reflect the new palette.
-        app.after_idle(lambda: open_settings(app))
+        # The recolor pass maps old role colors to new ones; previews stay fixed.
+        for frame, color in swatches:
+            frame.configure(bg=color)
 
     for preset in theme.THEMES.values():
         row = tk.Frame(frm, bg=theme.BG_PANEL)
@@ -326,19 +329,21 @@ def open_settings(app):
             anchor="w",
             font=("Helvetica", 10),
         ).pack(side="left")
-        swatches = tk.Frame(row, bg=theme.BG_PANEL)
-        swatches.pack(side="right")
+        swatch_row = tk.Frame(row, bg=theme.BG_PANEL)
+        swatch_row.pack(side="right")
         for index, role in enumerate(SWATCH_ROLES):
-            # Named so the recolor pass and tests can tell previews apart.
-            tk.Frame(
-                swatches,
+            # Named so tests can tell previews apart.
+            swatch = tk.Frame(
+                swatch_row,
                 name=f"swatch{index}",
                 bg=preset.colors[role],
                 width=16,
                 height=16,
                 highlightthickness=1,
                 highlightbackground=theme.BORDER_G,
-            ).pack(side="left", padx=1)
+            )
+            swatch.pack(side="left", padx=1)
+            swatches.append((swatch, preset.colors[role]))
     _lbl(
         tr(
             "settings.appearance.hint",
