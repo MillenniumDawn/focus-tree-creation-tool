@@ -12,6 +12,8 @@
   "menu.help": "Ayuda",
   "menu.start_tutorial": "Iniciar tutorial",
   "menu.start_tutorial.tip": "Repasa de nuevo el flujo de trabajo básico de árboles de focos.",
+  "menu.documentation": "Documentación",
+  "menu.documentation.tip": "Abre la guía de usuario en el navegador web.",
   "menu.section.project": "Proyecto",
   "menu.section.recent": "Recientes",
   "menu.section.import_export": "Importar / Exportar",

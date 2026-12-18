@@ -2,8 +2,9 @@
 
 Dev docs, terse, rationale first. These describe the `hoi4cm` package and
 the migration off the monolith, for anyone extending or auditing the code.
-Not user-facing (see the repo root `README.md`/`BUILD_INSTRUCTIONS.md` for
-that).
+Not user-facing. The user guide is the Starlight site in `site/`, published
+by `.github/workflows/docs.yml`. A UI change that moves a menu, shortcut or
+workflow updates the matching page in `site/src/content/docs/` in the same PR.
 
 - **[architecture.md](architecture.md)**: package map, dataflow, the core
   facade convention, module-level singletons, threading model.

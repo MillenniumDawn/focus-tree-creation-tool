@@ -1,0 +1,46 @@
+---
+title: Troubleshooting
+description: Fixes for common problems, and how to report a bug.
+sidebar:
+  order: 3
+---
+
+## Icons don't show in the GFX picker or on the canvas
+
+- Load your mod first with **File > Load Mod**.
+- Check the GFX paths in [Settings](/focus-tree-creation-tool/reference/settings/).
+- Running from source? Install Pillow with `pip install ".[image]"`. Release
+  builds already include it.
+
+## "No module named tkinter"
+
+This only happens when you run from source.
+
+- Windows: reinstall Python with "tcl/tk and IDLE" checked.
+- Linux: `sudo apt install python3-tk`, or `sudo dnf install python3-tkinter` on Fedora.
+- macOS: use the python.org installer. Homebrew Python can leave tkinter out.
+
+## Validate Tree reports problems
+
+**Tools > Validate Tree** lists broken prerequisites, missing effects and bad
+GFX references. Fix each one before you export into a mod, or players will see
+missing icons and focuses they can never take.
+
+## The Decision Maker preview is slow
+
+Hide categories you aren't editing with the 👁 / 🚫 buttons, or click **Solo** to
+show one category at a time. See [Large mods](/focus-tree-creation-tool/guides/decision-maker/#large-mods).
+
+## The Log button is red
+
+The **Log** button at the right of the menu bar turns red when the app catches
+an error. Click it to see what happened. The full logs are in `~/.hoi4cm/`.
+
+## Report a bug
+
+[Open an issue](https://github.com/MillenniumDawn/focus-tree-creation-tool/issues)
+with:
+
+- The app version
+- What you did, what you expected and what happened
+- The text from the **Log** window, if there is any
