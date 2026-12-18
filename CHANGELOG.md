@@ -8,6 +8,10 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+---
+
+## [0.4.8] — 2026-12-18
+
 - Replace the right-hand focus form and the left focus list with a resizable
   content sidebar and a searchable project explorer. Switch between Focus Trees,
   Decisions, Events, Ideas, Dynamic Modifiers and Character Editor. Add Income
