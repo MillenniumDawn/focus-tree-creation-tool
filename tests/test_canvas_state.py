@@ -283,3 +283,30 @@ def test_focus_bounds_cache_is_keyed_on_document_identity():
     fake.focuses = FocusDocument()
     fake.focuses.geometry_revision = second.revision
     assert fake._focus_bounds() is None
+
+
+def test_fit_all_zooms_out_to_the_wheel_minimum_for_large_trees():
+    """#532: Fit shows a tree that only fits below 30% zoom."""
+    from hoi4cm.ui.canvas import CanvasMixin
+    from hoi4cm.ui.theme import XGRID, YGRID
+    from hoi4cm.ui.viewport import MIN_ZOOM
+
+    focuses = {
+        1: Focus(id=1, x=0, y=0),
+        2: Focus(id=2, x=60, y=40),
+    }
+    host = Mock(
+        focuses=focuses,
+        zoom=1.0,
+        offset=[0.0, 0.0],
+        cv=Mock(
+            winfo_width=Mock(return_value=1100), winfo_height=Mock(return_value=760)
+        ),
+    )
+    CanvasMixin._fit_all(host)
+    assert MIN_ZOOM <= host.zoom < 0.3
+    for focus in focuses.values():
+        x = focus.x * XGRID * host.zoom + host.offset[0]
+        y = focus.y * YGRID * host.zoom + host.offset[1]
+        assert 0 <= x <= 1100
+        assert 0 <= y <= 760

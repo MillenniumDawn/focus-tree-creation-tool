@@ -33,7 +33,7 @@ with Caps Lock on.
 | `Del` | Delete the selection |
 | Arrow keys | Move the selection one cell, if the target cells are free |
 | `Shift+F10` or `Menu` | Open the Spotlight for the selected focus |
-| `Esc` | Close the Spotlight or the focus editor |
+| `Esc` | Close the Spotlight, editor or menu, cancel Mutex, or clear a multi-selection |
 
 ## View
 

@@ -243,10 +243,16 @@ def test_scanner_edge_case_fixture_round_trips():
 
     assert t1 == t2
     assert _summary(f1) == _summary(f2)
-    # Comments inside captured raw blocks now survive import (issue #372);
-    # every other comment is gone, so the surviving unquoted comments are
-    # exactly the ones the fixture keeps inside its reward/condition blocks.
+    # Comments inside captured raw blocks survive import (issue #372), and so
+    # do the ones outside focus blocks (issue #534). The rest of a focus
+    # block's comments are still dropped.
     assert _unquoted_comment_tails(t1) == [
+        "# Edge cases for the regex script scanners in script/syntax.py.",
+        "# Braces and hashes inside quoted strings, comments in every position a",
+        "# comment can occupy, and the trailing-backslash icon path that must not",
+        "# swallow its own closing quote.",
+        "# trailing comment after a value",
+        "# and here",
         "# comment as the first line of a raw block",
         "# comment after a nested block",
         "# quoted, commented",
@@ -1074,7 +1080,8 @@ def test_scalar_refs_round_trip_through_export():
         "joint_focus = QUOTED_joint",
         "joint_focus = BARE_joint",
     ]
-    assert "COMMENTED_shared" not in exported
+    # The commented-out reference comes back as a comment, never as a line.
+    assert "shared_focus = COMMENTED_shared" not in lines
     assert "INSIDE_STRING" not in exported
 
 
@@ -1121,3 +1128,116 @@ def test_ai_will_do_one_line_block_keeps_its_content_issue_490():
     focuses, text = _load_and_export_default(src)
     assert focuses[0].ai_will_do == 3
     assert "factor = 3 check_variable = { rate >= 2 }" in text
+
+
+_COMMENTED_TREE = """\
+# Writers: someone
+# Coders: someone else
+focus_tree = {
+\t# The tree's id
+\tid = TST_commented_tree
+\t# Who gets it
+\tcountry = {
+\t\tfactor = 0
+\t}
+\tcontinuous_focus_position = { x = 0 y = 0 }
+
+\t# Economy tree
+\tfocus = {
+\t\tid = TST_first
+\t\tx = 0
+\t\ty = 0
+\t\tcost = 1
+\t}
+\t## Second branch
+\t# with two lines
+\tfocus = {
+\t\tid = TST_second
+\t\tx = 1
+\t\ty = 0
+\t\tcost = 1
+\t}
+\t# Trailing note in the tree
+}
+# File footer
+"""
+
+
+def _lines(text):
+    return [line.strip() for line in text.splitlines()]
+
+
+def test_tree_level_comments_keep_their_place_through_export():
+    """Issue #534: comments outside focus blocks survive import and export."""
+    parsed = parse_focus_tree(_COMMENTED_TREE, "/tmp/x.txt")
+    focuses = build_focuses(parsed, tree_idx=0)
+    info = _info(parsed, "shared")
+    text = export_main_tree(focuses, info, focus_lookup={f.id: f for f in focuses})
+    lines = _lines(text)
+
+    assert lines[:3] == [
+        "# Writers: someone",
+        "# Coders: someone else",
+        "focus_tree = {",
+    ]
+    assert lines[lines.index("# The tree's id") + 1] == "id = TST_commented_tree"
+    assert lines[lines.index("# Who gets it") + 1] == "country = {"
+    assert lines[lines.index("# Economy tree") + 1] == "focus = {"
+    assert lines[lines.index("# Economy tree") + 2] == "id = TST_first"
+    second = lines.index("## Second branch")
+    assert lines[second + 1 : second + 4] == [
+        "# with two lines",
+        "focus = {",
+        "id = TST_second",
+    ]
+    assert lines[-3:] == ["# Trailing note in the tree", "}", "# File footer"]
+    # No comment leaks into the wrapper keys.
+    assert "#comments" not in text
+
+    reparsed = parse_focus_tree(text, "/tmp/x.txt")
+    assert reparsed.tree_extras == parsed.tree_extras
+
+
+def test_tree_level_comments_survive_extra_tree_export():
+    focuses, text = _load_and_export(_COMMENTED_TREE, "shared")
+    lines = _lines(text)
+    assert lines[0] == "# Writers: someone"
+    assert lines[lines.index("# Economy tree") + 2] == "id = TST_first"
+    assert lines[-1] == "# File footer"
+
+
+def test_comments_between_bare_shared_focus_blocks_survive_export():
+    src = """\
+# Header
+shared_focus = {
+\tid = TST_a
+\tx = 0
+\ty = 0
+\tcost = 1
+}
+# Before b
+shared_focus = {
+\tid = TST_b
+\tx = 1
+\ty = 0
+\tcost = 1
+}
+# Footer
+"""
+    _, text = _load_and_export(src, "shared")
+    lines = _lines(text)
+    assert lines[:2] == ["# Header", "shared_focus = {"]
+    assert lines[lines.index("# Before b") + 2] == "id = TST_b"
+    assert lines[-1] == "# Footer"
+
+
+def test_comment_of_a_renamed_focus_is_kept_at_the_tree_end():
+    parsed = parse_focus_tree(_COMMENTED_TREE, "/tmp/x.txt")
+    focuses = build_focuses(parsed, tree_idx=0)
+    next(f for f in focuses if f.name == "TST_first").name = "TST_renamed"
+    text = export_main_tree(
+        focuses, _info(parsed, "shared"), focus_lookup={f.id: f for f in focuses}
+    )
+    lines = _lines(text)
+    assert lines.index("# Economy tree") < lines.index("}", len(lines) - 3)
+    assert lines.count("# Economy tree") == 1

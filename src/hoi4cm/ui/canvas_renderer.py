@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 
 @dataclass
@@ -9,7 +9,6 @@ class FocusCanvasBundle:
     lod: str
     draw_key: object = None
     image: object | None = None
-    bindings: list[str] = field(default_factory=list)
 
 
 __all__ = ["FocusCanvasBundle"]

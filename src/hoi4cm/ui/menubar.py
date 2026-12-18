@@ -42,6 +42,7 @@ class MenuController:
         self._preview_items: set[tuple[str, str]] = set()
         self.buttons: dict[str, tk.Button] = {}
         self.preview_active = False
+        self.is_open = False
 
     def set_close_callback(self, callback: Callable[[], None]) -> None:
         self._close_callback = callback
@@ -176,6 +177,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                 pass
         open_menu_win = None
         open_menu_btn = None
+        controller.is_open = False
         if b:
             try:
                 b.config(bg=theme.BG_DEEP, fg=theme.TEXT_DIM)
@@ -349,6 +351,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
             )
             open_menu_win = drop
             open_menu_btn = b
+            controller.is_open = True
 
         btn.config(command=_open)
         btn.bind(

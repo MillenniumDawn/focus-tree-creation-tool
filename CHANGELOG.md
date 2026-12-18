@@ -8,6 +8,20 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Large mods stay responsive. Loading a mod, importing a tree, undo, redo and
+  saving no longer freeze the window while the project explorer refills, and
+  panning or zooming a tree with every focus drawn no longer stutters. Picking
+  decision icons and refreshing the graphics catalog are faster too. Issues
+  #528, #529, #530 and #531.
+- **Fit** and the zoom buttons zoom out as far as the mouse wheel, so a large
+  tree fits on screen. Issue #532.
+- `Esc` now clears a **Select All** or Multi-Select selection, cancels Mutex
+  picking and closes an open menu. The status bar shows how many focuses are
+  selected. Issue #533.
+- Importing a focus tree and exporting it keeps the comments written outside
+  focus blocks, such as author credits and section headers, in front of the
+  focus or key they were above. Issue #534.
+
 - **Validate Tree** has a shortcut, `Ctrl+Shift+V`. **Help > Keyboard
   Shortcuts** (`Ctrl+/`) lists every shortcut, and the menus show each one,
   including the new **Edit > Redo** and **Edit > Search Focuses** items.

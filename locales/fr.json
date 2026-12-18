@@ -323,6 +323,7 @@
   "status.mod_none": "Mod : aucun",
   "status.no_tree": "aucun arbre",
   "status.selected": "Sélection : {focus}",
+  "status.selected_count": "{count} focus",
   "status.tree": "Arbre : ",
   "status.zoom": "Zoom : {zoom} %",
   "toolbar.add_income": "Ajouter un revenu",
@@ -1193,7 +1194,7 @@
   "shortcuts.group.help": "Aide",
   "shortcuts.move": "Déplacer la sélection d'une case",
   "shortcuts.spotlight": "Ouvrir le Spotlight du focus sélectionné",
-  "shortcuts.close_editor": "Fermer le Spotlight ou l'éditeur de focus",
+  "shortcuts.close_editor": "Fermer le Spotlight, l'éditeur ou le menu, annuler Mutex ou vider la sélection multiple",
   "shortcuts.arrow_keys": "Touches fléchées",
   "shortcuts.or": " ou "
 }

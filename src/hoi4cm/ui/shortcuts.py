@@ -134,7 +134,11 @@ SHORTCUTS: tuple[Shortcut, ...] = (
         "close_editor",
         ("Esc",),
         "edit",
-        lambda: tr("shortcuts.close_editor", "Close the Spotlight or the focus editor"),
+        lambda: tr(
+            "shortcuts.close_editor",
+            "Close the Spotlight, editor or menu, cancel Mutex, "
+            "or clear a multi-selection",
+        ),
         bound=False,
     ),
     Shortcut(

@@ -616,3 +616,24 @@ def test_duplicate_after_save_load_gets_a_small_unique_id():
 
     assert duplicate.id not in existing_ids
     assert duplicate.id < 100_000
+
+
+def test_imported_tree_comments_survive_project_save_load(tmp_path):
+    """Issue #534: tree-level comments ride in tree_extras through a project."""
+    source = (
+        "# Header\nfocus_tree = {\n\tid = TST_tree\n"
+        "\t# Before a\n\tfocus = {\n\t\tid = TST_a\n\t}\n}\n"
+    )
+    parsed = parse_focus_tree(source, "x.txt")
+    workspace = EditorWorkspace(
+        focuses=FocusDocument(build_focuses(parsed, tree_idx=0)),
+        main_tree=TreeDocument(
+            metadata=TreeMetadata(tree_id=parsed.tree_id),
+            extras={"tree_extras": parsed.tree_extras},
+        ),
+    )
+    write_project(tmp_path / "project.json", workspace)
+    restored = read_project(tmp_path / "project.json")
+    assert restored.main_tree.extras["tree_extras"] == {
+        "#comments": {"head": ["# Header"], "focus:TST_a": ["# Before a"]}
+    }

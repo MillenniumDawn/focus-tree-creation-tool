@@ -775,10 +775,29 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             if not self._settings_page_open():
                 self._nudge_selection(dx, dy)
 
+        self.bind("<Escape>", self._escape)
         self.bind("<Left>", lambda e: _nudge(-1, 0))
         self.bind("<Right>", lambda e: _nudge(1, 0))
         self.bind("<Up>", lambda e: _nudge(0, -1))
         self.bind("<Down>", lambda e: _nudge(0, 1))
+
+    def _escape(self, _event=None):
+        """Close a menu, cancel Mutex, or clear a multi-selection."""
+        if self._settings_page_open():
+            return None
+        if self._menu_controller.is_open:
+            self._menu_controller.close()
+        elif self.mutex_mode:
+            self._end_mutex()
+        elif self._multisel_mode:
+            self._toggle_multisel()
+        elif self._multi_sel:
+            self._multi_sel.clear()
+            self._redraw()
+        else:
+            return None
+        self._update_statusbar()
+        return "break"
 
     def _nudge_selection(self, dx, dy):
         """Delegate arrow-key movement to the extracted UI action."""
@@ -6260,6 +6279,10 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         tid = self._tree_id.get() or tr("status.no_tree", "no tree")
         fc = len(self.focuses)
         sel = getattr(self.selected, "name", "—") if self.selected else "—"
+        if len(self._multi_sel) > 1:
+            sel = tr(
+                "status.selected_count", "{count} focuses", count=len(self._multi_sel)
+            )
         zoom = int(self.zoom * 100)
         # mod name from _mod_lbl text (set by _on_mod_loaded)
         try:

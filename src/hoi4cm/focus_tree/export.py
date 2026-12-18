@@ -12,6 +12,7 @@ from hoi4cm.script.syntax import emit_scalar, serialize_block
 from .codec import render_focus_body, render_focus_icon
 from .identifiers import checked_focus_names, focus_identifier
 from .operations import build_focus_name_lookup
+from .parse import TREE_COMMENTS_KEY
 
 
 def _country_raw_lines(country_raw):
@@ -60,15 +61,40 @@ def _country_raw_lines(country_raw):
     return lines
 
 
-def _emit_tree_extras(out, info):
+class _Comments:
+    """Hand out imported tree-level comments in front of their anchors."""
+
+    def __init__(self, info):
+        stored = (info.get("tree_extras") or {}).get(TREE_COMMENTS_KEY) or {}
+        self._left = {anchor: list(lines) for anchor, lines in stored.items()}
+
+    def put(self, out, anchor, indent):
+        for line in self._left.pop(anchor, ()):
+            out.append(f"{indent}{line}")
+
+    def put_rest(self, out, indent):
+        """Write comments whose anchor is gone, such as a renamed focus."""
+        for anchor in list(self._left):
+            if anchor != "tail":
+                self.put(out, anchor, indent)
+
+
+def _emit_tree_extras(out, info, comments=None):
     """Re-emit unrecognized focus_tree wrapper keys captured at parse time.
 
     Mirrors how ``_script_extras`` preserves unknown per-focus keys — see
     ``codec.render_focus_body``.
     """
-    tree_extras = info.get("tree_extras") or {}
+    tree_extras = {
+        key: value
+        for key, value in (info.get("tree_extras") or {}).items()
+        if key != TREE_COMMENTS_KEY
+    }
     if not tree_extras:
         return
+    if comments is not None:
+        for key in tree_extras:
+            comments.put(out, f"key:{key}", "\t")
     rendered = serialize_block(
         tree_extras, indent="\t", include_bare_values=True, strip_strings=True
     )
@@ -127,6 +153,7 @@ def export_focus_tree(
             )
         )
 
+    comments = _Comments(info)
     out = []
     had_wrapper = info.get("had_wrapper", False)
     if is_joint or not had_wrapper:
@@ -135,18 +162,24 @@ def export_focus_tree(
         #   shared trees (no wrapper) -> shared_focus = { ... }
         block_kw = "joint_focus" if is_joint else "shared_focus"
         for f in focuses_in_tree:
+            comments.put(out, f"focus:{f.name}", "")
             out.append(f"{block_kw} = {{")
             out.append(f"\tid = {emit_scalar(exported_names[f.name])}")
             out.extend(render_focus_icon(f, "\t"))
             write_focus_body(f, out, "\t")
             out.append("}")
             out.append("")
+        comments.put_rest(out, "")
+        comments.put(out, "tail", "")
     else:
         # Shared tree with focus_tree = { } wrapper -> focus = { } blocks inside.
+        comments.put(out, "head", "")
         out.append("focus_tree = {")
+        comments.put(out, "key:id", "\t")
         out.append(f"\tid = {tid}")
         out.append("")
         country_raw = (info.get("country_raw") or "").strip()
+        comments.put(out, "key:country", "\t")
         out.append("\tcountry = {")
         if country_raw:
             for ln in _country_raw_lines(country_raw):
@@ -159,6 +192,8 @@ def export_focus_tree(
             out.append("\t\t}")
         out.append("\t}")
         out.append("")
+        comments.put(out, "key:shared_focus", "\t")
+        comments.put(out, "key:joint_focus", "\t")
         for sf in info.get("shared_focuses", []):
             out.append(f"\tshared_focus = {emit_scalar(focus_identifier(sf))}")
         for jf in info.get("joint_focuses", []):
@@ -171,17 +206,22 @@ def export_focus_tree(
                 cfp_y = max(f.y for f in focuses_in_tree) * 100
             else:
                 cfp_x = cfp_y = 0
+        comments.put(out, "key:continuous_focus_position", "\t")
         out.append(f"\tcontinuous_focus_position = {{ x = {cfp_x} y = {cfp_y} }}")
         out.append("")
-        _emit_tree_extras(out, info)
+        _emit_tree_extras(out, info, comments)
         for f in focuses_in_tree:
+            comments.put(out, f"focus:{f.name}", "\t")
             out.append("\tfocus = {")
             out.append(f"\t\tid = {emit_scalar(exported_names[f.name])}")
             out.extend(render_focus_icon(f, "\t\t"))
             write_focus_body(f, out, "\t\t")
             out.append("\t}")
             out.append("")
+        comments.put(out, "end", "\t")
+        comments.put_rest(out, "\t")
         out.append("}")
+        comments.put(out, "tail", "")
     return "\n".join(out)
 
 
@@ -223,12 +263,16 @@ def export_main_tree(
         else focus_name_lookup
     )
 
+    comments = _Comments(info)
     out = []
+    comments.put(out, "head", "")
     out.append("focus_tree = {")
+    comments.put(out, "key:id", "\t")
     out.append(f"\tid = {tid}")
     out.append("")
 
     country_raw = (info.get("country_raw") or "").strip()
+    comments.put(out, "key:country", "\t")
     out.append("\tcountry = {")
     if country_raw:
         for ln in _country_raw_lines(country_raw):
@@ -242,6 +286,8 @@ def export_main_tree(
     out.append("\t}")
     out.append("")
 
+    comments.put(out, "key:shared_focus", "\t")
+    comments.put(out, "key:joint_focus", "\t")
     for sf in info.get("shared_focuses", []):
         out.append(f"\tshared_focus = {emit_scalar(focus_identifier(sf))}")
     for jf in info.get("joint_focuses", []):
@@ -255,11 +301,13 @@ def export_main_tree(
             cfp_y = max(f.y for f in focuses_in_tree) * 100
         else:
             cfp_x = cfp_y = 0
+    comments.put(out, "key:continuous_focus_position", "\t")
     out.append(f"\tcontinuous_focus_position = {{ x = {cfp_x} y = {cfp_y} }}")
     out.append("")
-    _emit_tree_extras(out, info)
+    _emit_tree_extras(out, info, comments)
 
     for f in focuses_in_tree:
+        comments.put(out, f"focus:{f.name}", "\t")
         out.append("\tfocus = {")
         out.append(f"\t\tid = {emit_scalar(exported_names[f.name])}")
         out.extend(render_focus_icon(f, "\t\t"))
@@ -279,5 +327,8 @@ def export_main_tree(
         out.append("\t}")
         out.append("")
 
+    comments.put(out, "end", "\t")
+    comments.put_rest(out, "\t")
     out.append("}")
+    comments.put(out, "tail", "")
     return "\n".join(out)

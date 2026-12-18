@@ -331,6 +331,7 @@
   "status.edit_targets": "  |  edit: {parts}",
   "status.no_tree": "no tree",
   "status.selected": "Selected: {focus}",
+  "status.selected_count": "{count} focuses",
   "status.tree": "Tree: ",
   "status.zoom": "Zoom: {zoom}%",
   "toolbar.add_income": "Add Income",
@@ -1192,7 +1193,7 @@
   "shortcuts.group.help": "Help",
   "shortcuts.move": "Move the selection one cell",
   "shortcuts.spotlight": "Open the Spotlight for the selected focus",
-  "shortcuts.close_editor": "Close the Spotlight or the focus editor",
+  "shortcuts.close_editor": "Close the Spotlight, editor or menu, cancel Mutex, or clear a multi-selection",
   "shortcuts.arrow_keys": "Arrow keys",
   "shortcuts.or": " or "
 }
