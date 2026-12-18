@@ -137,6 +137,7 @@ from hoi4cm.ui import (  # noqa: E402
     ValidationController,
     _safe_after,
     build_canvas_toolbar,
+    build_status_notes,
     chrome_style,
     grab_when_visible,
     invalidate_recovery,
@@ -781,6 +782,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self.bind("<Down>", _on_tree(lambda e: self._nudge_selection(0, 1)))
         self.bind("<F1>", lambda e: self._tutorial.start(manual=True))
         self.bind("<Control-comma>", lambda e: self._open_settings())
+        self.bind("<Control-f>", lambda e: self._editor_chrome.search())
         self.bind("<KeyPress-g>", _guard(self._toggle_grid))
         self.bind("<KeyPress-m>", _guard(self._toggle_minimap))
         self.bind("<KeyPress-f>", _guard(self._toggle_focus_list))
@@ -837,14 +839,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         )
         self._sb_zoom_lbl = _sb_item(tr("status.zoom", "Zoom: {zoom}%", zoom=100))
         self._sb_mod_lbl2 = _sb_item(tr("status.mod_none", "Mod: none"))
-        tk.Label(
-            self._statusbar,
-            text="HOI4 Content Maker  [Wiki Accurate v2]",
-            bg=theme.BG_DEEP,
-            fg=theme.TEXT_FAINT,
-            font=(theme.UI_FONT, 8),
-            padx=10,
-        ).pack(side="right")
+        # The full mod summary sits at the right; this short copy is redundant.
+        self._sb_mod_lbl2.master.pack_forget()
+        build_status_notes(self, self._statusbar)
 
         body = tk.Frame(self, bg=theme.BG_DARK)
         body.pack(fill="both", expand=True)

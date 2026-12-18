@@ -124,6 +124,29 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
     menubar.pack_propagate(False)
     tk.Frame(menubar, bg=theme.BORDER_G, height=1).place(relx=0, rely=1, relwidth=1)
 
+    # One toggle for the sidebar, at the window's edge like the sidebar itself.
+    scale = app.winfo_fpixels("1i") / 96
+    app._sidebar_icons = (
+        sidebar_icon(app, "sidebar_collapse", 18, scale),
+        sidebar_icon(app, "sidebar_expand", 18, scale),
+    )
+    app._sidebar_toggle_btn = tk.Button(
+        menubar,
+        image=app._sidebar_icons[0],
+        command=app._toggle_focus_list,
+        bg=theme.BG_DEEP,
+        activebackground=theme.BG_HOVER,
+        relief="flat",
+        bd=0,
+        padx=8,
+        cursor="hand2",
+        takefocus=True,
+    )
+    app._sidebar_toggle_btn.pack(side="left", padx=(4, 0))
+    Tooltip(
+        app._sidebar_toggle_btn,
+        tr("toolbar.sidebar.tip", "Collapse or restore sidebar (F)"),
+    )
     # Branding
     tk.Label(
         menubar,
@@ -635,6 +658,15 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                     "Remove all multi-selected focuses after confirmation.",
                 ),
             ),
+            (
+                tr("toolbar.clear_all", "Clear All"),
+                app._clear_all,
+                "",
+                tr(
+                    "toolbar.clear_all.tip",
+                    "Delete ALL focuses from the canvas.\nSave first!",
+                ),
+            ),
         ],
     )
 
@@ -691,7 +723,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
         ),
     )
     app._menubar = menubar
-    gear_icon = sidebar_icon(app, "nav_settings", 18, app.winfo_fpixels("1i") / 96)
+    gear_icon = sidebar_icon(app, "nav_settings", 18, scale)
     app._settings_btn = tk.Button(
         menubar,
         image=gear_icon,
@@ -725,33 +757,34 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
         add="+",
     )
 
-    # hint label (used by _hint() method)
-    info_row = tk.Frame(toolbar, bg=theme.BG_DARK)
-    info_row.pack(fill="x")
-    # The mod summary sits here; the header row holds the project actions.
+    return controller
+
+
+def build_status_notes(app, statusbar):
+    """The hint and the mod summary, at the right of the status bar."""
     app._mod_lbl = tk.Label(
-        info_row,
+        statusbar,
         text=tr("status.no_mod_loaded", "No mod loaded"),
-        bg=theme.BG_DARK,
+        bg=theme.BG_DEEP,
         fg=theme.TEXT_DIM,
         font=(theme.UI_FONT, 8, "italic"),
         padx=10,
     )
     app._mod_lbl.pack(side="right")
+    tk.Frame(statusbar, bg=theme.BORDER_G, width=1).pack(side="right", fill="y")
     app._hint_lbl = tk.Label(
-        info_row,
+        statusbar,
         text=tr(
             "hint.canvas_controls",
             "Right-click canvas to place a focus  -  Ctrl+drag to pan  -  Scroll to zoom",
         ),
-        bg=theme.BG_DARK,
+        bg=theme.BG_DEEP,
         fg=theme.TEXT_DIM,
         font=(theme.UI_FONT, 8, "italic"),
-        anchor="w",
+        anchor="e",
         padx=10,
     )
-    app._hint_lbl.pack(side="left", fill="x", expand=True, pady=1)
-    return controller
+    app._hint_lbl.pack(side="right", fill="x", expand=True)
 
 
-__all__ = ["MenuController", "build_menubar"]
+__all__ = ["MenuController", "build_menubar", "build_status_notes"]
