@@ -92,7 +92,7 @@ def open_dyn_mod_wizard(app):
     win = tk.Toplevel(app)
     win.title(tr("wizard.dynamic_modifier.title", "Dynamic Modifier Generator"))
     win.configure(bg=theme.BG_DARK)
-    win.geometry("640x720")
+    win.geometry("940x720")
     win.resizable(True, True)
     grab_when_visible(win)
     _dm_autosave_p = autosave_path("dyn_mod.json")
@@ -128,7 +128,7 @@ def open_dyn_mod_wizard(app):
 
     # LEFT — scrollable form
     dm_left = tk.Frame(dm_paned, bg=theme.BG_PANEL)
-    dm_paned.add(dm_left, minsize=280, width=400, stretch="always")
+    dm_paned.add(dm_left, minsize=280, width=520, stretch="always")
     sc = tk.Canvas(dm_left, bg=theme.BG_PANEL, highlightthickness=0)
     sb = ThemedScrollbar(dm_left, orient="vertical", command=sc.yview)
     frm = tk.Frame(sc, bg=theme.BG_PANEL)
@@ -143,7 +143,7 @@ def open_dyn_mod_wizard(app):
 
     # RIGHT — preview panel
     dm_right = tk.Frame(dm_paned, bg=theme.BG_DARK)
-    dm_paned.add(dm_right, minsize=200, width=300, stretch="always")
+    dm_paned.add(dm_right, minsize=200, width=400, stretch="always")
 
     def lbl(text, fg=theme.TEXT_DIM, bold=False):
         tk.Label(

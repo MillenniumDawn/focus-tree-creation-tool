@@ -98,6 +98,7 @@ def test_import_txt_pushes_undo_before_replacing_document(
         _redraw=Mock(),
         _invalidate_focus_list_structure=Mock(),
         _fit_all=Mock(),
+        _hint=Mock(),
         edit_loc_file="",
     )
     app._push_undo = lambda label="action", touched_ids=None, **kwargs: (

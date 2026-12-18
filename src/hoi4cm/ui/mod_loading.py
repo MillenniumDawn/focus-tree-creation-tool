@@ -114,6 +114,7 @@ class ModLoadingMixin:
 
     _mod_lbl: tk.Label
     _mod_label_base: str
+    _mod_details: str
     cv: tk.Canvas
     _focus_bundles: dict[int, FocusCanvasBundle]
     _mod_image_resource_registered: bool
@@ -292,11 +293,16 @@ class ModLoadingMixin:
         host = cast(Any, self)
         mod_name = os.path.basename(root)
         md_badge = "  ⚡MD" if self.index.is_md else ""
-        self._mod_label_base = f"📂 {mod_name}{md_badge}  |  {self.index.summary()}"
+        # The counts and edit targets live in the label's tooltip (#540).
+        self._mod_label_base = f"📂 {mod_name}{md_badge}"
+        self._mod_details = self.index.summary().replace("  •  ", "\n")
         self._mod_lbl.config(
             text=self._mod_label_base,
             fg=theme.PURPLE if self.index.is_md else theme.GREEN,
         )
+        tip = getattr(self, "_mod_tip", None)
+        if tip is not None:
+            tip.text = self._mod_details
         host._apply_md_visibility()
         self._refresh_mod_dropdowns()
         host._update_statusbar()
@@ -313,12 +319,6 @@ class ModLoadingMixin:
         for tn in test_names:
             self.images.get_image(self.index.sprites, tn)
 
-        sample = list(self.index.sprites.keys())[:5]
-        sample_txt = (
-            "\n".join("  " + n for n in sample)
-            if sample
-            else tr("mod.loaded.no_sample_gfx", "  (none - check interface/*.gfx)")
-        )
         sampled_items = list(self.index.sprites.items())[:50]
         missing_items = [(k, p) for k, p in sampled_items if not os.path.exists(p)]
         if missing_items:
@@ -370,19 +370,26 @@ class ModLoadingMixin:
             scan_note = "\n".join(scan_problems)
             err_note += "\n\n" + scan_note
             add_error(scan_note)
-        messagebox.showinfo(
-            tr("dialog.mod_loaded.title", "Mod Loaded"),
-            tr(
-                "dialog.mod_loaded.body",
-                "Mod: {mod}\n\n{summary}\n\nSample GFX names:\n"
-                "{sample}{disk_note}{err_note}",
-                mod=mod_name,
-                summary=self.index.summary().replace("  •  ", "\n"),
-                sample=sample_txt,
-                disk_note=disk_note,
-                err_note=err_note,
-            ),
-        )
+        problems = (disk_note + err_note).strip()
+        if problems:
+            messagebox.showwarning(
+                tr("dialog.mod_loaded.title", "Mod Loaded"),
+                tr(
+                    "dialog.mod_loaded.problems",
+                    "Mod: {mod}\n\nProblems found while loading:\n{problems}",
+                    mod=mod_name,
+                    problems=problems,
+                ),
+            )
+        else:
+            # A clean load reports in the status bar, not a modal (#536).
+            host._hint(
+                tr(
+                    "hint.mod_loaded",
+                    "Loaded {mod}. Hover the mod name for its contents.",
+                    mod=mod_name,
+                )
+            )
         try:
             self._schedule_validation()
         except Exception as ex:
@@ -827,9 +834,11 @@ class ModLoadingMixin:
                 if not isinstance(base, str):
                     base = str(self._mod_lbl.cget("text"))
                     self._mod_label_base = base
-                self._mod_lbl.config(
-                    text=format_mod_label(
-                        base,
+                self._mod_lbl.config(text=base)
+                tip = getattr(self, "_mod_tip", None)
+                if tip is not None:
+                    tip.text = format_mod_label(
+                        getattr(self, "_mod_details", ""),
                         {
                             "ideas": self.edit_ideas_file,
                             "events": self.edit_events_file,
@@ -837,8 +846,7 @@ class ModLoadingMixin:
                             "loc": self.edit_loc_file,
                             "sloc": self.edit_scripted_loc_file,
                         },
-                    )
-                )
+                    ).replace("  |  ", "\n")
             dlg.grab_release()
             dlg.destroy()
 

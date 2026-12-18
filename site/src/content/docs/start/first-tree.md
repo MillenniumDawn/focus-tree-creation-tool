@@ -12,7 +12,8 @@ with **Help > Start Tutorial** or `F1`.
 
 Choose **File > Load Mod** and pick your mod's root folder. The app reads your
 focus icons, localization and existing content from it, and it needs the folder
-to export straight into the mod.
+to export straight into the mod. The status bar says when it is done. Hover the
+mod name at its right for what was found.
 
 ## 2. Create a tree
 

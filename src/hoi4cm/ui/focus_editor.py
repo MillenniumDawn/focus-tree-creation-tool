@@ -104,16 +104,7 @@ class FocusEditor:
             self.window.bind(sequence, app.bind(sequence))
         header = tk.Frame(self.window, bg=theme.BG_DARK)
         header.pack(fill="x")
-        self.heading = tk.Label(
-            header,
-            text=tr("focus_action.edit_focus", "Edit Focus"),
-            bg=theme.BG_DARK,
-            fg=theme.TEXT,
-            font=(theme.UI_FONT, 11, "bold"),
-            padx=10,
-            pady=8,
-        )
-        self.heading.pack(side="left")
+        # The button packs first, so a long focus id cuts the heading, not it.
         tk.Button(
             header,
             text=tr("focus_editor.apply_close", "Apply & Close"),
@@ -123,6 +114,17 @@ class FocusEditor:
             highlightcolor=theme.BLUE,
             highlightthickness=2,
         ).pack(side="right", padx=8, pady=4)
+        self.heading = tk.Label(
+            header,
+            text=tr("focus_action.edit_focus", "Edit Focus"),
+            bg=theme.BG_DARK,
+            fg=theme.TEXT,
+            font=(theme.UI_FONT, 11, "bold"),
+            padx=10,
+            pady=8,
+            anchor="w",
+        )
+        self.heading.pack(side="left", fill="x", expand=True)
         self.tree_panel = tk.Frame(self.window, bg=theme.BG_PANEL)
         self.focus_panel = tk.Frame(self.window, bg=theme.BG_PANEL)
         self.advanced = False

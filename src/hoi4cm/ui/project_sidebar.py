@@ -63,6 +63,8 @@ class ProjectSidebar:
         self._children: dict[str, list[ExplorerItem]] = {}
         self._query = ""
         self._width = 280
+        self._auto_hidden = False
+        self._narrow = False
         self._hover = ""
         self._selected_id = None
         self._restored: tuple[str, ...] = ()
@@ -87,6 +89,7 @@ class ProjectSidebar:
         self.panes.add(self.panel, minsize=int(230 * scale), width=int(280 * scale))
         self.canvas_host = tk.Frame(self.panes, bg=theme.SIDEBAR_BG)
         self.panes.add(self.canvas_host, minsize=int(250 * scale), stretch="always")
+        app.bind("<Configure>", self._fit_width, add="+")
         header = tk.Frame(self.panel, bg=theme.SIDEBAR_BG)
         header.pack(fill="x", padx=12, pady=(8, 4))
         tk.Label(
@@ -559,6 +562,15 @@ class ProjectSidebar:
                 )
             )
 
+    def relabel(self):
+        """Rebuild the explorer's own rows in the current language (#542)."""
+        selected = self.tree.selection()
+        self._signature = None
+        self.refresh()
+        item = self.by_key.get(selected[0]) if selected else None
+        if item is not None and self.tree.selection() == selected:
+            self.message.config(text=self._help(item))
+
     def _placeholders(self, prefix, text):
         return tuple(
             ExplorerItem(f"{prefix}:{item.key}", item.key, text, "state")
@@ -874,6 +886,10 @@ class ProjectSidebar:
                     self.app._redraw()
         if had_focus:
             self.tree.focus_set()
+        self.message.config(text=self._help(item))
+
+    def _help(self, item):
+        """The hint line shown while ``item`` is selected."""
         help_text = {
             "focus": tr("explorer.help.focus", "Enter: open Focus Spotlight"),
             "file": tr("explorer.help.file", "Enter: reveal source folder"),
@@ -896,7 +912,7 @@ class ProjectSidebar:
                 )
             ),
         }
-        self.message.config(text=help_text.get(item.kind, item.label))
+        return help_text.get(item.kind, item.label)
 
     def activate(self, event=None):
         if event is not None and event.type == tk.EventType.ButtonPress:
@@ -981,8 +997,29 @@ class ProjectSidebar:
         elif row.winfo_manager() == "pack":
             row.pack_forget()
 
+    # Below this window width the sidebar hides itself, so the canvas and its
+    # tool row keep room (#545). The gap stops it flapping around the edge.
+    NARROW_WIDTH = 1000
+    WIDE_MARGIN = 80
+
+    def _fit_width(self, event):
+        """Hide the sidebar when the window turns narrow, and bring it back."""
+        if event.widget is not self.app:
+            return
+        narrow = event.width < self.NARROW_WIDTH
+        wide = event.width >= self.NARROW_WIDTH + self.WIDE_MARGIN
+        if narrow and not self._narrow and self.app._left_panel_visible:
+            self.toggle()
+            self._auto_hidden = True
+        elif wide and self._auto_hidden and not self.app._left_panel_visible:
+            self.toggle()
+        if narrow or wide:
+            self._narrow = narrow
+
     def toggle(self):
+        """Hide or show the sidebar. Either way, it ends an automatic hide."""
         app = self.app
+        self._auto_hidden = False
         if app._left_panel_visible:
             self._width = self.panel.winfo_width()
             self.panes.forget(self.panel)

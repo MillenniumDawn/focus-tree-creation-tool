@@ -119,7 +119,7 @@ def open_additional_income_wizard(app):
     win = tk.Toplevel(app)
     win.title(tr("wizard.additional_income.title", "MD Additional Income Wizard"))
     win.configure(bg=theme.BG_DARK)
-    win.geometry("700x740")
+    win.geometry("880x740")
     win.resizable(True, True)
     grab_when_visible(win)
 

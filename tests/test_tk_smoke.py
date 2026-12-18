@@ -2343,3 +2343,71 @@ def test_escape_closes_menu_cancels_mutex_and_clears_selection(app):
     assert app._escape() == "break"
     assert not app._multi_sel
     assert app._escape() is None
+
+
+def test_narrow_window_hides_the_sidebar_until_it_widens(app):
+    sidebar = app._project_sidebar
+    assert app._left_panel_visible
+
+    def resize(width):
+        sidebar._fit_width(SimpleNamespace(widget=app, width=width))
+
+    try:
+        resize(800)
+        assert not app._left_panel_visible
+        resize(1040)  # inside the margin: stays hidden
+        assert not app._left_panel_visible
+        resize(1200)
+        assert app._left_panel_visible
+
+        resize(800)
+        sidebar.toggle()  # the user brings it back while narrow
+        resize(780)
+        assert app._left_panel_visible
+        resize(1200)
+        resize(800)
+        assert not app._left_panel_visible
+    finally:
+        if not app._left_panel_visible:
+            sidebar.toggle()
+        sidebar._narrow = False
+
+
+def _explorer_group_labels(tree):
+    return [
+        tree.item(key, "text").strip()
+        for top in tree.get_children("")
+        for key in tree.get_children(top)
+    ]
+
+
+def test_explorer_relabels_on_language_switch(app):
+    tree = app._project_sidebar.tree
+    try:
+        app._set_language("fr")
+        app.update()
+        labels = [
+            tree.item(key, "text").strip() for key in tree.get_children("project")
+        ]
+        assert "Arbres de focus" in labels
+    finally:
+        app._set_language("en")
+        app.update()
+    labels = _explorer_group_labels(tree)
+    assert "Focus Trees" in labels
+
+
+def test_edit_focus_header_keeps_its_button_whole(app):
+    editor = app._focus_editor
+    editor.heading.config(text="Edit Focus: " + "VERY_LONG_FOCUS_ID_" * 6)
+    editor.window.deiconify()
+    try:
+        editor.window.update()
+        button = next(
+            w
+            for w in editor.heading.master.winfo_children()
+            if isinstance(w, tk.Button)
+        )
+        assert button.winfo_width() >= button.winfo_reqwidth()
+    finally:
+        editor.window.withdraw()
