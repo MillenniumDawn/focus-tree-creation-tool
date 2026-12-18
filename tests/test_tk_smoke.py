@@ -1099,6 +1099,100 @@ def test_theme_switch_keeps_the_tree_and_recolors_every_widget(app, opened):
         app._editor_chrome.navigate("Focus Trees")
 
 
+def _labels(app):
+    """Every widget label and tooltip text, by where it is shown."""
+    from hoi4cm.ui.widgets import Tooltip
+
+    labels = {}
+    for widget in theming.walk(app):
+        try:
+            labels[str(widget)] = widget.cget("text")
+        except tk.TclError:
+            pass
+    for tip in Tooltip.live:
+        labels[f"tooltip {tip.widget} {id(tip)}"] = tip.text
+    return labels
+
+
+def test_language_switch_relabels_the_open_app_and_keeps_edits(app, opened):
+    from tkinter import ttk
+
+    from hoi4cm.core import i18n
+    from hoi4cm.core.config import cfg_load
+    from hoi4cm.ui.widgets import Tooltip
+
+    app._event_wizard()
+    assert len(opened()) == 1
+    app._new_focus_at(72, 46)
+    focus = app.selected
+    app._fv_loc_name.set("Unsaved draft name")
+    file_menu = app._menu_controller.buttons["file"]
+    try:
+        app._open_settings()
+        app.update()
+        before_state = (
+            focus.to_dict(),
+            app._fv_loc_name.get(),
+            len(app._undo_stack),
+        )
+        english = _labels(app)
+        english_tips = {tip.widget: tip.text for tip in Tooltip.live}
+        combo = next(
+            w
+            for w in theming.walk(app._settings_page)
+            if isinstance(w, ttk.Combobox) and "de" in w.cget("values")
+        )
+        combo.set("de")
+        combo.event_generate("<<ComboboxSelected>>")
+        app.update()
+
+        assert i18n.get_language() == "de"
+        assert cfg_load()["language"] == "de"  # a restart keeps it
+        assert file_menu.cget("text") == tr("menu.file", "File") == "Datei"
+        assert app._sb_focus_lbl.cget("text").startswith("Foki: ")
+        header_tips = {
+            tip.widget: tip.text for tip in Tooltip.live if tip.widget.winfo_exists()
+        }
+        assert header_tips[app._settings_btn] == tr(
+            "menu.settings_shortcut", "Settings (Ctrl+,)"
+        )
+        assert header_tips[app._settings_btn] != english_tips[app._settings_btn]
+        assert app._editor_context_lbl.cget("text").startswith(
+            tr("menu.settings", "Settings")
+        )
+        # The canvas commands reflow to the new widths instead of overlapping.
+        row = app._add_focus_btn.master
+        placed = sorted(
+            (w.winfo_x(), w.winfo_x() + w.winfo_reqwidth(), w.winfo_y())
+            for w in row.winfo_children()
+            if w.winfo_manager() == "place"
+        )
+        for (_, end, y), (start, _, next_y) in zip(placed, placed[1:], strict=False):
+            assert y != next_y or end <= start
+        # Menus are built when opened, so their items are German too.
+        file_menu.invoke()
+        app.update()
+        menu = opened()[-1]
+        texts = {w.cget("text") for w in theming.walk(menu) if isinstance(w, tk.Button)}
+        assert tr("menu.new_tree", "New Tree") in texts
+        app._menu_controller.close()
+        assert (
+            focus.to_dict(),
+            app._fv_loc_name.get(),
+            len(app._undo_stack),
+        ) == before_state
+
+        combo.set("en")
+        combo.event_generate("<<ComboboxSelected>>")
+        app.update()
+        assert _labels(app) == english
+    finally:
+        if i18n.get_language() != "en":
+            app._set_language("en")
+        app._focus_editor.discard_draft()
+        app._editor_chrome.navigate("Focus Trees")
+
+
 @pytest.mark.parametrize(
     "command",
     [

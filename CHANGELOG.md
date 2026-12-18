@@ -8,6 +8,11 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Changing **Settings > Language > UI language** now relabels the whole app at
+  once, including open wizards, menus, tooltips and the status bar. Open trees,
+  the selection and unsaved edits are kept. Before, only new windows changed and
+  a dialog asked you to restart.
+
 - Tidy the main window. One header row holds the sidebar toggle, the menus,
   the page title with its save and validation state, a new theme dropdown,
   the Settings gear and the log. One tool row above the canvas holds the

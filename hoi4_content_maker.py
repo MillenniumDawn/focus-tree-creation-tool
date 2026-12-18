@@ -183,6 +183,7 @@ from hoi4cm.ui.loaded_trees import (  # noqa: E402
 )
 from hoi4cm.ui.menubar import build_menubar  # noqa: E402
 from hoi4cm.ui.mod_loading import ModLoadingMixin  # noqa: E402
+from hoi4cm.ui.retranslate import switch_language  # noqa: E402
 from hoi4cm.ui.sprite_images import SpriteImageCache  # noqa: E402
 from hoi4cm.ui.theming import switch_theme  # noqa: E402
 from hoi4cm.ui.toolbar import build_toolbar_row2  # noqa: E402
@@ -6210,6 +6211,17 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self.save_user_config()
         self._invalidate_tree_badges()
         self._redraw_now()
+
+    def _set_language(self, lang):
+        """Switch the UI language live; return whether it was saved."""
+        saved, translate = switch_language(self, lang)
+        titles = self._editor_chrome.titles
+        for key, title in titles.items():
+            titles[key] = translate(title, ("chrome title", key)) or title
+        self._editor_chrome.refresh()
+        self._invalidate_tree_badges()
+        self._redraw_now()
+        return saved
 
     def _additional_income_wizard(self):
         """Open the MD Additional Income wizard."""

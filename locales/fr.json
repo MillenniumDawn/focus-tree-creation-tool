@@ -51,8 +51,6 @@
   "settings.nav.decision_preview": "Aperçu des décisions",
   "settings.language.section": "LANGUE",
   "settings.language.label": "Langue de l'interface :",
-  "settings.language.changed.title": "Langue modifiée",
-  "settings.language.changed.body": "Langue enregistrée. Redémarrez l'application pour actualiser tous les textes de l'interface.",
   "settings.loc_language.label": "Localisation HOI4 :",
   "settings.loc_language.hint": "  Contrôle les en-têtes, dossiers, noms de fichiers et la découverte de la localisation.",
   "settings.mod_detection": "DÉTECTION DE MOD",

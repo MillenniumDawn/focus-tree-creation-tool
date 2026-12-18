@@ -7,6 +7,7 @@ functions/classes here so the App and every wizard can share them.
 import time
 import tkinter as tk
 import tkinter.font as tkfont
+import weakref
 from collections.abc import Callable
 from typing import Any
 
@@ -400,10 +401,13 @@ class Tooltip:
     """Show a dark tooltip after a short hover delay (1.2s by default)."""
 
     DELAY = 1200  # ms before showing
+    # Every live tooltip, so a language switch can retranslate their text.
+    live: weakref.WeakSet[Tooltip] = weakref.WeakSet()
 
     def __init__(self, widget, text):
         self.widget = widget
         self.text = text
+        Tooltip.live.add(self)
         self._job = None
         self._tip = None
         widget.bind("<Enter>", self._schedule, add="+")

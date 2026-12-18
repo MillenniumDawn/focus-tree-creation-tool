@@ -91,16 +91,20 @@ def _load_i18n(lang=None):
     chosen = lang or os.environ.get("HOI4CM_LANG") or cfg.get("language") or "en"
     if chosen not in I18N_LANGS:
         chosen = "en"
-    path = _locale_path(chosen)
+    I18N_STRINGS = load_strings(chosen)
+    I18N_LANG = chosen
+
+
+def load_strings(lang: str) -> dict[str, str]:
+    """Read one locale file's strings, or an empty dict when it cannot load."""
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(_locale_path(lang), encoding="utf-8") as f:
             strings = json.load(f)
         strings.pop(META_KEY, None)
-        I18N_STRINGS = strings
+        return strings
     except (OSError, json.JSONDecodeError, UnicodeDecodeError, ValueError) as exc:
-        _log.warning("locale load failed for %s: %s", chosen, exc)
-        I18N_STRINGS = {}
-    I18N_LANG = chosen
+        _log.warning("locale load failed for %s: %s", lang, exc)
+        return {}
 
 
 def set_language(lang) -> bool:
@@ -141,6 +145,7 @@ __all__ = [
     "I18N_STRINGS",
     "discover_languages",
     "get_language",
+    "load_strings",
     "set_language",
     "tr",
 ]

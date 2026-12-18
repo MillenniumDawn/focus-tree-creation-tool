@@ -209,7 +209,11 @@ def _wrap_commands(app, frame):
 
     def reflow(event=None):
         nonlocal previous
-        signature = frame.winfo_width()
+        # Widths too, so a relabelled button (a language switch) reflows.
+        signature = (
+            frame.winfo_width(),
+            tuple(widget.winfo_reqwidth() for widget in widgets),
+        )
         if signature == previous:
             return
         previous = signature
@@ -226,6 +230,8 @@ def _wrap_commands(app, frame):
         frame.configure(height=y + height + 3)
 
     frame.bind("<Configure>", reflow)
+    for widget in widgets:
+        widget.bind("<Configure>", reflow, add="+")
     app._refresh_canvas_commands = reflow
 
 

@@ -51,8 +51,6 @@
   "settings.nav.decision_preview": "决议预览",
   "settings.language.section": "语言",
   "settings.language.label": "界面语言：",
-  "settings.language.changed.title": "语言已更改",
-  "settings.language.changed.body": "语言设置已保存。重启应用后，所有已创建的界面文本会刷新。",
   "settings.loc_language.label": "HOI4 本地化语言：",
   "settings.loc_language.hint": "  控制本地化文件头、目录、文件名和自动发现。",
   "settings.mod_detection": "MOD 检测",

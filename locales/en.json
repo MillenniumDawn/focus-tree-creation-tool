@@ -51,8 +51,6 @@
   "settings.nav.decision_preview": "Decision preview",
   "settings.language.section": "LANGUAGE",
   "settings.language.label": "UI language:",
-  "settings.language.changed.title": "Language Changed",
-  "settings.language.changed.body": "Language saved. Restart the app to refresh all existing UI text.",
   "settings.loc_language.label": "HOI4 localisation:",
   "settings.loc_language.hint": "  Controls localisation headers, folders, filenames, and discovery.",
   "settings.mod_detection": "MOD DETECTION",

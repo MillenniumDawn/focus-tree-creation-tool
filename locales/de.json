@@ -51,8 +51,6 @@
   "settings.nav.decision_preview": "Entscheidungsvorschau",
   "settings.language.section": "SPRACHE",
   "settings.language.label": "UI-Sprache:",
-  "settings.language.changed.title": "Sprache geändert",
-  "settings.language.changed.body": "Sprache gespeichert. Starte die App neu, damit alle vorhandenen UI-Texte aktualisiert werden.",
   "settings.loc_language.label": "HOI4-Lokalisierung:",
   "settings.loc_language.hint": "  Steuert Lokalisierungsheader, Ordner, Dateinamen und Suche.",
   "settings.mod_detection": "MOD-ERKENNUNG",
