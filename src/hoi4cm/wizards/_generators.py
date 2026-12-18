@@ -16,6 +16,7 @@ import re
 import textwrap
 
 from hoi4cm.focus_tree.loc import LocTarget
+from hoi4cm.script.syntax import emit_scalar
 
 
 def _indent_lines(text, n=1):
@@ -205,6 +206,19 @@ def render_decision_extras(extras, indent=2):
     return lines
 
 
+_EVENT_TEXT_FIELDS = (("title", "t"), ("desc", "d"))
+
+
+def _event_text_lines(ev):
+    """The ``title`` and ``desc`` lines, quoting a custom key that needs it."""
+    lines = []
+    for field, suffix in _EVENT_TEXT_FIELDS:
+        custom = getattr(ev, f"{field}_key", "")
+        key = emit_scalar(custom) if custom else f"{ev.eid}.{suffix}"
+        lines.append(f"\t{field} = {key}")
+    return lines
+
+
 def render_event_txt(ev):
     """Render a single HOI4 event block from an event data object.
 
@@ -226,6 +240,9 @@ def render_event_txt(ev):
         mtth_months     str (raw, "" when not set)
         immediate       str (raw)
         options         list of dicts with keys: name, text, effects, ai_chance
+
+    Optional ``title_key`` / ``desc_key`` pin a custom localisation key; blank
+    or absent means ``<eid>.t`` / ``<eid>.d``.
     """
 
     def ind(text, n=2):
@@ -235,8 +252,7 @@ def render_event_txt(ev):
 
     out = [f"{ev.etype} = {{"]
     out.append(f"\tid = {ev.eid}")
-    out.append(f"\ttitle = {ev.eid}.t")
-    out.append(f"\tdesc = {ev.eid}.d")
+    out.extend(_event_text_lines(ev))
     out.append(f"\tpicture = {ev.picture}")
     if ev.major:
         out.append("\tmajor = yes")
@@ -304,16 +320,28 @@ def generate_events_txt(events):
 
 
 def generate_event_loc_yml(events, *, loc_language="english"):
-    """Render a localisation YML block for a list of event data objects."""
+    """Render a localisation YML block for a list of event data objects.
+
+    Entries with blank text are left out, so an unresolved key never gets a
+    placeholder that could shadow its real translation. A key shared by
+    several events or options is written once.
+    """
     if not events:
         return ""
     lines = [LocTarget(loc_language).header(), ""]
+    written = set()
+
+    def add(key, text):
+        if text.strip() and key not in written:
+            written.add(key)
+            lines.append(f" {key}: {json.dumps(text, ensure_ascii=False)}")
+
     for ev in events:
-        lines.append(f" {ev.eid}.t: {json.dumps(ev.title_text, ensure_ascii=False)}")
-        lines.append(f" {ev.eid}.d: {json.dumps(ev.desc_text, ensure_ascii=False)}")
+        for field, suffix in _EVENT_TEXT_FIELDS:
+            key = getattr(ev, f"{field}_key", "") or f"{ev.eid}.{suffix}"
+            add(key, getattr(ev, f"{field}_text"))
         for opt in ev.options:
-            opt_text = opt.get("text", opt["name"])
-            lines.append(f" {opt['name']}: {json.dumps(opt_text, ensure_ascii=False)}")
+            add(opt["name"], opt.get("text", opt["name"]))
         lines.append("")
     return "\n".join(lines)
 

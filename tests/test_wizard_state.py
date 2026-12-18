@@ -11,6 +11,7 @@ from hoi4cm.wizards.decision import (
     DECISION_UNDO_LIMIT,
     dedup_decision_state,
     push_decision_undo,
+    record_shortcut_applies,
     restore_decision_autosave,
     restore_decision_state,
     serialize_decision_state,
@@ -61,6 +62,8 @@ class _EventRecord:
     extra = ""
     title_text = "Title"
     desc_text = "Desc"
+    title_key = ""
+    desc_key = ""
     picture = "GFX_report_event_generic_handshake"
     major = False
     fire_once = False
@@ -215,6 +218,26 @@ def test_decision_dedup_is_non_mutating_and_keeps_same_cat_id():
     assert len(cats) == 3 and len(decs) == 2
 
 
+@pytest.mark.parametrize(
+    ("widget_class", "applies"),
+    [
+        ("Entry", False),
+        ("Text", False),
+        ("Spinbox", False),
+        ("TEntry", False),
+        ("TCombobox", False),
+        ("TSpinbox", False),
+        ("Toplevel", True),
+        ("Canvas", True),
+        ("Button", True),
+        ("Listbox", True),
+        ("", True),
+    ],
+)
+def test_record_shortcuts_yield_to_text_editing_widgets(widget_class, applies):
+    assert record_shortcut_applies(widget_class) is applies
+
+
 # Event autosave helpers
 
 
@@ -228,6 +251,18 @@ def test_event_serializer_writes_known_fields_in_stable_order():
     assert "extra" not in records[0]
     assert records[0]["options"] == event.options
     assert records[0]["options"] is not event.options
+
+
+def test_event_autosave_keeps_custom_localisation_keys():
+    event = _EventRecord(title_key="custom_title", desc_key="custom_desc")
+
+    restored = restore_event_autosave(event_autosave_records([event]), _Factory())
+
+    assert restored is not None
+    assert (restored[0].title_key, restored[0].desc_key) == (
+        "custom_title",
+        "custom_desc",
+    )
 
 
 def test_event_restoration_preserves_unknown_fields_and_detaches_nested_data():

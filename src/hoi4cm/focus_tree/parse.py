@@ -25,7 +25,7 @@ from hoi4cm.script.syntax import (
 MAX_RAW_BLOCK_RESCANS = 4_096
 MAX_RAW_BLOCK_RESCAN_CHARS = 8_000_000
 
-# Conditional/effect blocks preserved verbatim from a focus block.
+# Conditional/effect/AI blocks preserved verbatim from a focus block.
 _COND_KEYS = (
     "available",
     "bypass",
@@ -35,6 +35,7 @@ _COND_KEYS = (
     "select_effect",
     "bypass_effect",
     "allow_branch",
+    "ai_will_do",
 )
 
 # focus_tree = { ... } wrapper keys already captured by named ParsedFocusTree

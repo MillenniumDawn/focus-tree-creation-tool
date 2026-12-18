@@ -27,6 +27,7 @@ from hoi4cm.core import (
     tr,
 )
 from hoi4cm.mod import glob_script_paths, lookup_localisation
+from hoi4cm.script.ideas import find_idea_block, iter_idea_blocks
 from hoi4cm.script.syntax import parse_script, serialize_block
 from hoi4cm.ui import (
     BG_CARD,
@@ -1418,20 +1419,10 @@ def open_national_spirit_wizard(app):
                 src, encoding = read_file_with_encoding(fp)
                 if not src:
                     continue
-                parsed = parse_script(src)
-                ideas = parsed.get("ideas", {})
-                if not isinstance(ideas, dict):
-                    continue
-                for slot_key, slot_data in ideas.items():
-                    if slot_key in ("_values", "="):
-                        continue
-                    if not isinstance(slot_data, dict):
-                        continue
-                    for sid, sdata in slot_data.items():
-                        if sid in ("_values", "="):
-                            continue
-                        if isinstance(sdata, dict):
-                            spirits.append((sid, slot_key, fp))
+                spirits.extend(
+                    (sid, slot_key, fp)
+                    for slot_key, sid, _block in iter_idea_blocks(parse_script(src))
+                )
             except OSError, ValueError, RuntimeError, UnicodeDecodeError:
                 pass
 
@@ -1544,13 +1535,8 @@ def open_national_spirit_wizard(app):
                 src, encoding = read_file_with_encoding(fp)
                 if src is None or encoding is None:
                     raise OSError("ideas file could not be read")
-                parsed = parse_script(src)
-                ideas = parsed.get("ideas", {})
-                slot_data = ideas.get(slot_key, {}) if isinstance(ideas, dict) else {}
-                spirit = (
-                    slot_data.get(spirit_id, {}) if isinstance(slot_data, dict) else {}
-                )
-                if not isinstance(spirit, dict):
+                spirit = find_idea_block(parse_script(src), slot_key, spirit_id)
+                if spirit is None:
                     report_error(
                         tr(
                             "spirit.error.parse_spirit",

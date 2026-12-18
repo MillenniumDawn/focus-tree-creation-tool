@@ -5,7 +5,7 @@ import ntpath
 import os
 from collections.abc import Callable, Mapping
 from dataclasses import asdict
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Any
 
 from hoi4cm.core.safe_path import safe_join
@@ -266,6 +266,28 @@ def validate_project_file_path(
         return ""
 
 
+def project_relative_path(path: object, root: str | None) -> str:
+    """Return *path* as a POSIX path relative to *root*, or "" if it can't be saved.
+
+    A safe relative path passes through. An absolute path is kept only when it
+    resolves inside *root*, so a saved project never holds a path the decoder
+    would reject.
+    """
+    if isinstance(path, os.PathLike):
+        path = os.fspath(path)
+    if not isinstance(path, str) or not path:
+        return ""
+    if validate_project_file_path(path):
+        return path.replace("\\", "/")
+    if not root:
+        return ""
+    resolved = validate_project_file_path(path, root)
+    if not resolved:
+        return ""
+    relative = os.path.relpath(resolved, os.path.realpath(root))
+    return "" if relative == os.curdir else PurePath(relative).as_posix()
+
+
 def _pair(value: object, default: tuple[int, int]) -> tuple[int, int]:
     if isinstance(value, (list, tuple)) and len(value) == 2:
         return int(value[0]), int(value[1])
@@ -278,6 +300,7 @@ __all__ = [
     "decode_project",
     "validate_project_file_path",
     "encode_project",
+    "project_relative_path",
     "read_project",
     "write_project",
 ]

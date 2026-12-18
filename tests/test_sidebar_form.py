@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import pytest
 from builders import make_focus
+from test_focus_tree_parse import AI_RAW_TREE
 
 from hoi4cm.focus_tree.build import build_focuses
 from hoi4cm.focus_tree.codec import render_focus_block
@@ -497,3 +498,39 @@ def test_empty_ai_raw_still_notices_an_edited_base_line():
     focus = make_focus(ai_will_do_raw="", ai_will_do=3)
     values = _values(focus, ai_will_do_raw="base = 4", ai_will_do=4)
     assert sidebar_values_match_focus(focus, values) is False
+
+
+def _imported_ai_focus():
+    parsed = parse_focus_tree(AI_RAW_TREE, "/tmp/ai_raw.txt")
+    return build_focuses(parsed, tree_idx=1)[0]
+
+
+def _code_tab_text(focus):
+    return render_focus_block(
+        focus,
+        focus_lookup={focus.id: focus},
+        focus_name_lookup=build_focus_name_lookup([focus]),
+    )
+
+
+def test_untouched_form_of_an_imported_ai_block_is_not_dirty_issue_490():
+    focus = _imported_ai_focus()
+    assert sidebar_values_match_focus(focus, _values(focus)) is True
+
+
+def test_sidebar_weight_edit_replaces_the_body_and_the_export_follows_issue_490():
+    """The text box is the weight: the edited body is exported as typed."""
+    focus = _imported_ai_focus()
+    edited = focus.ai_will_do_raw.replace("base = 10", "base = 25", 1)
+    values = _values(focus, ai_will_do_raw=edited, ai_will_do=parse_ai_will_do(edited))
+
+    assert sidebar_values_match_focus(focus, values) is False
+    apply_sidebar_values(focus, values)
+
+    assert focus.ai_will_do == 25
+    code = _code_tab_text(focus)
+    assert "base = 25" in code
+    assert "base = 10" not in code
+    assert "check_variable = { interest_rate > 5 }" in code
+    assert "# prefer the high-rate path" in code
+    assert "\t\t\t\t\tthreat > 0.3" in code

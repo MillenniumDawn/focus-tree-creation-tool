@@ -9,7 +9,10 @@ import json
 
 import track_perf
 
+from hoi4cm.core.undo import UndoStack
+from hoi4cm.models import Focus, FocusDocument
 from hoi4cm.perf import AREAS, focus_tree_text, run_all, run_area
+from hoi4cm.perf.tracking import _focus_document, _undo_cycle
 
 EXPECTED_AREAS = (
     "parse",
@@ -54,6 +57,49 @@ def test_synthetic_workloads_are_deterministic():
     first = run_area("parse", preset="tiny")
     second = run_area("parse", preset="tiny")
     assert first.workload == second.workload
+
+
+def test_undo_fixture_is_a_populated_focus_document():
+    document = _focus_document(30)
+    assert isinstance(document, FocusDocument)
+    assert len(document) == 30
+    assert len(document.first_by_name) == 30
+    assert document.id_set == frozenset(document)
+
+
+def test_undo_fixture_pushes_share_the_document_id_set():
+    document = _focus_document(30)
+    first, second = list(document)[:2]
+    cached = document.id_set
+    stack = UndoStack()
+
+    stack.push("one", document, touched_ids=(first,))
+    document[second].cost += 1
+    document.mark_content_changed()
+    stack.push("two", document, touched_ids=(second,))
+
+    assert document.id_set is cached
+    assert stack._stack[0][3] is cached
+    assert stack._stack[1][3] is cached
+
+
+def test_undo_cycle_restores_values_through_the_document():
+    document = _focus_document(30)
+    first, second = list(document)[:2]
+    before = (document[first].cost, document[second].cost)
+    stack = UndoStack()
+
+    steps = _undo_cycle(stack, document, first, second)
+
+    assert len(steps) == 4
+    assert (document[first].cost, document[second].cost) == (
+        before[0] + 1,
+        before[1] + 1,
+    )
+    assert len(stack) == 1
+    assert stack.undo(document, Focus.from_dict) is not None
+    assert (document[first].cost, document[second].cost) == before
+    assert document.validate_indexes()
 
 
 def test_report_json_roundtrip_has_expected_keys():
