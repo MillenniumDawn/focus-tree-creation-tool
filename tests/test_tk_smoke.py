@@ -29,7 +29,7 @@ from hoi4cm.editor.project_codec import read_project
 from hoi4cm.editor.workspace_autosave import sibling_autosave_path
 from hoi4cm.mod.index import ModIndex, ScanSettings
 from hoi4cm.models import Focus
-from hoi4cm.ui import settings_dialog, theme
+from hoi4cm.ui import theme, theming
 from hoi4cm.ui.canvas import CanvasMixin
 from hoi4cm.ui.canvas_scheduler import RedrawChannel
 from hoi4cm.ui.gfx_browser import (
@@ -111,6 +111,7 @@ def test_app_builds_its_chrome(app):
         "Dynamic Modifiers",
         "Character Editor",
         "Add Income",
+        "Settings",
     ]
     income = app._editor_chrome.navigation_buttons["Add Income"]
     assert app._project_sidebar._income_row.winfo_manager() == ""
@@ -881,31 +882,162 @@ def test_destroy_before_mapping_cancels_deferred_grab(app):
     assert app.tk.eval("llength $::dialog_map_bgerrors") == "0"
 
 
-def test_settings_builder_survives_dialog_destroy_during_idle(app, monkeypatch):
-    original_toplevel = tk.Toplevel
-    created = []
+def test_settings_page_covers_the_canvas_until_navigation_leaves_it(app, opened):
+    app._open_settings()
+    app.update()
+    page = app._settings_page
 
-    def destroy_after_idle(parent):
-        dialog = original_toplevel(parent)
-        dialog.after_idle(dialog.destroy)
-        dialog.after(300, lambda: dialog.destroy() if dialog.winfo_exists() else None)
-        created.append(dialog)
-        return dialog
+    assert page.winfo_ismapped()
+    assert page.winfo_toplevel() is app
+    assert opened() == []  # a page in the main window, not a pop-up
+    assert app._editor_chrome.active_content == "Settings"
+    assert page.winfo_children()
 
-    monkeypatch.setattr(settings_dialog.tk, "Toplevel", destroy_after_idle)
-
-    settings_dialog.open_settings(app)
+    app._editor_chrome.navigate("Focus Trees")
     app.update()
 
-    assert len(created) == 1
-    assert not created[0].winfo_exists()
+    assert not page.winfo_exists()
+    assert app._settings_page is None
+    assert app._editor_chrome.active_content == "Focus Trees"
+
+
+def test_settings_page_closes_when_a_wizard_opens(app, opened):
+    app._open_settings()
+    app.update()
+    page = app._settings_page
+
+    app._editor_chrome.navigate("Events", app._event_wizard)
+    _assert_built(opened())
+
+    assert not page.winfo_exists()
+    assert app._editor_chrome.active_content == "Events"
+
+
+def test_tree_keys_do_nothing_while_the_settings_page_is_open(app):
+    app._new_focus_at(64, 40)
+    focus = app.selected
+    position = (focus.x, focus.y)
+    app._open_settings()
+    app.update()
+    button = next(
+        w for w in theming.walk(app._settings_page) if isinstance(w, tk.Button)
+    )
+    button.focus_force()
+    app.update()
+
+    button.event_generate("<Left>")
+    app.update()
+
+    assert (focus.x, focus.y) == position
+    app._editor_chrome.navigate("Focus Trees")
+
+
+def _stale_colors(app, theme_id):
+    """Widgets or canvas items still showing a color from another theme."""
+    current = set(theme.THEMES[theme_id].colors.values())
+    others = {
+        value for other in theme.THEMES.values() for value in other.colors.values()
+    } - current
+    stale = []
+    for widget in theming.walk(app):
+        if str(widget).rsplit(".", 1)[-1].startswith("swatch"):
+            continue  # the Settings page previews every theme on purpose
+        for option in theming.WIDGET_OPTIONS:
+            try:
+                value = str(widget.cget(option)).lower()
+            except tk.TclError:
+                continue
+            if value in others:
+                stale.append((str(widget), option, value))
+        if isinstance(widget, tk.Canvas):
+            for item in widget.find_all():
+                for option in theming.ITEM_OPTIONS:
+                    try:
+                        value = widget.itemcget(item, option).lower()
+                    except tk.TclError:
+                        continue
+                    if value in others:
+                        stale.append((str(widget), item, option, value))
+    return stale
+
+
+def test_theme_switch_keeps_the_tree_and_recolors_every_widget(app, opened):
+    from tkinter import ttk
+
+    from hoi4cm.core.app_config import AppConfig
+    from hoi4cm.ui.editor_chrome import pending_editor_changes
+
+    # The check below must see a widget the recolor pass missed.
+    probe = tk.Frame(app, bg=theme.THEMES["nord"].colors["BG_PANEL"])
+    assert _stale_colors(app, theme.current_theme_id())
+    probe.destroy()
+    # Open wizards are recolored in place too.
+    app._decision_wizard()
+    app._event_wizard()
+    assert len(opened()) == 2
+    app._new_focus_at(72, 46)
+    focus = app.selected
+    app._fv_loc_name.set("Unsaved draft name")
+    app.zoom = 1.6
+    app.offset[:] = [14.0, -9.0]
+    app._redraw_now()
+    app.update()
+    before = (
+        focus.to_dict(),
+        app.selected.id,
+        app.zoom,
+        tuple(app.offset),
+        app._fv_loc_name.get(),
+        len(app._undo_stack),
+    )
+    assert pending_editor_changes(app)
+
+    try:
+        for theme_id in ("cursor_dark", "monokai", "nord"):
+            app._set_theme(theme_id)
+            app.update()
+
+            assert theme.current_theme_id() == theme_id
+            assert (
+                focus.to_dict(),
+                app.selected.id,
+                app.zoom,
+                tuple(app.offset),
+                app._fv_loc_name.get(),
+                len(app._undo_stack),
+            ) == before
+            assert pending_editor_changes(app)
+            assert app.cv.cget("background") == theme.CANVAS_BG
+            style = ttk.Style(app)
+            assert style.lookup("Project.Treeview", "background") == theme.SIDEBAR_BG
+            assert _stale_colors(app, theme_id) == []
+            # A restart reads the saved choice back.
+            assert AppConfig.load().ui_theme == theme_id
+
+        app._open_settings()
+        app.update()
+        radio = next(
+            w
+            for w in theming.walk(app._settings_page)
+            if isinstance(w, tk.Radiobutton) and w.cget("value") == "dark_professional"
+        )
+        radio.invoke()
+        app.update()
+
+        assert theme.current_theme_id() == "dark_professional"
+        assert AppConfig.load().ui_theme == "dark_professional"
+        assert app._settings_page.winfo_ismapped()  # rebuilt for the new palette
+        assert _stale_colors(app, "dark_professional") == []
+    finally:
+        app._set_theme(theme.DEFAULT_THEME)
+        app._focus_editor.discard_draft()
+        app._editor_chrome.navigate("Focus Trees")
 
 
 @pytest.mark.parametrize(
     "command",
     [
         "_new_tree_dialog",
-        "_open_settings",
         "_show_error_log",
         "_validate_tree",
         "_national_spirit_wizard",

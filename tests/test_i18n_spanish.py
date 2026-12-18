@@ -40,6 +40,7 @@ _IDENTICAL_KEYS = frozenset(
         "common.browse_symbol",
         "decision.field.priority_raw",
         "decision.solo",
+        "settings.nav.mod",
         "dialog.error.title",
         "dialog.mutex.title",
         "edit_targets.short.ideas",

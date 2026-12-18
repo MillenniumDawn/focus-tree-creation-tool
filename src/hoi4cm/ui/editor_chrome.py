@@ -17,6 +17,7 @@ from hoi4cm.models.sidebar_form import (
     sidebar_values_match_focus,
 )
 from hoi4cm.ui import theme
+from hoi4cm.ui.settings_dialog import close_settings_page, open_settings
 
 log = get_logger("editor_chrome")
 
@@ -263,6 +264,13 @@ class EditorChrome:
         app = self.app
         editor = getattr(app, "_focus_editor", None)
         if editor is not None and not editor.close():
+            return
+        # The Settings page lives only while it is the active content.
+        close_settings_page(app)
+        if label == "Settings":
+            self.active_content = label
+            self.refresh()
+            open_settings(app)
             return
         if label == "Focus Trees":
             for window in tuple(self.windows.values()):

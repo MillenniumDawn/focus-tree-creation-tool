@@ -8,7 +8,8 @@ sidebar:
 The Focus Tree Editor is the main screen. It has three parts:
 
 - **Content sidebar** on the left. Switch between Focus Trees, Decisions,
-  Events, Ideas, Dynamic Modifiers and Character Editor, and browse your project.
+  Events, Ideas, Dynamic Modifiers and Character Editor, open Settings, and
+  browse your project.
 - **Canvas** in the middle, where you place and connect focuses.
 - **Toolbar** above the canvas.
 

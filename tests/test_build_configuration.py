@@ -97,6 +97,7 @@ def test_bundled_sidebar_symbols_have_transparent_png_assets():
         "nav_events",
         "nav_ideas",
         "nav_dynamic_modifiers",
+        "nav_settings",
         "project_folder_closed",
         "project_folder_open",
         "file_focus_tree",

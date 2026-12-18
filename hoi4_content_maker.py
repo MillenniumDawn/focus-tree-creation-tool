@@ -180,8 +180,8 @@ from hoi4cm.ui.loaded_trees import (  # noqa: E402
 )
 from hoi4cm.ui.menubar import build_menubar  # noqa: E402
 from hoi4cm.ui.mod_loading import ModLoadingMixin  # noqa: E402
-from hoi4cm.ui.settings_dialog import open_settings  # noqa: E402
 from hoi4cm.ui.sprite_images import SpriteImageCache  # noqa: E402
+from hoi4cm.ui.theming import switch_theme  # noqa: E402
 from hoi4cm.ui.toolbar import build_toolbar_row2  # noqa: E402
 from hoi4cm.ui.tree_badges import build_tree_badges  # noqa: E402
 from hoi4cm.ui.undo_labels import undo_label_text  # noqa: E402
@@ -312,6 +312,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._lifecycle = ApplicationLifecycle(cast(Any, self))
         self._lifecycle.add_resource(self._close_app_caches)
         self.app_config = AppConfig.load()
+        # Before any widget exists, so everything is built in the saved theme.
+        theme.apply_theme(self.app_config.ui_theme)
+        self.app_config.ui_theme = theme.current_theme_id()
         self.index = ModIndex()
         if isinstance(self.app_config.md_mode_override, bool):
             self.index.is_md = self.app_config.md_mode_override
@@ -733,6 +736,15 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     def _build_keybinds(self):
         """Bind all global keyboard shortcuts."""
 
+        def _on_tree(fn):
+            # The Settings page covers the tree; its keys must not edit it.
+            def _inner(e):
+                if self._settings_page_open():
+                    return None
+                return fn(e)
+
+            return _inner
+
         # Guard: single-key hotkeys must not fire when a text/entry widget has focus
         # (prevents '0' resetting zoom when user types into a code box, etc.)
         def _guard(fn):
@@ -741,14 +753,14 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                     return
                 fn()
 
-            return _inner
+            return _on_tree(_inner)
 
-        self.bind("<Control-z>", lambda e: self._undo())
-        self.bind("<Control-Z>", lambda e: self._undo())
-        self.bind("<Control-y>", lambda e: self._redo())
-        self.bind("<Control-Y>", lambda e: self._redo())
-        self.bind("<Control-Shift-Z>", lambda e: self._redo())
-        self.bind("<Control-Shift-z>", lambda e: self._redo())
+        self.bind("<Control-z>", _on_tree(lambda e: self._undo()))
+        self.bind("<Control-Z>", _on_tree(lambda e: self._undo()))
+        self.bind("<Control-y>", _on_tree(lambda e: self._redo()))
+        self.bind("<Control-Y>", _on_tree(lambda e: self._redo()))
+        self.bind("<Control-Shift-Z>", _on_tree(lambda e: self._redo()))
+        self.bind("<Control-Shift-z>", _on_tree(lambda e: self._redo()))
         self.bind("<Control-n>", lambda e: self._new_tree_dialog())
         self.bind("<Control-s>", lambda e: self._save())
         self.bind("<Control-Shift-s>", lambda e: self._save_as())
@@ -757,13 +769,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self.bind("<Control-e>", lambda e: self._export())
         self.bind("<Control-Shift-e>", lambda e: self._export(to_mod=True))
         self.bind("<Control-Shift-E>", lambda e: self._export(to_mod=True))
-        self.bind("<Control-d>", lambda e: self._duplicate_focus())
-        self.bind("<Control-a>", lambda e: self._select_all_focuses())
-        self.bind("<Delete>", lambda e: self._key_delete())
-        self.bind("<Left>", lambda e: self._nudge_selection(-1, 0))
-        self.bind("<Right>", lambda e: self._nudge_selection(1, 0))
-        self.bind("<Up>", lambda e: self._nudge_selection(0, -1))
-        self.bind("<Down>", lambda e: self._nudge_selection(0, 1))
+        self.bind("<Control-d>", _on_tree(lambda e: self._duplicate_focus()))
+        self.bind("<Control-a>", _on_tree(lambda e: self._select_all_focuses()))
+        self.bind("<Delete>", _on_tree(lambda e: self._key_delete()))
+        self.bind("<Left>", _on_tree(lambda e: self._nudge_selection(-1, 0)))
+        self.bind("<Right>", _on_tree(lambda e: self._nudge_selection(1, 0)))
+        self.bind("<Up>", _on_tree(lambda e: self._nudge_selection(0, -1)))
+        self.bind("<Down>", _on_tree(lambda e: self._nudge_selection(0, 1)))
         self.bind("<F1>", lambda e: self._tutorial.start(manual=True))
         self.bind("<KeyPress-g>", _guard(self._toggle_grid))
         self.bind("<KeyPress-m>", _guard(self._toggle_minimap))
@@ -6180,8 +6192,19 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             refresh_commands()
 
     def _open_settings(self):
-        """Settings panel — GFX paths, MD detection, extra dirs."""
-        open_settings(self)
+        """Show the Settings page in place of the canvas."""
+        self._editor_chrome.navigate("Settings")
+
+    def _settings_page_open(self):
+        page = self.__dict__.get("_settings_page")
+        return page is not None and page.winfo_exists()
+
+    def _set_theme(self, theme_id):
+        """Switch theme live and remember it; the open tree is untouched."""
+        self.app_config.ui_theme = switch_theme(self, theme_id)
+        self.save_user_config()
+        self._invalidate_tree_badges()
+        self._redraw_now()
 
     def _additional_income_wizard(self):
         """Open the MD Additional Income wizard."""
@@ -6873,5 +6896,7 @@ if __name__ == "__main__":
         app.mainloop()
         log.info("_launch: mainloop exited")
 
+    # The splash comes up before App, so give it the saved theme here.
+    theme.apply_theme(AppConfig.load().ui_theme)
     log.info("Entry point: calling show_splash...")
     show_splash(_launch, apply_dpi_scaling=_apply_tk_dpi_scaling)

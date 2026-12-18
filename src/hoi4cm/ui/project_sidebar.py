@@ -158,6 +158,16 @@ class ProjectSidebar:
                         "and wires up all money system files automatically.",
                     ),
                 ),
+                (
+                    "Settings",
+                    tr("menu.settings", "Settings"),
+                    None,
+                    tr(
+                        "menu.settings.tip",
+                        "Configure mod path, GFX directories, MD detection, "
+                        "and UI options.",
+                    ),
+                ),
             )
         ):
             row = tk.Frame(self.panel, bg=theme.SIDEBAR_BG)
@@ -172,6 +182,7 @@ class ProjectSidebar:
                 "nav_dynamic_modifiers",
                 "file_generic",
                 "nav_ideas",
+                "nav_settings",
             )[index]
             icon = sidebar_icon(app, icon_name, 36, scale)
             self.icons.append(icon)

@@ -1,5 +1,9 @@
 # ruff: noqa: E501, UP031
-"""Settings dialog: GFX paths, MD detection, extra dirs, locale, etc."""
+"""Settings page: appearance, language, mod detection, GFX paths, logs, etc.
+
+The page covers the canvas area of the main window; the project sidebar stays
+visible. It exists only while the editor's active content is "Settings".
+"""
 
 import os
 import tkinter as tk
@@ -10,7 +14,6 @@ from hoi4cm.core.i18n import I18N_LANGS, get_language, set_language, tr
 from hoi4cm.core.paths import default_hoi4_mod_dir
 from hoi4cm.focus_tree.loc import LOC_LANGUAGE_NAMES
 from hoi4cm.ui import theme
-from hoi4cm.ui.widgets import grab_when_visible
 
 # Built-in vanilla HOI4 tag names, used as the "Load Vanilla HOI4 Tags" quick-fill.
 VANILLA_COUNTRY_TAGS = {
@@ -98,14 +101,37 @@ def relativize_to_mod_root(path, mod_root):
     return path
 
 
+SWATCH_ROLES = ("BG_DARK", "BG_PANEL", "TEXT", "BLUE", "GREEN", "ORANGE", "RED")
+
+
+def settings_host(app):
+    """The area the Settings page covers: the canvas and its toolbar."""
+    return getattr(getattr(app, "_project_sidebar", None), "canvas_host", app)
+
+
+def close_settings_page(app):
+    """Remove the Settings page, if it is showing."""
+    page = getattr(app, "_settings_page", None)
+    app._settings_page = None
+    if page is not None and page.winfo_exists():
+        page.destroy()
+
+
 def open_settings(app):
-    """Settings panel — GFX paths, MD detection, extra dirs."""
-    win = tk.Toplevel(app)
-    win.title(tr("settings.title", "Settings"))
-    win.configure(bg=theme.BG_DARK)
-    win.geometry("600x580")
-    win.resizable(True, True)
-    grab_when_visible(win)
+    """Show the Settings page over the canvas, built fresh from the config."""
+    close_settings_page(app)
+    win = tk.Frame(settings_host(app), bg=theme.BG_DARK)
+    win.place(relx=0, rely=0, relwidth=1, relheight=1)
+    win.lift()
+    app._settings_page = win
+    sections = []  # (navigation label, section header widget)
+
+    def _close():
+        chrome = getattr(app, "_editor_chrome", None)
+        if chrome is not None:
+            chrome.navigate("Focus Trees")
+        else:
+            close_settings_page(app)
 
     save_warning_shown = False
 
@@ -128,18 +154,41 @@ def open_settings(app):
     def _save_config():
         return _report_save_result(app.save_user_config())
 
+    header = tk.Frame(win, bg=theme.BG_DARK)
+    header.pack(fill="x")
     tk.Label(
-        win,
-        text=tr("settings.header", "SETTINGS"),
+        header,
+        text=tr("settings.title", "Settings"),
         bg=theme.BG_DARK,
         fg=theme.TEXT,
-        font=("Helvetica", 11, "bold"),
+        font=("Helvetica", 14, "bold"),
         pady=10,
-    ).pack(fill="x", padx=14)
+    ).pack(side="left", padx=16)
+    tk.Button(
+        header,
+        text=tr("settings.back", "Back to editor"),
+        command=_close,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        activebackground=theme.BG_HOVER,
+        activeforeground=theme.TEXT,
+        relief="flat",
+        padx=12,
+        pady=4,
+        cursor="hand2",
+    ).pack(side="right", padx=12)
     tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x")
 
-    sc = tk.Canvas(win, bg=theme.BG_PANEL, highlightthickness=0)
-    sb = tk.Scrollbar(win, orient="vertical", command=sc.yview)
+    body = tk.Frame(win, bg=theme.BG_PANEL)
+    body.pack(fill="both", expand=True)
+    nav = tk.Frame(body, bg=theme.BG_DARK, width=190)
+    nav.pack(side="left", fill="y")
+    nav.pack_propagate(False)
+    tk.Frame(body, bg=theme.BORDER_G, width=1).pack(side="left", fill="y")
+    content = tk.Frame(body, bg=theme.BG_PANEL)
+    content.pack(side="left", fill="both", expand=True)
+    sc = tk.Canvas(content, bg=theme.BG_PANEL, highlightthickness=0)
+    sb = tk.Scrollbar(content, orient="vertical", command=sc.yview)
     frm = tk.Frame(sc, bg=theme.BG_PANEL)
     sc.create_window((0, 0), window=frm, anchor="nw")
     sc.configure(yscrollcommand=sb.set)
@@ -147,7 +196,8 @@ def open_settings(app):
     sc.bind(
         "<Configure>",
         lambda e: (
-            sc.itemconfig(sc.find_withtag("all")[0], width=e.width)
+            # A readable column, not the full width of a large window.
+            sc.itemconfig(sc.find_withtag("all")[0], width=min(e.width, 760))
             if sc.find_withtag("all")
             else None
         ),
@@ -155,9 +205,9 @@ def open_settings(app):
     sb.pack(side="right", fill="y")
     sc.pack(fill="both", expand=True)
 
-    def _sec(text):
+    def _sec(text, nav_label=None):
         tk.Frame(frm, bg=theme.BORDER_G, height=1).pack(fill="x", padx=8, pady=(10, 2))
-        tk.Label(
+        label = tk.Label(
             frm,
             text=text,
             bg=theme.BG_PANEL,
@@ -166,7 +216,10 @@ def open_settings(app):
             anchor="w",
             padx=10,
             pady=3,
-        ).pack(fill="x")
+        )
+        label.pack(fill="x")
+        if nav_label:
+            sections.append((nav_label, label))
 
     def _lbl(text, fg=theme.TEXT_DIM):
         tk.Label(
@@ -241,7 +294,62 @@ def open_settings(app):
             highlightbackground=theme.BORDER_G,
         ).pack(side="left", padx=(4, 0))
 
-    _sec(tr("settings.language.section", "LANGUAGE"))
+    _sec(
+        tr("settings.appearance.section", "APPEARANCE"),
+        tr("settings.nav.appearance", "Appearance"),
+    )
+    theme_var = tk.StringVar(master=win, value=theme.current_theme_id())
+
+    def _apply_theme():
+        app._set_theme(theme_var.get())
+        # Rebuild so the swatches and the selected row reflect the new palette.
+        app.after_idle(lambda: open_settings(app))
+
+    for preset in theme.THEMES.values():
+        row = tk.Frame(frm, bg=theme.BG_PANEL)
+        row.pack(fill="x", padx=14, pady=2)
+        name = preset.name
+        if preset.id == theme.DEFAULT_THEME:
+            name = f"{name}  {tr('settings.appearance.default', '(default)')}"
+        tk.Radiobutton(
+            row,
+            text=name,
+            value=preset.id,
+            variable=theme_var,
+            command=_apply_theme,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT,
+            selectcolor=theme.BG_CARD,
+            activebackground=theme.BG_PANEL,
+            activeforeground=theme.TEXT,
+            highlightcolor=theme.BLUE,
+            anchor="w",
+            font=("Helvetica", 10),
+        ).pack(side="left")
+        swatches = tk.Frame(row, bg=theme.BG_PANEL)
+        swatches.pack(side="right")
+        for index, role in enumerate(SWATCH_ROLES):
+            # Named so the recolor pass and tests can tell previews apart.
+            tk.Frame(
+                swatches,
+                name=f"swatch{index}",
+                bg=preset.colors[role],
+                width=16,
+                height=16,
+                highlightthickness=1,
+                highlightbackground=theme.BORDER_G,
+            ).pack(side="left", padx=1)
+    _lbl(
+        tr(
+            "settings.appearance.hint",
+            "  Applies right away. Open trees, the selection and unsaved edits are kept.",
+        )
+    )
+
+    _sec(
+        tr("settings.language.section", "LANGUAGE"),
+        tr("settings.nav.language", "Language"),
+    )
     lang_row = tk.Frame(frm, bg=theme.BG_PANEL)
     lang_row.pack(fill="x", padx=10, pady=4)
     tk.Label(
@@ -336,7 +444,10 @@ def open_settings(app):
         )
     )
 
-    _sec(tr("settings.mod_detection", "MOD DETECTION"))
+    _sec(
+        tr("settings.mod_detection", "MOD DETECTION"),
+        tr("settings.nav.mod", "Mod"),
+    )
     md_color = theme.PURPLE if app.index.is_md else theme.TEXT_DIM
     _lbl(
         tr(
@@ -522,7 +633,10 @@ def open_settings(app):
     )
 
     # ── GFX PATHS ─────────────────────────────────────────────────
-    _sec(tr("settings.gfx_paths", "GFX PATHS  (relative to mod root)"))
+    _sec(
+        tr("settings.gfx_paths", "GFX PATHS  (relative to mod root)"),
+        tr("settings.nav.graphics", "Graphics"),
+    )
     _lbl(
         tr(
             "settings.focus_icon_gfx_hint",
@@ -921,7 +1035,10 @@ def open_settings(app):
     ).pack(anchor="w", padx=10, pady=4)
 
     # ── LOGS ──────────────────────────────────────────────────────
-    _sec(tr("settings.session_log", "SESSION LOG"))
+    _sec(
+        tr("settings.session_log", "SESSION LOG"),
+        tr("settings.nav.log", "Session log"),
+    )
     _lbl(
         tr(
             "settings.session_log.hint",
@@ -1037,7 +1154,8 @@ def open_settings(app):
         tr(
             "settings.country_tag_names",
             "COUNTRY TAG NAMES  (for Decision Maker preview)",
-        )
+        ),
+        tr("settings.nav.decision_preview", "Decision preview"),
     )
     _lbl(
         tr(
@@ -1417,7 +1535,7 @@ def open_settings(app):
     tk.Button(
         bot_bar,
         text=tr("settings.save_and_close", "Save & Close"),
-        command=lambda: [_save_config(), win.destroy()],
+        command=lambda: [_save_config(), _close()],
         bg=theme.GREEN_BG,
         fg=theme.GREEN_LIGHT,
         relief="flat",
@@ -1429,7 +1547,7 @@ def open_settings(app):
     tk.Button(
         bot_bar,
         text=tr("common.close", "Close"),
-        command=win.destroy,
+        command=_close,
         bg=theme.BG_CARD,
         fg=theme.TEXT_DIM,
         relief="flat",
@@ -1438,3 +1556,42 @@ def open_settings(app):
         pady=6,
         cursor="hand2",
     ).pack(side="right", padx=4, pady=6)
+
+    # ── SECTION LIST AND SCROLLING ────────────────────────────────
+    def _jump(widget):
+        sc.update_idletasks()
+        sc.yview_moveto(widget.winfo_y() / max(frm.winfo_height(), 1))
+
+    tk.Frame(nav, bg=theme.BG_DARK, height=8).pack(fill="x")
+    for nav_label, section in sections:
+        tk.Button(
+            nav,
+            text=nav_label,
+            command=lambda w=section: _jump(w),
+            anchor="w",
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_MUTED,
+            activebackground=theme.BG_HOVER,
+            activeforeground=theme.TEXT,
+            highlightcolor=theme.BLUE,
+            relief="flat",
+            bd=0,
+            padx=18,
+            pady=6,
+            cursor="hand2",
+            font=("Helvetica", 10),
+        ).pack(fill="x")
+
+    def _wheel(event):
+        sc.yview_scroll(-3 if (event.num == 4 or event.delta > 0) else 3, "units")
+        return "break"
+
+    scrolling = [sc, frm]
+    while scrolling:
+        widget = scrolling.pop()
+        scrolling.extend(widget.winfo_children())
+        # Lists and text boxes keep their own wheel scrolling.
+        if not isinstance(widget, (tk.Text, tk.Listbox, ttk.Combobox)):
+            for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+                widget.bind(sequence, _wheel, add="+")
+    return win

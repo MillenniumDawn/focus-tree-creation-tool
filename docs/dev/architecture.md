@@ -100,8 +100,9 @@
   `tutorial.py` (the first-launch teaching controller
   and widget highlights; it drives preview-only dropdowns through
   `menubar.MenuController`), `tasks.py` (the `run_bg`/`progress_modal`
-  background-worker plumbing, see "Threading model" below), theme
-  constants, and small shared widgets (`Tooltip`, `_safe_after`,
+  background-worker plumbing, see "Threading model" below), the color themes
+  (`theme.py` roles and presets, `theming.py` live recolor; see "Color themes"
+  below), and small shared widgets (`Tooltip`, `_safe_after`,
   `UnderlinedTabButton` and `Debouncer`, which keeps one pending call per
   burst for the GFX browser searches).
   The virtualized pooled-row lists live here too: `focus_list.py`'s
@@ -609,3 +610,29 @@ Validation table styling is local to Val.Treeview in
 `editor_chrome.configure_validation_style`. Its table area and heading border
 avoid native white fills without calling `theme_use`, which would invalidate the
 project explorer's styles elsewhere in the same Tk interpreter.
+
+## Color themes
+
+`ui/theme.py` names every color the app draws as a role (`theme.BG_PANEL`,
+`theme.TEXT`, ...), 72 in all, with four presets: Dark Professional (the
+default), Cursor Dark, Monokai and Nord. Code reads `theme.ROLE` at the moment
+it builds or draws. `apply_theme()` rebinds the module attributes in place, so
+the next build or redraw uses the new palette. A `from hoi4cm.ui.theme import
+TEXT` copy, a module or class constant, or a default argument of a top-level
+function would keep the old color; `tests/test_theme_reads.py` fails on all
+three and on any `#rrggbb` literal outside `theme.py`.
+
+`ui/theming.py` switches a running app. `apply_theme()` returns an old-to-new
+color map, and `recolor_tree()` walks every widget, Toplevel, canvas item, text
+tag, menu entry, Treeview tag and the app's ttk styles, swapping any color in
+the map. That only works because each preset gives every role its own value;
+`theme._unique` enforces it and `tests/test_theme.py` checks it. The event and
+decision previews use fixed `GAME_*` constants, which no preset may reuse, so
+the recolor pass leaves them alone. `App._set_theme` runs the switch, saves
+`AppConfig.ui_theme`, and redraws the canvas. The saved theme is applied before
+the splash and before `App` builds any widget.
+
+The Settings page (`settings_dialog.open_settings`) is a frame placed over the
+canvas host, not a Toplevel. `EditorChrome.navigate` opens it for "Settings" and
+removes it on any other navigation, and `App._settings_page_open()` keeps the
+tree's keyboard shortcuts from editing the hidden tree.

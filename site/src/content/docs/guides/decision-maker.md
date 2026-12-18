@@ -137,7 +137,7 @@ the text.
 
 ## Country tag names
 
-**Tools > Settings > Country Tag Names** maps country tags to display names. The
+**Country Tag Names** on the Settings page maps country tags to display names. The
 preview uses them to render loc tokens:
 
 - Without a mapping: `[SOV:NameWithFlag]` renders as `SOV`.

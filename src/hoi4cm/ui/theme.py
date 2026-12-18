@@ -349,9 +349,9 @@ def _derive(spec: dict[str, str]) -> dict[str, str]:
     panel, text = spec["BG_PANEL"], spec["TEXT"]
     colors = dict(spec)
     for accent in ("BLUE", "RED", "GREEN", "ORANGE", "YELLOW", "CYAN", "PURPLE"):
-        colors.setdefault(f"{accent}_BG", mix(panel, spec[accent], 0.18))
+        colors.setdefault(f"{accent}_BG", mix(panel, spec[accent], 0.16))
         colors.setdefault(f"{accent}_BD", mix(panel, spec[accent], 0.36))
-    for accent, light in (("BLUE", 0.3), ("RED", 0.3), ("GREEN", 0.3)):
+    for accent, light in (("BLUE", 0.3), ("RED", 0.45), ("GREEN", 0.3)):
         colors.setdefault(f"{accent}_LIGHT", mix(spec[accent], text, light))
     colors.setdefault("BLUE_PALE", mix(spec["BLUE"], text, 0.6))
     colors.setdefault("GREEN_PALE", mix(spec["GREEN"], text, 0.55))
@@ -403,13 +403,15 @@ _NORD = _derive(
         "GOLD_LT": "#eceff4",
         "ON_ACCENT": "#20242c",
         "SIDEBAR_BG": "#2b303b",
-        "SIDEBAR_ACTIVE": "#4c6f99",
+        # Selection, sidebar highlight and red are a shade off nord10 and
+        # nord11 so text and errors keep WCAG contrast on these panels.
+        "SIDEBAR_ACTIVE": "#41618a",
         "SIDEBAR_MUTED": "#a3b4c8",
         "SIDEBAR_DIVIDER": "#3c4354",
-        "SEL_BG": "#5e81ac",
+        "SEL_BG": "#46638a",
         "FC_SEL": "#3f5170",
         "BLUE": "#81a1c1",
-        "RED": "#bf616a",
+        "RED": "#d0727b",
         "GREEN": "#a3be8c",
         "ORANGE": "#d08770",
         "AMBER": "#e0a46e",
