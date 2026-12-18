@@ -12,6 +12,7 @@ import re
 import threading
 import tkinter as tk
 import traceback
+from collections.abc import Mapping
 from tkinter import filedialog, messagebox
 
 from hoi4cm.core import (
@@ -104,6 +105,21 @@ SPIRIT_SESSION_SCHEMA = SessionSchema(
     with_modifiers=True,
     choices={"slot": SPIRIT_SLOTS},
 )
+
+
+def _spirit_identity(spirit: Mapping[str, object], spirit_id: str) -> tuple[str, str]:
+    """Reject blocks and repeated keys before populating either text field."""
+    picture = spirit.get("picture", f"GFX_idea_{spirit_id}")
+    name_key = spirit.get("name", spirit_id)
+    if not isinstance(picture, str) or not isinstance(name_key, str):
+        raise ValueError(
+            tr(
+                "spirit.error.parse_spirit",
+                "Could not parse spirit '{name}'",
+                name=spirit_id,
+            )
+        )
+    return picture, name_key
 
 
 def collect_national_spirit_state(svars, text_widgets, modifiers):
@@ -1547,6 +1563,7 @@ def open_national_spirit_wizard(app):
                         title=tr("dialog.parse_error.title", "Parse Error"),
                     )
                     return
+                picture, name_key = _spirit_identity(spirit, spirit_id)
             except (OSError, ValueError, TypeError, RuntimeError) as exc:
                 report_error(
                     str(exc),
@@ -1559,8 +1576,7 @@ def open_national_spirit_wizard(app):
             # Populate identity fields
             v_id.set(spirit_id)
             v_slot.set(slot_key)
-            v_picture.set(spirit.get("picture", f"GFX_idea_{spirit_id}"))
-            name_key = spirit.get("name", spirit_id)
+            v_picture.set(picture)
             v_name_key.set(name_key)
             cost = spirit.get("cost", "")
             v_cost.set(str(cost) if cost else "")

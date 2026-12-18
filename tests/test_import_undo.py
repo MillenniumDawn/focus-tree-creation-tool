@@ -5,6 +5,8 @@ from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import Mock
 
+import pytest
+
 import hoi4_content_maker as m
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.editor.extra_tree_undo import ExtraTreeUndoHistory
@@ -35,7 +37,19 @@ def test_import_txt_cancel_stops_before_file_dialog(monkeypatch):
     askopenfilename.assert_not_called()
 
 
-def test_import_txt_pushes_undo_before_replacing_document(monkeypatch, tmp_path):
+def test_explorer_import_cancel_preserves_draft_before_reading_path(monkeypatch):
+    app = SimpleNamespace(_confirm_discard=Mock(return_value=False))
+    reader = Mock(side_effect=AssertionError("cancelled import must not read files"))
+    monkeypatch.setattr(m, "read_file_with_encoding", reader)
+    m.App._import_txt(cast(m.App, app), path="existing_tree.txt")
+    app._confirm_discard.assert_called_once_with(action="importing")
+    reader.assert_not_called()
+
+
+@pytest.mark.parametrize("from_explorer", [False, True])
+def test_import_txt_pushes_undo_before_replacing_document(
+    monkeypatch, tmp_path, from_explorer
+):
     source = tmp_path / "tree.txt"
     source.write_text("focus_tree = { id = imported }")
     old_focus = Focus(id=1)
@@ -117,7 +131,15 @@ def test_import_txt_pushes_undo_before_replacing_document(monkeypatch, tmp_path)
     )
     monkeypatch.setattr(m.messagebox, "showinfo", Mock())
 
-    m.App._import_txt(cast(m.App, app))
+    if from_explorer:
+        monkeypatch.setattr(
+            m.filedialog,
+            "askopenfilename",
+            Mock(side_effect=AssertionError("explorer path already chosen")),
+        )
+        m.App._import_txt(cast(m.App, app), path=str(source))
+    else:
+        m.App._import_txt(cast(m.App, app))
 
     assert calls and calls[0]["scope"] == "document"
     assert list(app.focuses.values()) == [new_focus]
@@ -183,6 +205,8 @@ def _a_to_b_app(tmp_path: Path, monkeypatch):
         app_config=SimpleNamespace(loc_language="english"),
         edit_focus_file=str(a_path),
         edit_loc_file=str(old_loc),
+        _navigation_started=True,
+        _navigation_source="original.txt",
         _confirm_discard=Mock(return_value=True),
         _begin_document_generation=Mock(),
         _import_generation=0,
@@ -267,6 +291,7 @@ def test_import_undo_restores_identity_and_export_destinations(tmp_path, monkeyp
 
     assert app.edit_focus_file == str(a_path)
     assert app.edit_loc_file == str(old_loc)
+    assert app._navigation_source == "original.txt"
     assert app._tree_id.value == "OLD_tree"
     assert app._tree_country_tag == "OLD"
     assert app._tree_country_name == "Oldland"
@@ -288,6 +313,7 @@ def test_import_undo_restores_identity_and_export_destinations(tmp_path, monkeyp
     app._redo()
 
     assert app.edit_focus_file == str(b_path)
+    assert app._navigation_source == str(b_path)
     assert app.edit_loc_file == str(b_loc)
     assert app._tree_id.value == "NEW_tree"
     assert app._tree_country_tag == "NEW"

@@ -63,6 +63,9 @@ class RecoveryController:
         owner = self._owner
         owner._autosave_job = None
         try:
+            editor = vars(owner).get("_focus_editor")
+            if editor is not None:
+                editor.flush(autosave=True)
             if not owner._is_dirty():
                 owner._autosave_failing = False
                 owner._sibling_autosave_failing = None

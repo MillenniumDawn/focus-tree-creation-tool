@@ -118,14 +118,14 @@ def _raw_block_contents(value):
     return value[1:-1] if value.startswith("{") and value.endswith("}") else ""
 
 
-def _event_text_value(value, default=""):
+def _event_text_value(value: object, default: str = "") -> str:
     if isinstance(value, str):
         return value
     if isinstance(value, dict):
-        return value.get("text", default)
+        return _scalar_text(value.get("text"), default)
     if isinstance(value, list):
         for item in value:
-            if isinstance(item, dict) and "text" in item:
+            if isinstance(item, dict) and isinstance(item.get("text"), str):
                 return item["text"]
             if isinstance(item, str):
                 return item
@@ -139,7 +139,7 @@ def _apply_event_text(event, fields, loc):
     following the event ID; any other key is pinned on the record.
     """
     for field, suffix in (("title", "t"), ("desc", "d")):
-        key = _scalar_text(_event_text_value(fields.get(field, "")), "")
+        key = _event_text_value(fields.get(field))
         standard = f"{event.eid}.{suffix}"
         setattr(event, f"{field}_key", "" if key in ("", standard) else key)
         setattr(event, f"{field}_text", loc.get(key or standard, ""))
@@ -564,6 +564,7 @@ def open_event_wizard(app):
         if cache_key in _prev_img_cache:
             cached = _prev_img_cache[cache_key]
             if cached is not None:
+                cv._img_ref = cached
                 cv.create_image(cx, cy, image=cached, anchor="center")
                 pic_shown = True
             # else: already tried and failed, show placeholder
@@ -583,7 +584,9 @@ def open_event_wizard(app):
                     image_mod = cast(ModuleType, PILImage)
                     with image_mod.open(path_to_decode) as source:
                         pil = source.convert("RGBA")
-                    rs = getattr(PILImage, "LANCZOS", getattr(PILImage, "ANTIALIAS", 1))
+                    rs = getattr(
+                        image_mod, "LANCZOS", getattr(image_mod, "ANTIALIAS", 1)
+                    )
                     pw, ph = pil.size
                     ratio = min(wpw / max(pw, 1), wph / max(ph, 1))
                     return pil.resize(

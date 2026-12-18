@@ -69,6 +69,7 @@ def test_capture_saves_destinations_relative_and_reopen_resolves_them(tmp_path):
         opener._install_workspace(workspace)
 
         assert opener.edit_focus_file == str((root / _MAIN).resolve())
+        assert vars(opener)["_navigation_source"] == opener.edit_focus_file
         assert opener._extra_trees[0]["file_path"] == str((root / _EXTRA).resolve())
 
 
@@ -115,4 +116,5 @@ def test_reopen_without_a_mod_keeps_the_relative_extra_destination(tmp_path):
     opener._install_workspace(read_project(project))
 
     assert opener.edit_focus_file == ""
+    assert vars(opener)["_navigation_source"] == _MAIN
     assert opener._extra_trees[0]["file_path"] == _EXTRA

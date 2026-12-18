@@ -69,6 +69,9 @@ class FocusDocument(MutableMapping[int, Focus]):
         self._id_set_cache: frozenset[int] | None = None
         self.geometry_revision = 0
         self.content_revision = 0
+        # Advances with every change except a pure move, so lists that show
+        # ids, names, labels and tree ownership can ignore drags and nudges.
+        self.structure_revision = 0
         self.names: dict[str, tuple[int, ...]] = {}
         self.first_by_name: dict[str, int] = {}
         self.last_by_name: dict[str, int] = {}
@@ -205,15 +208,17 @@ class FocusDocument(MutableMapping[int, Focus]):
         # Extra-tree raw/relative export coords track the canvas move so a
         # dragged (or sidebar-edited) focus doesn't re-export its stale file
         # position; see _render_coordinates in focus_tree/codec.py.
-        if getattr(focus, "_raw_gx", None) is not None:
-            focus._raw_gx += dgx
-            focus._raw_gy += dgy
-        if getattr(focus, "_rel_dx", None) is not None:
-            focus._rel_dx += dgx
-            focus._rel_dy += dgy
-        if getattr(focus, "_build_gx", None) is not None:
-            focus._build_gx += dgx
-            focus._build_gy += dgy
+        for attr, delta in (
+            ("_raw_gx", dgx),
+            ("_raw_gy", dgy),
+            ("_rel_dx", dgx),
+            ("_rel_dy", dgy),
+            ("_build_gx", dgx),
+            ("_build_gy", dgy),
+        ):
+            value = getattr(focus, attr, None)
+            if value is not None:
+                setattr(focus, attr, value + delta)
         focus.x, focus.y = x, y
         # Only occupied_positions depends on x/y, so update it in place rather
         # than rebuilding every index. This keeps a drag cheap on a big tree.
@@ -223,7 +228,8 @@ class FocusDocument(MutableMapping[int, Focus]):
             if not old_bucket:
                 del self.occupied_positions[old]
         self.occupied_positions.setdefault((x, y), set()).add(focus_id)
-        self._changed()
+        self.geometry_revision += 1
+        self.content_revision += 1
         return True
 
     def link_prerequisite(
@@ -400,6 +406,11 @@ class FocusDocument(MutableMapping[int, Focus]):
         """Record content edits that do not affect focus indexes or geometry."""
         self.content_revision += 1
 
+    def mark_labels_changed(self) -> None:
+        """Record a display-label edit (such as a localized name)."""
+        self.structure_revision += 1
+        self.content_revision += 1
+
     def _put(self, focus: Focus) -> None:
         old = self._focuses.get(focus.id)
         self._focuses[focus.id] = focus
@@ -538,6 +549,7 @@ class FocusDocument(MutableMapping[int, Focus]):
     def _changed(self) -> None:
         self.geometry_revision += 1
         self.content_revision += 1
+        self.structure_revision += 1
 
 
 @dataclass

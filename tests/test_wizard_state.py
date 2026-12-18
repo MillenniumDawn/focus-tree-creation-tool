@@ -7,6 +7,7 @@ from typing import Any, cast
 
 import pytest
 
+from hoi4cm.script.syntax import parse_script
 from hoi4cm.wizards.decision import (
     DECISION_UNDO_LIMIT,
     dedup_decision_state,
@@ -19,11 +20,37 @@ from hoi4cm.wizards.decision import (
 )
 from hoi4cm.wizards.event import (
     EVENT_AUTOSAVE_FIELDS,
+    _event_text_value,
     _scalar_text,
     event_autosave_records,
     restore_event_autosave,
 )
-from hoi4cm.wizards.national_spirit import spirit_autosave_snapshot
+from hoi4cm.wizards.national_spirit import _spirit_identity, spirit_autosave_snapshot
+
+
+def test_spirit_identity_accepts_only_scalar_picture_and_name():
+    assert _spirit_identity({}, "TAG_id") == ("GFX_idea_TAG_id", "TAG_id")
+    fields = parse_script("picture = icon name = key")
+    assert _spirit_identity(fields, "TAG_id") == ("icon", "key")
+    for invalid in ("picture = {}", "name = one name = two"):
+        with pytest.raises(ValueError, match="TAG_id"):
+            _spirit_identity(parse_script(invalid), "TAG_id")
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("plain", "plain"),
+        ({"text": "conditional", "trigger": {}}, "conditional"),
+        ([{"trigger": {}}, {"text": "first"}, {"text": "second"}], "first"),
+        (["direct"], "direct"),
+        ([{"text": {}}, {"text": "valid"}], "valid"),
+        ({"text": {}}, "fallback"),
+        (None, "fallback"),
+    ],
+)
+def test_event_text_accepts_script_text_blocks(value, expected):
+    assert _event_text_value(value, "fallback") == expected
 
 
 def _cat(uid: str, cat_id: str = "TAG_one", **extra: Any) -> dict[str, Any]:

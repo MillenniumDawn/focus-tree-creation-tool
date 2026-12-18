@@ -14,6 +14,7 @@ import hoi4_content_maker as app_module
 from hoi4cm.models import Focus
 from hoi4cm.models.document import FocusDocument
 from hoi4cm.ui.focus_list import VirtualFocusList
+from hoi4cm.ui.project_sidebar import ProjectSidebar
 
 
 def _contract_defaults() -> dict[str, object]:
@@ -185,19 +186,31 @@ def test_close_canvas_tasks_finishes_after_a_cancel_error():
     broker.close.assert_called_once_with()
 
 
-def test_deselect_render_clears_materialized_focus_list_highlight():
+def test_dialog_list_deselect_clears_materialized_highlight():
+    row = Mock()
+    focus_list = VirtualFocusList.__new__(VirtualFocusList)
+    focus_list._multi_select = False
+    focus_list._selected_key = 1
+    focus_list._materialized = {1: row}
+    focus_list.update_selection(None)
+    assert focus_list._selected_key is None
+    row.apply_selection.assert_called_once_with(False)
+
+
+def test_deselect_render_clears_project_sidebar_highlight():
     focus = Focus(id=1)
     cv = Mock()
     cv.winfo_width.return_value = 800
     cv.winfo_height.return_value = 600
     fake = AppFake([focus], cv=cv)
     fake.selected = focus
-    row = Mock()
-    focus_list = VirtualFocusList.__new__(VirtualFocusList)
-    focus_list._multi_select = False
-    focus_list._selected_key = focus.id
-    focus_list._materialized = {focus.id: row}
-    fake.__dict__["_focus_list"] = focus_list
+    sidebar = ProjectSidebar.__new__(ProjectSidebar)
+    sidebar.app = fake
+    sidebar._selected_id = focus.id
+    tree = Mock()
+    tree.selection.return_value = (f"focus:{focus.id}",)
+    sidebar.tree = tree
+    fake.__dict__["_project_sidebar"] = sidebar
     fake.__dict__["_update_focus_list_selection"] = (
         lambda: app_module.App._update_focus_list_selection(cast(app_module.App, fake))
     )
@@ -221,8 +234,8 @@ def test_deselect_render_clears_materialized_focus_list_highlight():
     fake._do_redraw()
 
     assert fake.selected is None
-    assert focus_list._selected_key is None
-    row.apply_selection.assert_called_once_with(False)
+    assert sidebar._selected_id is None
+    tree.selection_set.assert_called_once_with(())
     fake._hide_form.assert_called_once_with()
     fake._grow_canvas_to_focuses.assert_not_called()
 

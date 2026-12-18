@@ -64,6 +64,8 @@ class DocumentState:
     edit_focus_file: str
     edit_loc_file: str
     last_project_path: str | None
+    navigation_started: bool
+    navigation_source: str
 
     @classmethod
     def capture_from(cls, app: Any) -> DocumentState:
@@ -94,6 +96,8 @@ class DocumentState:
             edit_focus_file=app.edit_focus_file or "",
             edit_loc_file=app.edit_loc_file or "",
             last_project_path=getattr(app, "_last_project_path", None),
+            navigation_started=getattr(app, "_navigation_started", False),
+            navigation_source=getattr(app, "_navigation_source", ""),
         )
 
     def restore_into(self, app: Any) -> None:
@@ -114,6 +118,8 @@ class DocumentState:
         app.edit_focus_file = self.edit_focus_file
         app.edit_loc_file = self.edit_loc_file
         app._last_project_path = self.last_project_path
+        app._navigation_started = self.navigation_started
+        app._navigation_source = self.navigation_source
 
 
 def fresh_document_state(
@@ -142,6 +148,8 @@ def fresh_document_state(
         edit_focus_file="",
         edit_loc_file="",
         last_project_path=None,
+        navigation_started=True,
+        navigation_source="",
     )
 
 
