@@ -10,6 +10,7 @@ from hoi4cm.core.i18n import tr
 from hoi4cm.ui import theme
 from hoi4cm.ui.error_report import report_error
 from hoi4cm.ui.project_sidebar import sidebar_icon
+from hoi4cm.ui.retranslate import remember
 from hoi4cm.ui.widgets import Tooltip
 
 DOCS_URL = "https://millenniumdawn.github.io/focus-tree-creation-tool/"
@@ -198,6 +199,8 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
             activeforeground=theme.TEXT,
         )
         btn.pack(side="left")
+        # "Edit" is also common.edit, which French translates differently.
+        remember(btn, f"menu.{menu_key}")
 
         def _open(preview=False, b=btn):
             nonlocal open_menu_win, open_menu_btn
@@ -227,7 +230,8 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
             )
             inner.pack(fill="both", expand=True)
             min_w = 340
-            for item in items:
+            # Built on open so a language switch reaches the items.
+            for item in items():
                 if item is None:
                     tk.Frame(inner, bg=theme.BORDER_G, height=1).pack(
                         fill="x", padx=0, pady=2
@@ -370,7 +374,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
         menubar,
         "file",
         tr("menu.file", "File"),
-        [
+        lambda: [
             tr("menu.section.project", "Project"),
             (
                 tr("menu.new_tree", "New Tree"),
@@ -581,7 +585,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
         menubar,
         "import",
         tr("menu.import", "Import"),
-        [
+        lambda: [
             (
                 tr("menu.import.focus_tree", "Focus Tree (.txt)..."),
                 app._import_txt,
@@ -610,7 +614,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
         menubar,
         "edit",
         tr("menu.edit", "Edit"),
-        [
+        lambda: [
             (
                 tr("menu.undo", "Undo"),
                 app._undo,
@@ -675,7 +679,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
         menubar,
         "help",
         tr("menu.help", "Help"),
-        [
+        lambda: [
             (
                 tr("menu.start_tutorial", "Start Tutorial"),
                 tutorial_command,

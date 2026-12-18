@@ -102,7 +102,7 @@
   `menubar.MenuController`), `tasks.py` (the `run_bg`/`progress_modal`
   background-worker plumbing, see "Threading model" below), the color themes
   (`theme.py` roles and presets, `theming.py` live recolor; see "Color themes"
-  below), and small shared widgets (`Tooltip`, `_safe_after`,
+  below), live language switching (`retranslate.py`), and small shared widgets (`Tooltip`, `_safe_after`,
   `UnderlinedTabButton` and `Debouncer`, which keeps one pending call per
   burst for the GFX browser searches).
   The virtualized pooled-row lists live here too: `focus_list.py`'s
@@ -650,3 +650,20 @@ The Settings page (`settings_dialog.open_settings`) is a frame placed over the
 canvas host, not a Toplevel. `EditorChrome.navigate` opens it for "Settings" and
 removes it on any other navigation, and `App._settings_page_open()` keeps the
 tree's keyboard shortcuts from editing the hidden tree.
+
+## Live language switching
+
+`ui/retranslate.py` switches the UI language the same way, without rebuilding a
+window. `build_translation()` pairs each key's text in the old locale with its
+text in the new one (keys missing from a locale read as `en.json`), and
+`retranslate_tree()` walks every widget label, menu entry, notebook tab,
+Treeview heading, window title and live `Tooltip`, swapping text that matches.
+A text with `{placeholders}` matches as a pattern and keeps its values. Two keys
+can share one text in a language, so each place remembers the key it last
+matched and keeps it on the way back. Entries, text boxes, combobox values and
+canvas items are user data and are never touched; a label bound to a
+`textvariable` is left to its owner. `App._set_language` runs the switch,
+retitles `EditorChrome.titles`, and redraws the canvas. Menu dropdowns are built
+from `tr()` each time they open, menu buttons `remember()` their key (French
+translates "Edit" two ways), and the tool row reflows when a button's width
+changes, so longer German labels do not overlap.

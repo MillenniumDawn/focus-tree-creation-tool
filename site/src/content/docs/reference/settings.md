@@ -33,7 +33,7 @@ The event and decision previews keep HOI4's own colors in every theme.
 
 | Setting | What it does |
 | --- | --- |
-| UI language | English, German, Spanish, French or Simplified Chinese. Restart the app to refresh all text. |
+| UI language | English, German, Spanish, French or Simplified Chinese. Applies right away; open trees and unsaved edits are kept. |
 | HOI4 localization | The language for localization headers, folders, file names and discovery |
 | Mod detection | Shows whether the loaded mod is Millennium Dawn. **Force MD ON** and **Force MD OFF** override it. |
 | Mod load path | The mod folder to load. Overrides the detected one. |

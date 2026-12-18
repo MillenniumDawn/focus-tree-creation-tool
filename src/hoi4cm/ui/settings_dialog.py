@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from hoi4cm.core.config import CONFIG_PATH
-from hoi4cm.core.i18n import I18N_LANGS, get_language, set_language, tr
+from hoi4cm.core.i18n import I18N_LANGS, get_language, tr
 from hoi4cm.core.paths import default_hoi4_mod_dir
 from hoi4cm.focus_tree.loc import LOC_LANGUAGE_NAMES
 from hoi4cm.ui import theme
@@ -387,19 +387,11 @@ def open_settings(app):
     lang_name.pack(side="left")
 
     def _apply_lang(*_):
-        old = get_language()
         new = lang_var.get()
-        saved = _report_save_result(set_language(new))
+        if new != get_language():
+            # Relabelled in place, so text typed on this page is kept.
+            _report_save_result(app._set_language(new))
         lang_name.config(text=I18N_LANGS.get(new, ""))
-        if old != new and saved:
-            messagebox.showinfo(
-                tr("settings.language.changed.title", "Language Changed"),
-                tr(
-                    "settings.language.changed.body",
-                    "Language saved. Restart the app to refresh all existing UI text.",
-                ),
-                parent=win,
-            )
 
     lang_combo.bind("<<ComboboxSelected>>", _apply_lang)
 
