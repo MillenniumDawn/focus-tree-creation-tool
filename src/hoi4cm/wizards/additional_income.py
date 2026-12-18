@@ -119,7 +119,7 @@ def open_additional_income_wizard(app):
     win = tk.Toplevel(app)
     win.title(tr("wizard.additional_income.title", "MD Additional Income Wizard"))
     win.configure(bg=theme.BG_DARK)
-    win.geometry("880x740")
+    win.geometry(f"880x{min(800, win.winfo_screenheight() - 80)}")
     win.resizable(True, True)
     grab_when_visible(win)
 
@@ -213,7 +213,26 @@ def open_additional_income_wizard(app):
         highlightbackground=theme.BORDER_G,
     )
     card.pack(fill="both", expand=True)
-    inner = tk.Frame(card, bg=theme.BG_PANEL)
+    # The form is taller than a laptop screen, so it scrolls (#538).
+    body_cv = tk.Canvas(card, bg=theme.BG_PANEL, highlightthickness=0)
+    body_sb = ThemedScrollbar(card, orient="vertical", command=body_cv.yview)
+    holder = tk.Frame(body_cv, bg=theme.BG_PANEL)
+    holder_win = body_cv.create_window((0, 0), window=holder, anchor="nw")
+    body_cv.configure(yscrollcommand=body_sb.set)
+    holder.bind(
+        "<Configure>", lambda e: body_cv.configure(scrollregion=body_cv.bbox("all"))
+    )
+    body_cv.bind("<Configure>", lambda e: body_cv.itemconfig(holder_win, width=e.width))
+    body_sb.pack(side="right", fill="y")
+    body_cv.pack(side="left", fill="both", expand=True)
+
+    def _wheel(event):
+        up = getattr(event, "num", 0) == 4 or getattr(event, "delta", 0) > 0
+        body_cv.yview_scroll(-3 if up else 3, "units")
+
+    for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+        win.bind(seq, _wheel, add="+")
+    inner = tk.Frame(holder, bg=theme.BG_PANEL)
     inner.pack(fill="both", expand=True, padx=12, pady=8)
 
     # ── SECTION 1: Income Source Identity ────────────────────────────────
@@ -280,8 +299,11 @@ def open_additional_income_wizard(app):
         fg=theme.TEXT_DIM,
         font=(theme.UI_FONT, 9),
         width=22,
-        anchor="w",
-    ).pack(side="left")
+        anchor="nw",
+    ).pack(side="left", anchor="n")
+    # One option per line, so the longest never runs off the window (#538).
+    choices = tk.Frame(ftype_frm, bg=theme.BG_PANEL)
+    choices.pack(side="left", fill="x")
     for _val, _lbl_txt in [
         ("fixed", tr("income.formula.fixed", "Fixed rate  (e.g. 0.05 = +5%)")),
         (
@@ -297,7 +319,7 @@ def open_additional_income_wizard(app):
         ),
     ]:
         tk.Radiobutton(
-            ftype_frm,
+            choices,
             text=_lbl_txt,
             variable=formula_var,
             value=_val,
@@ -306,7 +328,7 @@ def open_additional_income_wizard(app):
             selectcolor=theme.BG_CARD,
             font=(theme.UI_FONT, 9),
             activebackground=theme.BG_PANEL,
-        ).pack(side="left", padx=6)
+        ).pack(anchor="w", padx=6)
 
     # Dynamic hint label below formula selector
     hint_lbl = tk.Label(
@@ -553,6 +575,7 @@ def open_additional_income_wizard(app):
         result_txt.delete("1.0", "end")
         result_txt.insert("1.0", text)
         result_txt.config(fg=color, state="disabled")
+        body_cv.yview_moveto(1.0)
 
     # ── Apply button ──────────────────────────────────────────────────────
     def _apply():
@@ -650,8 +673,9 @@ def open_additional_income_wizard(app):
             "\n".join(output_lines), theme.GREEN_LIGHT if not errs else theme.ORANGE
         )
 
-    btn_row = tk.Frame(inner, bg=theme.BG_PANEL)
-    btn_row.pack(fill="x", pady=(8, 2))
+    btn_row = tk.Frame(win, bg=theme.BG_DARK)
+    # Packed ahead of the body, so a short window clips the body, never this button.
+    btn_row.pack(side="bottom", fill="x", padx=12, pady=(0, 8), before=body_outer)
     tk.Button(
         btn_row,
         text=tr("income.apply_wire_money", "Apply - Wire Up Money System Files"),

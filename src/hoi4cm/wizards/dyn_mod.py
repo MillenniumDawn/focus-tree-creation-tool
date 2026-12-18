@@ -92,7 +92,7 @@ def open_dyn_mod_wizard(app):
     win = tk.Toplevel(app)
     win.title(tr("wizard.dynamic_modifier.title", "Dynamic Modifier Generator"))
     win.configure(bg=theme.BG_DARK)
-    win.geometry("940x720")
+    win.geometry("900x720")
     win.resizable(True, True)
     grab_when_visible(win)
     _dm_autosave_p = autosave_path("dyn_mod.json")
@@ -135,6 +135,14 @@ def open_dyn_mod_wizard(app):
     sc.create_window((0, 0), window=frm, anchor="nw")
     sc.configure(yscrollcommand=sb.set)
     frm.bind("<Configure>", lambda e: sc.configure(scrollregion=sc.bbox("all")))
+
+    def _wrap_labels(event):
+        # Long section labels wrap to the form instead of running off it (#538).
+        for child in frm.winfo_children():
+            if isinstance(child, tk.Label):
+                child.configure(wraplength=max(event.width - 30, 120))
+
+    frm.bind("<Configure>", _wrap_labels, add="+")
     sc.bind(
         "<Configure>", lambda e: sc.itemconfig(sc.find_withtag("all")[0], width=e.width)
     )
@@ -153,6 +161,7 @@ def open_dyn_mod_wizard(app):
             fg=fg,
             font=(theme.UI_FONT, 9, "bold" if bold else "normal"),
             anchor="w",
+            justify="left",
         ).pack(fill="x", padx=12, pady=(6, 0))
 
     def entry(var):
