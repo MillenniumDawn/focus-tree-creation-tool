@@ -2311,3 +2311,35 @@ def test_header_sidebar_toggle_hides_and_restores_the_sidebar(app):
 def test_status_bar_holds_the_hint_cursor_and_mod_summary(app):
     for name in ("_hint_lbl", "_coord_lbl", "_mod_lbl"):
         assert getattr(app, name).master is app._statusbar
+
+
+def test_escape_closes_menu_cancels_mutex_and_clears_selection(app):
+    app._new_focus_at(190, 60)
+    first = app.selected
+    app._new_focus_at(194, 60)
+    app.update()
+    assert app._focus_actions._escape() is None, "an idle bar swallows Escape"
+
+    button = next(iter(app._menu_controller.buttons.values()))
+    button.invoke()
+    app.update()
+    assert app._menu_controller.is_open
+    assert app._escape() == "break"
+    assert not app._menu_controller.is_open
+
+    app._toggle_mutex()
+    assert app.mutex_mode
+    assert app._escape() == "break"
+    assert not app.mutex_mode
+
+    app._select_all_focuses()
+    assert len(app._multi_sel) > 1
+    app._update_statusbar()
+    assert f"{len(app._multi_sel)} focuses" in app._sb_sel_lbl.cget("text")
+    assert app._escape() == "break"
+    assert not app._multisel_mode and not app._multi_sel
+
+    app._multi_sel = {first.id}
+    assert app._escape() == "break"
+    assert not app._multi_sel
+    assert app._escape() is None

@@ -65,6 +65,9 @@ class FocusActions:
         return "break"
 
     def _escape(self, event=None):
+        if not self.blocks_canvas:
+            # Nothing to close here; let the window clear selection and modes.
+            return None
         self.dismiss()
         return "break"
 

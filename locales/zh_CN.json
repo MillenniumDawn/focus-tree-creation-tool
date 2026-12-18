@@ -331,6 +331,7 @@
   "status.edit_targets": "  |  编辑：{parts}",
   "status.no_tree": "无国策树",
   "status.selected": "已选：{focus}",
+  "status.selected_count": "{count} 个国策",
   "status.tree": "国策树：",
   "status.zoom": "缩放：{zoom}%",
   "toolbar.add_income": "添加收入",
@@ -1192,7 +1193,7 @@
   "shortcuts.group.help": "帮助",
   "shortcuts.move": "将所选内容移动一格",
   "shortcuts.spotlight": "打开所选焦点的聚光面板",
-  "shortcuts.close_editor": "关闭聚光面板或焦点编辑器",
+  "shortcuts.close_editor": "关闭聚光面板、编辑器或菜单，取消互斥，或清除多选",
   "shortcuts.arrow_keys": "方向键",
   "shortcuts.or": " 或 "
 }

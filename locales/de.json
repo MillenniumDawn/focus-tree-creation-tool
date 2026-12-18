@@ -331,6 +331,7 @@
   "status.edit_targets": "  |  Bearbeitung: {parts}",
   "status.no_tree": "kein Baum",
   "status.selected": "Ausgewählt: {focus}",
+  "status.selected_count": "{count} Fokusse",
   "status.tree": "Baum: ",
   "status.zoom": "Zoom: {zoom}%",
   "toolbar.add_income": "Einnahme hinzufügen",
@@ -1192,7 +1193,7 @@
   "shortcuts.group.help": "Hilfe",
   "shortcuts.move": "Auswahl um eine Zelle verschieben",
   "shortcuts.spotlight": "Spotlight für den ausgewählten Fokus öffnen",
-  "shortcuts.close_editor": "Spotlight oder Fokus-Editor schließen",
+  "shortcuts.close_editor": "Spotlight, Editor oder Menü schließen, Mutex abbrechen oder Mehrfachauswahl aufheben",
   "shortcuts.arrow_keys": "Pfeiltasten",
   "shortcuts.or": " oder "
 }
