@@ -126,10 +126,6 @@ def build_canvas_toolbar(app, toolbar):
         return widget
 
     tools = row()
-    button(tools, tr("menu.save_project", "Save Project"), app._save, bg=theme.BLUE_BG)
-    button(tools, tr("toolbar.validate", "Validate"), app._validate_tree)
-    button(tools, tr("toolbar.export", "Export"), app._export)
-    separator(tools)
     app._add_focus_btn = button(
         tools,
         tr("toolbar.add_focus", "+ Focus"),

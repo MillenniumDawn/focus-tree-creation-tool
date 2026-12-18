@@ -441,7 +441,17 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                 "set_edit_targets",
             ),
             None,
-            tr("menu.section.export", "Export"),
+            tr("menu.section.export", "Validate and Export"),
+            (
+                tr("menu.validate_tree", "Validate Tree"),
+                app._validate_tree,
+                "",
+                tr(
+                    "menu.validate_tree.tip",
+                    "Check for broken prerequisites, missing effects, and bad GFX references.",
+                ),
+                "validate_tree",
+            ),
             (
                 tr("menu.export_txt", "Export .txt"),
                 app._export,
@@ -513,16 +523,6 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                     "Create and edit character definitions, roles, portraits, and traits.",
                 ),
                 "character_editor",
-            ),
-            (
-                tr("menu.validate_tree", "Validate Tree"),
-                app._validate_tree,
-                "",
-                tr(
-                    "menu.validate_tree.tip",
-                    "Check for broken prerequisites, missing effects, and bad GFX references.",
-                ),
-                "validate_tree",
             ),
             None,
             tr("menu.view", "View"),

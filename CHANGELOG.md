@@ -10,10 +10,12 @@ the version by hand. See `AGENTS.md`.
 
 - Tidy the main window. One header row holds the sidebar toggle, the menus,
   the page title with its save and validation state, a new theme dropdown,
-  the Settings gear and the log. One tool row above the canvas starts with
-  **Save Project**, **Validate** and **Export**. The hint, the cursor position
-  and the mod summary move to the status bar.
-- **File** holds the project, mod, export, tool and view commands, and a new
+  the Settings gear and the log. One tool row above the canvas holds the
+  focus tools. The hint, the cursor position and the mod summary move to the
+  status bar.
+- **File** holds the project, mod, validate and export, tool and view
+  commands, including **Save Project** (`Ctrl+S`), **Validate Tree** and
+  **Export .txt** (`Ctrl+E`), which leave the toolbar. A new
   **Import** menu holds **Focus Tree (.txt)** and **Draw.io Diagram**. Menu
   items take one line each, with their descriptions as tooltips.
 - **Delete Selected** and **Clear All** move to the **Edit** menu, and the

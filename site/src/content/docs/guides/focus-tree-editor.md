@@ -14,8 +14,8 @@ The Focus Tree Editor is the main screen. It has five parts:
   Events, Ideas, Dynamic Modifiers and Character Editor, and browse your
   project. Hide or restore it with the toggle at the left of the header, or
   `F`.
-- **Toolbar** above the canvas. **Save Project**, **Validate** and **Export**
-  come first, then the focus tools, **Tree Settings**, zoom and **Multi**.
+- **Toolbar** above the canvas. The focus tools, **Tree Settings**, zoom and
+  **Multi**. Save, validate and export are in the **File** menu.
 - **Canvas** in the middle, where you place and connect focuses.
 - **Status bar** at the bottom. The tree, focus count, selection, zoom, cursor
   position, the latest hint and the loaded mod.
