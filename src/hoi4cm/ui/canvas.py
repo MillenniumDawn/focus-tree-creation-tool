@@ -25,7 +25,12 @@ from hoi4cm.ui.theme import (
     XGRID,
     YGRID,
 )
-from hoi4cm.ui.viewport import edge_visible, focus_visible, visible_world_rect
+from hoi4cm.ui.viewport import (
+    MIN_ZOOM,
+    edge_visible,
+    focus_visible,
+    visible_world_rect,
+)
 
 # Margin (canvas pixels, scaled by zoom) added around the viewport before
 # culling: covers the card's shadow/glow overhang and the label drawn below
@@ -1090,7 +1095,6 @@ class CanvasMixin(_CanvasState):
             return
 
         tag = "F" + str(f.id)
-        fid = f.id
         cv = self.cv
 
         if bundle is None:
@@ -1450,7 +1454,7 @@ class CanvasMixin(_CanvasState):
             return "break"
         f = 1.1 if (e.num == 4 or e.delta > 0) else 0.9
         old = self.zoom
-        self.zoom = max(0.10, min(4.0, self.zoom * f))
+        self.zoom = max(MIN_ZOOM, min(4.0, self.zoom * f))
         if self.zoom == old:
             return None
         self.offset[0] = e.x - (e.x - self.offset[0]) * (self.zoom / old)
@@ -2110,7 +2114,7 @@ class CanvasMixin(_CanvasState):
         span_x = (max(xs) - min(xs) + 2) * XGRID
         span_y = (max(ys) - min(ys) + 2) * YGRID
         new_zoom = min(cw / max(span_x, 1), ch / max(span_y, 1), 2.0)
-        new_zoom = max(new_zoom, 0.3)
+        new_zoom = max(new_zoom, MIN_ZOOM)
         self.zoom = new_zoom
         cx = (min(xs) + max(xs)) / 2
         cy = (min(ys) + max(ys)) / 2

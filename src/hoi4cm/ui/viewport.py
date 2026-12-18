@@ -14,6 +14,9 @@ without transforming every focus to pixels first.
 
 from hoi4cm.ui.theme import XGRID, YGRID
 
+# The furthest the canvas zooms out, by wheel, buttons or Fit.
+MIN_ZOOM = 0.10
+
 
 def visible_world_rect(offset_x, offset_y, zoom, width, height, margin=0.0):
     """World-coord rect covering a ``width`` x ``height`` canvas viewport.

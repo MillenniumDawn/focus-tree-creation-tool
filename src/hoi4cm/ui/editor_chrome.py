@@ -18,6 +18,7 @@ from hoi4cm.models.sidebar_form import (
 )
 from hoi4cm.ui import theme
 from hoi4cm.ui.settings_dialog import close_settings_page, open_settings
+from hoi4cm.ui.viewport import MIN_ZOOM
 
 log = get_logger("editor_chrome")
 
@@ -337,7 +338,7 @@ class EditorChrome:
     def zoom(self, factor):
         app = self.app
         previous = app.zoom
-        app.zoom = max(0.15, min(3.0, previous * factor))
+        app.zoom = max(MIN_ZOOM, min(3.0, previous * factor))
         for axis, center in enumerate(
             (app.cv.winfo_width() / 2, app.cv.winfo_height() / 2)
         ):
