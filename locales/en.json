@@ -1198,5 +1198,6 @@
   "dialog.mod_loaded.problems": "Mod: {mod}\n\nProblems found while loading:\n{problems}",
   "hint.mod_loaded": "Loaded {mod}. Hover the mod name for its contents.",
   "hint.import_complete": "Imported {count} focuses from {file} (tree {tree}). Check available, bypass and complex effects.",
-  "focus.new_tree.preview_placeholder": "The script preview appears once you enter a country tag."
+  "focus.new_tree.preview_placeholder": "The script preview appears once you enter a country tag.",
+  "export.focus_unchanged": "(no changes, left as is)"
 }

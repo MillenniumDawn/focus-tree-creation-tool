@@ -3,11 +3,14 @@
 import hashlib
 
 from hoi4cm.core.paths import MAX_READ_BYTES, read_file
+from hoi4cm.focus_tree.build import build_focuses
 from hoi4cm.focus_tree.export_plan import (
     execute_export_plans,
     make_extra_export_plan,
     make_main_export_plan,
+    render_export_plan,
 )
+from hoi4cm.focus_tree.parse import parse_focus_tree
 from hoi4cm.mod.workspace_files import WorkspaceFiles
 from hoi4cm.models import Focus
 
@@ -420,3 +423,39 @@ def test_batch_reports_progress_for_each_plan(tmp_path):
     execute_export_plans(plans, lambda _entries: None, progress=report)
 
     assert progress == [(1, 2, plans[0].label), (2, 2, plans[1].label)]
+
+
+def test_export_leaves_a_source_that_already_holds_the_tree_untouched(tmp_path):
+    """Issue #547: an unedited import is not rewritten in the tool's layout."""
+    source = (
+        "# Header\nshared_focus = { id = TST_a  x = 0 y = 0 cost = 5 }\n\n"
+        "shared_focus = {\n    id = TST_b # odd spacing\n    x = 1\n    y = 0\n}\n"
+    )
+    path = tmp_path / "tree.txt"
+    path.write_text(source, encoding="utf-8")
+    parsed = parse_focus_tree(source, str(path))
+    focuses = build_focuses(parsed, tree_idx=1)
+
+    def plan_for(items):
+        return make_extra_export_plan(
+            label="tree",
+            focus_path=str(path),
+            focuses=items,
+            tree_info={
+                "type": "shared",
+                "tree_id": parsed.tree_id,
+                "had_wrapper": parsed.had_wrapper,
+                "tree_extras": parsed.tree_extras,
+            },
+            focus_lookup={focus.id: focus for focus in items},
+            focus_name_lookup={focus.name: focus for focus in items},
+            extra_tree_idx=1,
+        )
+
+    writes, _ = render_export_plan(plan_for(focuses))
+    assert writes == ()
+
+    focuses[0].cost = 9
+    writes, _ = render_export_plan(plan_for(focuses))
+    assert [path for path, _text, _encoding in writes] == [str(path)]
+    assert "cost = 9" in writes[0][1]

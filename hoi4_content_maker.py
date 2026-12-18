@@ -6925,7 +6925,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                     "  .txt  ->  common/national_focus/{default_filename}\n\n"
                     "Reminders:\n  - Replace placeholder icons with real GFX keys\n"
                     "  - Add shared_focus lines if using shared trees",
-                    focus_file=os.path.basename(plan.focus_path),
+                    focus_file=os.path.basename(plan.focus_path)
+                    + (
+                        ""
+                        if plan.focus_path in result.written_paths
+                        else "  "
+                        + tr("export.focus_unchanged", "(no changes, left as is)")
+                    ),
                     loc_saved=loc_saved,
                     default_filename=os.path.basename(plan.focus_path),
                 ),

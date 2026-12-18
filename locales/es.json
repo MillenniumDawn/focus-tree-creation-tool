@@ -1198,5 +1198,6 @@
   "dialog.mod_loaded.problems": "Mod: {mod}\n\nProblemas al cargar:\n{problems}",
   "hint.mod_loaded": "{mod} cargado. Pasa el ratón sobre el nombre del mod para ver su contenido.",
   "hint.import_complete": "Se importaron {count} focos de {file} (árbol {tree}). Revisa available, bypass y los efectos complejos.",
-  "focus.new_tree.preview_placeholder": "La vista previa del script aparece al introducir una etiqueta de país."
+  "focus.new_tree.preview_placeholder": "La vista previa del script aparece al introducir una etiqueta de país.",
+  "export.focus_unchanged": "(sin cambios, se deja tal cual)"
 }

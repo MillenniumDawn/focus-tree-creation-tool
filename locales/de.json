@@ -1198,5 +1198,6 @@
   "dialog.mod_loaded.problems": "Mod: {mod}\n\nProbleme beim Laden:\n{problems}",
   "hint.mod_loaded": "{mod} geladen. Bewege die Maus über den Modnamen für Details.",
   "hint.import_complete": "{count} Fokusse aus {file} importiert (Baum {tree}). Prüfe available, bypass und komplexe Effekte.",
-  "focus.new_tree.preview_placeholder": "Die Skriptvorschau erscheint, sobald du ein Länderkürzel eingibst."
+  "focus.new_tree.preview_placeholder": "Die Skriptvorschau erscheint, sobald du ein Länderkürzel eingibst.",
+  "export.focus_unchanged": "(keine Änderungen, unverändert gelassen)"
 }
