@@ -1,0 +1,217 @@
+/*
+ * Millennium Dawn docs look, mapped onto Starlight. Colors, fonts and
+ * component shapes follow Millennium-Dawn/docs/src/styles/app.css and
+ * src/shared/ui/tailwind.ts. Starlight's own styles sit in cascade layers,
+ * so these unlayered rules win without extra specificity.
+ */
+
+/* Dark mode is Starlight's default. */
+:root {
+  --md-primary: #60a5fa;
+  --md-primary-hover: #93c5fd;
+  --md-primary-light: rgba(99, 179, 237, 0.1);
+  --md-text-secondary: #a0aec0;
+  --md-border: #4a5568;
+  --md-border-light: #2d3748;
+  --md-table-header-bg: #2d3748;
+  --md-table-row-even: #2d3748;
+  --md-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
+  --md-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
+
+  --sl-color-white: #f7fafc;
+  --sl-color-gray-1: #edf2f7;
+  --sl-color-gray-2: #e2e8f0;
+  --sl-color-gray-3: #a0aec0;
+  --sl-color-gray-4: #718096;
+  --sl-color-gray-5: #4a5568;
+  --sl-color-gray-6: #2d3748;
+  --sl-color-black: #1a202c;
+
+  --sl-color-accent-low: #1e3a5f;
+  --sl-color-accent: #60a5fa;
+  --sl-color-accent-high: #93c5fd;
+  --sl-color-text-accent: var(--md-primary);
+  --sl-color-bg-inline-code: #2d3748;
+
+  --sl-font: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --sl-font-mono: "Cascadia Code", "Fira Code", "JetBrains Mono", Consolas, monospace;
+  --sl-text-body: clamp(1rem, 0.5vw + 0.9rem, 1.1rem);
+  --sl-line-height: 1.7;
+  --sl-line-height-headings: 1.3;
+}
+
+:root[data-theme="light"] {
+  --md-primary: #2563a8;
+  --md-primary-hover: #1d4d82;
+  --md-primary-light: #ebf5fb;
+  --md-text-secondary: #4a5568;
+  --md-border: #d2d6dc;
+  --md-border-light: #e8ecf1;
+  --md-table-header-bg: #edf2f7;
+  --md-table-row-even: #f7fafc;
+  --md-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08);
+  --md-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.1);
+
+  --sl-color-white: #1a202c;
+  --sl-color-gray-1: #1a202c;
+  --sl-color-gray-2: #1a202c;
+  --sl-color-gray-3: #4a5568;
+  --sl-color-gray-4: #718096;
+  --sl-color-gray-5: #d2d6dc;
+  --sl-color-gray-6: #e8ecf1;
+  --sl-color-gray-7: #f5f7fa;
+  --sl-color-black: #ffffff;
+
+  --sl-color-accent-low: #ebf5fb;
+  --sl-color-accent: #2563a8;
+  --sl-color-accent-high: #1d4d82;
+  --sl-color-text-accent: var(--md-primary);
+  --sl-color-bg: #f5f7fa;
+  --sl-color-bg-nav: #ffffff;
+  --sl-color-bg-sidebar: #f5f7fa;
+  --sl-color-bg-inline-code: #edf2f7;
+}
+
+/* Header: a light surface bar with a thin border and soft shadow. */
+.header {
+  border-bottom: 1px solid var(--md-border-light);
+  box-shadow: var(--md-shadow-sm);
+  backdrop-filter: blur(6px) saturate(1.2);
+}
+
+/* Page titles carry MD's primary underline. The splash hero title doesn't. */
+h1#_top:not([data-page-title]) {
+  border-bottom: 3px solid var(--md-primary);
+  padding-bottom: 0.5rem;
+}
+
+.sl-markdown-content a:not(:where(.not-content *)) {
+  color: var(--md-primary);
+  text-underline-offset: 2px;
+  transition: color 0.2s ease-in-out;
+}
+
+.sl-markdown-content a:hover:not(:where(.not-content *)) {
+  color: var(--md-primary-hover);
+}
+
+.sl-markdown-content code:not(:where(.not-content *)) {
+  border-radius: 3px;
+}
+
+.sl-markdown-content blockquote:not(:where(.not-content *)) {
+  border-inline-start: 4px solid var(--md-primary);
+  border-radius: 0 6px 6px 0;
+  background-color: var(--md-primary-light);
+  padding: 0.75rem 1.5rem;
+  color: var(--md-text-secondary);
+}
+
+/* Tables: full grid, tinted header and striped rows. */
+.sl-markdown-content table:not(:where(.not-content *)) {
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.sl-markdown-content :is(th, td):not(:where(.not-content *)) {
+  border: 1px solid var(--md-border-light);
+  padding: 0.75rem 1rem;
+  vertical-align: top;
+}
+
+.sl-markdown-content th:not(:where(.not-content *)) {
+  border-color: var(--md-border);
+  background-color: var(--md-table-header-bg);
+  font-weight: 700;
+}
+
+.sl-markdown-content tbody tr:nth-child(even) td:not(:where(.not-content *)) {
+  background-color: var(--md-table-row-even);
+}
+
+/* Sidebar and "On this page": MD's table of contents links, with a left bar
+   on the current entry. */
+.sidebar-content a,
+starlight-toc a {
+  border-inline-start: 3px solid transparent;
+  border-radius: 0;
+  transition:
+    color 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+    background-color 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.sidebar-content a:hover,
+starlight-toc a:hover {
+  background-color: var(--md-primary-light);
+  color: var(--md-primary);
+}
+
+.sidebar-content a[aria-current="page"],
+.sidebar-content a[aria-current="page"]:hover,
+.sidebar-content a[aria-current="page"]:focus,
+starlight-toc a[aria-current="true"] {
+  border-inline-start-color: var(--md-primary);
+  background-color: var(--md-primary-light);
+  color: var(--md-primary);
+  font-weight: 600;
+}
+
+/* MD shows its logo here; keep the title in body text color, not the accent. */
+.site-title {
+  color: var(--sl-color-white);
+}
+
+/* MD sets subsection headings in secondary text. */
+.sl-markdown-content h3:not(:where(.not-content *)) {
+  color: var(--md-text-secondary);
+}
+
+/* Buttons: 6px corners, a solid primary and an outlined secondary. */
+.sl-link-button {
+  border-radius: 6px;
+  font-weight: 600;
+  transition:
+    transform 0.2s ease-out,
+    box-shadow 0.2s ease-out,
+    border-color 0.2s ease-out,
+    color 0.2s ease-out;
+}
+
+.sl-link-button:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--md-shadow-md);
+}
+
+.sl-link-button.primary {
+  border: 2px solid var(--md-primary);
+  background: var(--md-primary);
+  box-shadow: var(--md-shadow-sm);
+  color: #ffffff;
+}
+
+.sl-link-button.primary:hover {
+  border-color: var(--md-primary-hover);
+  color: #ffffff;
+  opacity: 0.9;
+}
+
+.sl-link-button:is(.secondary, .minimal) {
+  border: 2px solid var(--md-border);
+  padding-inline: 1.25rem;
+  box-shadow: var(--md-shadow-sm);
+  color: var(--sl-color-white);
+}
+
+.sl-link-button:is(.secondary, .minimal):hover {
+  border-color: var(--md-primary);
+  color: var(--md-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sl-link-button,
+  .sl-link-button:hover {
+    transform: none;
+    transition: none;
+  }
+}
