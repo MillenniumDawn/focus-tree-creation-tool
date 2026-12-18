@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import bisect
+import functools
 import hashlib
 import json
 import os
@@ -837,15 +838,16 @@ class GraphicsCatalog:
         sprites: list[str] = []
         ideas: list[tuple[tuple[int, ...], str]] = []
         decisions: list[str] = []
-        if self._goals_root and _is_under(absolute_path, self._goals_root):
+        path_key = _path_key(absolute_path)
+        if self._goals_root and _key_is_under(path_key, _root_key(self._goals_root)):
             sprites.append(f"GFX_focus_{stem}")
-        if self._ideas_root and _is_under(absolute_path, self._ideas_root):
+        if self._ideas_root and _key_is_under(path_key, _root_key(self._ideas_root)):
             ideas.append(((2,), f"GFX_idea_{stem}"))
         for index, custom_root in enumerate(self._custom_roots):
-            if _is_under(absolute_path, custom_root):
+            if _key_is_under(path_key, _root_key(custom_root)):
                 ideas.append(((3, index), f"GFX_idea_{stem}"))
                 break
-        if self._gfx_root and _is_under(absolute_path, self._gfx_root):
+        if self._gfx_root and _key_is_under(path_key, _root_key(self._gfx_root)):
             relative = (
                 os.path.relpath(absolute_path, self._root).replace(os.sep, "/").lower()
             )
@@ -1458,13 +1460,24 @@ def _remove_legacy_sidecar(root: str) -> None:
         pass
 
 
+def _path_key(path: str) -> str:
+    return os.path.normcase(os.path.abspath(path))
+
+
+# Roots are few and fixed during a refresh; image paths are tens of thousands.
+_root_key = functools.lru_cache(maxsize=256)(_path_key)
+
+
+def _key_is_under(path_key: str, root_key: str) -> bool:
+    """Containment on separator boundaries for two normalised paths."""
+    if path_key == root_key:
+        return True
+    prefix = root_key if root_key.endswith(os.sep) else root_key + os.sep
+    return path_key.startswith(prefix)
+
+
 def _is_under(path: str, parent: str) -> bool:
-    path = os.path.normcase(os.path.abspath(path))
-    parent = os.path.normcase(os.path.abspath(parent))
-    try:
-        return os.path.commonpath((path, parent)) == parent
-    except ValueError:
-        return False
+    return _key_is_under(_path_key(path), _root_key(parent))
 
 
 def _root_identity(root: str) -> str:

@@ -1223,3 +1223,16 @@ def test_gfx_quoted_texture_path_preserves_unicode_separator(graphics_tree):
     assert maps.sprites["GFX_focus_unicode"] == str(
         graphics_tree / "gfx/interface/goals/my\u2028icon.dds"
     )
+
+
+def test_is_under_matches_on_separator_boundaries(tmp_path):
+    """#531: the cached root check keeps commonpath's containment rules."""
+    from hoi4cm.mod.graphics_catalog import _is_under
+
+    root = tmp_path / "gfx" / "goals"
+    assert _is_under(str(root / "a.dds"), str(root))
+    assert _is_under(str(root / "x" / "a.dds"), str(root) + os.sep)
+    assert _is_under(str(root), str(root))
+    assert _is_under(str(root / ".." / "goals" / "a.dds"), str(root))
+    assert not _is_under(str(tmp_path / "gfx" / "goals2" / "a.dds"), str(root))
+    assert not _is_under(str(tmp_path / "gfx" / "a.dds"), str(root))
