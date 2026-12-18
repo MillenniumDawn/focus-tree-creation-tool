@@ -1179,5 +1179,21 @@
   "toolbar.tree_settings": "Paramètres de l'arbre",
   "toolbar.zoom_in": "Zoom avant",
   "toolbar.zoom_out": "Zoom arrière",
-  "undo.add_child": "ajouter un enfant"
+  "undo.add_child": "ajouter un enfant",
+  "menu.redo": "Rétablir",
+  "menu.redo.tip": "Réappliquer la dernière modification annulée.",
+  "menu.search_focuses": "Rechercher des focus",
+  "menu.search_focuses.tip": "Aller à la recherche de la barre latérale et filtrer la liste des focus.",
+  "menu.keyboard_shortcuts": "Raccourcis clavier",
+  "menu.keyboard_shortcuts.tip": "Afficher tous les raccourcis clavier.",
+  "shortcuts.title": "Raccourcis clavier",
+  "shortcuts.group.project": "Projet",
+  "shortcuts.group.edit": "Édition",
+  "shortcuts.group.view": "Affichage",
+  "shortcuts.group.help": "Aide",
+  "shortcuts.move": "Déplacer la sélection d'une case",
+  "shortcuts.spotlight": "Ouvrir le Spotlight du focus sélectionné",
+  "shortcuts.close_editor": "Fermer le Spotlight ou l'éditeur de focus",
+  "shortcuts.arrow_keys": "Touches fléchées",
+  "shortcuts.or": " ou "
 }

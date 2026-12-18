@@ -1178,5 +1178,21 @@
   "explorer.tree_files.unloaded": "Mod laden, um weitere Bäume zu durchsuchen",
   "explorer.tree_files.loading": "Fokusbaum-Dateien werden gesucht…",
   "explorer.tree_files.unopened": "Ungeöffnete Fokusbaum-Datei — Eingabe oder Doppelklick zum Öffnen",
-  "explorer.tree_files.none": "Keine Fokusbaum-Dateien gefunden — neuen Baum erstellen"
+  "explorer.tree_files.none": "Keine Fokusbaum-Dateien gefunden — neuen Baum erstellen",
+  "menu.redo": "Wiederholen",
+  "menu.redo.tip": "Die zuletzt rückgängig gemachte Änderung erneut anwenden.",
+  "menu.search_focuses": "Foki suchen",
+  "menu.search_focuses.tip": "Zur Suche in der Seitenleiste springen und die Fokusliste filtern.",
+  "menu.keyboard_shortcuts": "Tastenkürzel",
+  "menu.keyboard_shortcuts.tip": "Alle Tastenkürzel anzeigen.",
+  "shortcuts.title": "Tastenkürzel",
+  "shortcuts.group.project": "Projekt",
+  "shortcuts.group.edit": "Bearbeiten",
+  "shortcuts.group.view": "Ansicht",
+  "shortcuts.group.help": "Hilfe",
+  "shortcuts.move": "Auswahl um eine Zelle verschieben",
+  "shortcuts.spotlight": "Spotlight für den ausgewählten Fokus öffnen",
+  "shortcuts.close_editor": "Spotlight oder Fokus-Editor schließen",
+  "shortcuts.arrow_keys": "Pfeiltasten",
+  "shortcuts.or": " oder "
 }

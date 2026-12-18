@@ -184,6 +184,7 @@ from hoi4cm.ui.loaded_trees import (  # noqa: E402
 from hoi4cm.ui.menubar import build_menubar  # noqa: E402
 from hoi4cm.ui.mod_loading import ModLoadingMixin  # noqa: E402
 from hoi4cm.ui.retranslate import switch_language  # noqa: E402
+from hoi4cm.ui.shortcuts import bind_shortcuts, open_shortcuts_dialog  # noqa: E402
 from hoi4cm.ui.sprite_images import SpriteImageCache  # noqa: E402
 from hoi4cm.ui.theming import switch_theme  # noqa: E402
 from hoi4cm.ui.toolbar import build_toolbar_row2  # noqa: E402
@@ -741,53 +742,43 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     def _build_keybinds(self):
         """Bind all global keyboard shortcuts."""
 
-        def _on_tree(fn):
+        # Looked up on each key press, so a replaced command is the one that runs.
+        bind_shortcuts(
+            self,
+            {
+                "new_tree": lambda: self._new_tree_dialog(),
+                "load": lambda: self._load(),
+                "save": lambda: self._save(),
+                "save_as": lambda: self._save_as(),
+                "validate": lambda: self._validate_tree(),
+                "export": lambda: self._export(),
+                "export_mod": lambda: self._export(to_mod=True),
+                "undo": lambda: self._undo(),
+                "redo": lambda: self._redo(),
+                "duplicate": lambda: self._duplicate_focus(),
+                "select_all": lambda: self._select_all_focuses(),
+                "delete": lambda: self._key_delete(),
+                "search": lambda: self._editor_chrome.search(),
+                "toggle_grid": lambda: self._toggle_grid(),
+                "toggle_minimap": lambda: self._toggle_minimap(),
+                "toggle_focus_list": lambda: self._toggle_focus_list(),
+                "fit_all": lambda: self._fit_all(),
+                "tutorial": lambda: self._tutorial.start(manual=True),
+                "shortcuts": lambda: open_shortcuts_dialog(self),
+                "settings": lambda: self._open_settings(),
+            },
             # The Settings page covers the tree; its keys must not edit it.
-            def _inner(e):
-                if self._settings_page_open():
-                    return None
-                return fn(e)
+            blocked=lambda: self._settings_page_open(),
+        )
 
-            return _inner
+        def _nudge(dx, dy):
+            if not self._settings_page_open():
+                self._nudge_selection(dx, dy)
 
-        # Guard: single-key hotkeys must not fire when a text/entry widget has focus
-        # (prevents '0' resetting zoom when user types into a code box, etc.)
-        def _guard(fn):
-            def _inner(e):
-                if isinstance(e.widget, (tk.Text, tk.Entry)):
-                    return
-                fn()
-
-            return _on_tree(_inner)
-
-        self.bind("<Control-z>", _on_tree(lambda e: self._undo()))
-        self.bind("<Control-Z>", _on_tree(lambda e: self._undo()))
-        self.bind("<Control-y>", _on_tree(lambda e: self._redo()))
-        self.bind("<Control-Y>", _on_tree(lambda e: self._redo()))
-        self.bind("<Control-Shift-Z>", _on_tree(lambda e: self._redo()))
-        self.bind("<Control-Shift-z>", _on_tree(lambda e: self._redo()))
-        self.bind("<Control-n>", lambda e: self._new_tree_dialog())
-        self.bind("<Control-s>", lambda e: self._save())
-        self.bind("<Control-Shift-s>", lambda e: self._save_as())
-        self.bind("<Control-Shift-S>", lambda e: self._save_as())
-        self.bind("<Control-o>", lambda e: self._load())
-        self.bind("<Control-e>", lambda e: self._export())
-        self.bind("<Control-Shift-e>", lambda e: self._export(to_mod=True))
-        self.bind("<Control-Shift-E>", lambda e: self._export(to_mod=True))
-        self.bind("<Control-d>", _on_tree(lambda e: self._duplicate_focus()))
-        self.bind("<Control-a>", _on_tree(lambda e: self._select_all_focuses()))
-        self.bind("<Delete>", _on_tree(lambda e: self._key_delete()))
-        self.bind("<Left>", _on_tree(lambda e: self._nudge_selection(-1, 0)))
-        self.bind("<Right>", _on_tree(lambda e: self._nudge_selection(1, 0)))
-        self.bind("<Up>", _on_tree(lambda e: self._nudge_selection(0, -1)))
-        self.bind("<Down>", _on_tree(lambda e: self._nudge_selection(0, 1)))
-        self.bind("<F1>", lambda e: self._tutorial.start(manual=True))
-        self.bind("<Control-comma>", lambda e: self._open_settings())
-        self.bind("<Control-f>", lambda e: self._editor_chrome.search())
-        self.bind("<KeyPress-g>", _guard(self._toggle_grid))
-        self.bind("<KeyPress-m>", _guard(self._toggle_minimap))
-        self.bind("<KeyPress-f>", _guard(self._toggle_focus_list))
-        self.bind("<KeyPress-0>", _guard(self._fit_all))
+        self.bind("<Left>", lambda e: _nudge(-1, 0))
+        self.bind("<Right>", lambda e: _nudge(1, 0))
+        self.bind("<Up>", lambda e: _nudge(0, -1))
+        self.bind("<Down>", lambda e: _nudge(0, 1))
 
     def _nudge_selection(self, dx, dy):
         """Delegate arrow-key movement to the extracted UI action."""
