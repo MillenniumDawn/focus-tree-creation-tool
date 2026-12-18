@@ -5,8 +5,8 @@ sidebar:
   order: 2
 ---
 
-Open **Settings** with the gear at the top of the left sidebar, next to the
-collapse button, or from **Tools > Settings**. The page takes the place of the
+Open **Settings** with the gear at the right end of the header row, from
+**File > Settings...**, or with `Ctrl+,`. The page takes the place of the
 canvas. The list on its left jumps to each section.
 **Back to editor**, or any other sidebar entry, returns to your tree.
 
@@ -14,7 +14,7 @@ Most changes save as you make them, to `~/.hoi4_focus_maker.json`.
 
 ## Appearance
 
-Pick a color theme:
+Pick a color theme here, or from the theme dropdown in the header row:
 
 | Theme | Notes |
 | --- | --- |

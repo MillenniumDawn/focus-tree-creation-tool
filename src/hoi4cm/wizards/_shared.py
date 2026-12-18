@@ -19,6 +19,7 @@ from hoi4cm.mod import notifying_workspace_files
 from hoi4cm.ui import (
     theme,
 )
+from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.widgets import grab_when_visible
 
 # ``notifying_workspace_files`` is imported from ``hoi4cm.mod`` here and
@@ -74,7 +75,7 @@ def make_scrolled_listbox(parent, **options):
         "fg": theme.TEXT,
         "selectbackground": theme.SEL_BG,
         "selectforeground": theme.TEXT,
-        "font": ("Courier", 10),
+        "font": (theme.MONO_FONT, 10),
         "relief": "flat",
         "highlightthickness": 1,
         "highlightbackground": theme.BORDER_G,
@@ -82,7 +83,7 @@ def make_scrolled_listbox(parent, **options):
         **options,
     }
     listbox = tk.Listbox(parent, **config)
-    scrollbar = tk.Scrollbar(parent, orient="vertical", command=listbox.yview)
+    scrollbar = ThemedScrollbar(parent, orient="vertical", command=listbox.yview)
     listbox.configure(yscrollcommand=scrollbar.set)
     scrollbar.pack(side="right", fill="y")
     listbox.pack(side="left", fill="both", expand=True)
@@ -100,7 +101,7 @@ def pack_action_footer(dlg, action_text, action_command):
         bg=theme.GREEN_BG,
         fg=theme.GREEN_LIGHT,
         relief="flat",
-        font=("Helvetica", 10, "bold"),
+        font=(theme.UI_FONT, 10, "bold"),
         padx=16,
         pady=5,
         cursor="hand2",
@@ -112,7 +113,7 @@ def pack_action_footer(dlg, action_text, action_command):
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         relief="flat",
-        font=("Helvetica", 10),
+        font=(theme.UI_FONT, 10),
         padx=12,
         pady=5,
         cursor="hand2",
@@ -236,7 +237,7 @@ def open_script_picker(
     hdr = tk.Frame(pwin, bg=theme.BG_DARK)
     hdr.pack(fill="x", padx=10, pady=(8, 0))
     tk.Label(
-        hdr, text="🔍", bg=theme.BG_DARK, fg=theme.TEXT_DIM, font=("Helvetica", 11)
+        hdr, text="🔍", bg=theme.BG_DARK, fg=theme.TEXT_DIM, font=(theme.UI_FONT, 11)
     ).pack(side="left", padx=(0, 4))
     search_key = (
         "focus.effects.search_placeholder"
@@ -251,7 +252,7 @@ def open_script_picker(
         bg=theme.BG_CARD,
         fg=theme.TEXT_DIM,
         insertbackground=theme.BLUE,
-        font=("Helvetica", 10),
+        font=(theme.UI_FONT, 10),
         relief="flat",
         highlightthickness=1,
         highlightbackground=theme.BORDER_G,
@@ -279,7 +280,7 @@ def open_script_picker(
         text=tr("common.category", "Category:"),
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
     ).pack(side="left")
     eff_cat = tk.StringVar(value=categories[0])
     cat_menu = tk.OptionMenu(
@@ -289,7 +290,7 @@ def open_script_picker(
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         activebackground=theme.BORDER_G,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         relief="flat",
         highlightthickness=1,
         highlightbackground=theme.BORDER_G,
@@ -300,7 +301,7 @@ def open_script_picker(
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         activebackground=theme.BORDER_G,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
     )
     cat_menu.pack(side="left", padx=4)
 
@@ -332,7 +333,7 @@ def open_script_picker(
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             activebackground=theme.SEL_BG,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
@@ -343,7 +344,7 @@ def open_script_picker(
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             activebackground=theme.SEL_BG,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
         )
         om.pack(fill="x", expand=True)
         _refresh_fields()
@@ -374,7 +375,7 @@ def open_script_picker(
                 text=tr(none_key, f"No {picker_name.lower()}s found"),
                 bg=theme.BG_DARK,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 9),
+                font=(theme.UI_FONT, 9),
             ).pack(anchor="w")
             return
         eff_type.set(matches[0][0])
@@ -391,7 +392,7 @@ def open_script_picker(
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             activebackground=theme.SEL_BG,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
@@ -402,7 +403,7 @@ def open_script_picker(
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             activebackground=theme.SEL_BG,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
         )
         om.pack(fill="x", expand=True)
         _refresh_fields()
@@ -417,7 +418,9 @@ def open_script_picker(
     fields_outer.pack(fill="both", expand=True, padx=8, pady=4)
 
     fields_cv = tk.Canvas(fields_outer, bg=theme.BG_PANEL, highlightthickness=0)
-    fields_sb = tk.Scrollbar(fields_outer, orient="vertical", command=fields_cv.yview)
+    fields_sb = ThemedScrollbar(
+        fields_outer, orient="vertical", command=fields_cv.yview
+    )
     fields_frm = tk.Frame(fields_cv, bg=theme.BG_PANEL)
     fields_win = fields_cv.create_window((0, 0), window=fields_frm, anchor="nw")
     fields_cv.configure(yscrollcommand=fields_sb.set)
@@ -476,7 +479,7 @@ def open_script_picker(
                 text=unknown_text,
                 bg=theme.BG_PANEL,
                 fg=theme.ORANGE,
-                font=("Helvetica", 9, "italic"),
+                font=(theme.UI_FONT, 9, "italic"),
                 justify="left",
             ).pack(anchor="w", padx=8, pady=8)
             return
@@ -486,7 +489,7 @@ def open_script_picker(
             text=f"  [{defn.get('cat', '')}]  {defn.get('label', key)}",
             bg=theme.BG_PANEL,
             fg=theme.TEXT,
-            font=("Helvetica", 10, "bold"),
+            font=(theme.UI_FONT, 10, "bold"),
             anchor="w",
         ).pack(fill="x", padx=8, pady=(8, 2))
         tk.Frame(fields_frm, bg=theme.BORDER_G, height=1).pack(
@@ -501,7 +504,7 @@ def open_script_picker(
                 text=f"{fname}:",
                 bg=theme.BG_PANEL,
                 fg=theme.TEXT_DIM,
-                font=("Helvetica", 9),
+                font=(theme.UI_FONT, 9),
                 width=14,
                 anchor="w",
             ).pack(side="left")
@@ -512,7 +515,7 @@ def open_script_picker(
                     bg=theme.BG_CARD,
                     fg=theme.TEXT,
                     insertbackground=theme.BLUE,
-                    font=("Courier", 9),
+                    font=(theme.MONO_FONT, 9),
                     relief="flat",
                     highlightthickness=1,
                     highlightbackground=theme.BORDER_G,
@@ -531,7 +534,7 @@ def open_script_picker(
                     bg=theme.BG_CARD,
                     fg=theme.TEXT,
                     activebackground=theme.BORDER_G,
-                    font=("Helvetica", 9),
+                    font=(theme.UI_FONT, 9),
                     relief="flat",
                     highlightthickness=1,
                     highlightbackground=theme.BORDER_G,
@@ -541,7 +544,7 @@ def open_script_picker(
                     bg=theme.BG_CARD,
                     fg=theme.TEXT,
                     activebackground=theme.BORDER_G,
-                    font=("Helvetica", 9),
+                    font=(theme.UI_FONT, 9),
                 )
                 om.pack(side="left", padx=2, fill="x", expand=True)
                 _fvars[fname] = ("var", sv)
@@ -554,7 +557,7 @@ def open_script_picker(
                     bg=theme.BG_CARD,
                     fg=theme.TEXT,
                     insertbackground=theme.BLUE,
-                    font=("Helvetica", 10),
+                    font=(theme.UI_FONT, 10),
                     relief="flat",
                     highlightthickness=1,
                     highlightbackground=theme.BORDER_G,
@@ -567,7 +570,7 @@ def open_script_picker(
                     text=f"  {hint}",
                     bg=theme.BG_PANEL,
                     fg=theme.TEXT_DIM,
-                    font=("Helvetica", 7, "italic"),
+                    font=(theme.UI_FONT, 7, "italic"),
                     anchor="w",
                 ).pack(side="left", padx=(4, 0))
 
@@ -596,14 +599,14 @@ def open_script_picker(
         text=tr(f"{picker_key}_picker.preview", "  Preview:"),
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8, "bold"),
+        font=(theme.UI_FONT, 8, "bold"),
     ).pack(anchor="w")
     prev_lbl = tk.Label(
         prev_frame,
         text="",
         bg=theme.BG_DARK,
         fg=theme.GREEN,
-        font=("Courier", 9),
+        font=(theme.UI_FONT, 9),
         anchor="w",
         justify="left",
         padx=8,
@@ -640,7 +643,7 @@ def open_script_picker(
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         relief="flat",
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         padx=10,
         pady=4,
         cursor="hand2",
@@ -667,7 +670,7 @@ def open_script_picker(
         bg=theme.GREEN_BG,
         fg=theme.GREEN,
         relief="flat",
-        font=("Helvetica", 10, "bold"),
+        font=(theme.UI_FONT, 10, "bold"),
         padx=14,
         pady=5,
         cursor="hand2",
@@ -685,7 +688,7 @@ def open_script_picker(
         ),
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8, "italic"),
+        font=(theme.UI_FONT, 8, "italic"),
     ).pack(side="left", padx=4)
 
     # ── init ───────────────────────────────────────────────────────

@@ -882,7 +882,7 @@ def test_destroy_before_mapping_cancels_deferred_grab(app):
 
 
 def test_settings_page_covers_the_canvas_until_navigation_leaves_it(app, opened):
-    gear = app._project_sidebar.settings_button
+    gear = app._settings_btn
     gear.invoke()
     app.update()
     page = app._settings_page
@@ -900,7 +900,7 @@ def test_settings_page_covers_the_canvas_until_navigation_leaves_it(app, opened)
     assert not page.winfo_exists()
     assert app._settings_page is None
     assert app._editor_chrome.active_content == "Focus Trees"
-    assert gear.cget("background") == theme.SIDEBAR_BG
+    assert gear.cget("background") == theme.BG_DEEP
 
 
 def test_settings_page_closes_when_a_wizard_opens(app, opened):
@@ -2081,3 +2081,79 @@ def test_thumbnail_grid_keeps_tcl_commands_bounded(app, tmp_path):
     finally:
         root.destroy()
         app.update()
+
+
+def test_header_theme_picker_switches_and_follows_the_theme(app):
+    picker = app._menubar.nametowidget(
+        next(
+            str(child)
+            for child in app._menubar.winfo_children()
+            if child.winfo_class() == "TCombobox"
+        )
+    )
+    ids = list(theme.THEMES)
+    original = theme.current_theme_id()
+    try:
+        picker.current(ids.index("nord"))
+        picker.event_generate("<<ComboboxSelected>>")
+        app.update()
+        assert theme.current_theme_id() == "nord"
+
+        app._set_theme(theme.DEFAULT_THEME)
+        app.update()
+        assert picker.get() == theme.THEMES[theme.DEFAULT_THEME].name
+    finally:
+        app._set_theme(original)
+
+
+def test_import_menu_holds_the_importers_and_file_holds_the_tools(app):
+    menus = app._menu_controller
+    rows = menus.show_preview("import", ("import_txt", "import_drawio"))
+    assert len(rows) == 2
+    menus.close()
+    rows = menus.show_preview("file", ("decision_maker", "validate_tree", "settings"))
+    assert len(rows) == 3
+    menus.close()
+    assert "tools" not in menus._openers and "view" not in menus._openers
+
+
+def test_radio_and_check_indicators_are_theme_images_without_a_pale_ring(app):
+    frame = tk.Frame(app, bg=theme.BG_PANEL)
+    frame.pack()
+    var = tk.StringVar(master=frame, value="a")
+    radio = tk.Radiobutton(frame, text="A", value="a", variable=var, bg=theme.BG_PANEL)
+    check = tk.Checkbutton(frame, text="B", bg=theme.BG_PANEL)
+    button = tk.Button(frame, text="C", bg=theme.BG_CARD)
+    for widget in (radio, check, button):
+        widget.pack()
+    app.update()
+    try:
+        for widget in (radio, check):
+            assert not int(widget.cget("indicatoron"))
+            assert widget.cget("image") and widget.cget("selectimage")
+            assert widget.cget("selectcolor") == theme.BG_PANEL
+        for widget in (radio, check, button):
+            assert widget.cget("highlightbackground") == theme.BG_PANEL
+            assert widget.cget("highlightcolor") == theme.BLUE
+    finally:
+        frame.destroy()
+
+
+def test_header_sidebar_toggle_hides_and_restores_the_sidebar(app):
+    collapse, expand = app._sidebar_icons
+    assert app._left_panel_visible
+    try:
+        app._sidebar_toggle_btn.invoke()
+        app.update()
+        assert not app._left_panel_visible
+        assert app._sidebar_toggle_btn.cget("image") == str(expand)
+    finally:
+        if not app._left_panel_visible:
+            app._sidebar_toggle_btn.invoke()
+            app.update()
+    assert app._sidebar_toggle_btn.cget("image") == str(collapse)
+
+
+def test_status_bar_holds_the_hint_cursor_and_mod_summary(app):
+    for name in ("_hint_lbl", "_coord_lbl", "_mod_lbl"):
+        assert getattr(app, name).master is app._statusbar

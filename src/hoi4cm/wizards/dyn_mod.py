@@ -27,6 +27,7 @@ from hoi4cm.ui import (
     report_error,
     theme,
 )
+from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards._generators import (
     _parse_dyn_mod_line,
@@ -109,7 +110,7 @@ def open_dyn_mod_wizard(app):
         text=tr("wizard.dynamic_modifier.header", "DYNAMIC MODIFIER GENERATOR"),
         bg=theme.BG_DARK,
         fg=theme.TEXT,
-        font=("Helvetica", 11, "bold"),
+        font=(theme.UI_FONT, 11, "bold"),
         pady=10,
     ).pack(fill="x", padx=14)
     tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x")
@@ -129,7 +130,7 @@ def open_dyn_mod_wizard(app):
     dm_left = tk.Frame(dm_paned, bg=theme.BG_PANEL)
     dm_paned.add(dm_left, minsize=280, width=400, stretch="always")
     sc = tk.Canvas(dm_left, bg=theme.BG_PANEL, highlightthickness=0)
-    sb = tk.Scrollbar(dm_left, orient="vertical", command=sc.yview)
+    sb = ThemedScrollbar(dm_left, orient="vertical", command=sc.yview)
     frm = tk.Frame(sc, bg=theme.BG_PANEL)
     sc.create_window((0, 0), window=frm, anchor="nw")
     sc.configure(yscrollcommand=sb.set)
@@ -150,7 +151,7 @@ def open_dyn_mod_wizard(app):
             text=text,
             bg=theme.BG_PANEL,
             fg=fg,
-            font=("Helvetica", 9, "bold" if bold else "normal"),
+            font=(theme.UI_FONT, 9, "bold" if bold else "normal"),
             anchor="w",
         ).pack(fill="x", padx=12, pady=(6, 0))
 
@@ -161,7 +162,7 @@ def open_dyn_mod_wizard(app):
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             insertbackground=theme.BLUE,
-            font=("Helvetica", 10),
+            font=(theme.UI_FONT, 10),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
@@ -190,7 +191,7 @@ def open_dyn_mod_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         activebackground=theme.BORDER_G,
-        font=("Helvetica", 10),
+        font=(theme.UI_FONT, 10),
         relief="flat",
         highlightthickness=1,
         highlightbackground=theme.BORDER_G,
@@ -216,7 +217,7 @@ def open_dyn_mod_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         insertbackground=theme.BLUE,
-        font=("Helvetica", 10),
+        font=(theme.UI_FONT, 10),
         relief="flat",
         highlightthickness=1,
         highlightbackground=theme.BORDER_G,
@@ -276,7 +277,7 @@ def open_dyn_mod_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT_DIM,
         relief="flat",
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         cursor="hand2",
         padx=8,
         pady=4,
@@ -293,7 +294,7 @@ def open_dyn_mod_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         insertbackground=theme.BLUE,
-        font=("Courier", 10),
+        font=(theme.MONO_FONT, 10),
         relief="flat",
         highlightthickness=1,
         highlightbackground=theme.BORDER_G,
@@ -308,7 +309,7 @@ def open_dyn_mod_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.BLUE,
         relief="flat",
-        font=("Helvetica", 8),
+        font=(theme.UI_FONT, 8),
         cursor="hand2",
         padx=6,
         pady=1,
@@ -335,7 +336,7 @@ def open_dyn_mod_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         insertbackground=theme.BLUE,
-        font=("Courier", 10),
+        font=(theme.MONO_FONT, 10),
         relief="flat",
         highlightthickness=1,
         highlightbackground=theme.BORDER_G,
@@ -369,7 +370,7 @@ def open_dyn_mod_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         insertbackground=theme.BLUE,
-        font=("Courier", 10),
+        font=(theme.MONO_FONT, 10),
         relief="flat",
         highlightthickness=1,
         highlightbackground=theme.BORDER_G,
@@ -407,7 +408,7 @@ def open_dyn_mod_wizard(app):
         text=tr("common.output_preview", "  OUTPUT PREVIEW"),
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9, "bold"),
+        font=(theme.UI_FONT, 9, "bold"),
         anchor="w",
     ).pack(side="left")
     _dm_edit_mode = [False]
@@ -419,7 +420,7 @@ def open_dyn_mod_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT_DIM,
         relief="flat",
-        font=("Helvetica", 8, "bold"),
+        font=(theme.UI_FONT, 8, "bold"),
         padx=8,
         pady=1,
         cursor="hand2",
@@ -434,7 +435,7 @@ def open_dyn_mod_wizard(app):
         bg=theme.BG_CARD,
         fg=theme.TEXT_DIM,
         relief="flat",
-        font=("Helvetica", 8, "bold"),
+        font=(theme.UI_FONT, 8, "bold"),
         padx=8,
         pady=1,
         cursor="hand2",
@@ -448,16 +449,16 @@ def open_dyn_mod_wizard(app):
         text=tr("common.live", "live"),
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 7, "italic"),
+        font=(theme.UI_FONT, 7, "italic"),
     )
     _dm_lock_lbl.pack(side="right")
-    dm_prev_sb = tk.Scrollbar(dm_right, orient="vertical")
+    dm_prev_sb = ThemedScrollbar(dm_right, orient="vertical")
     dm_prev_sb.pack(side="right", fill="y", padx=(0, 4))
     preview = tk.Text(
         dm_right,
         bg=theme.BG_DARK,
         fg=theme.GREEN_PALE,
-        font=("Courier", 9),
+        font=(theme.MONO_FONT, 9),
         relief="flat",
         highlightthickness=1,
         highlightbackground=theme.BORDER_G,
@@ -982,7 +983,7 @@ def open_dyn_mod_wizard(app):
             text=tr("dynamic_modifier.browser.header", "BROWSE DYNAMIC MODIFIERS"),
             bg=theme.BG_DARK,
             fg=theme.TEXT,
-            font=("Helvetica", 11, "bold"),
+            font=(theme.UI_FONT, 11, "bold"),
             pady=8,
         ).pack(fill="x", padx=12)
         tk.Label(
@@ -993,7 +994,7 @@ def open_dyn_mod_wizard(app):
             ),
             bg=theme.BG_DARK,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
         ).pack(fill="x", padx=12)
         tk.Frame(dlg, bg=theme.BORDER_G, height=1).pack(fill="x", pady=(4, 0))
 
@@ -1110,7 +1111,7 @@ def open_dyn_mod_wizard(app):
         command=_preview,
         bg=theme.BG_CARD,
         fg=theme.TEXT,
-        font=("Helvetica", 9, "bold"),
+        font=(theme.UI_FONT, 9, "bold"),
         relief="flat",
         padx=12,
         pady=5,
@@ -1130,7 +1131,7 @@ def open_dyn_mod_wizard(app):
         command=_dm_copy,
         bg=theme.BG_CARD,
         fg=theme.TEXT,
-        font=("Helvetica", 9, "bold"),
+        font=(theme.UI_FONT, 9, "bold"),
         relief="flat",
         padx=12,
         pady=5,
@@ -1145,7 +1146,7 @@ def open_dyn_mod_wizard(app):
             command=_browse_mod_dynmods,
             bg=theme.BG_CARD,
             fg=theme.BLUE,
-            font=("Helvetica", 9, "bold"),
+            font=(theme.UI_FONT, 9, "bold"),
             relief="flat",
             padx=12,
             pady=5,
@@ -1159,7 +1160,7 @@ def open_dyn_mod_wizard(app):
         command=_save_file,
         bg=theme.GREEN_BG,
         fg=theme.ON_ACCENT,
-        font=("Helvetica", 10, "bold"),
+        font=(theme.UI_FONT, 10, "bold"),
         relief="flat",
         padx=14,
         pady=6,

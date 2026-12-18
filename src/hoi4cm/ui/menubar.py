@@ -3,11 +3,13 @@
 
 import tkinter as tk
 from collections.abc import Callable
+from tkinter import ttk
 
 from hoi4cm.core.desktop import open_external
 from hoi4cm.core.i18n import tr
 from hoi4cm.ui import theme
 from hoi4cm.ui.error_report import report_error
+from hoi4cm.ui.project_sidebar import sidebar_icon
 from hoi4cm.ui.widgets import Tooltip
 
 DOCS_URL = "https://millenniumdawn.github.io/focus-tree-creation-tool/"
@@ -84,6 +86,36 @@ class MenuController:
         self._rows.clear()
 
 
+def build_theme_picker(app, parent) -> ttk.Combobox:
+    """A header dropdown that switches the color theme, like Settings > Appearance."""
+    ids = list(theme.THEMES)
+    names = [theme.THEMES[theme_id].name for theme_id in ids]
+    picker = ttk.Combobox(
+        parent,
+        values=names,
+        state="readonly",
+        width=max(len(name) for name in names) + 1,
+        takefocus=True,
+        font=(theme.UI_FONT, 9),
+    )
+
+    def sync():
+        current = theme.current_theme_id()
+        if current in ids:
+            picker.current(ids.index(current))
+
+    def chosen(_event=None):
+        app._set_theme(ids[picker.current()])
+        picker.selection_clear()
+        app.focus_set()
+
+    picker.bind("<<ComboboxSelected>>", chosen)
+    app._sync_theme_picker = sync
+    sync()
+    Tooltip(picker, tr("menu.theme.tip", "Color theme"))
+    return picker
+
+
 def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
     """Build the menu bar and return its dropdown controller."""
     # ── MENU BAR ──────────────────────────────────────────────
@@ -92,13 +124,36 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
     menubar.pack_propagate(False)
     tk.Frame(menubar, bg=theme.BORDER_G, height=1).place(relx=0, rely=1, relwidth=1)
 
+    # One toggle for the sidebar, at the window's edge like the sidebar itself.
+    scale = app.winfo_fpixels("1i") / 96
+    app._sidebar_icons = (
+        sidebar_icon(app, "sidebar_collapse", 18, scale),
+        sidebar_icon(app, "sidebar_expand", 18, scale),
+    )
+    app._sidebar_toggle_btn = tk.Button(
+        menubar,
+        image=app._sidebar_icons[0],
+        command=app._toggle_focus_list,
+        bg=theme.BG_DEEP,
+        activebackground=theme.BG_HOVER,
+        relief="flat",
+        bd=0,
+        padx=8,
+        cursor="hand2",
+        takefocus=True,
+    )
+    app._sidebar_toggle_btn.pack(side="left", padx=(4, 0))
+    Tooltip(
+        app._sidebar_toggle_btn,
+        tr("toolbar.sidebar.tip", "Collapse or restore sidebar (F)"),
+    )
     # Branding
     tk.Label(
         menubar,
         text=tr("app.brand", "HOI4 CONTENT MAKER"),
         bg=theme.BG_DEEP,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9, "bold"),
+        font=(theme.UI_FONT, 9, "bold"),
         padx=12,
     ).pack(side="left")
     tk.Frame(menubar, bg=theme.BORDER_G, width=1, height=18).pack(side="left", padx=2)
@@ -133,7 +188,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
             text=label,
             bg=theme.BG_DEEP,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 9, "bold"),
+            font=(theme.UI_FONT, 9, "bold"),
             relief="flat",
             padx=10,
             pady=0,
@@ -183,7 +238,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                         text=item.upper(),
                         bg=theme.BG_DARK,
                         fg=theme.TEXT_DIM,
-                        font=("Helvetica", 8, "bold"),
+                        font=(theme.UI_FONT, 8, "bold"),
                         anchor="w",
                         padx=16,
                         pady=3,
@@ -230,7 +285,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                         command=_make_cmd(),
                         bg=item_bg_n,
                         fg=theme.TEXT_DIM,
-                        font=("Helvetica", 9, "bold"),
+                        font=(theme.UI_FONT, 9, "bold"),
                         relief="flat",
                         anchor="w",
                         padx=16,
@@ -241,50 +296,35 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                         activeforeground=theme.TEXT,
                     )
                     ib.pack(side="left", fill="x", expand=True)
+                    kbd_lbl = None
                     if kbd:
-                        tk.Label(
+                        kbd_lbl = tk.Label(
                             top_row,
                             text=kbd,
                             bg=item_bg_n,
                             fg=theme.TEXT_FAINT,
-                            font=("Courier", 8),
+                            font=(theme.UI_FONT, 8),
                             padx=12,
-                        ).pack(side="right")
-                    # tooltip description line (dim, indented)
-                    if tip_txt:
-                        tip_lbl = tk.Label(
-                            row_f,
-                            text=tip_txt,
-                            bg=item_bg_n,
-                            fg=theme.TEXT_FAINT,
-                            font=("Helvetica", 8),
-                            anchor="w",
-                            padx=26,
-                            pady=0,
                         )
-                        tip_lbl.pack(fill="x")
-                    else:
-                        tip_lbl = None
-                    # hover: highlight entire row including tip
-                    all_widgets = [row_f, top_row, ib] + ([tip_lbl] if tip_lbl else [])
+                        kbd_lbl.pack(side="right")
+                    # One line per item; the description is a hover tooltip.
+                    all_widgets = [row_f, top_row, ib] + ([kbd_lbl] if kbd_lbl else [])
 
-                    def _enter(e, ws=all_widgets, kl=top_row, tl=tip_lbl, ib_=ib):
+                    def _enter(e, ws=all_widgets, ib_=ib):
                         for w in ws:
                             w.config(bg=item_bg_h)
                         ib_.config(fg=theme.TEXT)
-                        if tl:
-                            tl.config(fg=theme.TEXT_DIM)
 
-                    def _leave(e, ws=all_widgets, tl=tip_lbl, ib_=ib):
+                    def _leave(e, ws=all_widgets, ib_=ib):
                         for w in ws:
                             w.config(bg=item_bg_n)
                         ib_.config(fg=theme.TEXT_DIM)
-                        if tl:
-                            tl.config(fg=theme.TEXT_FAINT)
 
                     for w in all_widgets:
                         w.bind("<Enter>", _enter)
                         w.bind("<Leave>", _leave)
+                    if tip_txt:
+                        Tooltip(ib, tip_txt)
             # position and show
             drop.update_idletasks()
             dw = max(drop.winfo_reqwidth(), min_w)
@@ -324,6 +364,8 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
         return btn
 
     # ── FILE MENU ─────────────────────────────────────────────
+    # File holds every app command except Import, Edit and Help, grouped by
+    # section, so the header row stays short.
     _menu_btn(
         menubar,
         "file",
@@ -369,17 +411,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                 ),
             ),
             None,
-            tr("menu.section.recent", "Recent"),
-            *(
-                [(tr("menu.no_recent_files", "  (no recent files)"), None)]
-                if not app.app_config.recent_mods
-                else [
-                    (f"  {r}", lambda p=r: app._load_mod_path(p))
-                    for r in app.app_config.recent_mods
-                ]
-            ),
-            None,
-            tr("menu.section.import_export", "Import / Export"),
+            tr("menu.section.mod", "Mod"),
             (
                 tr("menu.load_mod", "Load Mod"),
                 app._load_mod,
@@ -389,6 +421,36 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                     "Point to your mod root folder to browse GFX and enable direct export.",
                 ),
                 "load_mod",
+            ),
+            *(
+                [(tr("menu.no_recent_files", "  (no recent files)"), None)]
+                if not app.app_config.recent_mods
+                else [
+                    (f"  {r}", lambda p=r: app._load_mod_path(p))
+                    for r in app.app_config.recent_mods
+                ]
+            ),
+            (
+                tr("menu.set_edit_targets", "Set Edit Targets"),
+                app._show_post_load_prompt,
+                "",
+                tr(
+                    "menu.set_edit_targets.tip",
+                    "Choose which existing ideas/events files new content should be appended to.",
+                ),
+                "set_edit_targets",
+            ),
+            None,
+            tr("menu.section.export", "Validate and Export"),
+            (
+                tr("menu.validate_tree", "Validate Tree"),
+                app._validate_tree,
+                "",
+                tr(
+                    "menu.validate_tree.tip",
+                    "Check for broken prerequisites, missing effects, and bad GFX references.",
+                ),
+                "validate_tree",
             ),
             (
                 tr("menu.export_txt", "Export .txt"),
@@ -410,23 +472,135 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                 ),
                 "export_mod",
             ),
+            None,
+            tr("menu.tools", "Tools"),
             (
-                tr("menu.import_txt", "Import .txt"),
+                tr("menu.national_spirit_builder", "National Spirit Builder"),
+                app._national_spirit_wizard,
+                "",
+                tr(
+                    "menu.national_spirit_builder.tip",
+                    "Create ideas/spirits with a modifier editor and live HOI4 preview.",
+                ),
+                "national_spirit_builder",
+            ),
+            (
+                tr("menu.dynamic_modifier", "Dynamic Modifier"),
+                app._dyn_mod_wizard,
+                "",
+                tr(
+                    "menu.dynamic_modifier.tip",
+                    "Build add_dynamic_modifier effects with variable-driven scaling.",
+                ),
+                "dynamic_modifier",
+            ),
+            (
+                tr("menu.decision_maker", "Decision Maker"),
+                app._decision_wizard,
+                "",
+                tr(
+                    "menu.decision_maker.tip",
+                    "Build decisions and decision categories with GFX placement editor.",
+                ),
+                "decision_maker",
+            ),
+            (
+                tr("menu.event_maker", "Event Maker"),
+                app._event_wizard,
+                "",
+                tr(
+                    "menu.event_maker.tip",
+                    "Build country_event / news_event blocks with options and live preview.",
+                ),
+                "event_maker",
+            ),
+            (
+                tr("menu.character_editor", "Character Editor"),
+                app._character_wizard,
+                "",
+                tr(
+                    "menu.character_editor.tip",
+                    "Create and edit character definitions, roles, portraits, and traits.",
+                ),
+                "character_editor",
+            ),
+            None,
+            tr("menu.view", "View"),
+            (
+                tr("menu.toggle_grid", "Toggle Grid"),
+                app._toggle_grid,
+                "G",
+                tr(
+                    "menu.toggle_grid.tip",
+                    "Show or hide the background snap grid on the canvas.",
+                ),
+            ),
+            (
+                tr("menu.toggle_minimap", "Toggle Minimap"),
+                app._toggle_minimap,
+                "M",
+                tr(
+                    "menu.toggle_minimap.tip",
+                    "Show or hide the minimap overview in the bottom-right corner.",
+                ),
+            ),
+            (
+                tr("menu.toggle_focus_list", "Toggle Focus List"),
+                app._toggle_focus_list,
+                "F",
+                tr(
+                    "menu.toggle_focus_list.tip",
+                    "Collapse or expand the left-side focus list panel.",
+                ),
+            ),
+            (
+                tr("menu.fit_all_focuses", "Fit All Focuses"),
+                app._fit_all,
+                "0",
+                tr(
+                    "menu.fit_all_focuses.tip",
+                    "Zoom and pan so every focus on the canvas is visible at once.",
+                ),
+            ),
+            None,
+            (
+                tr("menu.settings_dots", "Settings..."),
+                app._open_settings,
+                "Ctrl+,",
+                tr(
+                    "menu.settings.tip",
+                    "Configure mod path, GFX directories, MD detection, and UI options.",
+                ),
+                "settings",
+            ),
+        ],
+    )
+
+    # ── IMPORT MENU ───────────────────────────────────────────
+    _menu_btn(
+        menubar,
+        "import",
+        tr("menu.import", "Import"),
+        [
+            (
+                tr("menu.import.focus_tree", "Focus Tree (.txt)..."),
                 app._import_txt,
                 "",
                 tr(
                     "menu.import_txt.tip",
                     "Read an existing HOI4 focus tree .txt and populate the canvas.",
                 ),
+                "import_txt",
             ),
             (
-                tr("menu.import_drawio", "Import Draw.io"),
+                tr("menu.import.drawio", "Draw.io Diagram..."),
                 app._import_drawio,
                 "",
                 tr(
                     "menu.import_drawio.tip",
                     "Convert a Draw.io diagram into focus nodes and prerequisite arrows.",
                 ),
+                "import_drawio",
             ),
         ],
     )
@@ -484,141 +658,14 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                     "Remove all multi-selected focuses after confirmation.",
                 ),
             ),
-        ],
-    )
-
-    # ── VIEW MENU ─────────────────────────────────────────────
-    _menu_btn(
-        menubar,
-        "view",
-        tr("menu.view", "View"),
-        [
             (
-                tr("menu.toggle_grid", "Toggle Grid"),
-                app._toggle_grid,
-                "G",
-                tr(
-                    "menu.toggle_grid.tip",
-                    "Show or hide the background snap grid on the canvas.",
-                ),
-            ),
-            (
-                tr("menu.toggle_minimap", "Toggle Minimap"),
-                app._toggle_minimap,
-                "M",
-                tr(
-                    "menu.toggle_minimap.tip",
-                    "Show or hide the minimap overview in the bottom-right corner.",
-                ),
-            ),
-            (
-                tr("menu.toggle_focus_list", "Toggle Focus List"),
-                app._toggle_focus_list,
-                "F",
-                tr(
-                    "menu.toggle_focus_list.tip",
-                    "Collapse or expand the left-side focus list panel.",
-                ),
-            ),
-            None,
-            (
-                tr("menu.fit_all_focuses", "Fit All Focuses"),
-                app._fit_all,
-                "0",
-                tr(
-                    "menu.fit_all_focuses.tip",
-                    "Zoom and pan so every focus on the canvas is visible at once.",
-                ),
-            ),
-        ],
-    )
-
-    # ── TOOLS MENU ────────────────────────────────────────────
-    _menu_btn(
-        menubar,
-        "tools",
-        tr("menu.tools", "Tools"),
-        [
-            (
-                tr("menu.national_spirit_builder", "National Spirit Builder"),
-                app._national_spirit_wizard,
+                tr("toolbar.clear_all", "Clear All"),
+                app._clear_all,
                 "",
                 tr(
-                    "menu.national_spirit_builder.tip",
-                    "Create ideas/spirits with a modifier editor and live HOI4 preview.",
+                    "toolbar.clear_all.tip",
+                    "Delete ALL focuses from the canvas.\nSave first!",
                 ),
-                "national_spirit_builder",
-            ),
-            (
-                tr("menu.dynamic_modifier", "Dynamic Modifier"),
-                app._dyn_mod_wizard,
-                "",
-                tr(
-                    "menu.dynamic_modifier.tip",
-                    "Build add_dynamic_modifier effects with variable-driven scaling.",
-                ),
-                "dynamic_modifier",
-            ),
-            (
-                tr("menu.decision_maker", "Decision Maker"),
-                app._decision_wizard,
-                "",
-                tr(
-                    "menu.decision_maker.tip",
-                    "Build decisions and decision categories with GFX placement editor.",
-                ),
-                "decision_maker",
-            ),
-            (
-                tr("menu.event_maker", "Event Maker"),
-                app._event_wizard,
-                "",
-                tr(
-                    "menu.event_maker.tip",
-                    "Build country_event / news_event blocks with options and live preview.",
-                ),
-                "event_maker",
-            ),
-            (
-                tr("menu.character_editor", "Character Editor"),
-                app._character_wizard,
-                "",
-                tr(
-                    "menu.character_editor.tip",
-                    "Create and edit character definitions, roles, portraits, and traits.",
-                ),
-                "character_editor",
-            ),
-            None,
-            (
-                tr("menu.validate_tree", "Validate Tree"),
-                app._validate_tree,
-                "",
-                tr(
-                    "menu.validate_tree.tip",
-                    "Check for broken prerequisites, missing effects, and bad GFX references.",
-                ),
-                "validate_tree",
-            ),
-            (
-                tr("menu.set_edit_targets", "Set Edit Targets"),
-                app._show_post_load_prompt,
-                "",
-                tr(
-                    "menu.set_edit_targets.tip",
-                    "Choose which existing ideas/events files new content should be appended to.",
-                ),
-                "set_edit_targets",
-            ),
-            (
-                tr("menu.settings", "Settings"),
-                app._open_settings,
-                "",
-                tr(
-                    "menu.settings.tip",
-                    "Configure mod path, GFX directories, MD detection, and UI options.",
-                ),
-                "settings",
             ),
         ],
     )
@@ -658,7 +705,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
         command=app._show_error_log,
         bg=theme.BG_DEEP,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8, "bold"),
+        font=(theme.UI_FONT, 8, "bold"),
         relief="flat",
         padx=8,
         pady=0,
@@ -675,16 +722,26 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
             "View in-app error log.\nTurns red if any errors are caught during the session.",
         ),
     )
-    tk.Frame(menubar, bg=theme.BORDER_G, width=1, height=16).pack(side="right", padx=2)
-    app._mod_lbl = tk.Label(
+    app._menubar = menubar
+    gear_icon = sidebar_icon(app, "nav_settings", 18, scale)
+    app._settings_btn = tk.Button(
         menubar,
-        text=tr("status.no_mod_loaded", "No mod loaded"),
+        image=gear_icon,
+        command=app._open_settings,
         bg=theme.BG_DEEP,
-        fg=theme.TEXT_DIM,
-        font=("Helvetica", 8, "italic"),
-        padx=8,
+        activebackground=theme.BG_HOVER,
+        relief="flat",
+        bd=0,
+        padx=6,
+        cursor="hand2",
+        takefocus=True,
     )
-    app._mod_lbl.pack(side="right")
+    app._settings_btn.image = gear_icon  # type: ignore[attr-defined]
+    app._settings_btn.pack(side="right", padx=2)
+    Tooltip(app._settings_btn, tr("menu.settings_shortcut", "Settings (Ctrl+,)"))
+    build_theme_picker(app, menubar).pack(side="right", padx=(8, 4))
+    app._header_separator = tk.Frame(menubar, bg=theme.BORDER_G, width=1, height=16)
+    app._header_separator.pack(side="right", padx=4)
     # close menu when clicking on canvas
     app.bind(
         "<Button-1>",
@@ -700,21 +757,34 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
         add="+",
     )
 
-    # hint label (used by _hint() method)
+    return controller
+
+
+def build_status_notes(app, statusbar):
+    """The hint and the mod summary, at the right of the status bar."""
+    app._mod_lbl = tk.Label(
+        statusbar,
+        text=tr("status.no_mod_loaded", "No mod loaded"),
+        bg=theme.BG_DEEP,
+        fg=theme.TEXT_DIM,
+        font=(theme.UI_FONT, 8, "italic"),
+        padx=10,
+    )
+    app._mod_lbl.pack(side="right")
+    tk.Frame(statusbar, bg=theme.BORDER_G, width=1).pack(side="right", fill="y")
     app._hint_lbl = tk.Label(
-        toolbar,
+        statusbar,
         text=tr(
             "hint.canvas_controls",
             "Right-click canvas to place a focus  -  Ctrl+drag to pan  -  Scroll to zoom",
         ),
-        bg=theme.BG_DARK,
+        bg=theme.BG_DEEP,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8, "italic"),
-        anchor="w",
+        font=(theme.UI_FONT, 8, "italic"),
+        anchor="e",
         padx=10,
     )
-    app._hint_lbl.pack(fill="x", pady=1)
-    return controller
+    app._hint_lbl.pack(side="right", fill="x", expand=True)
 
 
-__all__ = ["MenuController", "build_menubar"]
+__all__ = ["MenuController", "build_menubar", "build_status_notes"]

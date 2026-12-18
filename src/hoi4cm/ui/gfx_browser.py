@@ -32,6 +32,7 @@ from hoi4cm.core.image import PILImage as _PILImage
 from hoi4cm.core.image import PILImageTk as _PILImageTk
 from hoi4cm.mod.discovery import flat_image_paths, walk_image_paths
 from hoi4cm.ui import theme
+from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.error_report import report_error
 from hoi4cm.ui.thumbnail_grid import ThumbnailItem, VirtualThumbnailGrid
 from hoi4cm.ui.widgets import Debouncer, grab_when_visible
@@ -213,7 +214,11 @@ def open_universal_gfx_browser(
     top_bar = tk.Frame(bwin, bg=theme.BG_DARK)
     top_bar.pack(fill="x", padx=8, pady=(6, 0))
     tk.Label(
-        top_bar, text="🔍", bg=theme.BG_DARK, fg=theme.TEXT_DIM, font=("Helvetica", 11)
+        top_bar,
+        text="🔍",
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
+        font=(theme.UI_FONT, 11),
     ).pack(side="left", padx=(0, 4))
     search_var = tk.StringVar()
     search_ent = tk.Entry(
@@ -222,7 +227,7 @@ def open_universal_gfx_browser(
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         insertbackground=theme.BLUE,
-        font=("Helvetica", 10),
+        font=(theme.UI_FONT, 10),
         relief="flat",
         highlightthickness=1,
         highlightbackground=theme.BORDER_G,
@@ -233,7 +238,7 @@ def open_universal_gfx_browser(
         text=tr("gfx.select_folder", "select a folder"),
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
     )
     status_lbl.pack(side="right", padx=8)
 
@@ -273,7 +278,7 @@ def open_universal_gfx_browser(
         bg=theme.BG_CARD,
         fg=theme.TEAL,
         relief="flat",
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         cursor="hand2",
         padx=8,
         pady=3,
@@ -291,7 +296,7 @@ def open_universal_gfx_browser(
         text=tr("gfx.folders", "  FOLDERS"),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9, "bold"),
+        font=(theme.UI_FONT, 9, "bold"),
         anchor="w",
         pady=5,
     ).pack(fill="x")
@@ -302,13 +307,13 @@ def open_universal_gfx_browser(
         fg=theme.TEXT,
         selectbackground=theme.BLUE,
         selectforeground=theme.TEXT,
-        font=("Courier", 9),
+        font=(theme.MONO_FONT, 9),
         relief="flat",
         bd=0,
         activestyle="none",
         highlightthickness=0,
     )
-    fsb = tk.Scrollbar(lf, orient="vertical", command=folder_lb.yview)
+    fsb = ThemedScrollbar(lf, orient="vertical", command=folder_lb.yview)
     folder_lb.configure(yscrollcommand=fsb.set)
     fsb.pack(side="right", fill="y")
     folder_lb.pack(fill="both", expand=True, pady=4, padx=2)
@@ -328,7 +333,7 @@ def open_universal_gfx_browser(
         textvariable=sel_var,
         bg=theme.BG_DARK,
         fg=theme.BLUE,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
     ).pack(side="left", padx=4)
     tk.Button(
         bot_f,
@@ -337,7 +342,7 @@ def open_universal_gfx_browser(
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         relief="flat",
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         padx=10,
         pady=4,
         cursor="hand2",
@@ -348,7 +353,7 @@ def open_universal_gfx_browser(
         bg=theme.GREEN_BG_DIM,
         fg=theme.GREEN_DIM,
         relief="flat",
-        font=("Helvetica", 10, "bold"),
+        font=(theme.UI_FONT, 10, "bold"),
         padx=14,
         pady=5,
         cursor="arrow",
@@ -467,7 +472,7 @@ def open_gfx_placement_editor(
         text=tr("gfx_placement.header", "GFX PLACEMENT EDITOR"),
         bg=theme.BG_DARK,
         fg=theme.TEXT,
-        font=("Helvetica", 10, "bold"),
+        font=(theme.UI_FONT, 10, "bold"),
         pady=6,
     ).pack(fill="x", padx=12)
     tk.Label(
@@ -479,7 +484,7 @@ def open_gfx_placement_editor(
         ),
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8, "italic"),
+        font=(theme.UI_FONT, 8, "italic"),
     ).pack(fill="x", padx=12)
     tk.Frame(pwin, bg=theme.BORDER_G, height=1).pack(fill="x", pady=(4, 0))
 
@@ -496,7 +501,7 @@ def open_gfx_placement_editor(
         ),
         bg=theme.BG_DARK,
         fg=theme.TEAL,
-        font=("Helvetica", 8, "bold"),
+        font=(theme.UI_FONT, 8, "bold"),
         anchor="w",
     ).pack(fill="x")
     cv_place = tk.Canvas(
@@ -671,7 +676,7 @@ def open_gfx_placement_editor(
                 y + h // 2,
                 text="?",
                 fill=theme.TEXT_DIM,
-                font=("Helvetica", 16),
+                font=(theme.UI_FONT, 16),
             )
         short = item["gfx_key"][-18:] if len(item["gfx_key"]) > 18 else item["gfx_key"]
         lid = cv_place.create_text(
@@ -679,7 +684,7 @@ def open_gfx_placement_editor(
             y + h + 10,
             text=short,
             fill=theme.TEXT_DIM,
-            font=("Helvetica", 7),
+            font=(theme.UI_FONT, 7),
             width=w + 20,
         )
         item["canvas_id"] = cid
@@ -768,7 +773,7 @@ def open_gfx_placement_editor(
         text=tr("gfx_placement.add_items", "  ADD GFX ITEMS"),
         bg=theme.BG_PANEL,
         fg=theme.GOLD,
-        font=("Helvetica", 9, "bold"),
+        font=(theme.UI_FONT, 9, "bold"),
         anchor="w",
         pady=4,
     ).pack(fill="x")
@@ -802,7 +807,7 @@ def open_gfx_placement_editor(
         bg=theme.BLUE_BG,
         fg=theme.BLUE,
         relief="flat",
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         cursor="hand2",
         padx=10,
         pady=4,
@@ -814,7 +819,7 @@ def open_gfx_placement_editor(
         bg=theme.YELLOW_BG,
         fg=theme.GOLD,
         relief="flat",
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         cursor="hand2",
         padx=10,
         pady=4,
@@ -830,7 +835,7 @@ def open_gfx_placement_editor(
         fg=theme.TEXT_DIM,
         activebackground=theme.BG_PANEL,
         selectcolor=theme.BG_CARD,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         cursor="hand2",
     ).pack(side="left")
     tk.Checkbutton(
@@ -841,7 +846,7 @@ def open_gfx_placement_editor(
         fg=theme.TEXT_DIM,
         activebackground=theme.BG_PANEL,
         selectcolor=theme.BG_CARD,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         cursor="hand2",
     ).pack(side="left", padx=8)
 
@@ -852,7 +857,7 @@ def open_gfx_placement_editor(
         text=tr("gfx_placement.placed_items", "  PLACED ITEMS"),
         bg=theme.BG_PANEL,
         fg=theme.TEAL,
-        font=("Helvetica", 8, "bold"),
+        font=(theme.UI_FONT, 8, "bold"),
         anchor="w",
     ).pack(fill="x")
     props_frame = tk.Frame(right_f, bg=theme.BG_PANEL)
@@ -876,7 +881,7 @@ def open_gfx_placement_editor(
                 text=it["role"].upper(),
                 bg=theme.BG_CARD,
                 fg=role_color,
-                font=("Helvetica", 7),
+                font=(theme.UI_FONT, 7),
                 padx=4,
             ).pack(side="left")
             tk.Label(
@@ -884,7 +889,7 @@ def open_gfx_placement_editor(
                 text=it["gfx_key"][-22:],
                 bg=theme.BG_CARD,
                 fg=theme.TEXT,
-                font=("Courier", 8),
+                font=(theme.UI_FONT, 8),
                 anchor="w",
             ).pack(side="left", fill="x", expand=True)
             for lbl2, attr in [("x", "x"), ("y", "y"), ("w", "w"), ("h", "h")]:
@@ -909,14 +914,14 @@ def open_gfx_placement_editor(
                     text=lbl2,
                     bg=theme.BG_CARD,
                     fg=theme.TEXT_DIM,
-                    font=("Helvetica", 7),
+                    font=(theme.UI_FONT, 7),
                 ).pack(side="left", padx=(4, 0))
                 tk.Entry(
                     row2,
                     textvariable=sv,
                     bg=theme.BG_DARK,
                     fg=theme.TEXT,
-                    font=("Courier", 8),
+                    font=(theme.MONO_FONT, 8),
                     width=4,
                     relief="flat",
                     insertbackground=theme.BLUE,
@@ -938,7 +943,7 @@ def open_gfx_placement_editor(
                 bg=theme.BG_CARD,
                 fg=theme.RED,
                 relief="flat",
-                font=("Helvetica", 8),
+                font=(theme.UI_FONT, 8),
                 cursor="hand2",
                 padx=4,
             ).pack(side="right")
@@ -952,7 +957,7 @@ def open_gfx_placement_editor(
         text=tr("gfx_placement.generated_code", "  GENERATED GFX CODE"),
         bg=theme.BG_PANEL,
         fg=theme.GREEN,
-        font=("Helvetica", 8, "bold"),
+        font=(theme.UI_FONT, 8, "bold"),
         anchor="w",
     ).pack(fill="x")
     code_text = tk.Text(
@@ -960,7 +965,7 @@ def open_gfx_placement_editor(
         bg=theme.BG_DEEP,
         fg=theme.GREEN,
         insertbackground=theme.BLUE,
-        font=("Courier", 8),
+        font=(theme.MONO_FONT, 8),
         relief="flat",
         height=10,
         wrap="none",
@@ -1026,7 +1031,7 @@ def open_gfx_placement_editor(
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         relief="flat",
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         padx=10,
         pady=4,
         cursor="hand2",
@@ -1045,7 +1050,7 @@ def open_gfx_placement_editor(
         bg=theme.GREEN_BG,
         fg=theme.GREEN,
         relief="flat",
-        font=("Helvetica", 10, "bold"),
+        font=(theme.UI_FONT, 10, "bold"),
         padx=14,
         pady=5,
         cursor="hand2",
@@ -1058,7 +1063,7 @@ def open_gfx_placement_editor(
         ),
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 8, "italic"),
+        font=(theme.UI_FONT, 8, "italic"),
     ).pack(side="left", padx=4)
 
 
@@ -1097,7 +1102,7 @@ def _browse_flat_folder(win, folder, on_select, current_gfx):
         textvariable=selected_var,
         bg=theme.BG_DARK,
         fg=theme.BLUE,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
     ).pack(side="left")
     tk.Button(
         bot,
@@ -1106,7 +1111,7 @@ def _browse_flat_folder(win, folder, on_select, current_gfx):
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         relief="flat",
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         padx=10,
         pady=4,
         cursor="hand2",
@@ -1123,7 +1128,7 @@ def _browse_flat_folder(win, folder, on_select, current_gfx):
         bg=theme.GREEN_BG,
         fg=theme.ON_ACCENT,
         relief="flat",
-        font=("Helvetica", 10, "bold"),
+        font=(theme.UI_FONT, 10, "bold"),
         padx=14,
         pady=5,
         cursor="hand2",
@@ -1243,7 +1248,7 @@ def open_focus_icon_browser(win, on_select, current_gfx="", *, index=None, confi
         text=tr("gfx.folders", "  FOLDERS"),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9, "bold"),
+        font=(theme.UI_FONT, 9, "bold"),
         anchor="w",
         pady=6,
     ).pack(fill="x")
@@ -1254,13 +1259,13 @@ def open_focus_icon_browser(win, on_select, current_gfx="", *, index=None, confi
         fg=theme.TEXT,
         selectbackground=theme.BLUE,
         selectforeground=theme.TEXT,
-        font=("Courier", 9),
+        font=(theme.MONO_FONT, 9),
         relief="flat",
         bd=0,
         activestyle="none",
         highlightthickness=0,
     )
-    fsb = tk.Scrollbar(lf, orient="vertical", command=folder_lb.yview)
+    fsb = ThemedScrollbar(lf, orient="vertical", command=folder_lb.yview)
     folder_lb.configure(yscrollcommand=fsb.set)
     fsb.pack(side="right", fill="y")
     folder_lb.pack(fill="both", expand=True, padx=2, pady=4)
@@ -1277,7 +1282,7 @@ def open_focus_icon_browser(win, on_select, current_gfx="", *, index=None, confi
         text=tr("gfx.filter", "Filter:"),
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
     ).pack(side="left")
     search_var = tk.StringVar()
     tk.Entry(
@@ -1286,7 +1291,7 @@ def open_focus_icon_browser(win, on_select, current_gfx="", *, index=None, confi
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         insertbackground=theme.BLUE,
-        font=("Helvetica", 10),
+        font=(theme.UI_FONT, 10),
         relief="flat",
         highlightthickness=1,
         highlightbackground=theme.BORDER_G,
@@ -1296,7 +1301,7 @@ def open_focus_icon_browser(win, on_select, current_gfx="", *, index=None, confi
         text=tr("gfx.select_folder", "select a folder"),
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
     )
     status_lbl.pack(side="right", padx=6)
 
@@ -1312,7 +1317,7 @@ def open_focus_icon_browser(win, on_select, current_gfx="", *, index=None, confi
         textvariable=selected_var,
         bg=theme.BG_DARK,
         fg=theme.BLUE,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
     ).pack(side="left", padx=4)
     tk.Button(
         bot,
@@ -1321,7 +1326,7 @@ def open_focus_icon_browser(win, on_select, current_gfx="", *, index=None, confi
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         relief="flat",
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         padx=10,
         pady=4,
         cursor="hand2",
@@ -1338,7 +1343,7 @@ def open_focus_icon_browser(win, on_select, current_gfx="", *, index=None, confi
         bg=theme.GREEN_BG_DIM,
         fg=theme.GREEN_DIM,
         relief="flat",
-        font=("Helvetica", 10, "bold"),
+        font=(theme.UI_FONT, 10, "bold"),
         padx=14,
         pady=5,
         cursor="arrow",
@@ -1451,7 +1456,7 @@ def open_folder_gfx_browser(
         text=tr("gfx.folders", "  FOLDERS"),
         bg=theme.BG_PANEL,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9, "bold"),
+        font=(theme.UI_FONT, 9, "bold"),
         anchor="w",
         pady=6,
     ).pack(fill="x")
@@ -1462,13 +1467,13 @@ def open_folder_gfx_browser(
         fg=theme.TEXT,
         selectbackground=theme.BLUE,
         selectforeground=theme.TEXT,
-        font=("Courier", 9),
+        font=(theme.MONO_FONT, 9),
         relief="flat",
         bd=0,
         activestyle="none",
         highlightthickness=0,
     )
-    fsb = tk.Scrollbar(lf, orient="vertical", command=folder_lb.yview)
+    fsb = ThemedScrollbar(lf, orient="vertical", command=folder_lb.yview)
     folder_lb.configure(yscrollcommand=fsb.set)
     fsb.pack(side="right", fill="y")
     folder_lb.pack(fill="both", expand=True, padx=2, pady=4)
@@ -1485,7 +1490,7 @@ def open_folder_gfx_browser(
         text=tr("common.filter", "Filter:"),
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
     ).pack(side="left")
     search_var = tk.StringVar()
     tk.Entry(
@@ -1494,7 +1499,7 @@ def open_folder_gfx_browser(
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         insertbackground=theme.BLUE,
-        font=("Helvetica", 10),
+        font=(theme.UI_FONT, 10),
         relief="flat",
         highlightthickness=1,
         highlightbackground=theme.BORDER_G,
@@ -1504,7 +1509,7 @@ def open_folder_gfx_browser(
         text=tr("gfx.select_folder_status", "select a folder"),
         bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
     )
     status_lbl.pack(side="right", padx=6)
 
@@ -1516,7 +1521,7 @@ def open_folder_gfx_browser(
         textvariable=selected_var,
         bg=theme.BG_DARK,
         fg=theme.BLUE,
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
     ).pack(side="left", padx=4)
     tk.Button(
         bot,
@@ -1525,7 +1530,7 @@ def open_folder_gfx_browser(
         bg=theme.BG_CARD,
         fg=theme.TEXT,
         relief="flat",
-        font=("Helvetica", 9),
+        font=(theme.UI_FONT, 9),
         padx=10,
         pady=4,
         cursor="hand2",
@@ -1542,7 +1547,7 @@ def open_folder_gfx_browser(
         bg=theme.GREEN_BG_DIM,
         fg=theme.GREEN_DIM,
         relief="flat",
-        font=("Helvetica", 10, "bold"),
+        font=(theme.UI_FONT, 10, "bold"),
         padx=14,
         pady=5,
         cursor="arrow",

@@ -40,7 +40,7 @@ class _LoadedTreeRow:
             self.frame,
             bg=theme.BG_CARD,
             fg=theme.SHADOW,
-            font=("Courier", 8, "bold"),
+            font=(theme.UI_FONT, 8, "bold"),
             padx=4,
             pady=2,
         )
@@ -51,7 +51,7 @@ class _LoadedTreeRow:
             info_f,
             bg=theme.BG_CARD,
             fg=theme.TEXT,
-            font=("Courier", 8, "bold"),
+            font=(theme.UI_FONT, 8, "bold"),
             anchor="w",
         )
         self.id_label.pack(fill="x", padx=4, pady=(2, 0))
@@ -59,7 +59,7 @@ class _LoadedTreeRow:
             info_f,
             bg=theme.BG_CARD,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 7),
+            font=(theme.UI_FONT, 7),
             anchor="w",
         )
         self.summary_label.pack(fill="x", padx=4, pady=(0, 2))
@@ -71,7 +71,7 @@ class _LoadedTreeRow:
             command=self._export,
             bg=theme.BG_CARD,
             fg=theme.BLUE,
-            font=("Helvetica", 8),
+            font=(theme.UI_FONT, 8),
             relief="flat",
             padx=4,
             pady=1,
@@ -84,7 +84,7 @@ class _LoadedTreeRow:
             command=self._unload,
             bg=theme.BG_CARD,
             fg=theme.TEXT_DIM,
-            font=("Helvetica", 8),
+            font=(theme.UI_FONT, 8),
             relief="flat",
             padx=4,
             pady=1,

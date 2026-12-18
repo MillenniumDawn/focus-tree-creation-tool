@@ -26,7 +26,7 @@ from hoi4cm.ui.gfx_browser import (
 )
 from hoi4cm.ui.keyboard import nudge_selection
 from hoi4cm.ui.lifecycle import ApplicationLifecycle
-from hoi4cm.ui.menubar import build_menubar
+from hoi4cm.ui.menubar import build_menubar, build_status_notes
 from hoi4cm.ui.project_sidebar import ProjectSidebar
 from hoi4cm.ui.recovery import RecoveryController, invalidate_recovery
 from hoi4cm.ui.settings_dialog import open_settings
@@ -99,6 +99,7 @@ __all__ = [
     "build_menubar",
     "build_toolbar_row2",
     "build_canvas_toolbar",
+    "build_status_notes",
     "ProjectSidebar",
     "build_tree_badges",
     "get_executor",

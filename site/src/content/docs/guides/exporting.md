@@ -29,8 +29,8 @@ mod, both write back to that file. They differ for a new tree:
   `common/national_focus/05_TAG.txt` in the loaded mod, with no file dialog.
   If that file already exists, it asks before replacing it. Later exports write
   back to the same file. With no mod loaded, it asks you to load one.
-- **File > Export .txt** (`Ctrl+E`, or **Export** in the toolbar) asks where to
-  save. It suggests `05_TAG.txt`.
+- **File > Export .txt** (`Ctrl+E`) asks where to save. It suggests
+  `05_TAG.txt`.
 
 Localization goes to the tree's existing `.yml` file when the app knows it.
 Otherwise it goes to `localisation/<language>/TAG_focus_l_<language>.yml` in the
@@ -46,7 +46,7 @@ project `.json`, so you can reopen the canvas later.
 
 Use **Save to Mod** where a tool offers it to write straight into the loaded mod.
 Otherwise use the tool's **Export** or **Copy** buttons and place the output
-yourself. **Tools > Set Edit Targets** picks which existing ideas and events
+yourself. **File > Set Edit Targets** picks which existing ideas and events
 files new content is appended to.
 
 ## Localization language

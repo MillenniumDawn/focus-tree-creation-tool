@@ -11,6 +11,7 @@ from typing import Any
 
 from hoi4cm.core.i18n import tr
 from hoi4cm.ui import theme
+from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.image_broker import ImageTransform
 
 
@@ -111,7 +112,7 @@ class RoundedAction(tk.Canvas):
             highlightthickness=0,
             takefocus=True,
             cursor="hand2",
-            font=("Segoe UI", 11),
+            font=(theme.UI_FONT, 11),
         )
         self.item = self.create_window(0, 0, window=self.button, anchor="center")
         self.bind("<Configure>", lambda _: self.paint())
@@ -263,8 +264,8 @@ class FocusSpotlight:
         self.scroll = tk.Canvas(
             self.window, bg=theme.TRANSPARENT_KEY, highlightthickness=0
         )
-        self.vbar = tk.Scrollbar(self.window, command=self.scroll.yview)
-        self.hbar = tk.Scrollbar(
+        self.vbar = ThemedScrollbar(self.window, command=self.scroll.yview)
+        self.hbar = ThemedScrollbar(
             self.window, orient="horizontal", command=self.scroll.xview
         )
         self.scroll.configure(
@@ -293,14 +294,14 @@ class FocusSpotlight:
         )
         self._art_item = self.preview.create_image(0, 0, anchor="center")
         self._fallback = self.preview.create_text(
-            0, 0, text=focus.icon, fill=theme.TEXT, font=("Segoe UI", 52)
+            0, 0, text=focus.icon, fill=theme.TEXT, font=(theme.UI_FONT, 52)
         )
         self.name_label = tk.Label(
             self.preview,
             text=focus.loc_name or focus.name,
             bg=theme.TRANSPARENT_KEY,
             fg=theme.TEXT,
-            font=("Segoe UI", 15, "bold"),
+            font=(theme.UI_FONT, 15, "bold"),
             justify="center",
         )
         self.duration_label = tk.Label(
@@ -308,7 +309,7 @@ class FocusSpotlight:
             text=tr("focus_action.days", "{days} days", days=f"{focus.cost * 7:g}"),
             bg=theme.TRANSPARENT_KEY,
             fg=theme.CYAN,
-            font=("Segoe UI", 11),
+            font=(theme.UI_FONT, 11),
         )
         scale = self._scale()
         for action, label in self.texts.items():
@@ -357,7 +358,7 @@ class FocusSpotlight:
         self._layout_key = key
         assert self.backdrop is not None
         self.backdrop.geometry(f"{width}x{height}+{x}+{y}")
-        font = tkfont.Font(root=app, font=("Segoe UI", 11))
+        font = tkfont.Font(root=app, font=(theme.UI_FONT, 11))
         bw = max(
             round(200 * scale),
             max(font.measure(label) for label in self.texts.values())
@@ -408,7 +409,9 @@ class FocusSpotlight:
         self.preview.place(x=cx, y=cy, width=cw, height=ch)
         self.preview.coords(self._art_item, cw / 2, art_size / 2)
         self.preview.coords(self._fallback, cw / 2, art_size / 2)
-        self.preview.itemconfigure(self._fallback, font=("Segoe UI", round(96 * scale)))
+        self.preview.itemconfigure(
+            self._fallback, font=(theme.UI_FONT, round(96 * scale))
+        )
         self.name_label.place(x=0, y=art_size + label_gap, width=cw, height=name_height)
         self.duration_label.place(
             x=0,

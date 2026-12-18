@@ -9,67 +9,95 @@ from hoi4cm.ui.widgets import Tooltip
 
 
 def build_toolbar_row2(app, toolbar):
-    """Keep content navigation separate from the active focus-tree tools."""
-    background = theme.BG_DEEP
+    """Put the page title and its save and validation state in the header.
+
+    The header row is the app's: menus, then what is open and its state, then
+    the theme picker, the Settings gear and the log. The document's own
+    commands lead the tool row above the canvas.
+    """
+    del toolbar  # everything lands in the menu bar built just before
     app._editor_chrome = EditorChrome(app)
-
-    def row():
-        frame = tk.Frame(toolbar, bg=background)
-        frame.pack(fill="x")
-        return frame
-
-    def button(parent, label, command, *, bg=theme.BG_CARD, fg=theme.TEXT, tip=None):
-        widget = app._mk_btn(parent, label, command, bg=bg, fg=fg, padx=8, pady=3)
-        widget.configure(
-            takefocus=True, highlightcolor=theme.BLUE, highlightthickness=2
-        )
-        widget.pack(side="left", padx=2, pady=3)
-        if tip:
-            Tooltip(widget, tip)
-        return widget
-
-    def separator(parent):
-        widget = tk.Frame(parent, bg=theme.BORDER_G, width=1, height=20)
-        widget.pack(side="left", padx=5)
-        return widget
-
-    context = row()
+    bar = app._menubar
+    background = theme.BG_DEEP
+    tk.Frame(bar, bg=theme.BORDER_G, width=1, height=18).pack(side="left", padx=8)
     app._editor_context_lbl = tk.Label(
-        context,
+        bar,
         text=tr("nav.focus_trees", "Focus Trees"),
         bg=background,
         fg=theme.TEXT,
-        padx=8,
-        font=("Helvetica", 10, "bold"),
+        padx=4,
+        font=(theme.UI_FONT, 10, "bold"),
     )
-    separator(context)
-    button(
-        context, tr("menu.save_project", "Save Project"), app._save, bg=theme.GREEN_BG
-    )
-    button(
-        context,
-        tr("toolbar.validate", "Validate"),
-        app._validate_tree,
-        bg=theme.BLUE_BG,
-    )
-    button(context, tr("toolbar.export", "Export"), app._export, bg=theme.ORANGE_BD)
+    app._editor_context_lbl.pack(side="left")
     app._editor_save_lbl = tk.Label(
-        context,
-        text=tr("editor.saved", "Saved"),
-        bg=background,
-        fg=theme.TEXT_DIM,
-        padx=8,
+        bar, text=tr("editor.saved", "Saved"), bg=background, fg=theme.TEXT_DIM
     )
-    app._editor_save_lbl.pack(side="left")
+    app._editor_save_lbl.pack(side="left", padx=(12, 0))
     app._editor_validation_lbl = tk.Label(
-        context,
+        bar,
         text=tr("editor.validation.not_run", "Validation: not run"),
         bg=background,
         fg=theme.TEXT_DIM,
-        padx=4,
+        padx=8,
     )
     app._editor_validation_lbl.pack(side="left")
-    app._editor_context_lbl.pack(side="right", padx=8)
+    _fit_header(
+        bar,
+        (
+            app._editor_validation_lbl,
+            app._editor_save_lbl,
+            app._editor_context_lbl,
+        ),
+    )
+
+
+def _fit_header(bar, optional):
+    """Hide *optional* labels, first one first, while the row is too narrow.
+
+    Pack would otherwise clip the last-packed label mid-word and let the next
+    one paint over it.
+    """
+    pack_info = {
+        widget: {k: v for k, v in widget.pack_info().items() if k != "in"}
+        for widget in optional
+    }
+    pending = None
+
+    def width(widget):
+        info = pack_info.get(widget) or widget.pack_info()
+        padx = info.get("padx", 0)
+        if not isinstance(padx, tuple | list):
+            padx = (padx, padx)
+        return widget.winfo_reqwidth() + sum(int(p) for p in padx)
+
+    def fit():
+        nonlocal pending
+        pending = None
+        fixed = sum(
+            width(child)
+            for child in bar.winfo_children()
+            if child.winfo_manager() == "pack" and child not in pack_info
+        )
+        room = bar.winfo_width() - fixed
+        keep = list(optional)
+        while keep and sum(width(widget) for widget in keep) > room:
+            keep.pop(0)
+        if {w for w in optional if w.winfo_manager()} == set(keep):
+            return
+        for widget in reversed(optional):
+            widget.pack_forget()
+        for widget in reversed(optional):
+            if widget in keep:
+                widget.pack(**pack_info[widget])
+
+    def schedule(_event=None):
+        nonlocal pending
+        if pending is None:
+            pending = bar.after_idle(fit)
+
+    bar.bind("<Configure>", schedule, add="+")
+    for widget in optional:
+        widget.bind("<Configure>", schedule, add="+")
 
 
 def build_canvas_toolbar(app, toolbar):
@@ -98,20 +126,11 @@ def build_canvas_toolbar(app, toolbar):
         return widget
 
     tools = row()
-    app._sidebar_toggle_btn = button(
-        tools,
-        tr("toolbar.sidebar", "Sidebar"),
-        app._toggle_focus_list,
-        tip=tr("toolbar.sidebar.tip", "Collapse or restore sidebar (F)"),
-    )
-    app._sidebar_toggle_btn.config(
-        image=app._project_sidebar.collapse_icon, compound="left"
-    )
     app._add_focus_btn = button(
         tools,
         tr("toolbar.add_focus", "+ Focus"),
         app._add_focus,
-        bg=theme.FC_SEL,
+        bg=theme.BLUE_BG,
         tip=tr(
             "toolbar.add_focus.tip", "Add a new focus.\nAlso: right-click the canvas."
         ),
@@ -132,15 +151,6 @@ def build_canvas_toolbar(app, toolbar):
         tip=tr("toolbar.mutex.tip", "Draw a mutually exclusive link."),
     )
     separator(tools)
-    button(
-        tools,
-        tr("toolbar.search_focuses", "Search Focuses"),
-        chrome.search,
-        tip=tr(
-            "toolbar.search_focuses.tip",
-            "Open the focus list and search by focus ID or name.",
-        ),
-    )
     button(tools, tr("toolbar.reveal_selected", "Reveal Selected"), chrome.reveal)
     app._focus_actions_btn = button(
         tools, tr("toolbar.focus_actions", "Focus Actions"), chrome.actions
@@ -152,7 +162,8 @@ def build_canvas_toolbar(app, toolbar):
         lambda: app._focus_editor.open_tree_settings(),
     )
 
-    view = row()
+    separator(tools)
+    view = tools
     button(view, tr("toolbar.fit", "Fit"), app._fit_all)
     button(
         view,
@@ -176,34 +187,17 @@ def build_canvas_toolbar(app, toolbar):
             "Toggle multi-select mode.\nCtrl+click focuses, then Delete.",
         ),
     )
-    button(
-        view,
-        tr("toolbar.delete_selected", "Del Selected"),
-        app._delete_selected,
-        bg=theme.RED_BG,
-        tip=tr("toolbar.delete_selected.tip", "Delete all selected focuses."),
-    )
-    button(
-        view,
-        tr("toolbar.clear_all", "Clear All"),
-        app._clear_all,
-        bg=theme.RED_DEEP,
-        tip=tr(
-            "toolbar.clear_all.tip", "Delete ALL focuses from the canvas.\nSave first!"
-        ),
-    )
     app._coord_lbl = tk.Label(
-        view,
+        app._statusbar,
         text="  x=0  y=0  ",
-        bg=background,
+        bg=theme.BG_DEEP,
         fg=theme.TEXT_DIM,
-        font=("Courier", 9),
+        font=(theme.UI_FONT, 9),
         padx=4,
     )
-    app._coord_lbl.pack(side="right", padx=4)
+    app._coord_lbl.pack(side="left", padx=4)
     Tooltip(app._coord_lbl, f"{tr('toolbar.cursor', 'Cursor:')} x / y")
-    for frame in (tools, view):
-        _wrap_commands(app, frame)
+    _wrap_commands(app, tools)
 
 
 def _wrap_commands(app, frame):

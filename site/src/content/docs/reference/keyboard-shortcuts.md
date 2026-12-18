@@ -45,6 +45,8 @@ These work while the canvas has keyboard focus, not while you type in a field.
 | Shortcut | Action |
 | --- | --- |
 | `F1` | Start the tutorial |
+| `Ctrl+,` | Open Settings |
+| `Ctrl+F` | Search focuses in the sidebar |
 
 ## Project explorer
 

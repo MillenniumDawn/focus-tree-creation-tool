@@ -228,11 +228,11 @@ def progress_modal(parent, title, *, determinate=True, cancellable=False):
         text=title,
         bg=theme.BG_DARK,
         fg=theme.TEXT,
-        font=("Helvetica", 10, "bold"),
+        font=(theme.UI_FONT, 10, "bold"),
         pady=12,
     ).pack()
     status_lbl = tk.Label(
-        win, text="", bg=theme.BG_DARK, fg=theme.TEXT_DIM, font=("Helvetica", 9)
+        win, text="", bg=theme.BG_DARK, fg=theme.TEXT_DIM, font=(theme.UI_FONT, 9)
     )
     status_lbl.pack()
     bar_frame = tk.Frame(win, bg=theme.BORDER_G, height=6, width=380)
@@ -249,7 +249,7 @@ def progress_modal(parent, title, *, determinate=True, cancellable=False):
             command=request_cancel,
             bg=theme.RED_BG,
             fg=theme.RED_LIGHT,
-            font=("Helvetica", 9),
+            font=(theme.UI_FONT, 9),
             relief="flat",
             padx=12,
             pady=4,

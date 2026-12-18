@@ -5,13 +5,20 @@ sidebar:
   order: 1
 ---
 
-The Focus Tree Editor is the main screen. It has three parts:
+The Focus Tree Editor is the main screen. It has five parts:
 
+- **Header row** at the top. The sidebar toggle, the **File**, **Import**,
+  **Edit** and **Help** menus, the page you are on with its save and
+  validation state, then the theme dropdown, the Settings gear and the log.
 - **Content sidebar** on the left. Switch between Focus Trees, Decisions,
-  Events, Ideas, Dynamic Modifiers and Character Editor, open Settings with the
-  gear at the top, and browse your project.
+  Events, Ideas, Dynamic Modifiers and Character Editor, and browse your
+  project. Hide or restore it with the toggle at the left of the header, or
+  `F`.
+- **Toolbar** above the canvas. The focus tools, **Tree Settings**, zoom and
+  **Multi**. Save, validate and export are in the **File** menu.
 - **Canvas** in the middle, where you place and connect focuses.
-- **Toolbar** above the canvas.
+- **Status bar** at the bottom. The tree, focus count, selection, zoom, cursor
+  position, the latest hint and the loaded mod.
 
 ## Canvas controls
 
@@ -123,16 +130,18 @@ The project explorer in the sidebar also lists unopened tree files from
 
 ## Importing
 
-- **File > Import .txt** reads an existing HOI4 focus tree. Fields the app has no
+- **Import > Focus Tree (.txt)** reads an existing HOI4 focus tree. Fields the app has no
   form for are kept, so an import and export round-trip doesn't drop them.
-- **File > Import Draw.io** turns a Draw.io diagram into focuses and
+- **Import > Draw.io Diagram** turns a Draw.io diagram into focuses and
   prerequisite arrows.
 
 ## Tips
 
 - **Edit > Bulk Rename Prefix** swaps a prefix across every focus ID,
   prerequisite and mutex link.
-- **Search Focuses** finds a focus by ID or name. **Reveal Selected** centers
-  the canvas on the selected focus.
+- `Ctrl+F` jumps to the sidebar search, which finds a focus by ID or name.
+  **Reveal Selected** centers the canvas on the selected focus.
+- **Edit > Delete Selected** and **Edit > Clear All** remove the selection or
+  every focus. Clear All asks first.
 - The undo history keeps 60 steps. Loading or unloading an extra tree is one
   step. Unloading asks first, and `Ctrl+Z` brings back the tree and its focuses.

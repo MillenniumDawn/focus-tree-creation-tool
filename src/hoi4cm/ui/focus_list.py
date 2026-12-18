@@ -8,6 +8,7 @@ from math import ceil, floor
 from typing import Literal, Protocol
 
 from hoi4cm.ui import theme
+from hoi4cm.ui.chrome_style import ThemedScrollbar
 
 
 @dataclass(frozen=True)
@@ -83,7 +84,7 @@ class _FocusRow:
             text="\u25cf",
             bg=theme.BG_PANEL,
             fg=theme.YELLOW,
-            font=("Helvetica", 7),
+            font=(theme.UI_FONT, 7),
             padx=2,
         )
         self.dot.pack(side="left")
@@ -91,7 +92,7 @@ class _FocusRow:
             self.frame,
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
-            font=("Courier", 9),
+            font=(theme.UI_FONT, 9),
             anchor="w",
             padx=2,
             pady=4,
@@ -187,7 +188,9 @@ class _PooledList[T: _PooledRow](tk.Frame, ABC):
             highlightthickness=0,
             yscrollincrement=row_height,
         )
-        self.scrollbar = tk.Scrollbar(self, orient="vertical", command=self._scrollbar)
+        self.scrollbar = ThemedScrollbar(
+            self, orient="vertical", command=self._scrollbar
+        )
         self.canvas.configure(yscrollcommand=self._set_scrollbar)
         self.scrollbar.pack(side="right", fill="y")
         self.canvas.pack(side="left", fill="both", expand=True)

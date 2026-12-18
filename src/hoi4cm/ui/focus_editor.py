@@ -109,7 +109,7 @@ class FocusEditor:
             text=tr("focus_action.edit_focus", "Edit Focus"),
             bg=theme.BG_DARK,
             fg=theme.TEXT,
-            font=("Segoe UI", 11, "bold"),
+            font=(theme.UI_FONT, 11, "bold"),
             padx=10,
             pady=8,
         )
@@ -318,7 +318,7 @@ class FocusEditor:
             fg=theme.TEXT,
             highlightcolor=theme.BLUE,
             highlightthickness=2,
-            font=("Segoe UI", 10),
+            font=(theme.UI_FONT, 10),
             pady=5,
         )
         self.advanced_button.pack(side="bottom", fill="x")

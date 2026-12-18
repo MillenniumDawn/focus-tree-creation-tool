@@ -22,7 +22,7 @@ This only happens when you run from source.
 
 ## Validate Tree reports problems
 
-**Tools > Validate Tree** lists broken prerequisites, missing effects and bad
+**File > Validate Tree** lists broken prerequisites, missing effects and bad
 GFX references. Fix each one before you export into a mod, or players will see
 missing icons and focuses they can never take.
 
