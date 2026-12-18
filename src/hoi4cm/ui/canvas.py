@@ -8,6 +8,7 @@ lines out of ``hoi4_content_maker.py``.
 
 import math
 import tkinter as tk
+from collections.abc import Collection, Hashable
 from typing import TYPE_CHECKING
 
 from hoi4cm.core.i18n import tr
@@ -150,6 +151,7 @@ class CanvasMixin(_CanvasState):
         self._image_broker = ImageBroker(
             get_executor(self),
             generation=lambda: self.index.graphics_catalog.generation,
+            on_dropped=self._on_broker_dropped,
         )
         lifecycle = self._lifecycle
         if lifecycle is not None:
@@ -177,8 +179,7 @@ class CanvasMixin(_CanvasState):
     def _poll_images(self):
         self._image_poll_job = None
         lifecycle = self._lifecycle
-        broker = self._image_broker
-        if broker is None or (lifecycle is not None and not lifecycle.accepting):
+        if lifecycle is not None and not lifecycle.accepting:
             return
         image_broker = self._image_broker
         if image_broker is None:
@@ -202,6 +203,54 @@ class CanvasMixin(_CanvasState):
         image_broker = self._image_broker
         if image_broker is not None:
             image_broker.clear()
+
+    def _invalidate_canvas_sprites(self, names: Collection[str]) -> None:
+        """Make visible cards re-request icons whose sprite was just rewritten.
+
+        Runs once per write, not per frame: clearing ``draw_key`` is what lets
+        the next frame past ``_draw_focus``'s state-key exit to the broker. The
+        fresh request carries the catalog's new stamp and generation, so the
+        broker also discards any older in-flight decode.
+        """
+        if not names:
+            return
+        image_broker = self._image_broker
+        if image_broker is not None:
+            catalog = self.index.graphics_catalog
+            image_broker.evict_paths(
+                [
+                    catalog.path_for(asset)
+                    for asset in map(catalog.resolve, names)
+                    if asset is not None
+                ]
+            )
+        stale = False
+        for focus_id, bundle in self._focus_bundles.items():
+            focus = self.focuses.get(focus_id)
+            if (
+                bundle.lod == "full"
+                and focus is not None
+                and getattr(focus, "gfx", "") in names
+            ):
+                bundle.draw_key = None
+                stale = True
+        if stale:
+            self._redraw(RedrawChannel.VIEW, reason="sprite-written")
+
+    def _on_broker_dropped(self, owners: Collection[Hashable]) -> None:
+        """Invalidate dropped requests on the owner thread, not on every frame."""
+        stale = False
+        for owner in owners:
+            if not (
+                isinstance(owner, tuple) and len(owner) == 2 and owner[0] == "canvas"
+            ):
+                continue
+            bundle = self._focus_bundles.get(owner[1])
+            if bundle is not None and bundle.lod == "full":
+                bundle.draw_key = None
+                stale = True
+        if stale:
+            self._redraw(RedrawChannel.VIEW, reason="image-dropped")
 
     def _close_canvas_tasks(self):
         for handle in (self._image_poll_job, self._redraw_job, self._lines_job):
@@ -268,14 +317,21 @@ class CanvasMixin(_CanvasState):
     def _focus_bounds(self):
         """(min_x, min_y, max_x, max_y) over every focus, or None if empty.
 
-        Cached against the document revision: a redraw on an unchanged
-        document reuses the last answer instead of walking the whole focus
+        Cached against the document identity and revision: a redraw on an
+        unchanged document reuses the last answer instead of walking the whole focus
         dict again. A mapping with no ``revision`` (a plain dict in tests)
         just recomputes.
         """
         revision = getattr(self.focuses, "revision", None)
+        focuses = self.focuses
         cached = self._focus_bounds_cache
-        if revision is not None and cached is not None and cached[0] == revision:
+        key = cached[0]
+        if (
+            revision is not None
+            and key is not None
+            and key[0] is focuses
+            and key[1] == revision
+        ):
             return cached[1]
         bounds = None
         for f in self.focuses.values():
@@ -291,7 +347,7 @@ class CanvasMixin(_CanvasState):
             elif f.y > bounds[3]:
                 bounds[3] = f.y
         result = tuple(bounds) if bounds is not None else None
-        self._focus_bounds_cache = (revision, result)
+        self._focus_bounds_cache = ((focuses, revision), result)
         return result
 
     def _grow_canvas_to_focuses(self):
@@ -339,10 +395,9 @@ class CanvasMixin(_CanvasState):
     def _visible_rect(self):
         """World-coord viewport rect (plus card margin), or None to cull nothing.
 
-        Returns None before the window has mapped (``winfo_width/height``
-        report 1 pre-map), and while zoomed out enough that BOX*zoom rounds
-        to 0 (division-by-zero territory in ``visible_world_rect`` — treat
-        it the same as "not mapped yet": don't cull anything).
+        Returns None only before the window has mapped (``winfo_width/height``
+        report 1 pre-map). ``visible_world_rect`` guards a zero zoom itself, so
+        that case still returns a rect.
         """
         W = self.cv.winfo_width()
         H = self.cv.winfo_height()

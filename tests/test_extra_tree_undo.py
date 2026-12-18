@@ -28,6 +28,7 @@ def _app(focuses=()):
         _lines=[],
         _lines_used=0,
         cv=Mock(),
+        _delete_focus_bundle=Mock(),
         _invalidate_tree_badges=Mock(),
         _refresh_tree_meta_panel=Mock(),
         _refresh_loaded_trees_panel=Mock(),
@@ -143,6 +144,32 @@ def test_clear_all_undo_restores_extra_tree_registry_and_focuses(monkeypatch):
     assert app.focuses[focus.id].tree_idx == 1
     assert app._extra_trees[0]["tree_id"] == "shared_tree"
     assert app._extra_trees[0]["focus_ids"] == {focus.id}
+    assert app._shared_focuses == ["shared_tree"]
+
+
+def test_extra_tree_actions_do_not_roll_back_identity_or_destinations(monkeypatch):
+    """An extra-tree undo restores the registry only (issue #424 guard)."""
+    focus = Focus(id=1)
+    focus.tree_idx = 1
+    app = _app([focus])
+    app._extra_trees = [
+        {"tree_id": "shared_tree", "type": "shared", "focus_ids": {focus.id}}
+    ]
+    app._shared_focuses = ["shared_tree"]
+    monkeypatch.setattr(m.messagebox, "askyesno", Mock(return_value=True))
+
+    m.App._unload_extra_tree(cast(m.App, app), 1)
+    # Untracked edits made after the action must survive its undo.
+    app.edit_focus_file = "common/national_focus/C.txt"
+    app.edit_loc_file = "localisation/english/C_l_english.yml"
+    app._default_focus_prefix = "C_"
+
+    app._undo()
+
+    assert app.edit_focus_file == "common/national_focus/C.txt"
+    assert app.edit_loc_file == "localisation/english/C_l_english.yml"
+    assert app._default_focus_prefix == "C_"
+    assert app._extra_trees[0]["tree_id"] == "shared_tree"
     assert app._shared_focuses == ["shared_tree"]
 
 

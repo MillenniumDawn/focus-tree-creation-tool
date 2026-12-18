@@ -11,6 +11,7 @@ from hoi4cm.mod.index import ModIndex
 from hoi4cm.models import Focus, FocusDocument
 from hoi4cm.ui import validation as validation_ui
 from hoi4cm.ui.canvas_scheduler import RedrawChannel
+from hoi4cm.ui.editor_chrome import validation_signature
 from hoi4cm.ui.lifecycle import ApplicationLifecycle
 
 
@@ -160,6 +161,21 @@ def test_localisation_file_changes_are_polled_without_content_reads_on_tk(
         _finish(tasks)
     assert captures.call_count == 4
     assert loc_reads.call_count == 4
+
+
+def test_late_result_does_not_mark_edited_tree_metadata_current(dispatch):
+    host, tasks, *_ = dispatch
+    host._editor_chrome = Mock()
+    host._tree_id = Mock()
+    host._tree_id.get.return_value = "old_tree"
+    host._cfp_x_var = Mock()
+    host._cfp_y_var = Mock()
+    host.controller.run()
+    host._tree_id.get.return_value = "new_tree"
+    _finish(tasks)
+
+    status = vars(host)["_editor_status"]
+    assert status.labels(validation_signature(host))[1] == "Validation: outdated"
 
 
 def test_many_edits_in_flight_capture_only_the_latest_follow_up(dispatch):

@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from types import SimpleNamespace
+from typing import cast
 from unittest.mock import Mock
 
 import pytest
@@ -50,11 +51,13 @@ def host(**changes):
 
 def test_flush_commits_non_geometry_fields_with_one_undo():
     app = host(cost=35, desc="Keep this draft")
-    revision = app.focuses.revision
+    revision = app.focuses.content_revision
+    geometry = app.focuses.geometry_revision
     assert flush_pending_editor(app)
     assert app.selected.cost == 35
     assert app.selected.desc == "Keep this draft"
-    assert app.focuses.revision > revision
+    assert app.focuses.content_revision == revision + 1
+    assert app.focuses.geometry_revision == geometry
     assert len(app._undo_stack) == 1
     result = app._undo_stack.undo(app.focuses, Focus.from_dict)
     assert result is not None
@@ -100,17 +103,17 @@ def test_overlapping_focus_does_not_block_select_save_or_close(monkeypatch):
     for name in ("_redraw", "_show_form", "_populate", "_update_focus_list_selection"):
         setattr(app, name, Mock())
 
-    assert main.App._select(app, other) is True
+    assert main.App._select(cast(main.App, app), other) is True
     assert app.selected is other
 
     chosen = Mock(return_value="")
     monkeypatch.setattr(main, "choose_project_save_path", chosen)
-    assert main.App._save(app) is False
+    assert main.App._save(cast(main.App, app)) is False
     chosen.assert_called_once()
 
     app._is_dirty = lambda: False
     app._lifecycle = Mock(begin_close=Mock(return_value=False))
-    main.App._on_app_close(app)
+    main.App._on_app_close(cast(main.App, app))
     app._lifecycle.begin_close.assert_called_once()
 
 
@@ -147,7 +150,7 @@ def test_selection_guard_keeps_invalid_draft_on_original_focus():
     app = host()
     original = app.selected
     app._focus_editor = SimpleNamespace(close=lambda: False)
-    assert main.App._select(app, Focus(id=999)) is False
+    assert main.App._select(cast(main.App, app), Focus(id=999)) is False
     assert app.selected is original
 
 
@@ -155,14 +158,14 @@ def test_reselecting_same_focus_never_repopulates_widgets():
     app = host()
     app._focus_editor = Mock()
     app._update_focus_list_selection = Mock()
-    assert main.App._select(app, app.selected)
+    assert main.App._select(cast(main.App, app), app.selected)
     app._focus_editor.close.assert_not_called()
 
 
 def test_save_cancelled_when_editor_has_invalid_code():
     app = host()
     app._focus_editor = SimpleNamespace(flush=lambda: False)
-    assert main.App._save(app) is False
+    assert main.App._save(cast(main.App, app)) is False
 
 
 def draft_editor(cost="-"):
@@ -232,6 +235,6 @@ def test_closing_the_app_asks_about_an_invalid_draft(monkeypatch, answer):
     monkeypatch.setattr(
         "hoi4cm.ui.focus_editor.messagebox.askyesno", Mock(return_value=answer)
     )
-    main.App._on_app_close(app)
+    main.App._on_app_close(cast(main.App, app))
     assert app._lifecycle.begin_close.called is answer
     assert app._populate.called is answer

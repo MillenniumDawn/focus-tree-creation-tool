@@ -9,7 +9,10 @@ import pytest
 import hoi4cm.core.logger as logmod
 import hoi4cm.wizards._saves as saves
 from hoi4cm.core.app_config import AppConfig
-from hoi4cm.mod.index import ModIndex
+from hoi4cm.mod.index import ModIndex, ScanSettings
+from hoi4cm.script.ideas import find_idea_block, iter_idea_blocks
+from hoi4cm.script.syntax import parse_script
+from hoi4cm.wizards._generators import event_namespaces
 
 BOM = bytes((0xEF, 0xBB, 0xBF))
 SID = "TAG_my_spirit"
@@ -255,6 +258,50 @@ def test_spirit_appends_the_whole_block_when_the_slot_is_missing(tmp_path, mod):
     )
 
 
+def test_spirit_in_a_missing_slot_stays_listed_after_notification_and_rescan(
+    tmp_path, mod
+):
+    root, ideas_path, _loc_path = _spirit_files(
+        tmp_path,
+        mod,
+        b"ideas = {\n\tcountry = {\n\t\tOTHER_spirit = { cost = 10 }\n\t}\n}\n",
+        b"l_english:\n",
+    )
+    scan = ScanSettings(use_cache=False)
+    mod.index.scan(str(root), scan)
+    assert mod.index.idea_ids == ["OTHER_spirit"]
+    hidden_block = SPIRIT_BLOCK.replace("country", "hidden")
+
+    _saved, _warnings, errs = saves.save_spirit(
+        mod.index,
+        mod.config,
+        mod,
+        str(root),
+        str(ideas_path),
+        sid=SID,
+        slot="hidden",
+        ideas_block=hidden_block,
+        loc_name="Hidden",
+        loc_desc="A desc.",
+    )
+
+    assert not errs
+    parsed = parse_script(ideas_path.read_text(encoding="utf-8"))
+    assert isinstance(parsed["ideas"], list)
+    assert mod.index.idea_ids == ["OTHER_spirit", SID]
+    # The browser lists and loads from these two calls.
+    assert [(slot, idea_id) for slot, idea_id, _block in iter_idea_blocks(parsed)] == [
+        ("country", "OTHER_spirit"),
+        ("hidden", SID),
+    ]
+    assert find_idea_block(parsed, "country", "OTHER_spirit") == {"cost": "10"}
+    assert find_idea_block(parsed, "hidden", SID) == {"name": SID}
+    mod.index.scan(str(root), scan)
+    fresh = ModIndex()
+    fresh.scan(str(root), scan)
+    assert mod.index.idea_ids == fresh.idea_ids == ["OTHER_spirit", SID]
+
+
 def test_spirit_save_reports_unreadable_files_and_leaves_them(
     tmp_path, mod, monkeypatch
 ):
@@ -430,6 +477,100 @@ def test_event_render_failure_is_reported_and_leaves_the_file(tmp_path, mod):
 
     assert event_path.read_bytes() == events
     assert "Events file: cannot render" in errs
+
+
+def _save_batch(mod, root, event_path, eids):
+    return saves.save_events(
+        mod.index,
+        mod.config,
+        mod,
+        str(root),
+        str(event_path),
+        ns="alpha",
+        events=[SimpleNamespace(eid=eid) for eid in eids],
+        render_event=lambda ev: f"country_event = {{\n\tid = {ev.eid}\n}}",
+        render_yml=lambda: "",
+    )
+
+
+def _namespace_lines(text):
+    return [ln for ln in text.splitlines() if ln.startswith("add_namespace")]
+
+
+@pytest.mark.parametrize(
+    ("existing", "expected_added"),
+    [
+        (None, ["alpha", "beta"]),
+        (b"add_namespace = alpha\r\n", ["beta"]),
+        (b'add_namespace = alpha\r\nadd_namespace = "beta"\r\n', []),
+    ],
+)
+def test_event_save_declares_every_namespace_once(
+    tmp_path, mod, existing, expected_added
+):
+    root = tmp_path / "mod"
+    event_path = root / "events" / "alpha.txt"
+    if existing is not None:
+        event_path.parent.mkdir(parents=True)
+        event_path.write_bytes(existing)
+    eids = ["alpha.1", "beta.1", "alpha.2"]
+
+    _saved, _warnings, errs = _save_batch(mod, root, event_path, eids)
+
+    assert not errs
+    after = event_path.read_bytes()
+    if existing is not None:
+        assert after.startswith(existing)
+        assert b"\n" not in after.replace(b"\r\n", b"")
+    added = after[len(existing or b"") :].decode("utf-8")
+    assert _namespace_lines(added) == [f"add_namespace = {n}" for n in expected_added]
+    first_event = added.find("country_event")
+    assert all(added.find(f"= {n}") < first_event for n in expected_added)
+    declared = saves._declared_namespaces(after.decode("utf-8"))
+    assert declared == set(event_namespaces([SimpleNamespace(eid=e) for e in eids]))
+
+
+@pytest.mark.parametrize("existing_target", [False, True])
+def test_duplicate_ids_in_one_batch_write_nothing(tmp_path, mod, existing_target):
+    root = tmp_path / "mod"
+    event_path = root / "events" / "my_namespace.txt"
+    loc_path = root / "localisation" / "english" / "my_namespace_l_english.yml"
+    sloc_path = root / "common" / "scripted_localisation" / "events.txt"
+    sloc_path.parent.mkdir(parents=True)
+    sloc_path.write_bytes(b"defined_text = {\n\tname = GET_other\n}\n")
+    mod.edit_scripted_loc_file = str(sloc_path)
+    if existing_target:
+        _event_files(
+            tmp_path,
+            mod,
+            b"add_namespace = my_namespace\n\n"
+            b"country_event = {\n\tid = my_namespace.9\n}\n",
+            b"l_english:\n",
+        )
+    before = {
+        path: path.read_bytes() if path.exists() else None
+        for path in (event_path, loc_path, sloc_path)
+    }
+
+    saved, _warnings, errs = saves.save_events(
+        mod.index,
+        mod.config,
+        mod,
+        str(root),
+        str(event_path),
+        ns="my_namespace",
+        events=[
+            SimpleNamespace(eid=eid)
+            for eid in ("my_namespace.1", "my_namespace.2", "my_namespace.1")
+        ],
+        render_event=lambda ev: f"country_event = {{\n\tid = {ev.eid}\n}}",
+        render_yml=lambda: 'l_english:\n my_namespace.1.t: "Title"\n',
+    )
+
+    assert not saved
+    assert errs == ["Events: duplicate IDs in this batch: my_namespace.1"]
+    for path, content in before.items():
+        assert (path.read_bytes() if path.exists() else None) == content
 
 
 # ── dynamic modifiers ────────────────────────────────────────────────
@@ -696,3 +837,175 @@ def test_decision_save_reports_an_unreadable_selected_file(tmp_path, mod, monkey
     assert "selected decisions file could not be read" in errs
     assert cat_path.is_file()
     assert len(saved) == 2
+
+
+@pytest.mark.parametrize("kind", ["spirit", "decision", "event"])
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+@pytest.mark.parametrize("terminated", [False, True])
+@pytest.mark.parametrize("encoding", ["utf-8-sig", "latin-1"])
+def test_localisation_append_separates_lines_and_preserves_format(
+    tmp_path, mod, kind, newline, terminated, encoding
+):
+    from hoi4cm.focus_tree.loc import parse_loc_values
+
+    header = " ##########Events - my_namespace##########\n" if kind == "event" else ""
+    original_text = "l_english:\n" + header + ' OLD:0 "Café"'
+    original_text = original_text.replace("\n", newline)
+    if terminated:
+        original_text += newline
+    original = original_text.encode(encoding)
+    if kind == "spirit":
+        root, path, loc_path = _spirit_files(
+            tmp_path, mod, b"ideas = { country = { } }\n", original
+        )
+        _saved, _warnings, errors = _save_spirit(mod, root, path, name="Café")
+        expected = {SID: "Café", f"{SID}_desc": "A desc."}
+    elif kind == "decision":
+        root = tmp_path / "mod"
+        path = root / "common" / "decisions" / "new.txt"
+        cat_path = root / "common" / "decisions" / "categories" / "new.txt"
+        loc_path = root / "localisation" / "english" / "old.yml"
+        loc_path.parent.mkdir(parents=True)
+        loc_path.write_bytes(original)
+        mod.edit_loc_file = str(loc_path)
+        _saved, errors = _save_decisions(mod, root, path, cat_path)
+        expected = {"TAG_decision": "Decision"}
+    else:
+        root, path, loc_path = _event_files(
+            tmp_path, mod, b"add_namespace = my_namespace\n", original
+        )
+        _saved, _warnings, errors = _save_event(mod, root, path)
+        assert not errors
+        _saved, _warnings, errors = _save_event(mod, root, path, "my_namespace.2")
+        expected = {
+            "my_namespace.1.t": "Title",
+            "my_namespace.1.d": "Description",
+            "my_namespace.1.a": "OK",
+            "my_namespace.2.t": "Title",
+            "my_namespace.2.d": "Description",
+            "my_namespace.2.a": "OK",
+        }
+    assert not errors
+    after = loc_path.read_bytes()
+    assert after.startswith(original)
+    assert after.count(BOM) == (1 if encoding == "utf-8-sig" else 0)
+    text = after.decode(encoding)
+    assert text.startswith(original_text + ("" if terminated else newline))
+    assert (
+        "\n" not in text.replace("\r\n", "") if newline == "\r\n" else "\r" not in text
+    )
+    assert parse_loc_values(text).items() >= expected.items()
+
+
+@pytest.mark.parametrize("loc", [b"", BOM, b'l_english:\n OLD: "Previous"'])
+def test_event_append_with_new_header_and_empty_localisation(tmp_path, mod, loc):
+    from hoi4cm.focus_tree.loc import parse_loc_values
+
+    root, event_path, loc_path = _event_files(
+        tmp_path, mod, b"add_namespace = my_namespace\n", loc
+    )
+    _saved, _warnings, errors = _save_event(mod, root, event_path)
+    assert not errors
+    after = loc_path.read_bytes()
+    assert after.startswith(loc)
+    assert after.count(BOM) == (1 if loc == BOM else 0)
+    values = parse_loc_values(after.decode("utf-8-sig"))
+    assert values["my_namespace.1.t"] == "Title"
+    assert after.count(b"##########Events - my_namespace##########") == 1
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "country_event = { id = my_namespace.99 immediate = { "
+        "country_event = { id = my_namespace.1 days = 1 } } }\n",
+        "# country_event = { id = my_namespace.1 }\n",
+        'country_event = { id = my_namespace.99 desc = "id = my_namespace.1" }\n',
+    ],
+)
+def test_event_save_ignores_references_comments_and_strings(tmp_path, mod, body):
+    original = ("# café\n" + body).encode("utf-8-sig")
+    root, event_path, _ = _event_files(tmp_path, mod, original, b"l_english:\n")
+
+    saved, warnings, errs = _save_event(mod, root, event_path)
+
+    assert event_path.read_bytes().startswith(original)
+    assert b"id = my_namespace.1\n" in event_path.read_bytes()[len(original) :]
+    assert len(saved) == 2
+    assert not warnings
+    assert not errs
+
+
+@pytest.mark.parametrize(
+    "event_type",
+    [
+        "country_event",
+        "news_event",
+        "state_event",
+        "unit_leader_event",
+        "character_event",
+        "operative_leader_event",
+    ],
+)
+@pytest.mark.parametrize("value", ["my_namespace.1", '"my_namespace.1"'])
+def test_event_save_skips_definition_ids(tmp_path, mod, event_type, value):
+    original = f"{event_type} = {{ id = {value} }}\n".encode()
+    root, event_path, _ = _event_files(tmp_path, mod, original, b"l_english:\n")
+
+    _saved, warnings, errs = _save_event(mod, root, event_path)
+
+    assert event_path.read_bytes() == original
+    assert any("my_namespace.1" in warning for warning in warnings)
+    assert not errs
+
+
+def test_event_save_recognizes_id_after_quoted_braces(tmp_path, mod):
+    original = b'country_event = { desc = "{\ncontinued }" id = "my_namespace.1" }\n'
+    root, event_path, _ = _event_files(tmp_path, mod, original, b"l_english:\n")
+    _saved, warnings, errs = _save_event(mod, root, event_path)
+    assert event_path.read_bytes() == original
+    assert any("my_namespace.1" in warning for warning in warnings)
+    assert not errs
+
+
+def test_event_save_recognizes_definition_after_cr_comment(tmp_path, mod):
+    original = b"# comment\rcountry_event = { id = my_namespace.1 }\r"
+    root, event_path, _ = _event_files(tmp_path, mod, original, b"l_english:\n")
+    _saved, warnings, errs = _save_event(mod, root, event_path)
+    assert event_path.read_bytes() == original
+    assert any("my_namespace.1" in warning for warning in warnings)
+    assert not errs
+
+
+def test_event_save_preserves_legacy_encoding_on_duplicate(tmp_path, mod):
+    original = '# café\ncountry_event = { id = "my_namespace.1" }\n'.encode("cp1252")
+    root, event_path, _ = _event_files(tmp_path, mod, original, b"l_english:\n")
+    _saved, warnings, errs = _save_event(mod, root, event_path)
+    assert event_path.read_bytes() == original
+    assert any("my_namespace.1" in warning for warning in warnings)
+    assert not errs
+
+
+@pytest.mark.parametrize(
+    "original",
+    [b"country_event = { id = other.1\n", b'country_event = { desc = "unfinished\n'],
+)
+def test_event_save_rejects_unbalanced_script(tmp_path, mod, original):
+    root, event_path, _ = _event_files(tmp_path, mod, original, b"l_english:\n")
+    _saved, _warnings, errs = _save_event(mod, root, event_path)
+    assert event_path.read_bytes() == original
+    assert any(error.startswith("Events file:") for error in errs)
+
+
+def test_event_append_after_legacy_encoded_forward_reference(tmp_path, mod):
+    original = (
+        "# café\ncountry_event = { id = my_namespace.99 "
+        "immediate = { country_event = { id = my_namespace.1 days = 1 } } }\n"
+    ).encode("latin-1")
+    root, event_path, _ = _event_files(tmp_path, mod, original, b"l_english:\n")
+    _saved, warnings, errs = _save_event(mod, root, event_path)
+    after = event_path.read_bytes()
+    assert after.startswith(original)
+    assert b"id = my_namespace.1\n" in after[len(original) :]
+    assert not warnings
+    assert not errs

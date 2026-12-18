@@ -7,12 +7,12 @@
 """National Spirit / Idea builder wizard."""
 
 import copy
-import json
 import os
 import re
 import threading
 import tkinter as tk
 import traceback
+from collections.abc import Mapping
 from tkinter import filedialog, messagebox
 
 from hoi4cm.core import (
@@ -28,6 +28,7 @@ from hoi4cm.core import (
     tr,
 )
 from hoi4cm.mod import glob_script_paths, lookup_localisation
+from hoi4cm.script.ideas import find_idea_block, iter_idea_blocks
 from hoi4cm.script.syntax import parse_script, serialize_block
 from hoi4cm.ui import (
     BG_CARD,
@@ -47,6 +48,14 @@ from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards._generators import build_national_spirit_output
 from hoi4cm.wizards._graphics import browser_folders, collect_image_pairs
 from hoi4cm.wizards._saves import save_spirit
+from hoi4cm.wizards._session import (
+    SessionSchema,
+    apply_session,
+    choose_restore,
+    load_session,
+    save_session,
+    snapshot_session,
+)
 from hoi4cm.wizards._shared import (
     format_save_summary,
     make_scrolled_listbox,
@@ -55,6 +64,62 @@ from hoi4cm.wizards._shared import (
     svar_get,
     text_get,
 )
+
+SPIRIT_SLOTS = (
+    "country",
+    "political_advisor",
+    "army_chief",
+    "navy_chief",
+    "air_chief",
+    "high_command",
+    "theorist",
+    "industrial_concern",
+    "materiel_designer",
+    "naval_manufacturer",
+    "aircraft_manufacturer",
+    "tank_manufacturer",
+)
+
+SPIRIT_SESSION_SCHEMA = SessionSchema(
+    scalar_keys=(
+        "mod_id",
+        "name_key",
+        "picture",
+        "slot",
+        "cost",
+        "removal",
+        "loc_name",
+        "loc_desc",
+        "ai",
+    ),
+    text_keys=(
+        "allowed",
+        "available",
+        "cancel",
+        "visible",
+        "on_add",
+        "on_remove",
+        "rule",
+        "extra",
+    ),
+    with_modifiers=True,
+    choices={"slot": SPIRIT_SLOTS},
+)
+
+
+def _spirit_identity(spirit: Mapping[str, object], spirit_id: str) -> tuple[str, str]:
+    """Reject blocks and repeated keys before populating either text field."""
+    picture = spirit.get("picture", f"GFX_idea_{spirit_id}")
+    name_key = spirit.get("name", spirit_id)
+    if not isinstance(picture, str) or not isinstance(name_key, str):
+        raise ValueError(
+            tr(
+                "spirit.error.parse_spirit",
+                "Could not parse spirit '{name}'",
+                name=spirit_id,
+            )
+        )
+    return picture, name_key
 
 
 def collect_national_spirit_state(svars, text_widgets, modifiers):
@@ -133,28 +198,23 @@ def open_national_spirit_wizard(app):
     # helpers above; this closure only schedules the worker thread.
     _sp_autosave = autosave_path("national_spirit.json")
 
-    def _spirit_autosave(data):
-        try:
-            with open(_sp_autosave, "w", encoding="utf-8") as f:
-                json.dump(data, f, ensure_ascii=False, indent=2)
-        except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
-            get_logger("national_spirit").debug(
-                "autosave failed: %s", exc, exc_info=True
-            )
+    def _spirit_snapshot():
+        values = snapshot_session(_spirit_svars, _spirit_texts)
+        return spirit_autosave_snapshot(values, spirit_modifiers)
 
     def _on_spirit_close():
-        values = {
-            key: var.get() for key, var in _spirit_svars.items() if hasattr(var, "get")
-        }
-        data = spirit_autosave_snapshot(values, spirit_modifiers)
-        threading.Thread(target=_spirit_autosave, args=(data,), daemon=True).start()
+        data = _spirit_snapshot()
+        threading.Thread(
+            target=save_session, args=(_sp_autosave, data), daemon=True
+        ).start()
         win.destroy()
 
     win.protocol("WM_DELETE_WINDOW", _on_spirit_close)
 
     # ── State ─────────────────────────────────────────────────────────
     spirit_modifiers = []  # list of {"key": str, "value": str}
-    _spirit_svars = {}  # populated by _field() calls for autosave
+    _spirit_svars = {}  # scalar StringVars, filled once the form is built
+    _spirit_texts = {}  # editable text boxes, filled once the form is built
 
     # ── Header ────────────────────────────────────────────────────────
     tk.Label(
@@ -501,20 +561,7 @@ def open_national_spirit_wizard(app):
     _dropdown(
         tr("spirit.field.slot", "Slot:"),
         v_slot,
-        [
-            "country",
-            "political_advisor",
-            "army_chief",
-            "navy_chief",
-            "air_chief",
-            "high_command",
-            "theorist",
-            "industrial_concern",
-            "materiel_designer",
-            "naval_manufacturer",
-            "aircraft_manufacturer",
-            "tank_manufacturer",
-        ],
+        SPIRIT_SLOTS,
     )
     _field(tr("spirit.field.cost_pp", "Cost (PP):"), v_cost, width=6)
     _field(tr("spirit.field.removal_cost", "Removal cost:"), v_removal, width=6)
@@ -896,32 +943,37 @@ def open_national_spirit_wizard(app):
     v_ai = tk.StringVar(value="1")
     _field(tr("spirit.field.ai_will_do", "ai_will_do:"), v_ai)
 
+    _spirit_svars.update(
+        {
+            "mod_id": v_id,
+            "name_key": v_name_key,
+            "picture": v_picture,
+            "slot": v_slot,
+            "cost": v_cost,
+            "removal": v_removal,
+            "loc_name": v_loc_name,
+            "loc_desc": v_loc_desc,
+            "ai": v_ai,
+        }
+    )
+    _spirit_texts.update(
+        {
+            "allowed": t_allowed,
+            "available": t_available,
+            "cancel": t_cancel,
+            "visible": t_visible,
+            "on_add": t_on_add,
+            "on_remove": t_on_remove,
+            "rule": t_rule,
+            "extra": t_extra,
+        }
+    )
+
     # ── Output builder ────────────────────────────────────────────────
     # Headless generator lives in _generators.py (issue #51).
     def _build_output():
         state = collect_national_spirit_state(
-            {
-                "mod_id": v_id,
-                "name_key": v_name_key,
-                "picture": v_picture,
-                "slot": v_slot,
-                "cost": v_cost,
-                "removal": v_removal,
-                "loc_name": v_loc_name,
-                "loc_desc": v_loc_desc,
-                "ai": v_ai,
-            },
-            {
-                "allowed": t_allowed,
-                "available": t_available,
-                "cancel": t_cancel,
-                "visible": t_visible,
-                "on_add": t_on_add,
-                "on_remove": t_on_remove,
-                "rule": t_rule,
-                "extra": t_extra,
-            },
-            spirit_modifiers,
+            _spirit_svars, _spirit_texts, spirit_modifiers
         )
         return build_national_spirit_output(
             **state, loc_language=app.app_config.loc_language
@@ -1383,20 +1435,10 @@ def open_national_spirit_wizard(app):
                 src, encoding = read_file_with_encoding(fp)
                 if not src:
                     continue
-                parsed = parse_script(src)
-                ideas = parsed.get("ideas", {})
-                if not isinstance(ideas, dict):
-                    continue
-                for slot_key, slot_data in ideas.items():
-                    if slot_key in ("_values", "="):
-                        continue
-                    if not isinstance(slot_data, dict):
-                        continue
-                    for sid, sdata in slot_data.items():
-                        if sid in ("_values", "="):
-                            continue
-                        if isinstance(sdata, dict):
-                            spirits.append((sid, slot_key, fp))
+                spirits.extend(
+                    (sid, slot_key, fp)
+                    for slot_key, sid, _block in iter_idea_blocks(parse_script(src))
+                )
             except OSError, ValueError, RuntimeError, UnicodeDecodeError:
                 pass
 
@@ -1509,13 +1551,8 @@ def open_national_spirit_wizard(app):
                 src, encoding = read_file_with_encoding(fp)
                 if src is None or encoding is None:
                     raise OSError("ideas file could not be read")
-                parsed = parse_script(src)
-                ideas = parsed.get("ideas", {})
-                slot_data = ideas.get(slot_key, {}) if isinstance(ideas, dict) else {}
-                spirit = (
-                    slot_data.get(spirit_id, {}) if isinstance(slot_data, dict) else {}
-                )
-                if not isinstance(spirit, dict):
+                spirit = find_idea_block(parse_script(src), slot_key, spirit_id)
+                if spirit is None:
                     report_error(
                         tr(
                             "spirit.error.parse_spirit",
@@ -1526,6 +1563,7 @@ def open_national_spirit_wizard(app):
                         title=tr("dialog.parse_error.title", "Parse Error"),
                     )
                     return
+                picture, name_key = _spirit_identity(spirit, spirit_id)
             except (OSError, ValueError, TypeError, RuntimeError) as exc:
                 report_error(
                     str(exc),
@@ -1538,8 +1576,7 @@ def open_national_spirit_wizard(app):
             # Populate identity fields
             v_id.set(spirit_id)
             v_slot.set(slot_key)
-            v_picture.set(spirit.get("picture", f"GFX_idea_{spirit_id}"))
-            name_key = spirit.get("name", spirit_id)
+            v_picture.set(picture)
             v_name_key.set(name_key)
             cost = spirit.get("cost", "")
             v_cost.set(str(cost) if cost else "")
@@ -1638,7 +1675,7 @@ def open_national_spirit_wizard(app):
     tk.Button(
         bot,
         text=tr("common.close", "Close"),
-        command=win.destroy,
+        command=_on_spirit_close,
         bg=BG_CARD,
         fg=TEXT_DIM,
         relief="flat",
@@ -1647,6 +1684,29 @@ def open_national_spirit_wizard(app):
         pady=6,
         cursor="hand2",
     ).pack(side="right", padx=12)
+
+    def _try_restore():
+        if not win.winfo_exists():
+            return
+        saved = choose_restore(
+            load_session(_sp_autosave, SPIRIT_SESSION_SCHEMA),
+            _spirit_snapshot(),
+            lambda: messagebox.askyesno(
+                tr("spirit.dialog.restore_session.title", "Restore previous session"),
+                tr(
+                    "spirit.dialog.restore_session.body",
+                    "A previous National Spirit session was found.\nRestore it?",
+                ),
+                parent=win,
+            ),
+        )
+        if saved is None:
+            return
+        apply_session(saved, _spirit_svars, _spirit_texts, spirit_modifiers)
+        _refresh_mod_cards()
+        _refresh_preview()
+
+    win.after(50, _try_restore)
 
 
 # ══════════════════════════════════════════════════════════════════════════════

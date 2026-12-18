@@ -12,6 +12,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from pathlib import Path
 
 from hoi4cm.core.concurrency import DaemonThreadPoolExecutor
 from hoi4cm.core.logger import get_logger
@@ -23,7 +24,8 @@ from hoi4cm.mod.graphics_catalog import (
     GraphicsScanConfig,
     ScanCancelled,
 )
-from hoi4cm.mod.scan_cache import ScanCache
+from hoi4cm.mod.scan_cache import ScanCache, database_path
+from hoi4cm.script.ideas import iter_idea_blocks
 from hoi4cm.script.syntax import parse_script
 
 _log = get_logger("mod")
@@ -36,9 +38,47 @@ _TAG_RE = re.compile(r"^([A-Z]{2,3})\s*=", re.MULTILINE)
 _VARIABLE_RE = re.compile(
     r"(?:set_variable|add_to_variable)\s*=\s*\{\s*([A-Za-z][A-Za-z0-9_]*)\s*="
 )
-_DECISION_KEYWORDS = frozenset(
-    {"category", "target_trigger", "available", "visible", "modifier", "cost"}
+# Block-valued decision fields. A top-level block holding one is a flat decision,
+# not a category wrapper around decisions.
+_DECISION_BLOCK_FIELDS = frozenset(
+    {
+        "activation",
+        "ai_will_do",
+        "allowed",
+        "available",
+        "cancel_effect",
+        "cancel_trigger",
+        "complete_effect",
+        "custom_cost_trigger",
+        "highlight_states",
+        "modifier",
+        "remove_effect",
+        "remove_trigger",
+        "target_root_trigger",
+        "target_trigger",
+        "targeted_modifier",
+        "targets",
+        "timeout_effect",
+        "visible",
+    }
 )
+
+# Renamed when the extractor changed, so cached flat-scan results are not reused.
+_DECISIONS_DOMAIN = "decisions_v2"
+_IDEAS_DOMAIN = "ideas_v2"
+
+
+def _is_str_list(value):
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+def _is_focus_contribution(value):
+    return (
+        isinstance(value, dict)
+        and _is_str_list(value.get("focus_ids"))
+        and _is_str_list(value.get("variables"))
+    )
+
 
 # Fields ``scan()`` rebinds (scalars) or refills (containers). ``adopt_scan``
 # moves both groups onto the loaded index and leaves edit targets alone.
@@ -69,7 +109,47 @@ _SCAN_CONTAINERS = (
     "variables",
     "failed_steps",
     "unparsable_files",
+    "_script_contributions",
+    "_script_aliases",
 )
+
+_SCRIPT_DIRECTORIES = {
+    "common/national_focus": ("focus", "focus_ids", "_extract_national_focus"),
+    "events": ("events", "event_ids", "_extract_events"),
+    "common/ideas": (_IDEAS_DOMAIN, "idea_ids", "_extract_ideas"),
+    "common/characters": ("characters", "character_ids", "_extract_characters"),
+    "decisions": (_DECISIONS_DOMAIN, "decision_ids", "_extract_decision_ids"),
+    "common/decisions": (_DECISIONS_DOMAIN, "decision_ids", "_extract_decision_ids"),
+    "decisions/categories": ("decision_cats", "decision_cats", "_extract_block_names"),
+    "common/decisions/categories": (
+        "decision_cats",
+        "decision_cats",
+        "_extract_block_names",
+    ),
+    "common/scripted_effects": (
+        "scripted_effects",
+        "scripted_effect_ids",
+        "_extract_scripted_names",
+    ),
+    "common/scripted_triggers": (
+        "scripted_triggers",
+        "scripted_trigger_ids",
+        "_extract_scripted_names",
+    ),
+    "common/on_actions": ("on_actions", "on_action_ids", "_extract_on_actions"),
+    "common/dynamic_modifiers": ("dyn_mods", "dyn_mod_ids", "_extract_block_names"),
+    "common/country_tags": ("tags", "country_tags", "_extract_tags"),
+}
+
+
+def _is_decision_category(block):
+    """True when every entry of *block* is a nested decision, not a field."""
+    if not block:
+        return False
+    return all(
+        isinstance(value, (dict, list)) and key not in _DECISION_BLOCK_FIELDS
+        for key, value in block.items()
+    )
 
 
 @dataclass(frozen=True)
@@ -117,6 +197,8 @@ class ModIndex:
         self.md_money_scripted_loc_file = ""
         self.md_money_yml_file = ""
         self._settings: ScanSettings | None = None
+        self._script_contributions: dict[str, dict] = {}
+        self._script_aliases: set[tuple[str, str]] = set()
 
     def _scan_settings(self) -> ScanSettings:
         if self._settings is None:
@@ -126,8 +208,12 @@ class ModIndex:
     def _read(self, path):
         return read_file(path)
 
-    def _scan_files_cached(self, domain, paths, extract_fn):
-        """Read and extract each file, serving unchanged files from the cache."""
+    def _scan_files_cached(self, domain, paths, extract_fn, valid=_is_str_list):
+        """Read and extract each file, serving unchanged files from the cache.
+
+        A cached row that fails *valid* is a miss: the file is reread and the
+        row replaced.
+        """
         contrib = {}
         sigs = {}
         for path in paths:
@@ -138,7 +224,7 @@ class ModIndex:
                 sig = (0.0, 0)
             sigs[path] = sig
         if self._cache:
-            contrib.update(self._cache.get_many(domain, sigs))
+            contrib.update(self._cache.get_many(domain, sigs, valid))
         to_read = [path for path in paths if path not in contrib]
         unparsable = []
 
@@ -183,7 +269,15 @@ class ModIndex:
             )
             self._cache.prune(domain, paths)
             self._cache.commit()
-        return {path: contrib[path] for path in paths}
+        results = {path: contrib[path] for path in paths}
+        self._script_contributions[domain] = results
+        self._script_aliases = {
+            alias for alias in self._script_aliases if alias[0] != domain
+        }
+        self._script_aliases.update(
+            (domain, path) for path in paths if os.path.islink(path)
+        )
+        return results
 
     @staticmethod
     def _parse_text(src):
@@ -213,7 +307,8 @@ class ModIndex:
         self.decision_sprites.update(maps.decision_sprites)
 
     def note_file_written(self, path) -> set[str]:
-        """Update the catalog and return sprite names whose images are stale."""
+        """Refresh one script contribution or graphics record after a write."""
+        self._note_script_changed(path, deleted=False)
         maps = self.graphics_catalog.note_written(path, read_text=self._read)
         if maps is None:
             return set()
@@ -221,10 +316,101 @@ class ModIndex:
 
     def note_file_deleted(self, path) -> set[str]:
         """Update the catalog and return sprite names whose images are stale."""
+        self._note_script_changed(path, deleted=True)
         maps = self.graphics_catalog.note_deleted(path)
         if maps is None:
             return set()
         return self._apply_graphics_maps(maps)
+
+    def _note_script_changed(self, path, *, deleted: bool) -> None:
+        if not self.loaded or not self.root:
+            return
+        root = Path(self.root).resolve()
+        target = Path(path).resolve()
+        if not target.is_relative_to(root):
+            return
+        matches: dict[tuple[str, str, str], set[str]] = {
+            spec: set() for spec in _SCRIPT_DIRECTORIES.values()
+        }
+        for folder, spec in _SCRIPT_DIRECTORIES.items():
+            if target.suffix == ".txt" and (root / folder).resolve() == target.parent:
+                matches[spec].add(str(target))
+        # Keep the scan's alias names, particularly event filename groups. Only
+        # inspect known file symlinks, rather than resolving every scanned file.
+        for domain, filename in self._script_aliases:
+            if Path(filename).resolve() == target:
+                for spec, filenames in matches.items():
+                    if spec[0] == domain:
+                        filenames.add(filename)
+        for (domain, attr, extractor), filenames in matches.items():
+            if not filenames:
+                continue
+            if self.use_cache or os.path.exists(database_path(self.root)):
+                cache = ScanCache(self.root)
+                try:
+                    for filename in filenames:
+                        cache.invalidate(domain, filename)
+                finally:
+                    cache.close()
+            contributions = self._script_contributions.setdefault(domain, {})
+            if deleted:
+                for filename in filenames:
+                    contributions.pop(filename, None)
+            else:
+                source = self._read(str(target))
+                if source is None:
+                    continue
+                try:
+                    contribution = getattr(self, extractor)(source)
+                except (ValueError, TypeError, RuntimeError, OSError) as exc:
+                    _log.warning("could not parse %s: %s", target, exc)
+                    continue
+                for filename in filenames:
+                    contributions[filename] = contribution
+            self._rebuild_script_ids(root, domain, attr)
+
+    def _rebuild_script_ids(self, root: Path, domain: str, attr: str) -> None:
+        contributions = self._script_contributions[domain]
+        directories = [
+            (root / folder).resolve()
+            for folder, (other_domain, _, _) in _SCRIPT_DIRECTORIES.items()
+            if other_domain == domain
+        ]
+        paths = [
+            filename
+            for directory in directories
+            for filename in sorted(contributions)
+            if Path(filename).parent == directory
+        ]
+        if domain == "focus":
+            self.focus_ids = list(
+                dict.fromkeys(
+                    item
+                    for filename in paths
+                    for item in contributions[filename]["focus_ids"]
+                )
+            )
+            self.variables = {
+                item
+                for filename in paths
+                for item in contributions[filename]["variables"]
+            }
+        elif domain == "events":
+            self.event_ids = {
+                Path(filename).stem: contributions[filename]
+                for filename in paths
+                if contributions[filename]
+            }
+        else:
+            setattr(
+                self,
+                attr,
+                list(
+                    dict.fromkeys(
+                        item for filename in paths for item in contributions[filename]
+                    )
+                ),
+            )
 
     def _apply_graphics_maps(self, maps) -> set[str]:
         for target, source, removed in (
@@ -263,15 +449,8 @@ class ModIndex:
 
     @staticmethod
     def _extract_ideas(src):
-        out = []
-        ideas_block = ModIndex._parse_text(src).get("ideas", {})
-        if isinstance(ideas_block, dict):
-            for _category, cat_block in ideas_block.items():
-                if isinstance(cat_block, dict):
-                    for idea_id in cat_block:
-                        if not idea_id.startswith("_"):
-                            out.append(idea_id)
-        return out
+        parsed = ModIndex._parse_text(src)
+        return [idea_id for _slot, idea_id, _block in iter_idea_blocks(parsed)]
 
     @staticmethod
     def _extract_characters(src):
@@ -292,11 +471,22 @@ class ModIndex:
 
     @staticmethod
     def _extract_decision_ids(src):
-        return [
-            match.group(1)
-            for match in _BLOCK_RE.finditer(src)
-            if match.group(1) not in _DECISION_KEYWORDS
+        """Return decision IDs, looking inside category wrappers when present."""
+        blocks = [
+            (name, block)
+            for name, value in ModIndex._parse_text(src).items()
+            for block in (value if isinstance(value, list) else (value,))
+            if isinstance(block, dict)
         ]
+        categorized = any(_is_decision_category(block) for _, block in blocks)
+        out = []
+        for name, block in blocks:
+            if _is_decision_category(block):
+                out.extend(ModIndex._block_names(block))
+            elif block or not categorized:
+                # An empty block is an empty category in a categorized file.
+                out.append(name)
+        return out
 
     @staticmethod
     def _extract_block_names(src):
@@ -342,8 +532,10 @@ class ModIndex:
         directory = os.path.join(root, "common", "national_focus")
         if not os.path.isdir(directory):
             return
-        paths = script_paths(directory)
-        results = self._scan_files_cached("focus", paths, self._extract_national_focus)
+        paths = script_paths(os.path.realpath(directory))
+        results = self._scan_files_cached(
+            "focus", paths, self._extract_national_focus, _is_focus_contribution
+        )
         focus_seen = dict.fromkeys(self.focus_ids)
         for path in paths:
             contrib = results[path]
@@ -359,7 +551,7 @@ class ModIndex:
         directory = os.path.join(root, "events")
         if not os.path.isdir(directory):
             return
-        paths = script_paths(directory)
+        paths = script_paths(os.path.realpath(directory))
         results = self._scan_files_cached("events", paths, self._extract_events)
         for path in paths:
             ids = results[path]
@@ -374,13 +566,15 @@ class ModIndex:
         directory = os.path.join(root, *subdir)
         if not os.path.isdir(directory):
             return
-        paths = script_paths(directory)
+        paths = script_paths(os.path.realpath(directory))
         results = self._scan_files_cached(domain, paths, extract_fn)
         seen = dict.fromkeys(item for path in paths for item in results[path])
         setattr(self, attr, list(seen))
 
     def _scan_ideas(self):
-        self._scan_id_list("idea_ids", "ideas", self._extract_ideas, "common", "ideas")
+        self._scan_id_list(
+            "idea_ids", _IDEAS_DOMAIN, self._extract_ideas, "common", "ideas"
+        )
 
     def _scan_characters(self):
         self._scan_id_list(
@@ -401,12 +595,12 @@ class ModIndex:
             directory = os.path.join(root, sub.replace("/", os.sep))
             if not os.path.isdir(directory):
                 continue
-            dec_paths.extend(script_paths(directory))
+            dec_paths.extend(script_paths(os.path.realpath(directory)))
             cats_dir = os.path.join(directory, "categories")
             if os.path.isdir(cats_dir):
-                cat_paths.extend(script_paths(cats_dir))
+                cat_paths.extend(script_paths(os.path.realpath(cats_dir)))
         dec_res = self._scan_files_cached(
-            "decisions", dec_paths, self._extract_decision_ids
+            _DECISIONS_DOMAIN, dec_paths, self._extract_decision_ids
         )
         cat_res = self._scan_files_cached(
             "decision_cats", cat_paths, self._extract_block_names
@@ -567,6 +761,8 @@ class ModIndex:
         self.character_ids.clear()
         self.country_tags.clear()
         self.variables.clear()
+        self._script_contributions.clear()
+        self._script_aliases.clear()
         self.md_money_system_file = ""
         self.md_money_scripted_loc_file = ""
         self.md_money_yml_file = ""

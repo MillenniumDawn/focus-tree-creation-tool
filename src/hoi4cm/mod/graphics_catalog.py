@@ -13,15 +13,20 @@ from pathlib import Path
 
 from hoi4cm.mod import scan_cache
 from hoi4cm.mod.workspace_cache import WorkspaceCache
+from hoi4cm.script.syntax import match_brace
 
-_CACHE_VERSION = 1
+_CACHE_VERSION = 2
 _IMAGE_EXTENSIONS = (".dds", ".png", ".tga")
 # Pre-catalog builds dropped this JSON sidecar in the mod root. The SQLite
 # scan cache replaced it; clean the stray file up so it stops confusing users.
 _LEGACY_SIDECAR_NAME = ".hoi4cm_gfx_cache.json"
-_SPRITE_BLOCK_RE = re.compile(r"spriteType\s*=\s*\{")
-_SPRITE_NAME_RE = re.compile(r'\bname\s*=\s*"([^"]+)"')
-_SPRITE_TEXTURE_RE = re.compile(r'\btexturefile\s*=\s*"([^"]+)"')
+# Consume comments and strings before looking for declarations or fields.
+_SPRITE_BLOCK_RE = re.compile(
+    r'"[^"]*"?|#[^\n]*|(?<!\w)(?P<sprite>spriteType\s*=\s*\{)'
+)
+_SPRITE_FIELD_RE = re.compile(
+    r'#[^\n]*|(?<!\w)(?P<key>name|texturefile)\s*=\s*"(?P<value>[^"]+)"|"[^"]*"?'
+)
 
 
 class ScanCancelled(Exception):
@@ -96,13 +101,19 @@ class GraphicsSnapshot:
     goal_images: tuple[PathReference, ...]
     idea_images: tuple[PathReference, ...]
     unreadable_gfx: tuple[PathReference, ...] = ()
+    # True when a listing or entry stat failed; never serialized.
+    incomplete: bool = False
 
     @property
     def cacheable(self) -> bool:
-        return not self.unreadable_gfx and all(
-            declaration.texture_path.source_id != "absolute"
-            for gfx_file in self.gfx_files
-            for declaration in gfx_file.declarations
+        return (
+            not self.unreadable_gfx
+            and not self.incomplete
+            and all(
+                declaration.texture_path.source_id != "absolute"
+                for gfx_file in self.gfx_files
+                for declaration in gfx_file.declarations
+            )
         )
 
     def to_data(self) -> dict[str, object]:
@@ -397,11 +408,13 @@ class GraphicsCatalog:
             return self.note_deleted(absolute_path)
 
         if suffix_lower in _IMAGE_EXTENSIONS:
+            new_path = reference not in self._images
             self._update_directories(absolute_path)
             delta = self._apply_image_record(
                 reference, ImageRecord(reference, _stamp_from_stat(path_stat))
             )
-            self._rebuild_image_query_index()
+            if new_path:
+                self._rebuild_image_query_index()
         elif self._is_interface_file(absolute_path):
             text = read_text(absolute_path)
             if text is None:
@@ -506,6 +519,7 @@ class GraphicsCatalog:
                 for path in self._snapshot.unreadable_gfx
                 if path not in self._gfx_files
             ),
+            incomplete=self._snapshot.incomplete,
         )
 
     def resolve(self, gfx_name: str, *, family: str = "sprites") -> AssetRef | None:
@@ -654,7 +668,8 @@ class GraphicsCatalog:
                         == old_declaration.texture_path
                     ):
                         del self._refs_for(family)[name]
-                        delta.remove[family].add(name)
+                        if not self._restore_claim(family, name, delta):
+                            delta.remove[family].add(name)
             last = self._last_declarer.get(name)
             if (
                 last is not None
@@ -706,18 +721,23 @@ class GraphicsCatalog:
                 delta.upsert[family].add(name)
 
     def _unshadow(self, name: str, delta: _MapDelta) -> None:
-        sprite_claim = self._sprite_claims.get(name)
-        if sprite_claim is not None:
-            self._sprite_refs.setdefault(name, sprite_claim)
-            delta.upsert["sprites"].add(name)
-        idea_claim = self._idea_claims.get(name)
-        if idea_claim is not None:
-            self._idea_refs.setdefault(name, idea_claim[1])
-            delta.upsert["ideas"].add(name)
-        decision_claim = self._decision_claims.get(name)
-        if decision_claim is not None:
-            self._decision_refs.setdefault(name, decision_claim)
-            delta.upsert["decisions"].add(name)
+        for family in ("sprites", "ideas", "decisions"):
+            self._restore_claim(family, name, delta)
+
+    def _restore_claim(self, family: str, name: str, delta: _MapDelta) -> bool:
+        """Surface the disk-derived claim for a name a declaration stopped covering."""
+        if family == "sprites":
+            claim = self._sprite_claims.get(name)
+        elif family == "ideas":
+            idea_claim = self._idea_claims.get(name)
+            claim = idea_claim[1] if idea_claim is not None else None
+        else:
+            claim = self._decision_claims.get(name)
+        if claim is None:
+            return False
+        self._refs_for(family).setdefault(name, claim)
+        delta.upsert[family].add(name)
+        return True
 
     def _unclaim_image(
         self, record: ImageRecord, absolute_path: str, delta: _MapDelta
@@ -1015,6 +1035,7 @@ class GraphicsCatalog:
         images: list[ImageRecord] = []
         gfx_files: list[GfxFileRecord] = []
         unreadable_gfx: list[PathReference] = []
+        skipped: list[str] = []
         scanned_roots: list[str] = []
 
         interface_root = os.path.join(root, "interface")
@@ -1029,6 +1050,7 @@ class GraphicsCatalog:
             images=images,
             gfx_files=gfx_files,
             unreadable_gfx=unreadable_gfx,
+            skipped=skipped,
             cancelled=cancelled,
         )
         scanned_roots.append(interface_root)
@@ -1042,6 +1064,7 @@ class GraphicsCatalog:
             images=images,
             gfx_files=gfx_files,
             unreadable_gfx=unreadable_gfx,
+            skipped=skipped,
             cancelled=cancelled,
         )
         scanned_roots.append(gfx_root)
@@ -1073,6 +1096,7 @@ class GraphicsCatalog:
                 images=images,
                 gfx_files=gfx_files,
                 unreadable_gfx=unreadable_gfx,
+                skipped=skipped,
                 cancelled=cancelled,
             )
             scanned_roots.append(scan_root)
@@ -1094,6 +1118,7 @@ class GraphicsCatalog:
             goal_images=goal_images,
             idea_images=idea_images,
             unreadable_gfx=tuple(unreadable_gfx),
+            incomplete=bool(skipped),
         )
 
     def _scan_tree(
@@ -1108,6 +1133,7 @@ class GraphicsCatalog:
         images: list[ImageRecord],
         gfx_files: list[GfxFileRecord],
         unreadable_gfx: list[PathReference],
+        skipped: list[str],
         cancelled: threading.Event | None = None,
     ) -> None:
         def scan(directory: str, *, top_level: bool) -> None:
@@ -1128,6 +1154,7 @@ class GraphicsCatalog:
             try:
                 entries = list(os.scandir(directory))
             except OSError:
+                skipped.append(directory)
                 return
 
             child_directories = []
@@ -1136,6 +1163,7 @@ class GraphicsCatalog:
                 try:
                     is_directory = entry.is_dir(follow_symlinks=False)
                 except OSError:
+                    skipped.append(entry.path)
                     continue
                 if is_directory:
                     child_directories.append(entry.path)
@@ -1147,6 +1175,7 @@ class GraphicsCatalog:
                     try:
                         entry_stat = entry.stat(follow_symlinks=False)
                     except OSError:
+                        skipped.append(entry.path)
                         continue
                     images.append(
                         ImageRecord(
@@ -1160,6 +1189,7 @@ class GraphicsCatalog:
                 try:
                     entry_stat = entry.stat(follow_symlinks=False)
                 except OSError:
+                    skipped.append(entry.path)
                     continue
                 self.last_metrics.gfx_reads += 1
                 text = read_text(entry.path)
@@ -1316,13 +1346,19 @@ def _declaration_families(declaration: SpriteDeclaration) -> tuple[str, ...]:
 def _parse_declarations(
     text: str, *, top_level: bool, strict_extension: bool
 ) -> Iterable[SpriteDeclaration]:
+    # The shared script scanners treat LF as the comment terminator.
+    # Normalize CR-only and CRLF files without changing characters in values.
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
     for block in _iter_sprite_blocks(text):
-        name_match = _SPRITE_NAME_RE.search(block)
-        texture_match = _SPRITE_TEXTURE_RE.search(block)
-        if name_match is None or texture_match is None:
+        fields: dict[str, str] = {}
+        for match in _SPRITE_FIELD_RE.finditer(block):
+            key = match.group("key")
+            if key is not None:
+                fields.setdefault(key, match.group("value"))
+        if "name" not in fields or "texturefile" not in fields:
             continue
         texture_raw = (
-            texture_match.group(1).strip().replace("\\\\", "/").replace("\\", "/")
+            fields["texturefile"].strip().replace("\\\\", "/").replace("\\", "/")
         )
         texture_path = texture_raw.replace("/", os.sep)
         reference = (
@@ -1331,7 +1367,7 @@ def _parse_declarations(
             else PathReference("mod", texture_path)
         )
         yield SpriteDeclaration(
-            name=name_match.group(1).strip(),
+            name=fields["name"].strip(),
             texture_path=reference,
             texture_path_lower=texture_raw.lower(),
             top_level=top_level,
@@ -1345,14 +1381,11 @@ def _iter_sprite_blocks(text: str) -> Iterable[str]:
         match = _SPRITE_BLOCK_RE.search(text, offset)
         if match is None:
             return
-        depth = 1
-        end = match.end()
-        while end < len(text) and depth > 0:
-            if text[end] == "{":
-                depth += 1
-            elif text[end] == "}":
-                depth -= 1
-            end += 1
+        if match.group("sprite") is None:
+            offset = match.end()
+            continue
+        close = match_brace(text, match.end() - 1)
+        end = min(close + 1, len(text))
         yield text[match.start() : end]
         offset = end
 

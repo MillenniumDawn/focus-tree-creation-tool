@@ -15,14 +15,17 @@ import types
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from builders import default_decision
 
 from hoi4cm.core.app_config import AppConfig
 from hoi4cm.core.paths import read_file
 from hoi4cm.mod import scan_cache as scan_cache_mod
 from hoi4cm.mod.context import detect_loc_file, find_loc_files
-from hoi4cm.mod.index import ModIndex, ScanSettings
+from hoi4cm.mod.index import _IDEAS_DOMAIN, ModIndex, ScanSettings
+from hoi4cm.mod.workspace_files import notifying_workspace_files
 from hoi4cm.ui import sprite_images
 from hoi4cm.ui.sprite_images import SpriteImageCache
+from hoi4cm.wizards._generators import generate_decisions_file
 
 
 @pytest.fixture
@@ -150,6 +153,81 @@ def test_scan_loads_decision_ids_and_categories(mod_index, mod_tree):
     # Block-keyword false positives are filtered
     assert "category" not in mod_index.decision_ids
     assert "available" not in mod_index.decision_ids
+
+
+def _generated_decisions(*ids_by_category):
+    cats = []
+    decs = []
+    for index, (cat_id, dec_ids) in enumerate(ids_by_category):
+        cats.append({"uid": f"c{index}", "cat_id": cat_id})
+        decs.extend(
+            default_decision(
+                uid=dec_id,
+                cat_uid=f"c{index}",
+                dec_id=dec_id,
+                available="has_war = no",
+                complete_effect="if = { limit = { tag = USA } add_stability = 0.1 }",
+                ai_will_do="base = 1",
+            )
+            for dec_id in dec_ids
+        )
+    return generate_decisions_file(cats, decs)
+
+
+def test_scan_indexes_generated_decisions_inside_categories(tmp_path):
+    directory = tmp_path / "common" / "decisions"
+    directory.mkdir(parents=True)
+    target = directory / "USA.txt"
+    target.write_text(
+        _generated_decisions(
+            ("USA_cat_one", ["USA_a", "USA_b"]), ("USA_cat_two", ["USA_c"])
+        )
+    )
+    expected = ["USA_a", "USA_b", "USA_c"]
+
+    cold = ModIndex()
+    cold.scan(str(tmp_path))
+    assert cold.decision_ids == expected
+
+    warm = ModIndex()
+    reads = []
+    warm._read = lambda path: reads.append(path)
+    warm.scan(str(tmp_path))
+    assert not reads
+    assert warm.decision_ids == expected
+
+    notifying_workspace_files(cold, tmp_path).write_text(
+        target, _generated_decisions(("USA_cat_one", ["USA_d"])), encoding="utf-8"
+    )
+    assert cold.decision_ids == ["USA_d"]
+
+
+def test_scan_indexes_compact_and_flat_decisions(tmp_path):
+    directory = tmp_path / "common" / "decisions"
+    directory.mkdir(parents=True)
+    (directory / "a.txt").write_text(
+        "cat = { d1 = { available = { has_war = no } } d2 = { cost = 5 } d3 = { } }\n"
+        "cat = { d4 = { visible = { always = yes } } }\n"
+        "empty_cat = { }\n"
+        "flat_blocks = { available = { has_war = no } complete_effect = { a = b } }\n"
+        "flat_scalar = { cost = 10 }\n"
+    )
+
+    index = ModIndex()
+    index.scan(str(tmp_path), ScanSettings(use_cache=False))
+
+    assert index.decision_ids == ["d1", "d2", "d3", "d4", "flat_blocks", "flat_scalar"]
+
+
+def test_scan_indexes_empty_blocks_in_flat_decision_files(tmp_path):
+    directory = tmp_path / "common" / "decisions"
+    directory.mkdir(parents=True)
+    (directory / "a.txt").write_text("flat_empty = { }\nflat = { cost = 1 }\n")
+
+    index = ModIndex()
+    index.scan(str(tmp_path), ScanSettings(use_cache=False))
+
+    assert index.decision_ids == ["flat_empty", "flat"]
 
 
 def test_scan_loads_dyn_mods(mod_index, mod_tree):
@@ -651,6 +729,96 @@ def test_scan_cache_drops_deleted_file_ids(mod_index, tmp_path):
     assert "KEEP" in mod_index.focus_ids
 
 
+def _seed_cache_rows(root, domain, rows):
+    """Overwrite cached JSON for files named in *rows* ({filename: json text})."""
+    conn = sqlite3.connect(scan_cache_mod.database_path(str(root)))
+    try:
+        for filename, data in rows.items():
+            cur = conn.execute(
+                "UPDATE file_cache SET data=? WHERE domain=? AND path LIKE ?",
+                (data, domain, f"%{os.sep}{filename}"),
+            )
+            assert cur.rowcount == 1, filename
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _cached_rows(root, domain):
+    conn = sqlite3.connect(scan_cache_mod.database_path(str(root)))
+    try:
+        return {
+            os.path.basename(path): data
+            for path, data in conn.execute(
+                "SELECT path, data FROM file_cache WHERE domain=?", (domain,)
+            )
+        }
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize(
+    ("subdir", "domain", "attr", "bad_rows"),
+    [
+        (
+            ("common", "national_focus"),
+            "focus",
+            "focus_ids",
+            {
+                "empty.txt": "{}",
+                "no_variables.txt": '{"focus_ids": ["X"]}',
+                "string_ids.txt": '{"focus_ids": "ABC", "variables": []}',
+                "bad_item.txt": '{"focus_ids": [1], "variables": []}',
+            },
+        ),
+        (
+            ("common", "ideas"),
+            _IDEAS_DOMAIN,
+            "idea_ids",
+            {
+                "empty.txt": "{}",
+                "string_ids.txt": '"ABC"',
+                "bad_item.txt": '["ok", 1]',
+                "number.txt": "7",
+            },
+        ),
+    ],
+)
+def test_scan_cache_rereads_structurally_invalid_rows(
+    tmp_path, monkeypatch, subdir, domain, attr, bad_rows
+):
+    """Malformed cached rows are misses: reread and replaced; siblings stay hits."""
+    directory = tmp_path.joinpath(*subdir)
+    directory.mkdir(parents=True)
+    body = {
+        "focus": "focus = { id = %s }\n",
+        _IDEAS_DOMAIN: "ideas = { country = { %s = { } } }\n",
+    }[domain]
+    for name in (*bad_rows, "good.txt"):
+        (directory / name).write_text(body % name[:-4].upper())
+    ModIndex().scan(str(tmp_path))
+
+    good_row = _cached_rows(tmp_path, domain)["good.txt"]
+    _seed_cache_rows(tmp_path, domain, bad_rows)
+    seeded = dict(bad_rows)
+
+    reads = []
+    warm = ModIndex()
+    original = warm._read
+    monkeypatch.setattr(warm, "_read", lambda p: (reads.append(p), original(p))[1])
+    warm.scan(str(tmp_path))
+
+    assert sorted(
+        os.path.basename(p) for p in reads if p.startswith(str(directory))
+    ) == sorted(bad_rows)
+    uncached = ModIndex()
+    uncached.scan(str(tmp_path), ScanSettings(use_cache=False))
+    assert getattr(warm, attr) == getattr(uncached, attr)
+    rows = _cached_rows(tmp_path, domain)
+    assert rows["good.txt"] == good_row
+    assert all(rows[name] != seeded[name] for name in bad_rows)
+
+
 def test_scan_with_cache_disabled_matches(mod_index, tmp_path):
     """use_cache=False must produce identical results (no DB written)."""
     nf = tmp_path / "common" / "national_focus"
@@ -1150,10 +1318,30 @@ def test_unparsable_file_is_not_cached_and_is_reported_again(mod_index, tmp_path
         for name, cached in (("a_good", True), ("b_deep", False), ("c_good", True)):
             path = ideas / f"{name}.txt"
             stat = path.stat()
-            row = cache.get("ideas", str(path), stat.st_mtime, stat.st_size)
+            row = cache.get(_IDEAS_DOMAIN, str(path), stat.st_mtime, stat.st_size)
             assert (row is not None) is cached
     finally:
         cache.close()
+
+
+def test_scan_rereads_ideas_cached_by_the_old_extractor(mod_index, tmp_path):
+    """The old extractor cached [] for a file that repeats its ideas block."""
+    path = tmp_path / "common" / "ideas" / "spirits.txt"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        "ideas = { country = { A = { } } }\nideas = { hidden = { B = { } } }"
+    )
+    stat = path.stat()
+    cache = scan_cache_mod.ScanCache(str(tmp_path))
+    try:
+        cache.put("ideas", str(path), stat.st_mtime, stat.st_size, [])
+        cache.commit()
+    finally:
+        cache.close()
+
+    mod_index.scan(str(tmp_path))
+
+    assert mod_index.idea_ids == ["A", "B"]
 
 
 def test_single_unparsable_file_is_reported_and_not_cached(mod_index, tmp_path):

@@ -172,4 +172,4 @@ def test_build_waits_for_native_macos_tk_smoke():
     assert 'python-version: "3.14"' in macos
     assert "pip install --require-hashes -r dev-requirements.txt" in macos
     assert "run: pytest -m tk" in macos
-    assert "needs: [lint, test, windows-permissions, macos-tk]" in build
+    assert "needs: [lint, test, windows-permissions, macos-tk, build-targets]" in build

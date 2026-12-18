@@ -16,20 +16,184 @@ the version by hand. See `AGENTS.md`.
   localisation, graphics and scripted-effect files. Enter on a source file
   reveals its folder. Unopened tree files under `common/national_focus` open
   through the usual import prompts, and New Focus Tree is one click.
+
 - Click a focus to open a Spotlight with six actions: Edit Focus, Add
   Prerequisite, Add Effect, Add Child, Duplicate and Delete. Edit Focus opens the
   existing form in its own window, with Conditions and Code under Advanced
   settings. Escape, closing that window or quitting offers to discard an edit
   that cannot be applied. On Linux and macOS the Spotlight sits on a solid dark
   surface; Windows keeps color-key transparency.
+
 - Keep Save Project, Validate, Export and the Saved and Validation status in
   view, wrap the canvas tools in narrow windows, and move the loaded trees, tree
   ID and continuous focus position into Tree Settings. The French, German,
   Spanish and Chinese strings added for this are machine translations and need
   native review.
+
 - Opening Validate no longer switches the whole app to the clam ttk theme.
-- Importing events whose title or description is written as a block no longer
-  raises an error. A non-text event id or picture is still ignored.
+
+- Save to Mod now refuses an event batch that holds the same new event ID
+  twice, names the repeated IDs, and leaves the event, localisation and
+  scripted localisation files untouched (#439).
+
+- Save to Mod now declares every event namespace the saved events use, once
+  each. Appending to an existing file adds only the namespaces it does not
+  declare yet (#440).
+
+- Importing events now keeps each title, description and option key as written
+  and fills in the text from the mod's localisation in the configured language.
+  Keys with no translation stay blank instead of turning into placeholder
+  text, and the localisation export skips them (#437).
+
+- Apply edits on the decisions wizard's decisions code tab now reads the code
+  the same way as importing a decisions file. Targeting, custom costs,
+  inferred missions and unmodeled keys are kept, and categories keep their
+  icon, picture and other metadata (#426).
+
+- Applying scripted_loc edits in the decisions wizard now updates only the
+  `defined_text` blocks in the editor. Other definitions, comments and line
+  endings in the selected file are kept instead of being replaced (#422).
+
+- The decisions wizard's Delete, Undo and Duplicate shortcuts now work only
+  inside the wizard window, leave text fields to their normal editing keys,
+  and no longer stay active after the window closes (#445).
+
+- Importing a focus tree with no matching localisation file no longer keeps the
+  previous tree's localisation file as the export target, so its new keys stop
+  landing in the other tree's file (#474).
+
+- Stop adding a default cost, AI weight and mission timeout to imported
+  decisions that omit them. Explicit values, including zero, are kept.
+
+- Start New Tree and Draw.io imports with a clean tree. Loaded extra trees,
+  shared and joint references, country script, and the old export file
+  targets no longer carry over into the new tree. Draw.io imports can now be
+  undone back to the previous tree's metadata.
+
+- Loading a different mod now clears the edit targets and event namespace
+  picked for the previous mod, so Save to Mod can no longer write into the old
+  mod. The targets stay if the load is cancelled or the same mod is reloaded.
+
+- Import quoted and compact shared and joint focus references with their real
+  IDs, and ignore ones that only appear inside quoted text or comments.
+
+- Keep an imported focus's `ai_will_do` exactly as written. Comparisons such as
+  `interest_rate > 5`, comments and nested modifiers were dropped or flattened
+  on export. Editing the weight in the sidebar still changes the export (#490).
+
+- Reread a mod file when its cached scan result is damaged or has the wrong
+  shape, instead of failing the mod scan.
+
+- Redraw the canvas correctly after loading a second project that happens to
+  share the first project's edit count.
+
+- Undo and redo no longer leave a moved or edited focus missing from the
+  canvas. Its card is redrawn and stays clickable at any zoom level (#432).
+
+- Save the main and extra tree export destinations in a project relative to the
+  mod folder, so reopening the project (or moving the mod) restores them
+  instead of warning about unsafe paths. Destinations outside the mod are not
+  saved (#430).
+
+- Use the Tooltip Display Text you enter in the Additional Income wizard for a
+  new tooltip localisation key, instead of a fixed formula. Existing keys are
+  left alone.
+
+- Stop the Additional Income wizard from adding a second definition when the
+  tooltip localisation key is written as `KEY: "text"` with no version number.
+  Both `KEY:` and `KEY:0` are now recognized, and the money tooltip is appended
+  to once instead of duplicated (#442).
+
+- Offer to restore the previous National Spirit and Dynamic Modifier wizard
+  session when you reopen it. The wizards now save every field, text box and
+  spirit modifier on close, and ignore a damaged save instead of half-filling
+  the form.
+
+- Keep spirits listed in idea suggestions and the National Spirit browser when
+  an ideas file holds more than one `ideas` block or repeats a slot, such as
+  after saving a spirit into a slot the file did not have yet (#449).
+
+- Ask to save, discard or cancel before the character editor replaces or closes
+  a file with unsaved changes. A cancelled or failed save keeps the file open.
+
+- Fix the GFX placement editor so typing an x, y, width or height updates the
+  preview and generated code, and dragging an item updates its fields.
+
+- Keep a sprite's icon when a .gfx rewrite moves its name between the focus and
+  ideas icon folders. The image found on disk for that name shows again instead
+  of the icon going missing until the next refresh (#456).
+
+- Stop saving an incomplete graphics scan to the cache when a folder listing or
+  file check fails once. Assets that were readable still load, and the next
+  refresh rescans instead of reusing the partial inventory.
+
+---
+
+## [0.4.7] — 2026-12-15
+
+- Suggest decision IDs from decision files that wrap decisions in category
+  blocks, including files the decision wizard writes, instead of listing the
+  category names.
+
+- Show a failed thumbnail instead of loading forever when an image cannot be
+  decoded for an unexpected reason, such as one larger than Pillow's size
+  limit. Other images keep loading.
+
+- Stop graphics browser thumbnails from leaking memory while scrolling and
+  searching. Clicking and double-clicking a thumbnail work as before.
+
+- Search the graphics browsers once after you stop typing, instead of once per
+  keystroke. Fast typing no longer resets the selection and restarts thumbnail
+  loading several times. Choosing a folder still updates right away.
+
+- Keep the graphics path index when overwriting an already indexed image,
+  while refreshing its stamp and dependent previews. New images and deletions
+  still update path queries.
+
+- Refresh script-ID suggestions after a successful mod save without reloading
+  the mod. Replacing or removing IDs keeps definitions from other files and
+  invalidates the saved file's scan cache, including in-mod file and directory
+  symlinks and files contributing to several script domains.
+
+- Build the executables with Pillow 13.0.0 and PyInstaller 6.22.3, and update the
+  pinned lint, test and workflow tools to their latest releases.
+
+---
+
+## [0.4.6] — 2026-11-13
+
+- Keep unrelated focus sidebar edits when a cost is non-finite, and highlight
+  invalid `ai_will_do` input until it is corrected. Refresh validation borders
+  when switching focuses so they match the displayed values.
+
+---
+
+## [0.4.5] — 2026-11-08
+
+- Revoke recovery eligibility without waiting for a stalled filesystem rename;
+  reject discarded recovery files after restart and when opened manually.
+
+- Preserve raw focus content when imported focus IDs are quoted.
+
+- Ignore comments and quoted braces when reading GFX sprite declarations,
+  preventing disabled sprites and fields from overriding live graphics.
+
+- Preserve mission settings and repeatable decisions when importing decisions.
+
+- Preserve each decision’s targeting and cost modes when exporting mixed decision files.
+
+- Read unversioned localisation keys when looking up wizard titles and descriptions.
+
+- Separate appended wizard localisation entries when the existing file has no
+  final newline, preserving its encoding and line endings.
+
+- Stop focus-tree export before writing when an existing localisation file
+  cannot be read, and report its path in the export failure.
+
+- Validate deep prerequisite chains and cycles without exceeding Python's recursion limit.
+
+- Preserve nested blocks in rendered scope effects and limits, including catalog
+  defaults that previously exported with missing closing braces.
 
 - Preserve comments inside imported focus reward and condition blocks
   (`completion_reward`, `available`, `cancel`, and the other raw keys)
@@ -41,8 +205,26 @@ the version by hand. See `AGENTS.md`.
   a running pass, keep detached snapshots, and refresh after localisation-file,
   graphics-catalog, or language changes. Explicit Refresh still forces a pass.
 
+- Flag unsafe raw-effect key renames in red on the key entry until a usable
+  name commits: taken, empty and `_` names, and a rename to `raw` while
+  sibling fields exist, since the exporter would drop them. Dict and list
+  values in raw rows are read-only so an edit cannot store a flat string
+  that exports as invalid script.
+
 - Make wizard image caches App-owned, invalidate them on mod reload, and
   release each decision window's preview cache when that window is destroyed.
+
+- Make a pick in the Focus Icon GFX browser undoable: confirming a pick that
+  changes the GFX now pushes a `change gfx` undo entry before writing, so
+  Ctrl+Z reverts it and Ctrl+Y reapplies it. Save pending sidebar edits first
+  so Undo reverses the GFX pick before those earlier edits. Picking the current
+  value adds no GFX history entry. Refresh the canvas and focus list for flushed
+  sidebar edits even when confirming the current GFX.
+
+- Reduce blocking during changed recovery saves with compact snapshots and
+  background atomic writes. Cancel older writes before manual save, document
+  replacement, restore dismissal, or shutdown can leave stale recovery data.
+  Keep primary recovery saves running when the sibling destination stalls.
 
 - Import focus trees containing non-finite `ai_will_do` values (`inf`,
   `-inf`, `1e999`, `-1e999`) instead of aborting the load: the field falls

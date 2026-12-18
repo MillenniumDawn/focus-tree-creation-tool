@@ -16,8 +16,8 @@ import sys
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(SCRIPT_DIR)
 SOURCE = os.path.join(ROOT_DIR, "hoi4_content_maker.py")
-PILLOW_REQUIREMENT = "Pillow==12.3.0"
-PYINSTALLER_REQUIREMENT = "pyinstaller==6.22.2"
+PILLOW_REQUIREMENT = "Pillow==13.0.0"
+PYINSTALLER_REQUIREMENT = "pyinstaller==6.22.3"
 
 
 def run(cmd, **kwargs):

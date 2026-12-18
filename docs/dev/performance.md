@@ -27,14 +27,17 @@ python scripts/track_perf.py --list-areas
 | `parse` | `parse_focus_tree` on one synthetic tree | 776 focuses (the reference largest tree's count) |
 | `build` | `build_focuses` from the already-parsed tree | 776 focuses |
 | `batch_load` | `batch_load_trees` over synthetic files on disk | 20 files x 25 focuses |
-| `undo` | sparse push, small mutate, undo, redo on a focus dict | 2,000 focuses, 2 touched ids |
+| `undo` | sparse push, small mutate, undo, redo on a populated `FocusDocument` | 2,000 focuses, 2 touched ids |
 | `graphics_scan` | cold `GraphicsCatalog.refresh` (fresh cache dir per repeat) | 2,000 images + 1 `.gfx` |
 | `scene` | `SceneIndex` rebuild, no-op `ensure`, single-focus update | 2,000 focuses, 1,999 chain edges |
 | `export` | `export_main_tree` back to script text | 776 focuses |
 
 Each entry records the workload size, the median/min/max ms over the repeats
 (after one discarded warmup), and call counts where meaningful: the `undo`
-entry breaks out push/mutate/undo/redo medians, `graphics_scan` records the
+entry breaks out push/mutate/undo/redo medians (it runs on the production
+`FocusDocument`, so the cached id set and index maintenance are in the
+numbers; entries recorded before #464 used a plain dict and are not
+comparable), `graphics_scan` records the
 catalog metrics (`directory_listings`, `image_stats`, `gfx_reads`), and
 `scene` records the no-op `ensure` and single-focus update medians next to
 the full rebuild. The canvas itself needs Tk, so `scene` is the headless
@@ -93,14 +96,14 @@ the regression test also forbids calling the old catalog's flush on adoption.
 | Checklist dialog for "Load All Trees" built one Tk widget row per file before it could show; on ~790 files that's ~5,500 synchronous widget constructions | `hoi4_content_maker.py` (`_load_all_trees`), formerly the inline row loop | Pooled row list over a scrolling canvas: `ui/checklist.py`'s `VirtualChecklist` reuses the `_PooledList` machinery extracted from `VirtualFocusList` (`ui/focus_list.py`), so the dialog builds only the visible rows (~2 dozen) and recycles them as it scrolls | fixed in phase 9 | not yet measured, needs a display session against the real mod |
 | Batch load ran a full panel refresh + `_redraw()` + `_fit_all()` per file, N times for N trees, all on the Tk thread | `hoi4_content_maker.py:6490` (`_install_extra_tree`), `_do_load` in `_load_all_trees` | `defer_redraw=True` per file; one refresh + redraw + fit-all after the whole batch | fixed in phase 2 | not yet measured, needs a display session against the real mod |
 | Cross-tree `relative_position_id` resolution in `build_focuses` scanned the whole `existing_focuses` list per focus, O(T*F) across a batch load. Import-side twin of the e693a19 export fix | `focus_tree/build.py` (`resolve_abs`) | `existing_by_name` map built once, first-match-wins preserved | fixed in phase 2 | not yet measured, needs a display session against the real mod |
-| The single end-of-batch redraw still walks every loaded focus with no viewport culling | `ui/canvas.py:150` (`_do_redraw`) | Viewport culling | fixed in phase 8 (see the viewport-culling row below for what is/isn't fixed) | not yet measured, needs a display session against the real mod |
+| The single end-of-batch redraw still walks every loaded focus with no viewport culling | `ui/canvas.py` (`_do_redraw`) | Viewport culling | fixed in phase 8 (see the viewport-culling row below for what is/isn't fixed) | not yet measured, needs a display session against the real mod |
 | Main-tree export and the Code-tab preview resolve each focus's `relative_position_id` parent with `next(foc for foc in self.focuses.values() if foc.name == rel_id)`, an O(F) scan per focus, so O(F^2) overall. This is the same shape of bug e693a19 already fixed in `focus_tree/export.py` (used only for extra shared/joint trees) with a name-to-focus map built once; the fix was never ported to the monolith's own main-tree path | `focus_tree/export.py` (`export_main_tree`, the main-tree path `_export` now delegates to), `hoi4_content_maker.py:3686` (`_build_focus_code`) | Build a `name -> Focus` map once per call, same pattern as `focus_tree/export.py` | fixed in phase 4 | not yet measured, needs a display session against the real mod |
 | `_import_txt`/`_import_drawio` parse synchronously on the Tk thread; a large import blocks the UI for the parse duration | `hoi4_content_maker.py:_import_txt`, `hoi4_content_maker.py:_import_drawio` | Move parse (and, for the batch loader, parse+build) off the Tk thread via `ui/tasks.py`'s `run_bg`, marshal the result back via `on_done` | fixed in phase 5 | not yet measured, needs a display session against the real mod |
 | Export and Save All generated focus scripts, read localisation, and wrote every tree synchronously on the Tk thread. A full Millennium Dawn batch freezes the window for hundreds of writes | `focus_tree/export_plan.py`, `hoi4_content_maker.py:_run_export_plans` | Tk shells resolve paths and snapshot plans, then one worker renders and atomically writes each tree with modal progress. Results, dialogs, and catalog notifications return to the Tk thread | fixed in issue #27 | not yet measured, needs a display session against the real mod |
 | GFX interface tree walked 3x per mod scan. The first unified cache still walked all directories and statted every image before accepting a warm hit | `mod/graphics_catalog.py` | One `os.scandir` inventory feeds every sprite map and browser query. The persistent workspace snapshot stores relative paths, directory stamps, `.gfx` file stamps, and the image inventory | fixed | old unification: cold 2128.5ms -> 1051.1ms, warm 1425.3ms -> 78.2ms (66k-file synthetic fixture). The workspace snapshot still needs a real-mod measurement |
 | `_scan_files_cached` reads cache-miss files in parallel, then extracts them serially in a follow-up loop | `mod/context.py:341` | Read+extract submitted together per file to one `ThreadPoolExecutor`, so a file's read (GIL released) overlaps another file's extraction; cache put/prune/commit stay on the calling thread since the sqlite connection isn't thread-safe | fixed in phase 6 | not yet measured, needs a display session against the real mod |
 | Undo deep-copied every loaded focus (`copy.deepcopy` of the whole `self.focuses` dict) on every `_push_undo`, 60 entries retained (`deque(maxlen=60)`), then `_undo` did `cv.delete("all")` and rebuilt every focus | `hoi4_content_maker.py:1561` (`_push_undo`/`_undo`) | `core/undo.py`'s `UndoStack`: each push snapshots only the focus ids the caller says it's about to mutate/delete (`touched_ids`), plus a `frozenset` of every id at push time so undo can spot and delete ids the action created without ever snapshotting them. The few call sites that touch most of the tree anyway (draw.io import) fall back to one zlib-compressed full snapshot instead of bounding the set. `_undo` now deletes canvas items only for the ids that came back changed/removed and does one `_redraw()`, no more `cv.delete("all")` | fixed in phase 7 | not yet measured, needs a display session against the real mod |
-| No canvas viewport culling: `_do_redraw` iterates every loaded `Focus` regardless of what's on screen; loading all trees puts ~329k items on the canvas | `ui/canvas.py` (`_do_redraw`, `_draw_focus`, `_draw_lines`) | Viewport rect computed once per redraw (`ui/viewport.py`'s pure `visible_world_rect`/`focus_visible`/`edge_visible`); offscreen focuses never get canvas items (lazy creation), and an already-drawn focus that pans offscreen gets one `itemconfig(state="hidden")` per redraw instead of a full coord/style recompute | fixed in phase 8 | not yet measured, needs a display session against the real mod |
+| No canvas viewport culling: `_do_redraw` iterates every loaded `Focus` regardless of what's on screen; loading all trees puts ~329k items on the canvas | `ui/canvas.py` (`_do_redraw`, `_draw_focus`, `_draw_lines`) | Viewport rect computed once per redraw (`ui/viewport.py`'s pure `visible_world_rect`/`focus_visible`/`edge_visible`); offscreen focuses never get canvas items (lazy creation). Phase 8 hid an already-drawn focus that panned offscreen with one `itemconfig(state="hidden")` per redraw; current code deletes that focus's bundle in `_reclaim_focus_bundles` instead | fixed in phase 8 | not yet measured, needs a display session against the real mod |
 | A single-focus drag rebuilt every `FocusDocument` index on each snap step (`move()`) and did a full `SceneIndex` rebuild (all edges rasterized) on each throttled line-redraw frame, O(F+E) per drag frame | `models/document.py` (`move`), `ui/scene_index.py` (`rebuild`/`update_focus`), `ui/canvas.py` (`_do_draw_lines_throttled`) | `move()` patches only `occupied_positions`; `SceneIndex.update_focus` patches the moved focus's cell and re-rasterizes only its incident edges; the drag line-redraw calls `update_focus` instead of `ensure`'s full rebuild | fixed | synthetic 2000-focus / 2860-edge tree (Python 3.14): drag-snap step (`move` + scene) median 7.8-8.3ms -> 0.029ms, p95 12-14ms -> 0.05ms, max up to 21ms -> 0.1ms. See the drag-snap note below |
 | Every wizard file write rebuilt the whole graphics state: image/gfx list copies, two full goal/idea `_is_under` passes, a full `_derive_references`, a 64k-entry `_image_stamps` rebuild, a whole-snapshot SQLite store, and a flush of the decoded-image LRU | `mod/graphics_catalog.py` (`note_written`/`note_deleted`), `mod/context.py` (`_apply_graphics_maps`) | `note_written`/`note_deleted` patch `PathReference`-keyed dicts in place, re-derive only the affected sprite-map entries (per-file declaration diffs plus disk-derived claims), defer the SQLite store to the next refresh or shutdown, and evict only the changed names from the decoded-image LRU | fixed in issue #29 | 50k-image synthetic tree (Python 3.14): in-place image overwrite 1609ms -> 0.07ms, new image 1607ms -> 0.06ms, `.gfx` append+write 1324ms -> 0.84ms, image delete 3216ms -> 77ms. A reload after writes now pays the deferred store once (~0.7s) instead of once per write |
 | Every launch imported all five wizards and `_wiz_shared` at monolith import time, pulling in ~12k lines of wizard code whether or not a wizard is ever opened | `hoi4_content_maker.py` (module header), `wizards/__init__.py`, `ui/mod_loading.py:28` | Imports moved into the five `_*_wizard` callbacks and `_close_app_caches`, *and* `wizards/__init__.py` made lazy through a module-level `__getattr__`. Moving the monolith's imports alone did nothing: `ui/mod_loading.py` pulls `_shared` in at module scope, and an eager package `__init__` turned that into all five wizards. `test_startup_does_not_import_wizard_modules` pins it | fixed in issue #34 | not yet measured, needs a display session against the real mod |
@@ -116,33 +119,61 @@ the regression test also forbids calling the old catalog's flush on adoption.
 | Coordinate rulers rebuilt roughly 61 canvas objects on every pan motion, and the canvas legend deleted/recreated its visible row per redraw | `ui/canvas.py` (`_draw_coord_labels`, `_draw_canvas_legend`) | Pool ruler rectangle/text/marker items and legend text rows; hide surplus, recover stale ids after `cv.delete("all")`, and key unchanged views/legend rows to skip canvas updates | fixed in issue #163 | Tk on Linux, 1600x900, 100 extra trees; isolated `_pan_mv` (bounds drawing stubbed), 750 motions: median 3.0826ms → 0.0995ms each (20,840 rectangles / 21,590 texts / 1,500 lines created, 750 deletes → zero creates/deletes); 750 unchanged legend renders: 1.8978ms → 0.0132ms each (47,250 text creates / 750 deletes → zero canvas mutations) |
 | Every render-path entry re-probed for canvas-state presence: `_canvas_runtime()` (a `hasattr` chain per frame) ran at the top of `_redraw`, `_do_redraw`, `_redraw_now`, `_render_frame`, `_draw_lines`, `_draw_focus`, `_do_draw_lines_throttled` and `_draw_minimap`, and the grid, line, coordinate-label, legend and minimap pools were re-checked with `hasattr`/`getattr`-default guards on every use | `ui/canvas.py` (`_canvas_runtime` and the pool guards) | Canvas-owned state is declared as the typed `CanvasHost` contract and created exactly once by `_init_canvas_state` (production call: `_bind_canvas`; `AppFake` calls the same initializer), so render paths read attributes directly; genuinely optional handles (`_mm_canvas`, the lazily computed minimap geometry) are typed as optional (`None` until first use) and checked with plain `None` comparisons rather than `hasattr`/`getattr` probing, and Tk-content staleness still goes through the sentinel probe | fixed in issue #167 | interleaved same-workload A/B (10-focus synthetic, Tk on Linux, 30 render/reclaim cycles per run, 3 runs per arm, `scripts/bench_canvas_callbacks.py` workload): median-of-medians 8.32ms → 8.26ms (no-cleanup arm), 8.39ms → 8.39ms (cleanup arm) — parity within run-to-run noise; registered Tcl-callback increase 0 in both arms |
 | `FocusDocument.add`, `extend`, `delete_many`, `link_*`/`unlink_*` and `set_tree(s)` each rebuilt all seven indexes (O(F+E)), and `delete_many` also rewrote every survivor's prereqs and mutex. Add Focus ran `validate_indexes(rebuild=True)` and then `add()`, so three full passes ran before a pixel moved | `models/document.py`, `hoi4_content_maker.py` (`_add_focus`) | These methods patch the indexes in place, as `move()` does. `delete_many` cleans references by reading `reverse_prerequisites`/`reverse_mutex` instead of scanning survivors. `_add_focus` no longer repairs indexes first. `touch()` and `load()` still rebuild in full. See the index maintenance note below | fixed in issue #160 | 20,000 focuses / 19,999 edges (Python 3.14.4, Linux, interleaved A/B in one process, median of 31 runs): `add()` + `delete_many()` round trip 42.2ms -> 0.015ms, Add Focus path (repair + `add()`) 44.9ms -> 0.007ms, `delete_many(clean_references=True)` of one focus with a child 24.5ms -> 0.006ms, `link_prerequisite` 17.9ms -> 0.002ms, `extend` of 100 focuses 23.2ms -> 0.12ms. Unchanged by design: `touch()` 18.4ms -> 18.0ms, `extend` of 20,000 into an empty document 20.5ms -> 20.1ms. Document level only; Tk end to end not measured |
-The `_draw_key`/state-key check in `_draw_focus` (`ui/canvas.py:486`) already
-makes an unchanged focus close to free to redraw, but every `_redraw()` call
-still iterates the full focus dict to find that out. That per-redraw
-**iteration** is still O(total loaded focuses) after phase 8 — culling
-changes the *cost per offscreen focus* (a bbox check instead of ~14
-create/coords/itemconfig calls), not the loop count. What actually caps
-memory on a huge load is **item count**: before phase 8 every loaded focus
-had 14 canvas items whether on screen or not (776 focuses = ~10.9k items,
-23,524 focuses = ~329k items, which Tk cannot handle); after phase 8 a
-focus that has never been on screen has zero items, so item count scales
-with what's visible, not with what's loaded. That cap doesn't apply at
-fit-all zoom on a huge load, since fit-all sizes the zoom so every focus is
-simultaneously in-viewport — culling has nothing to cull there, and the
-329k-item case at fit-all is unchanged. It's normal (zoomed-in) work on a
-huge load — the common case, and the one that used to allocate all 329k
-items up front regardless of zoom — that phase 8 fixes. Minimap dots/edges
-are pooled the same way `_draw_lines`' line pool already was (reuse +
-hide-surplus instead of delete-and-recreate every call), and above 2,000
-focuses the minimap buckets to one dot per occupied pixel cell and skips
-prereq lines, since individual dots/edges aren't legible at that density
-anyway. Each minimap axis uses its requested size until Tk reports realized
-geometry; the first draw does not run a nested event loop. The low-zoom
-level-of-detail pass (one pooled rectangle per focus
-below `_FOCUS_LOD_ZOOM` at 0.4 zoom, instead of the full multi-item card)
-is implemented in `ui/canvas.py`: `_draw_focus` selects `lod = "compact"`
-based on the zoom threshold, and the compact branch renders a single
-rectangle per focus instead of the full 14-item bundle.
+
+Which focuses `_render_frame` draws depends on the viewport. It asks
+`_visible_rect()` for the world-coordinate view rect plus a card margin. With
+a rect, the focus IDs come from `SceneIndex.query_focus_ids(vis_rect)`, which
+walks the grid cells (8 world units on a side) that overlap the rect and
+filters by position. `_draw_lines` queries edges the same way. The draw loop
+therefore visits the focuses near the view, not every loaded focus. The
+query cost follows the number of cells the rect covers and the focuses in
+them, so it grows at low zoom. It does not follow the loaded count, and no
+latency or memory figure is claimed for it here. `_reclaim_focus_bundles`
+then deletes the bundle (canvas items, Tcl callbacks and image pin) of every
+focus that left the visible set, so a focus outside the current view has no
+focus items, whether it was never drawn or panned away. For a focus that
+stays visible, `_draw_focus` returns early when its `bundle.draw_key` equals
+the freshly computed `state_key`.
+
+Two cases still touch the whole document:
+
+- A document change bumps `FocusDocument.revision`, and the next
+  `SceneIndex.ensure` pays one full O(F+E) `rebuild`.
+- Before the canvas is mapped, `_visible_rect()` returns `None` (width or
+  height of 1 or less). That frame draws `list(self.focuses)` and
+  `_draw_lines` uses `all_edges()`, so nothing is culled. Frames after the
+  canvas has a real size cull normally.
+
+Item count is what bounds canvas size. A full card (zoom at or above
+`_FOCUS_LOD_ZOOM`, 0.4) is 14 items: nine rectangles, four text items and one
+image. Below 0.4, `_draw_focus` builds a compact bundle of three rectangles
+(shadow, box and center dot) instead. Each visible edge adds two pooled
+items in `_draw_lines`, a line and an arrow. The focus items on screen are
+therefore 14 or 3 times the number of visible focuses, depending on zoom. A
+zoom that crosses 0.4 deletes and recreates every visible bundle, because
+`_draw_focus` drops a bundle whose `lod` differs from the current one.
+
+Fit-all does not put every focus in view. `_fit_all` clamps the zoom to 0.3
+through 2.0, so a document that does not fit the viewport at 0.3 is still
+culled. The `0` key calls it for every loaded focus. Load All Trees calls
+`_fit_all(tree_idx=0)`, which fits the main tree only, so the fit does not
+defeat culling (#113). When a view does cover the whole document (any zoom
+whose viewport spans it, down to the wheel's floor of 0.10), the visible
+count equals the loaded count. The item count is then 14 or 3 per loaded
+focus, by zoom, plus two per edge. That case has not been measured.
+
+Historical, before phase 8: every loaded focus had a full 14-item card
+whether or not it was on screen. That is about 10.9k items for the largest
+real tree (776 focuses) and about 329k when loading all trees (23,524
+focuses). Those figures are the focus count times 14, not timings, and they
+were not re-measured against the current code.
+
+Minimap dots/edges are pooled the same way `_draw_lines`' line pool already
+was (reuse + hide-surplus instead of delete-and-recreate every call), and
+above 2,000 focuses the minimap buckets to one dot per occupied pixel cell
+and skips prereq lines, since individual dots/edges aren't legible at that
+density anyway. Each minimap axis uses its requested size until Tk reports
+realized geometry; the first draw does not run a nested event loop.
 
 ### Drag-snap step
 
@@ -194,9 +225,11 @@ stopped the surrounding bookkeeping scaling with the document instead of
 with the viewport. Five rules now hold on the frame path:
 
 - **The document revision is the change signal.** `SceneIndex.ensure`
-  compares `FocusDocument.revision` and nothing else. Re-deriving
-  `signature()` allocated a nested tuple per focus per frame to confirm that
-  nothing had changed, which is the common case. Trusting the revision is
+  compares the document object (by identity, not `id()`) and its
+  `FocusDocument.revision`, since two documents can share a revision number.
+  Re-deriving `signature()` allocated a nested tuple per focus per frame to
+  confirm that nothing had changed, which is the common case. Trusting the
+  revision is
   only sound because every mutation path bumps it — a `FocusDocument`
   method, or an explicit `touch()` after a direct field edit. A new path
   that skips both leaves the canvas showing stale geometry, so
@@ -205,7 +238,7 @@ with the viewport. Five rules now hold on the frame path:
 - **Whole-document scans get keyed on that revision too.** Growing the
   canvas bounds to fit every focus is really "grow to fit the focus bounding
   box" — bounds only grow, and each axis grows independently — so
-  `_focus_bounds` computes the bbox once per revision and
+  `_focus_bounds` computes the bbox once per document and revision and
   `_grow_canvas_to_focuses` offers up its two corners.
 - **The grid is a viewport, not a document.** Generation is clipped to the
   visible rect plus `_GRID_MARGIN_SCREENS` screens on each side, and the
@@ -232,8 +265,9 @@ with the viewport. Five rules now hold on the frame path:
 
 A wheel notch at moderate zoom remains the notable churn in the same loop:
 `_reclaim_focus_bundles` plus `_draw_focus` changes the visible set and every
-surviving focus's `draw_key`, so bundles churn (14 canvas items created and
-deleted per focus crossing the edge) and every visible card recomputes. The
+surviving focus's `draw_key`, so bundles churn (14 canvas items at full
+detail, or 3 below `_FOCUS_LOD_ZOOM`, created and deleted per focus crossing
+the edge) and every visible card recomputes. The
 coordinate ruler and legend are now pooled and unchanged keys skip their Tk
 updates. Ruler pool growth restores retained axis text above its new chip;
 visible CFP marker recreation invalidates legend stacking so the unchanged-row
@@ -414,6 +448,30 @@ SQLite store runs at the next refresh or at shutdown (`flush_cache`), so a
 wizard save that writes an image plus a `.gfx` entry pays nothing per file and
 the decoded-image LRU is evicted per changed sprite name, not wholesale.
 
+### Sprite rewrite invalidation (#394)
+
+A visible full-detail card kept its old pixels after an in-app overwrite or
+sprite remap, because `_draw_focus` returns on an unchanged state key before it
+reaches the image broker. The fix runs at write time, not per frame, and adds
+nothing to the state key or the per-frame path.
+
+`App.note_mod_file_written` hands the changed sprite names from
+`ModIndex.note_file_written` to `CanvasMixin._invalidate_canvas_sprites`. It
+clears `draw_key` on the visible full-detail bundles that use those names and
+schedules one `VIEW` redraw, which coalesces across the writes of one wizard
+save. It also calls `ImageBroker.evict_paths` for the resolved paths, so an
+overwrite that leaves the file stamp unchanged cannot be served from the cache.
+A write that changes no sprite name (a focus or localisation export) clears
+nothing and requests no redraw. Unrelated cards keep their `draw_key` and their
+warm images.
+
+Every catalog write bumps the generation, so the broker discards older
+completions even for unrelated cards. Through `on_dropped`, `drain` reports
+still-interested owners on the Tk thread. The canvas clears those cards'
+`draw_key` and schedules a coalesced `VIEW` frame to request current sprite
+data (#416). Released or replaced requests do not trigger retries, and delivered
+images stay unchanged. No per-frame lookup or state-key field is added.
+
 ### Validation deduplication (#383)
 
 Background validation now keys dispatches on current document content and the
@@ -445,14 +503,44 @@ language changes, coalesced in-flight requests, stale completions, explicit
 refresh, failure recovery, and shutdown. The existing detached-snapshot and
 sprite-copy tests remain in place at the extracted worker seam.
 
+### Existing-image overwrites (#384)
+
+`GraphicsCatalog.note_written` retains the path query index when the image's
+`PathReference` is already indexed. It still replaces the image record, updates
+its stamp and dependent sprite maps, advances the catalog generation, and marks
+the persistent snapshot dirty. New paths and deletions still rebuild the path
+index. Queries read current stamps from the image records, not from the retained
+path tuples.
+
+Same-workload comparison on Linux, Python 3.14.4, baseline `0d7ef48`:
+64,000 five-byte `.dds` files under `gfx/interface/goals`, one initial refresh,
+then 11 same-path overwrites, 11 additions, and deletion of those 11 additions.
+Each write used different revision text. Only the notification was timed; file
+writes, fixture setup, and the initial refresh were excluded. Filesystem caches
+were not flushed. No coverage, GUI, or concurrent validators ran during timing.
+
+| Operation | Baseline median ms | Patched median ms | Path-index rebuilds before / after |
+| --- | ---: | ---: | ---: |
+| Existing-path overwrite | 60.245 | 0.060 | 11 / 0 |
+| Addition | 55.396 | 52.353 | 11 / 11 |
+| Deletion | 123.719 | 118.035 | 11 / 11 |
+
+This is one synthetic notification comparison, not whole-save or presented-frame
+latency. Additions and deletions are unchanged paths, not claimed improvements.
+The regression forbids a rebuild for overwrites in both mod and external roots;
+the seeded incremental test compares queries, stamps, and sprite maps with fresh
+catalogs after writes and deletions.
+
 ### Callback lifetime follow-up (#322)
 
 Focus bundles now release their registered Tcl callbacks on reclamation, LOD
-changes, and canvas reset. See [the reproducible callback benchmark](perf-322-callbacks.md).
+changes, canvas reset, and undo or redo of the focus (`_undo` and `_redo` call
+`_delete_focus_bundle` for each changed or removed id, #432). See [the reproducible callback benchmark](perf-322-callbacks.md).
 
 Follow-up measured fixes and controls: [recovery serialization](perf-323-recovery.md),
 [wheel coalescing](perf-324-wheel.md), [optional scene fingerprints](perf-325-scene.md),
-[worker/GC investigation](perf-326-worker.md), and [structured icon correctness](perf-327-icons.md).
+[worker/GC investigation](perf-326-worker.md), [structured icon correctness](perf-327-icons.md),
+and [changed recovery callbacks](perf-385-recovery.md).
 
 ### Project explorer snapshots
 

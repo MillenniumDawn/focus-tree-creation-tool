@@ -11,7 +11,7 @@ import pytest
 
 import hoi4_content_maker as m
 import hoi4cm.core.logger as logmod
-import hoi4cm.editor.autosave_writer as aw
+import hoi4cm.editor.recovery as aw
 from hoi4cm.models import (
     EditorWorkspace,
     Focus,
@@ -19,17 +19,48 @@ from hoi4cm.models import (
     TreeDocument,
     TreeMetadata,
 )
+from hoi4cm.ui import recovery as recovery_ui
+from hoi4cm.ui.lifecycle import ApplicationLifecycle
+
+
+@pytest.fixture(autouse=True)
+def immediate_recovery_worker(monkeypatch):
+    def submit(_owner, work, on_done, *, on_error, **_kwargs):
+        try:
+            result = work()
+        except Exception as error:
+            on_error(error)
+        else:
+            on_done(result)
+
+    monkeypatch.setattr(recovery_ui, "run_bg", submit)
+    monkeypatch.setattr(
+        recovery_ui, "workspace_autosave_path", lambda: m.workspace_autosave_path()
+    )
+    monkeypatch.setattr(
+        recovery_ui, "sibling_autosave_path", lambda path: m.sibling_autosave_path(path)
+    )
 
 
 class _Var:
     def __init__(self, v=""):
         self._v = v
+        self.configured = {}
+
+    def config(self, **kwargs):
+        self.configured.update(kwargs)
 
     def get(self, *_args):
         return self._v
 
     def set(self, v):
         self._v = v
+
+    def delete(self, *_args):
+        self._v = ""
+
+    def insert(self, _index, value):
+        self._v = value
 
 
 class _ManualTimer:
@@ -113,6 +144,8 @@ def _fake_app(**overrides):
     fake._update_statusbar = lambda: None
     fake._capture_workspace = lambda: None
     fake.workspace = EditorWorkspace()
+    fake._lifecycle = ApplicationLifecycle(None)
+    fake._recovery = recovery_ui.RecoveryController(fake)
     fake._hint = lambda msg: setattr(fake, "_hint_msg", msg)
     for k, v in overrides.items():
         setattr(fake, k, v)
@@ -281,7 +314,9 @@ def test_autosave_tick_writes_when_dirty(monkeypatch, tmp_path):
     app = _fake_app()
     app.focuses.add(Focus(id=7, x=0, y=0))
     writes = []
-    monkeypatch.setattr(aw, "write_project_text", lambda p, ws: writes.append(p))
+    monkeypatch.setattr(
+        aw, "write_recovery_bytes", lambda p, ws, **_kwargs: writes.append(p)
+    )
     monkeypatch.setattr(
         m, "workspace_autosave_path", lambda: str(tmp_path / "autosave.json")
     )
@@ -296,7 +331,9 @@ def test_autosave_tick_writes_when_dirty(monkeypatch, tmp_path):
 def test_autosave_tick_no_write_when_clean(monkeypatch, tmp_path):
     app = _fake_app()
     writes = []
-    monkeypatch.setattr(aw, "write_project_text", lambda p, ws: writes.append(p))
+    monkeypatch.setattr(
+        aw, "write_recovery_bytes", lambda p, ws, **_kwargs: writes.append(p)
+    )
     monkeypatch.setattr(
         m, "workspace_autosave_path", lambda: str(tmp_path / "autosave.json")
     )
@@ -310,7 +347,9 @@ def test_autosave_tick_writes_sibling_when_last_path(monkeypatch, tmp_path):
     app.focuses.add(Focus(id=8, x=0, y=0))
     app._last_project_path = str(tmp_path / "project.json")
     writes = []
-    monkeypatch.setattr(aw, "write_project_text", lambda p, ws: writes.append(p))
+    monkeypatch.setattr(
+        aw, "write_recovery_bytes", lambda p, ws, **_kwargs: writes.append(p)
+    )
     monkeypatch.setattr(
         m, "workspace_autosave_path", lambda: str(tmp_path / "autosave.json")
     )
@@ -389,13 +428,13 @@ def test_autosave_timer_persists_sidebar_cost_and_description_edits(
     monkeypatch.setattr(m, "workspace_autosave_path", lambda: str(primary))
     monkeypatch.setattr(m, "sibling_autosave_path", lambda _path: str(sibling))
     writes = []
-    write = aw.write_project_text
+    write = aw.write_recovery_bytes
 
-    def record_write(path, text):
+    def record_write(path, text, **kwargs):
         writes.append(path)
-        write(path, text)
+        write(path, text, **kwargs)
 
-    monkeypatch.setattr(aw, "write_project_text", record_write)
+    monkeypatch.setattr(aw, "write_recovery_bytes", record_write)
 
     app._schedule_autosave()
     timer.tick()
@@ -455,6 +494,131 @@ def test_autosave_timer_persists_sidebar_cost_and_description_edits(
     assert len(writes) == 6
 
 
+def _sidebar_read_app(focus):
+    app = type("Fake", (), {})()
+    for name in (
+        "_autosave",
+        "_read_sidebar_values",
+        "_coerce_numeric",
+        "_set_field_error",
+        "_read_offsets_from_form",
+    ):
+        setattr(app, name, getattr(m.App, name).__get__(app))
+    app.selected = focus
+    app.focuses = FocusDocument([focus])
+    app._push_undo = Mock()
+    app._offset_entries = []
+    app._log_error = lambda _message: None
+    app._fv_name = _Var(focus.name)
+    app._fv_icon = _Var(focus.icon)
+    app._fv_gfx = _Var(focus.gfx)
+    app._fv_cost = _Var(str(focus.cost))
+    app._fv_ai_raw = _Var("base = 1")
+    app._fv_x = _Var(str(focus.x))
+    app._fv_y = _Var(str(focus.y))
+    app._fv_loc_name = _Var(focus.loc_name)
+    app._fv_desc = _Var(focus.desc)
+    app._fv_search = _Var(focus.search_filters)
+    app._fv_avail = _Var(focus.available_cond)
+    app._fv_bypass = _Var(focus.bypass_cond)
+    app._fv_cancel2 = _Var(focus.cancel_cond)
+    app._fv_cancel = _Var(focus.cancel_if_invalid)
+    app._fv_continue = _Var(focus.continue_if_invalid)
+    app._fv_cap = _Var(focus.available_if_capitulated)
+    app._fv_cost_entry = _Var()
+    app._fv_x_entry = _Var()
+    app._fv_y_entry = _Var()
+    return app
+
+
+@pytest.mark.parametrize("raw", ["inf", "-inf", "1e999", "-1e999", "nan", "invalid"])
+def test_invalid_cost_keeps_unrelated_sidebar_edits(raw):
+    focus = Focus(id=1, x=0, y=0)
+    focus.name = "focus_one"
+    focus.cost = 7.5
+    app = _sidebar_read_app(focus)
+    app._fv_cost.set(raw)
+    app._fv_desc.set("edited description")
+
+    app._autosave()
+
+    assert focus.cost == 7.5
+    assert focus.desc == "edited description"
+    app._push_undo.assert_called_once_with("edit focus", touched_ids=(focus.id,))
+    assert app._fv_cost_entry.configured["highlightbackground"] == m.RED
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "base = not_a_number",
+        "base = .",
+        "base = 1.2.3",
+        "base = nan",
+        "base = inf",
+        "base = -1e999",
+        "base = " + "9" * 400,
+        "base = { factor = 3 }",
+        "base = 2\nbase = 3",
+    ],
+)
+def test_invalid_ai_input_marks_field_and_corrected_input_clears_it(raw):
+    focus = Focus(id=1, x=0, y=0)
+    focus.name = "focus_one"
+    app = _sidebar_read_app(focus)
+    app._fv_ai_raw.set(raw)
+    values = app._read_sidebar_values()
+    assert values.ai_will_do == 1
+    assert app._fv_ai_raw.configured["highlightbackground"] == m.RED
+
+    app._fv_ai_raw.set("base = -2e1")
+    values = app._read_sidebar_values()
+    assert values.ai_will_do == -20
+    assert app._fv_ai_raw.configured["highlightbackground"] == m.BORDER_G
+
+
+def test_selection_recomputes_sidebar_validation_borders():
+    invalid = Focus(id=1)
+    invalid.ai_will_do_raw = "base = nope"
+    valid = Focus(id=2, x=1)
+    app = _sidebar_read_app(invalid)
+    app.focuses.add(valid)
+    app._extra_trees = []
+    for name in ("_select", "_populate"):
+        setattr(app, name, getattr(m.App, name).__get__(app))
+    for name in (
+        "_redraw",
+        "_show_form",
+        "_update_focus_list_selection",
+        "_update_statusbar",
+        "_refresh_offsets",
+        "_refresh_prereqs",
+        "_refresh_mutex",
+        "_refresh_effects",
+        "_refresh_code_tab",
+    ):
+        setattr(app, name, Mock())
+    app._populate(invalid)
+    app._read_sidebar_values()
+    assert app._fv_ai_raw.configured["highlightbackground"] == m.RED
+    for variable in (app._fv_cost, app._fv_x, app._fv_y):
+        variable.set("invalid")
+
+    app._select(valid)
+
+    for entry in (
+        app._fv_ai_raw,
+        app._fv_cost_entry,
+        app._fv_x_entry,
+        app._fv_y_entry,
+    ):
+        assert entry.configured["highlightbackground"] == m.BORDER_G
+    app._select(invalid)
+    assert app._fv_ai_raw.get() == "base = nope"
+    assert app._fv_ai_raw.configured["highlightbackground"] == m.RED
+    assert app._fv_cost_entry.configured["highlightbackground"] == m.BORDER_G
+
+
 def populate_sidebar(app, focus):
     values = {
         "_fv_name": focus.name,
@@ -483,8 +647,8 @@ def test_autosave_tick_swallows_write_error(monkeypatch, tmp_path, errors):
     app.focuses.add(Focus(id=9, x=0, y=0))
     monkeypatch.setattr(
         aw,
-        "write_project_text",
-        lambda p, ws: (_ for _ in ()).throw(OSError("disk full")),
+        "write_recovery_bytes",
+        lambda p, ws, **_kwargs: (_ for _ in ()).throw(OSError("disk full")),
     )
     monkeypatch.setattr(
         m, "workspace_autosave_path", lambda: str(tmp_path / "autosave.json")
@@ -505,12 +669,12 @@ def test_autosave_tick_records_one_entry_per_failure_streak(
     app.focuses.add(app.focuses.new_focus(0, 0))
     outcomes = [OSError("disk full"), OSError("disk full"), None, OSError("again")]
 
-    def write(_path, _workspace):
+    def write(_path, _workspace, **_kwargs):
         outcome = outcomes.pop(0)
         if outcome is not None:
             raise outcome
 
-    monkeypatch.setattr(aw, "write_project_text", write)
+    monkeypatch.setattr(aw, "write_recovery_bytes", write)
     monkeypatch.setattr(
         m, "workspace_autosave_path", lambda: str(tmp_path / "autosave.json")
     )
@@ -534,12 +698,12 @@ def test_autosave_tick_sibling_failure_records_path_once(monkeypatch, tmp_path, 
     app._last_project_path = str(project)
     calls = []
 
-    def write(path, _text):
+    def write(path, _text, **_kwargs):
         calls.append(path)
         if path == str(sibling):
             raise OSError("sibling disk full")
 
-    monkeypatch.setattr(aw, "write_project_text", write)
+    monkeypatch.setattr(aw, "write_recovery_bytes", write)
     monkeypatch.setattr(
         m, "workspace_autosave_path", lambda: str(tmp_path / "workspace.json")
     )
@@ -565,11 +729,11 @@ def test_autosave_tick_sibling_failure_streak_resets_after_success(
     app._last_project_path = str(tmp_path / "project.json")
     fail = True
 
-    def write(path, _text):
+    def write(path, _text, **_kwargs):
         if fail and path == sibling:
             raise OSError("sibling disk full")
 
-    monkeypatch.setattr(aw, "write_project_text", write)
+    monkeypatch.setattr(aw, "write_recovery_bytes", write)
     monkeypatch.setattr(
         m, "workspace_autosave_path", lambda: str(tmp_path / "workspace.json")
     )
@@ -598,11 +762,11 @@ def test_clean_tick_ends_the_sibling_autosave_failure_streak(
     sibling = str(tmp_path / "project.autosave.json")
     app._last_project_path = str(tmp_path / "project.json")
 
-    def write(path, _text):
+    def write(path, _text, **_kwargs):
         if path == sibling:
             raise OSError("sibling disk full")
 
-    monkeypatch.setattr(aw, "write_project_text", write)
+    monkeypatch.setattr(aw, "write_recovery_bytes", write)
     monkeypatch.setattr(
         m, "workspace_autosave_path", lambda: str(tmp_path / "workspace.json")
     )
@@ -650,8 +814,8 @@ def test_clean_tick_ends_the_autosave_failure_streak(monkeypatch, tmp_path, erro
     app.focuses.add(app.focuses.new_focus(0, 0))
     monkeypatch.setattr(
         aw,
-        "write_project_text",
-        lambda p, ws: (_ for _ in ()).throw(OSError("disk full")),
+        "write_recovery_bytes",
+        lambda p, ws, **_kwargs: (_ for _ in ()).throw(OSError("disk full")),
     )
     monkeypatch.setattr(
         m, "workspace_autosave_path", lambda: str(tmp_path / "autosave.json")

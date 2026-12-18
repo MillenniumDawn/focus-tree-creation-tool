@@ -170,6 +170,21 @@ def test_move_shifts_raw_and_relative_export_coords():
     assert (root._raw_gx, root._raw_gy) == (0, 0)
 
 
+def test_move_handles_partial_imported_coordinates():
+    focus = _focus(1, x=1, y=2)
+    focus._raw_gx, focus._raw_gy = 3, None
+    focus._rel_dy = 4
+    focus._build_gx, focus._build_gy = None, 5
+    document = FocusDocument((focus,))
+
+    assert document.move(1, 4, 1)
+    assert (focus._raw_gx, focus._raw_gy) == (6, None)
+    assert not hasattr(focus, "_rel_dx")
+    assert focus._rel_dy == 3
+    assert (focus._build_gx, focus._build_gy) == (None, 4)
+    _assert_indexes(document)
+
+
 def test_move_leaves_focuses_without_raw_coords_untouched():
     document = FocusDocument((_focus(1, x=0, y=0),))
 

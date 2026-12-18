@@ -107,8 +107,7 @@ def test_canvas_opens_only_after_click_release(moved):
     app = AppFake()
     app._drag = {"id": 1, "moved": moved}
     app._focus_actions = Mock()
-    redraw = Mock()
-    app.__dict__["_redraw"] = redraw
+    redraw = app.mock("_redraw")
     app._foc_rl(1)
     assert app._drag == {}
     if moved:
@@ -242,17 +241,18 @@ def test_extra_tree_child_registry_is_included_in_undo_and_redo():
         "_refresh_loaded_trees_panel",
         "_refresh_tree_meta_panel",
         "_invalidate_tree_badges",
+        "_delete_focus_bundle",
         "_hide_form",
         "_hint",
     ):
         setattr(app, name, Mock())
-    app.cv.delete = Mock()
     actions.invoke("add_child")
     child = app.selected
     assert len(app._undo_stack) == 1
     assert app._extra_trees[1]["focus_ids"] == {parent.id, child.id}
     assert app.focuses.tree_membership[2] == {parent.id, child.id}
     app._undo()
+    app._delete_focus_bundle.assert_called_with(child.id)
     assert child.id not in app.focuses
     assert app._extra_trees[1]["focus_ids"] == {parent.id}
     app._redo()

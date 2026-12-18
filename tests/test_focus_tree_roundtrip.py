@@ -12,6 +12,8 @@ import pytest
 from focus_tree_helpers import focus_summary as _summary
 from focus_tree_helpers import raw_block_renderer
 from test_focus_tree_parse import (
+    AI_RAW_BODY,
+    AI_RAW_TREE,
     COMMENT_NO_WRAPPER,
     COMMENT_TREE,
     NO_WRAPPER,
@@ -48,8 +50,9 @@ def _info(parsed, tree_type):
     }
 
 
-def _load_and_export_default(src, tree_type, path="/tmp/x.txt"):
-    parsed = parse_focus_tree(src, path)
+def _load_and_export_default(src, tree_type="shared"):
+    """parse -> build -> export with the production default renderer."""
+    parsed = parse_focus_tree(src, "/tmp/issue-358.txt")
     focuses = build_focuses(parsed, tree_idx=1)
     lookup = {f.id: f for f in focuses}
     text = export_focus_tree(focuses, _info(parsed, tree_type), focus_lookup=lookup)
@@ -826,3 +829,259 @@ def test_fixture_structural_fields_survive(fname, tree_type):
     f1, t1 = _load_and_export_fixture(fname, tree_type)
     f2, _t2 = _load_and_export(t1, tree_type)
     assert _summary(f1) == _summary(f2)
+
+
+_WS_REWARD_TREE = """\
+focus_tree = {
+	id = TST_ws_tree
+	focus = {
+		id = TST_ws
+		x = 0
+		y = 0
+		completion_reward = {
+		}
+	}
+	focus = {
+		id = TST_absent
+		x = 1
+		y = 0
+	}
+	focus = {
+		id = TST_real
+		x = 2
+		y = 0
+		completion_reward = {
+			add_political_power = 50
+			foo_bar = 3
+		}
+	}
+}
+"""
+
+
+def test_empty_completion_reward_export_is_idempotent_issue_358():
+    """Absent and whitespace-only rewards keep no blank line on export."""
+    _f1, t1 = _load_and_export_default(_WS_REWARD_TREE)
+    assert "completion_reward = {\n\n" not in t1
+    _f2, t2 = _load_and_export_default(t1)
+    assert t2 == t1
+    assert "completion_reward = {\n\n" not in t2
+
+
+def test_nonempty_reward_survives_empty_effect_skip_issue_358():
+    """The empty-rendered-effect skip keeps real and unknown effects."""
+    focus1, t1 = _load_and_export_default(_WS_REWARD_TREE)
+    focus2, t2 = _load_and_export_default(t1)
+    assert t2 == t1
+    assert "\t\t\tadd_political_power = 50" in t1
+    assert "\t\t\tfoo_bar = 3" in t1
+    assert _summary(focus1) == _summary(focus2)
+
+
+def test_supplied_raw_block_keeps_comments_and_quoted_hash_issue_358():
+    """An explicitly supplied _raw_block keeps its comments through export."""
+    focus = Focus(id=9, x=0, y=0)
+    focus.name = "TST_raw"
+    focus.effects = [
+        {
+            "type": "_raw_block",
+            "fields": {
+                "raw": (
+                    "# keep this comment\n"
+                    'custom_effect_tooltip = "reward } # inside"\n'
+                    "foo_bar = 3"
+                )
+            },
+        }
+    ]
+    info = _extra_tree_info()
+    text = export_focus_tree([focus], info, focus_lookup={focus.id: focus})
+    assert "# keep this comment" in text
+    assert 'custom_effect_tooltip = "reward } # inside"' in text
+    assert "foo_bar = 3" in text
+
+
+@pytest.mark.parametrize("quoted", [False, True])
+@pytest.mark.parametrize("tree_type", ["main", "joint"])
+def test_quoted_focus_id_preserves_raw_blocks_on_round_trip(quoted, tree_type):
+    focus_id = '"quoted_focus"' if quoted else "quoted_focus"
+    source = f"""focus_tree = {{
+        id = test
+        focus = {{
+            id = {focus_id}
+            x = 0
+            y = 0
+            cost = 1
+            available = {{ # condition comment
+                has_country_flag = ready
+            }}
+            offset = {{ x = 1 y = 2 trigger = {{ # offset comment
+                always = yes
+            }} }}
+            joint_trigger = {{ # joint comment
+                always = yes
+            }}
+            completion_reward = {{ # reward comment
+                add_political_power = 42
+            }}
+        }}
+    }}"""
+
+    def roundtrip(text):
+        parsed = parse_focus_tree(text, "/tmp/quoted-id.txt")
+        focuses = build_focuses(parsed, tree_idx=1)
+        lookup = {focus.id: focus for focus in focuses}
+        exporter = export_main_tree if tree_type == "main" else export_focus_tree
+        return focuses, exporter(focuses, _info(parsed, tree_type), focus_lookup=lookup)
+
+    focuses, first = roundtrip(source)
+    assert focuses[0].name == "quoted_focus"
+    for marker in ("# condition comment", "# offset comment", "# reward comment"):
+        assert marker in first
+    if tree_type == "joint":
+        assert "# joint comment" in first
+    assert "add_political_power = 42" in first
+    _, second = roundtrip(first)
+    assert first == second
+
+
+@pytest.mark.parametrize(
+    "decoy",
+    [
+        "prerequisite = { id = decoy }",
+        'text = "id = decoy"',
+        'text = "hello\nid = decoy\nworld"',
+    ],
+)
+def test_raw_blocks_use_top_level_focus_id(decoy):
+    source = f"""focus_tree = {{
+        id = test
+        focus = {{
+            {decoy}
+            id = "real"
+            x = 0 y = 0 cost = 1
+            completion_reward = {{ # preserved reward
+                add_political_power = 42
+            }}
+        }}
+    }}"""
+    focuses, exported = _load_and_export_default(source)
+    assert focuses[0].name == "real"
+    assert "# preserved reward" in exported
+    assert "add_political_power = 42" in exported
+
+
+def test_raw_blocks_preserved_with_quoted_id_key():
+    source = """focus_tree = {
+        id = tree
+        focus = {
+            "id" = "real"
+            x = 0 y = 0 cost = 1
+            completion_reward = { # preserved reward
+                add_political_power = 42
+            }
+        }
+    }"""
+    focuses, exported = _load_and_export_default(source)
+    assert focuses[0].name == "real"
+    assert "# preserved reward" in exported
+    assert "add_political_power = 42" in exported
+
+
+_REF_TREE = """focus_tree = {
+    id = tree
+    country = { factor = 0 }
+    shared_focus = "QUOTED_shared"
+    shared_focus = BARE_shared
+    shared_focus = BARE_shared
+    shared_focus=COMPACT_shared}
+    joint_focus="QUOTED_joint"
+    joint_focus = BARE_joint
+    # shared_focus = COMMENTED_shared
+    note = "shared_focus = INSIDE_STRING joint_focus = INSIDE_STRING"
+    focus = {
+        id = real
+        x = 0 y = 0 cost = 1
+    }
+    shared_focus = {
+        id = block_shared
+        x = 1 y = 1 cost = 1
+    }
+    shared_focus = LAST_shared
+}"""
+
+
+def test_scalar_refs_use_script_token_boundaries():
+    """Issue #436: quoted, compact, repeated, and block forms of the keys."""
+    parsed = parse_focus_tree(_REF_TREE, "/tmp/x.txt")
+    assert parsed.shared_refs == [
+        "QUOTED_shared",
+        "BARE_shared",
+        "BARE_shared",
+        "COMPACT_shared",
+        "LAST_shared",
+    ]
+    assert parsed.joint_refs == ["QUOTED_joint", "BARE_joint"]
+
+
+def test_scalar_refs_round_trip_through_export():
+    _focuses, exported = _load_and_export_default(_REF_TREE)
+    lines = [line.strip() for line in exported.splitlines()]
+    assert [x for x in lines if x.startswith("shared_focus = ") and "{" not in x] == [
+        "shared_focus = QUOTED_shared",
+        "shared_focus = BARE_shared",
+        "shared_focus = BARE_shared",
+        "shared_focus = COMPACT_shared",
+        "shared_focus = LAST_shared",
+    ]
+    assert [x for x in lines if x.startswith("joint_focus = ")] == [
+        "joint_focus = QUOTED_joint",
+        "joint_focus = BARE_joint",
+    ]
+    assert "COMMENTED_shared" not in exported
+    assert "INSIDE_STRING" not in exported
+
+
+def _exported_ai_block(text):
+    """Return ``(lines between the braces, the block's own indent)``."""
+    lines = text.splitlines()
+    start = next(i for i, ln in enumerate(lines) if ln.strip() == "ai_will_do = {")
+    indent = lines[start][: len(lines[start]) - len(lines[start].lstrip())]
+    end = lines.index(f"{indent}}}", start)
+    return lines[start + 1 : end], indent
+
+
+def test_ai_will_do_comparisons_comments_and_nesting_round_trip_issue_490():
+    focuses, t1 = _load_and_export_default(AI_RAW_TREE)
+    assert focuses[0].ai_will_do == 10
+    assert focuses[0].ai_will_do_raw == AI_RAW_BODY
+
+    body, indent = _exported_ai_block(t1)
+    assert body == [f"{indent}\t{line}" for line in AI_RAW_BODY.splitlines()]
+    assert "factor = 99" not in t1
+
+    _f2, t2 = _load_and_export_default(t1)
+    assert t2 == t1
+
+
+def test_ai_will_do_space_indented_source_keeps_relative_nesting_issue_490():
+    spaced = AI_RAW_TREE.replace("\t", "    ")
+    focuses, text = _load_and_export_default(spaced)
+    assert focuses[0].ai_will_do == 10
+
+    body, indent = _exported_ai_block(text)
+    assert body == [
+        f"{indent}\t{line}" for line in AI_RAW_BODY.replace("\t", "    ").splitlines()
+    ]
+
+
+def test_ai_will_do_one_line_block_keeps_its_content_issue_490():
+    src = (
+        "focus_tree = {\n\tid = t\n"
+        "\tfocus = {\n\t\tid = TST_one\n\t\tx = 0\n\t\ty = 0\n"
+        "\t\tai_will_do = { factor = 3 check_variable = { rate >= 2 } }\n"
+        "\t}\n}\n"
+    )
+    focuses, text = _load_and_export_default(src)
+    assert focuses[0].ai_will_do == 3
+    assert "factor = 3 check_variable = { rate >= 2 }" in text

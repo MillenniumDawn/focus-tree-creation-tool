@@ -12,15 +12,21 @@ on:
 permissions:
   contents: read
 
+# A new push to a PR cancels its outdated run. Pushes to main and tags never
+# cancel: pre-release.yml waits on each main push run.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        # v6.3.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        # v7.1.0
         with:
           python-version: "3.14"
       - name: Install dev dependencies
@@ -45,11 +51,11 @@ jobs:
       # Pillow pin.
       HOI4CM_REQUIRE_PINNED_PILLOW: "1"
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        # v6.3.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install dev dependencies
@@ -91,11 +97,11 @@ jobs:
   windows-permissions:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        # v6.3.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        # v7.1.0
         with:
           python-version: "3.14"
       - name: Install dev dependencies
@@ -108,11 +114,11 @@ jobs:
   macos-tk:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        # v6.3.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        # v7.1.0
         with:
           python-version: "3.14"
       - name: Install dev dependencies
@@ -120,10 +126,39 @@ jobs:
       - name: Tk smoke (native macOS)
         run: pytest -m tk
 
+  # Picks the build platforms. Tags build all three. A PR always builds Linux,
+  # and adds Windows and macOS only when it changes packaging inputs.
+  build-targets:
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    outputs:
+      include: ${{ steps.targets.outputs.include }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A PR's HEAD is the merge commit, so HEAD^1 is its base.
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Choose platforms
+        id: targets
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          linux='{"os":"ubuntu-latest","artifact_name":"HOI4ContentMaker-linux"}'
+          others='{"os":"windows-latest","artifact_name":"HOI4ContentMaker.exe"},{"os":"macos-latest","artifact_name":"HOI4ContentMaker-mac"}'
+          include="[$others,$linux]"
+          if [ "$EVENT" = pull_request ]; then
+            changed="$(git diff --name-only HEAD^1 HEAD)"
+            if ! grep -qE '^(build/|pyproject\.toml$|dev-requirements\.txt$|\.github/workflows/ci\.yml$)' <<< "$changed"; then
+              include="[$linux]"
+            fi
+          fi
+          echo "include=$include" >> "$GITHUB_OUTPUT"
+
   # Runs on PRs and v* tags, not on pushes to main (pre-release.yml builds and
   # smoke-tests those), so a PyInstaller break shows up in the PR that caused it.
   build:
-    needs: [lint, test, windows-permissions, macos-tk]
+    needs: [lint, test, windows-permissions, macos-tk, build-targets]
     if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: read
@@ -131,21 +166,15 @@ jobs:
       # One platform breaking shouldn't hide whether the other two are fine.
       fail-fast: false
       matrix:
-        include:
-          - os: windows-latest
-            artifact_name: HOI4ContentMaker.exe
-          - os: macos-latest
-            artifact_name: HOI4ContentMaker-mac
-          - os: ubuntu-latest
-            artifact_name: HOI4ContentMaker-linux
+        include: ${{ fromJSON(needs.build-targets.outputs.include) }}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        # v6.3.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        # v7.1.0
         with:
           python-version: "3.14"
 
@@ -187,8 +216,8 @@ jobs:
           subprocess.run(command, check=True, timeout=60)"
 
       - name: Upload artifact
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
-        # v5.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        # v7.0.2
         with:
           name: ${{ matrix.artifact_name }}
           path: ${{ matrix.artifact_name }}
@@ -204,13 +233,13 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Download all artifacts
-        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
-        # v6.0.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        # v8.0.2
         with:
           path: artifacts
           merge-multiple: true

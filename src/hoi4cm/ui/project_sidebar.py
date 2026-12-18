@@ -791,6 +791,9 @@ class ProjectSidebar:
             return
         self._selected_id = focus_id
         if focus is None:
+            selected = self.tree.selection()
+            if selected and selected[0].startswith("focus:"):
+                self.tree.selection_set(())
             return
         key = f"focus:{focus.id}"
         if self.tree.exists(key) and self.tree.selection() != (key,):

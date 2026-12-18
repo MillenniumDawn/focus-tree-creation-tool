@@ -175,6 +175,95 @@ def test_successful_incremental_retry_can_be_cached_after_failed_scan(graphics_t
     assert maps.sprites["GFX_focus_declared"].endswith("declared.dds")
 
 
+class _FailingStatEntry:
+    """DirEntry stand-in whose stat() fails; DirEntry attributes are read-only."""
+
+    def __init__(self, entry):
+        self._entry = entry
+
+    def stat(self, *, follow_symlinks=True):
+        raise PermissionError("injected entry stat failure")
+
+    def __getattr__(self, name):
+        return getattr(self._entry, name)
+
+
+def _inject_scandir_failure(monkeypatch, *, directory, fail_stat_of=None):
+    """Fail the first listing of *directory* (or the first stat of one entry)."""
+    real_scandir = os.scandir
+    failed = []
+
+    def flaky_scandir(path):
+        if os.fspath(path) != str(directory) or failed:
+            return real_scandir(path)
+        if fail_stat_of is None:
+            failed.append(path)
+            raise PermissionError("injected listing failure")
+        failed.append(path)
+        return iter(
+            [
+                _FailingStatEntry(entry) if entry.name == fail_stat_of else entry
+                for entry in real_scandir(path)
+            ]
+        )
+
+    monkeypatch.setattr(graphics_catalog_module.os, "scandir", flaky_scandir)
+    return failed
+
+
+@pytest.mark.parametrize("failure", ["listing", "entry_stat"])
+def test_transient_scan_failure_is_not_persisted_and_recovers(
+    graphics_tree, monkeypatch, failure
+):
+    ideas = graphics_tree / "gfx" / "interface" / "ideas"
+    failed = _inject_scandir_failure(
+        monkeypatch,
+        directory=ideas,
+        fail_stat_of="disk_idea.png" if failure == "entry_stat" else None,
+    )
+
+    first = GraphicsCatalog()
+    partial = first.refresh(str(graphics_tree), _config(), read_text=read_file)
+    assert failed
+    assert first._snapshot.incomplete
+    assert not any(
+        path.endswith("disk_idea.png") for path in partial.idea_sprites.values()
+    )
+    assert any(path.endswith("disk_focus.dds") for path in partial.sprites.values())
+    assert partial.sprites["GFX_focus_declared"].endswith("declared.dds")
+
+    # Nothing changed on disk, yet the partial scan must not validate.
+    recovered = GraphicsCatalog()
+    full = recovered.refresh(str(graphics_tree), _config(), read_text=read_file)
+    assert recovered.last_metrics.cache_status == "miss"
+    assert not recovered._snapshot.incomplete
+    assert any(path.endswith("disk_idea.png") for path in full.idea_sprites.values())
+
+    warm = GraphicsCatalog()
+    warm_maps = warm.refresh(str(graphics_tree), _config(), read_text=read_file)
+    assert warm.last_metrics.cache_status == "hit"
+    assert warm.last_metrics.directory_listings == 0
+    assert warm_maps == full
+
+
+def test_incomplete_scan_stays_unpersisted_after_incremental_write(
+    graphics_tree, monkeypatch
+):
+    ideas = graphics_tree / "gfx" / "interface" / "ideas"
+    _inject_scandir_failure(monkeypatch, directory=ideas)
+    catalog = GraphicsCatalog()
+    catalog.refresh(str(graphics_tree), _config(), read_text=read_file)
+
+    extra = graphics_tree / "gfx" / "interface" / "goals" / "extra.dds"
+    extra.write_bytes(b"extra")
+    assert catalog.note_written(str(extra), read_text=read_file) is not None
+    catalog.flush_cache()
+
+    fresh = GraphicsCatalog()
+    fresh.refresh(str(graphics_tree), _config(), read_text=read_file)
+    assert fresh.last_metrics.cache_status == "miss"
+
+
 @pytest.mark.parametrize(
     ("stale_kind", "expected_metrics", "expected_calls"),
     [
@@ -574,6 +663,47 @@ def test_note_written_adds_image_without_rescanning(graphics_tree, monkeypatch):
     ]
 
 
+@pytest.mark.parametrize("external", [False, True])
+def test_image_overwrite_keeps_query_index_and_refreshes_stamp(
+    graphics_tree, tmp_path_factory, monkeypatch, external
+):
+    folder = (
+        tmp_path_factory.mktemp("external")
+        if external
+        else graphics_tree / "gfx" / "interface" / "goals"
+    )
+    folder.mkdir(parents=True, exist_ok=True)
+    image = folder / "overwrite.dds"
+    image.write_bytes(b"first")
+    config = _config(custom_gfx_dirs=(str(folder),) if external else ())
+    catalog = GraphicsCatalog()
+    catalog.refresh(str(graphics_tree), config, read_text=read_file)
+    old_keys = catalog._image_query_keys
+    old_refs = catalog._image_query_refs
+    old_asset = catalog.query(under=str(folder), search="overwrite.dds")[0]
+    monkeypatch.setattr(
+        catalog,
+        "_rebuild_image_query_index",
+        lambda: pytest.fail("same-path overwrite must not rebuild the path index"),
+    )
+
+    image.write_bytes(b"new contents with a different size")
+    delta = catalog.note_written(str(image), read_text=read_file)
+
+    assert delta is not None
+    assert (
+        str(image) in delta.sprites.values()
+        or str(image) in delta.idea_sprites.values()
+    )
+    assert catalog._image_query_keys is old_keys
+    assert catalog._image_query_refs is old_refs
+    asset = catalog.query(under=str(folder), search="OVERWRITE.DDS")[0]
+    assert catalog.path_for(asset) == str(image)
+    assert asset.stamp != old_asset.stamp
+    assert asset.generation == old_asset.generation + 1
+    assert catalog._cache_dirty
+
+
 def test_note_written_reparses_only_changed_gfx_file(graphics_tree, monkeypatch):
     catalog = GraphicsCatalog()
     catalog.refresh(str(graphics_tree), _config(), read_text=read_file)
@@ -734,6 +864,64 @@ def test_deleting_first_same_stem_image_reclaims_the_name(graphics_tree):
     applied.apply(catalog.note_deleted(str(top)))
     assert applied.sprites["GFX_focus_dup"] == str(sibling)
     _assert_incremental_matches_refresh(graphics_tree, config, applied)
+
+
+@pytest.mark.parametrize(
+    ("name", "disk_image", "home_texture", "away_texture", "home_map"),
+    [
+        (
+            "GFX_focus_shifted",
+            "gfx/interface/goals/shifted.dds",
+            "gfx/interface/goals/declared_shifted.dds",
+            "gfx/interface/ideas/declared_shifted.png",
+            "sprites",
+        ),
+        (
+            "GFX_idea_shifted",
+            "gfx/interface/ideas/shifted.png",
+            "gfx/interface/ideas/declared_shifted.png",
+            "gfx/interface/goals/declared_shifted.dds",
+            "idea_sprites",
+        ),
+    ],
+)
+def test_declaration_switching_families_restores_shadowed_disk_claim(
+    graphics_tree, name, disk_image, home_texture, away_texture, home_map
+):
+    config = _config()
+    disk_path = graphics_tree / disk_image
+    disk_path.write_bytes(b"disk")
+    gfx = graphics_tree / "interface" / "shifted.gfx"
+    gfx.write_text(
+        f'spriteType = {{ name = "{name}" texturefile = "{home_texture}" }}\n'
+    )
+    catalog = GraphicsCatalog()
+    maps = catalog.refresh(str(graphics_tree), config, read_text=read_file)
+    applied = _AppliedMaps(maps.sprites, maps.idea_sprites, maps.decision_sprites)
+    # the declaration shadows the disk claim
+    assert getattr(applied, home_map)[name] == str(graphics_tree / home_texture)
+
+    # leaving the family surfaces the disk claim; coming back shadows it again
+    for texture, expected_home in (
+        (away_texture, str(disk_path)),
+        (home_texture, str(graphics_tree / home_texture)),
+    ):
+        gfx.write_text(
+            f'spriteType = {{ name = "{name}" texturefile = "{texture}" }}\n'
+        )
+        delta = catalog.note_written(str(gfx), read_text=read_file)
+        assert delta is not None
+        applied.apply(delta)
+        assert getattr(applied, home_map)[name] == expected_home
+        _assert_incremental_matches_refresh(graphics_tree, config, applied)
+        if texture == away_texture:
+            # the restored claim is an upsert, not a drop
+            removed = {
+                "sprites": delta.removed_sprites,
+                "idea_sprites": delta.removed_idea_sprites,
+            }[home_map]
+            assert name not in removed
+            assert getattr(delta, home_map)[name] == str(disk_path)
 
 
 def test_snapshot_store_is_deferred_until_flush(graphics_tree):
@@ -917,6 +1105,17 @@ def test_incremental_fuzz_matches_full_refresh(graphics_tree, tmp_path):
         assert applied.sprites == maps.sprites
         assert applied.idea_sprites == maps.idea_sprites
         assert applied.decision_sprites == maps.decision_sprites
+        for under in (None, str(graphics_tree), *(str(root) for root in roots)):
+            for search in ("", "IMG_", "disk"):
+                expected = fresh.query(under=under, search=search)
+                actual = catalog.query(under=under, search=search)
+                assert [
+                    (asset.source_id, asset.relative_path, asset.stamp)
+                    for asset in actual
+                ] == [
+                    (asset.source_id, asset.relative_path, asset.stamp)
+                    for asset in expected
+                ]
 
     for _ in range(120):
         roll = rng.random()
@@ -963,3 +1162,64 @@ def test_incremental_fuzz_matches_full_refresh(graphics_tree, tmp_path):
                 stream.write(text)
             applied.apply(catalog.note_written(path, read_text=read_file))
         check()
+
+
+@pytest.mark.parametrize("incremental", [False, True])
+@pytest.mark.parametrize("line_ending", ["\n", "\r\n", "\r"])
+def test_gfx_declarations_ignore_comments_and_quoted_syntax(
+    graphics_tree, incremental, line_ending
+):
+    gfx_file = graphics_tree / "interface" / "assets.gfx"
+    catalog = GraphicsCatalog()
+    if incremental:
+        catalog.refresh(str(graphics_tree), _config(), read_text=read_file)
+    text = """spriteTypes = {
+    # spriteType = { name = "GFX_focus_fake" texturefile = "gfx/fake.dds" }
+    spriteType = {
+        # name = "GFX_focus_wrong" }
+        # texturefile = "gfx/interface/goals/wrong.dds" {
+        note = "} spriteType = { name = fake"
+        name = "GFX_focus_live"
+        texturefile = "gfx\\interface\\goals\\live.dds"
+    }
+    # spriteType = { name = "GFX_focus_live" texturefile = "goals/disabled.dds" }
+    spriteType = { name = "GFX_focus_path"
+        texturefile = "gfx\\interface\\goals\\path.dds" }
+    spriteType = { name = "GFX_focus_next"
+        texturefile = "gfx/interface/goals/next.dds" }
+    spriteType = { name = "GFX_focus_live"
+        texturefile = "gfx/interface/goals/winner.dds" }
+    # spriteType = { name = "GFX_focus_live" texturefile = "goals/disabled2.dds" }
+}
+"""
+    gfx_file.write_bytes(text.replace("\n", line_ending).encode())
+    if incremental:
+        maps = catalog.note_written(str(gfx_file), read_text=read_file)
+    else:
+        maps = catalog.refresh(str(graphics_tree), _config(), read_text=read_file)
+    assert maps is not None
+    assert maps.sprites["GFX_focus_live"] == str(
+        graphics_tree / "gfx/interface/goals/winner.dds"
+    )
+    assert maps.sprites["GFX_focus_path"] == str(
+        graphics_tree / "gfx/interface/goals/path.dds"
+    )
+    assert maps.sprites["GFX_focus_next"] == str(
+        graphics_tree / "gfx/interface/goals/next.dds"
+    )
+    assert "GFX_focus_fake" not in maps.sprites
+    assert "GFX_focus_wrong" not in maps.sprites
+
+
+def test_gfx_quoted_texture_path_preserves_unicode_separator(graphics_tree):
+    gfx_file = graphics_tree / "interface" / "assets.gfx"
+    gfx_file.write_text(
+        'spriteType = { name = "GFX_focus_unicode" '
+        'texturefile = "gfx/interface/goals/my\u2028icon.dds" }\n',
+        encoding="utf-8",
+    )
+    catalog = GraphicsCatalog()
+    maps = catalog.refresh(str(graphics_tree), _config(), read_text=read_file)
+    assert maps.sprites["GFX_focus_unicode"] == str(
+        graphics_tree / "gfx/interface/goals/my\u2028icon.dds"
+    )

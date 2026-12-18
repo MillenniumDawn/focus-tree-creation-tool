@@ -30,6 +30,7 @@ class AppFake(CanvasMixin, ModLoadingMixin, EffectsMixin):
     cv: Any
     _mod_lbl: Any
     _lifecycle: Any
+    _focus_actions: Mock
     selected: Focus | None
 
     CANVAS_MIN_SIZE = 10
@@ -94,7 +95,6 @@ class AppFake(CanvasMixin, ModLoadingMixin, EffectsMixin):
         self._refresh_prereqs = Mock()
         self._refresh_mutex = Mock()
         self.__dict__["_refresh_effects"] = Mock()
-        self._focus_list_cache = Mock()
         self._save_offsets_to_focus = Mock()
         self._refresh_offsets = Mock()
         self._begin_document_generation = Mock()
@@ -106,7 +106,9 @@ class AppFake(CanvasMixin, ModLoadingMixin, EffectsMixin):
         self._update_statusbar = Mock()
 
         def note_mod_file_written(path: str) -> None:
-            self.images.evict(self.index.note_file_written(path))
+            names = self.index.note_file_written(path)
+            self._invalidate_canvas_sprites(names)
+            self.images.evict(names)
 
         self.note_mod_file_written = note_mod_file_written
 

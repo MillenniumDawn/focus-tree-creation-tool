@@ -272,10 +272,10 @@ def render_focus_body(
             f'{inner_indent}log = "[GetDateText]: [Root.GetName]: Focus {focus_label}"'
         )
     if focus.effects:
-        out.extend(
-            _reindent_effect(effect_renderer(effect), inner_indent)
-            for effect in focus.effects
-        )
+        for effect in focus.effects:
+            rendered = _reindent_effect(effect_renderer(effect), inner_indent)
+            if rendered.strip():
+                out.append(rendered)
     elif completion_reward_policy == "main":
         out.append(f"{inner_indent}# TODO: add effects")
     elif completion_reward_policy == "extra":
@@ -285,13 +285,19 @@ def render_focus_body(
     out.append(f"{indent}}}")
     _emit_block(out, "bypass_effect", getattr(focus, "bypass_effect", ""), indent)
 
-    out.extend(("", f"{indent}ai_will_do = {{"))
-    raw_ai = getattr(focus, "ai_will_do_raw", "").strip()
-    if raw_ai:
-        out.extend(f"{inner_indent}{line.strip()}" for line in raw_ai.splitlines())
+    out.append("")
+    if getattr(focus, "ai_will_do_raw", "").strip():
+        _emit_preserved_block(
+            out, "ai_will_do", focus.ai_will_do_raw, indent, inner_indent
+        )
     else:
-        out.append(f"{inner_indent}base = {focus.ai_will_do}")
-    out.append(f"{indent}}}")
+        out.extend(
+            (
+                f"{indent}ai_will_do = {{",
+                f"{inner_indent}base = {focus.ai_will_do}",
+                f"{indent}}}",
+            )
+        )
     return out
 
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -315,6 +316,60 @@ def test_failed_decode_delivers_none_to_subscribers() -> None:
     assert cached == [None]
 
 
+class _UnexpectedDecodeError(Exception):
+    pass
+
+
+@pytest.mark.parametrize("kind", ["custom", "decompression_bomb"])
+def test_unexpected_decode_error_delivers_failure_and_retires_request(
+    kind: str,
+) -> None:
+    error: Exception = _UnexpectedDecodeError("boom")
+    if kind == "decompression_bomb":
+        error = pytest.importorskip("PIL.Image").DecompressionBombError("too big")
+    delivered: dict[str, list[object]] = {"a": [], "b": [], "other": []}
+
+    def decode(path: str, transform: ImageTransform) -> object:
+        if path.endswith("bad.png"):
+            raise error
+        return path
+
+    logger = get_logger("image_broker")
+    handler = _RecordHandler()
+    logger.addHandler(handler)
+    try:
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            broker = ImageBroker(
+                executor,
+                generation=lambda: 1,
+                decoder=decode,
+                realizer=lambda image: image,
+                pillow_available=True,
+            )
+            for owner in ("a", "b"):
+                broker.request(
+                    _asset(),
+                    "/tmp/bad.png",
+                    owner=owner,
+                    callback=delivered[owner].append,
+                )
+            broker.request(
+                _asset(),
+                "/tmp/good.png",
+                owner="other",
+                callback=delivered["other"].append,
+            )
+            _drain_when_ready(broker)
+    finally:
+        logger.removeHandler(handler)
+
+    assert delivered["a"] == [None]
+    assert delivered["b"] == [None]
+    assert delivered["other"] == [os.path.normcase(os.path.abspath("/tmp/good.png"))]
+    assert not broker.pending
+    assert len(handler.records) == 1
+
+
 def test_decode_runs_on_worker_and_realization_runs_on_owner_thread() -> None:
     owner_thread = threading.get_ident()
     decode_threads = []
@@ -397,6 +452,119 @@ def test_missing_pillow_does_not_submit_or_realize() -> None:
     assert decoded == []
     assert realized == []
     assert delivered == [None]
+
+
+def test_generation_drop_reports_only_still_interested_owners() -> None:
+    """A stale completion notifies the host, released/replaced owners do not."""
+    gate = threading.Event()
+    generation = 1
+    dropped: list[object] = []
+    delivered_a: list[object] = []
+    delivered_c: list[object] = []
+
+    def decode(path: str, transform: ImageTransform) -> object:
+        gate.wait(timeout=2)
+        return object()
+
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        broker = ImageBroker(
+            executor,
+            generation=lambda: generation,
+            decoder=decode,
+            realizer=lambda image: image,
+            pillow_available=True,
+            on_dropped=dropped.extend,
+        )
+        broker.request(
+            _asset(), "/tmp/first.png", owner="a", callback=delivered_a.append
+        )
+        broker.request(_asset(), "/tmp/second.png", owner="b", callback=lambda _: None)
+        broker.request(
+            _asset(), "/tmp/third.png", owner="c", callback=delivered_c.append
+        )
+        broker.release("b")
+        generation = 2
+        broker.request(
+            _asset(generation=2),
+            "/tmp/fourth.png",
+            owner="c",
+            callback=delivered_c.append,
+        )
+        gate.set()
+        _drain_when_ready(broker)
+
+        # The retry: the reported owner re-requests under the new generation.
+        retry: list[object] = []
+        broker.request(
+            _asset(generation=2), "/tmp/first.png", owner="a", callback=retry.append
+        )
+        _drain_when_ready(broker)
+
+    assert dropped == ["a"]
+    assert delivered_a == []
+    # c's delivery is its fourth.png replacement; the dropped third.png decode
+    # is never delivered and b was released, so neither is reported for retry.
+    assert delivered_c != []
+    assert retry != []
+
+
+def test_stable_generation_delivery_does_not_report_drops() -> None:
+    dropped: list[object] = []
+    delivered: list[object] = []
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        broker = ImageBroker(
+            executor,
+            generation=lambda: 1,
+            decoder=lambda path, transform: object(),
+            realizer=lambda image: image,
+            pillow_available=True,
+            on_dropped=dropped.extend,
+        )
+        broker.request(_asset(), "/tmp/icon.png", owner="a", callback=delivered.append)
+        _drain_when_ready(broker)
+
+    assert delivered != []
+    assert dropped == []
+
+
+def test_generation_change_during_realization_reports_dropped_owner() -> None:
+    generation = 1
+    dropped: list[object] = []
+    delivered: list[object] = []
+
+    def realize(image: object) -> object:
+        nonlocal generation
+        generation = 2
+        return image
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        broker = ImageBroker(
+            executor,
+            generation=lambda: generation,
+            decoder=lambda path, transform: object(),
+            realizer=realize,
+            pillow_available=True,
+            on_dropped=dropped.extend,
+        )
+        broker.request(_asset(), "/tmp/icon.png", owner="a", callback=delivered.append)
+        _drain_when_ready(broker)
+
+        assert dropped == ["a"]
+        assert delivered == []
+        assert broker.cache_count == 0
+        assert broker.pin_count == 0
+
+        broker.request(
+            _asset(generation=2),
+            "/tmp/icon.png",
+            owner="a",
+            callback=delivered.append,
+        )
+        _drain_when_ready(broker)
+
+    assert len(delivered) == 1
+    assert dropped == ["a"]
 
 
 def test_close_drops_inflight_owner_callback_without_waiting() -> None:

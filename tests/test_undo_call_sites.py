@@ -2,7 +2,7 @@ import copy
 from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any, cast
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import pytest
 from ui_fakes import AppFake
@@ -12,6 +12,7 @@ from hoi4cm.core.undo import UndoStack
 from hoi4cm.focus_tree.codec import apply_focus_code, render_focus_block
 from hoi4cm.models import Focus
 from hoi4cm.models.document import FocusDocument
+from hoi4cm.ui.canvas_renderer import FocusCanvasBundle
 from hoi4cm.ui.theme import XGRID, YGRID
 
 
@@ -118,12 +119,14 @@ def test_undo_clears_selected_focus_after_removal():
     focus = Focus(id=4)
     app.focuses.add(focus)
     app.selected = focus
+    app._focus_bundles[focus.id] = FocusCanvasBundle((11, 12), "full")
 
     app_module.App._undo(_as_app(app))
 
     assert app.selected is None
     app._hide_form.assert_called_once_with()
-    app.cv.delete.assert_called_once_with(f"F{focus.id}")
+    assert focus.id not in app._focus_bundles
+    assert app.cv.delete.call_args_list == [call(11), call(12)]
 
 
 def test_make_prereq_pushes_child_id():
@@ -220,9 +223,11 @@ def test_add_effect_type_pushes_focus_id_and_refreshes_the_list():
 
     app_module.App._add_effect_type(_as_app(app), "add_ideas", {"idea": "x"})
 
-    app._push_undo.assert_called_once_with("add effect", touched_ids=(focus.id,))
+    app.mock("_push_undo").assert_called_once_with(
+        "add effect", touched_ids=(focus.id,)
+    )
     assert focus.effects == [{"type": "add_ideas", "fields": {"idea": "x"}}]
-    app._invalidate_focus_list_structure.assert_called_once_with()
+    app.mock("_invalidate_focus_list_structure").assert_called_once_with()
 
 
 def test_rm_effect_pushes_focus_id():
@@ -840,6 +845,63 @@ def test_icon_change_without_a_selected_focus_writes_nothing():
     icon_var.set("B")
 
     assert focus.icon == "A"
+    assert len(app._undo_stack) == 0
+
+
+def _gfx_app(focus: Focus) -> AppFake:
+    """A host wired like the sidebar: the browser callback writes the gfx var."""
+    app = _live_undo_app(focus)
+    host = cast(Any, app)
+    host._redraw_now = Mock()
+    host._autosave = Mock()
+    host._fv_gfx = Mock()
+    return app
+
+
+def test_gfx_pick_pushes_before_writing_and_round_trips_through_undo_redo():
+    focus = Focus(id=46)
+    focus.gfx = "GFX_A"
+    app = _gfx_app(focus)
+    revision = app.focuses.content_revision
+
+    app_module.App._set_gfx(_as_app(app), "GFX_B")
+
+    assert focus.gfx == "GFX_B"
+    cast(Any, app)._fv_gfx.set.assert_called_once_with("GFX_B")
+    assert app.focuses.content_revision > revision
+    assert len(app._undo_stack) == 1
+    cast(Any, app)._redraw_now.assert_called_once_with()
+    app_module.App._undo(_as_app(app))
+    assert app.focuses[46].gfx == "GFX_A"
+    assert len(app._undo_stack) == 0
+    app_module.App._redo(_as_app(app))
+    assert app.focuses[46].gfx == "GFX_B"
+
+
+def test_gfx_pick_of_the_current_gfx_pushes_nothing():
+    focus = Focus(id=46)
+    focus.gfx = "GFX_A"
+    app = _gfx_app(focus)
+    revision = app.focuses.content_revision
+
+    app_module.App._set_gfx(_as_app(app), "GFX_A")
+
+    assert focus.gfx == "GFX_A"
+    assert app.focuses.content_revision == revision
+    assert len(app._undo_stack) == 0
+    cast(Any, app)._redraw_now.assert_not_called()
+
+
+def test_gfx_pick_without_a_selected_focus_writes_only_the_form_variable():
+    focus = Focus(id=46)
+    focus.gfx = "GFX_A"
+    app = _gfx_app(focus)
+    cast(Any, app).selected = None
+
+    app_module.App._set_gfx(_as_app(app), "GFX_B")
+
+    assert focus.gfx == "GFX_A"
+    cast(Any, app)._fv_gfx.set.assert_called_once_with("GFX_B")
     assert len(app._undo_stack) == 0
 
 

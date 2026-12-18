@@ -27,7 +27,6 @@ class EditorStatus:
 
     saved: object = None
     validated: object = None
-    change_revision: int = 0
 
     def labels(self, signature, pending=False):
         if pending or signature != self.saved:
@@ -61,6 +60,7 @@ def validation_signature(app):
             "_tree_country_raw",
             "_tree_focus_prefix",
             "_tree_extras",
+            "edit_focus_file",
             "_tree_had_wrapper",
             "_shared_focuses",
             "_joint_focuses",
@@ -79,8 +79,7 @@ def validation_signature(app):
     )
     return (
         id(app.focuses),
-        app.focuses.revision,
-        _state(app).change_revision,
+        app.focuses.content_revision,
         app._tree_id.get(),
         app._cfp_x_var.get(),
         app._cfp_y_var.get(),
@@ -90,7 +89,7 @@ def validation_signature(app):
 
 def mark_editor_changed(app):
     """Signal a committed edit that does not change document geometry."""
-    _state(app).change_revision += 1
+    app.focuses.mark_content_changed()
 
 
 def observe_selected_content(app):
@@ -102,11 +101,13 @@ def observe_selected_content(app):
         return
     content = selected.to_dict()
     previous = getattr(app, "_editor_observed_focus", None)
-    if previous is selected and content != app._editor_observed_content:
+    if (
+        previous is selected
+        and app.focuses.content_revision == app._editor_observed_revision
+        and content != app._editor_observed_content
+    ):
         mark_editor_changed(app)
-        # The older recovery writer keys on geometry revisions. A committed
-        # form/effect edit must invalidate that cached token as well.
-        app._autosave_writer = None
+    app._editor_observed_revision = app.focuses.content_revision
     app._editor_observed_focus = selected
     app._editor_observed_content = copy.deepcopy(content)
 
@@ -121,11 +122,9 @@ def editor_is_dirty(app):
     return validation_signature(app) != _state(app).saved or pending_editor_changes(app)
 
 
-def validation_completed(app, signature=None):
+def validation_completed(app, signature):
     """Keep the dispatch token so late results cannot validate newer edits."""
-    _state(app).validated = (
-        validation_signature(app) if signature is None else signature
-    )
+    _state(app).validated = signature
     update_editor_status(app)
 
 

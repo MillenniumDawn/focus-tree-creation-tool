@@ -12,6 +12,7 @@ from hoi4cm.focus_tree.validate import (
     collect_loc_keys_from_file,
     validate_document,
 )
+from hoi4cm.ui.editor_chrome import validation_completed, validation_signature
 from hoi4cm.ui.tasks import run_bg
 
 
@@ -105,10 +106,15 @@ class ValidationController:
         if self._running is not None:
             self._force_pending |= force
             return
+        owner = self._owner
+        signature = (
+            validation_signature(owner)
+            if getattr(owner, "_editor_chrome", None) is not None
+            else None
+        )
         key = self._key()
         if not force and key == self._completed:
             return
-        owner = self._owner
         owner._lifecycle.begin("validation")
         sprites = owner._validation_sprites()
         loc_path = owner.edit_loc_file
@@ -125,10 +131,8 @@ class ValidationController:
             if not self._closed and key == self._key():
                 self._completed = key
                 owner._apply_validation_result(issues)
-                if getattr(owner, "_editor_chrome", None) is not None:
-                    from hoi4cm.ui.editor_chrome import validation_completed
-
-                    validation_completed(owner)
+                if signature is not None:
+                    validation_completed(owner, signature)
             self._continue()
 
         def failed(_error):

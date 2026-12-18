@@ -195,12 +195,13 @@ def test_focus_navigation_preserves_open_wizard_draft():
         setattr(app, attr, SimpleNamespace(config=lambda **_: None))
     app.zoom = 1.0
     chrome = EditorChrome(app)
-    chrome.windows["Events"] = SimpleNamespace(
-        lower=lambda _: calls.append("lower"), grab_release=lambda: None
-    )
+    window = Mock()
+    window.lower.side_effect = lambda _: calls.append("lower")
+    chrome.windows["Events"] = window
     chrome.active_content = "Events"
     chrome.navigate("Focus Trees")
     assert calls == ["lower", "lift", "canvas"]
+    window.grab_release.assert_called_once_with()
     assert "Events" in chrome.windows
     assert chrome.active_content == "Focus Trees"
 
@@ -239,24 +240,37 @@ def test_selecting_an_unchanged_focus_does_not_dirty_editor():
     assert validation_signature(app) == initial
 
 
-def test_committed_observation_clears_only_changed_autosave_writer():
+def test_committed_observation_invalidates_recovery_only_for_unrecorded_edits():
     app = app_state()
     focus = app.focuses.new_focus(0, 0)
     app.selected = focus
-    writer = app._autosave_writer = object()
+    revision = app.focuses.content_revision
     observe_selected_content(app)
-    assert app._autosave_writer is writer
+    assert app.focuses.content_revision == revision
     observe_selected_content(app)
-    assert app._autosave_writer is writer
+    assert app.focuses.content_revision == revision
     focus.cost = 15
     observe_selected_content(app)
-    assert app._autosave_writer is None
-    replacement = app._autosave_writer = object()
+    assert app.focuses.content_revision == revision + 1
     observe_selected_content(app)
-    assert app._autosave_writer is replacement
+    assert app.focuses.content_revision == revision + 1
     focus.effects.append({"type": "add_stability", "value": "0.1"})
     observe_selected_content(app)
-    assert app._autosave_writer is None
+    assert app.focuses.content_revision == revision + 2
+    focus.cost = 20
+    app.focuses.mark_content_changed()
+    observe_selected_content(app)
+    assert app.focuses.content_revision == revision + 3
+
+
+def test_export_target_and_nonselected_edits_dirty_the_project():
+    app = app_state()
+    mark_editor_saved(app)
+    app.edit_focus_file = "other.txt"
+    assert editor_is_dirty(app)
+    mark_editor_saved(app)
+    app.focuses.mark_content_changed()
+    assert editor_is_dirty(app)
 
 
 def test_editor_dirty_tracks_pending_committed_and_saved_form():

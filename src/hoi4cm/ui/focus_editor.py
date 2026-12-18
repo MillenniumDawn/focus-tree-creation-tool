@@ -57,13 +57,12 @@ def flush_pending_editor(
             )
         return False
     changed = not sidebar_values_match_focus(focus, values)
-    revision = app.focuses.revision
+    revision = app.focuses.content_revision
     app._autosave()
     if not sidebar_values_match_focus(focus, values):
         return False
-    if changed and app.focuses.revision == revision:
-        # Older documents only advance their revision for structural changes.
-        app.focuses.touch()
+    if changed and app.focuses.content_revision == revision:
+        app.focuses.mark_content_changed()
     if not autosave and app._code_edit_mode[0]:
         app._code_edit_btn.invoke()
         if app._code_edit_mode[0]:

@@ -25,7 +25,7 @@ from hoi4cm.script.syntax import (
 MAX_RAW_BLOCK_RESCANS = 4_096
 MAX_RAW_BLOCK_RESCAN_CHARS = 8_000_000
 
-# Conditional/effect blocks preserved verbatim from a focus block.
+# Conditional/effect/AI blocks preserved verbatim from a focus block.
 _COND_KEYS = (
     "available",
     "bypass",
@@ -35,6 +35,7 @@ _COND_KEYS = (
     "select_effect",
     "bypass_effect",
     "allow_branch",
+    "ai_will_do",
 )
 
 # focus_tree = { ... } wrapper keys already captured by named ParsedFocusTree
@@ -229,6 +230,30 @@ def block_to_str(block, depth=1):
     return serialize_block(block, indent="\t" * depth, strip_strings=True)
 
 
+_RAW_ID_TOKEN = re.compile(r'"[^"]*"?|[{}=]|[^\s{}="\#]+')
+
+
+def _top_level_focus_id(source: str) -> str | None:
+    """Find the focus's own ID, ignoring nested blocks and quoted text."""
+    tokens = [match.group() for match in _RAW_ID_TOKEN.finditer(source)]
+    depth = 0
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if token == "{":
+            depth += 1
+        elif token == "}":
+            depth -= 1
+        elif depth == 0 and index + 2 < len(tokens) and tokens[index + 1] == "=":
+            value = tokens[index + 2]
+            if tokenize(token) == ["id"] and value not in ("{", "}", "="):
+                return tokenize(value)[0]
+            if value != "{":
+                index += 2
+        index += 1
+    return None
+
+
 def _extract_raw_rewards(
     source, block_starts=None, cancelled=None, budget=None, raw_source=None
 ):
@@ -255,10 +280,9 @@ def _extract_raw_rewards(
             break
         mask_block = source[fs + 1 : block_end]
         fblock = raw_source[fs + 1 : block_end]
-        id_m = re.search(r"\bid\s*=\s*(\S+)", mask_block)
-        if not id_m:
+        fid = _top_level_focus_id(mask_block)
+        if fid is None:
             continue
-        fid = id_m.group(1)
         blocks = _extract_raw_key_blocks(
             mask_block, cancelled, budget, raw_source=fblock
         )
@@ -300,6 +324,27 @@ def _extract_raw_rewards(
     return raw_rewards
 
 
+# Quoted strings are matched first so a key inside one is skipped. The value
+# stops at the same token boundaries as `tokenize`; a `{` value is a block
+# definition and matches neither alternative.
+_FOCUS_REF_RE = re.compile(
+    r'"[^"]*"?|(?<!\w)(?P<key>shared_focus|joint_focus)\s*='
+    r'\s*(?:"(?P<quoted>[^"]*)"?|(?P<bare>[^\s{}="#]+))'
+)
+
+
+def _scalar_focus_refs(txt):
+    """Return ``(shared, joint)`` scalar reference IDs in script order."""
+    shared: list[str] = []
+    joint: list[str] = []
+    for match in _FOCUS_REF_RE.finditer(txt):
+        key = match.group("key")
+        value = match.group("bare") or match.group("quoted")
+        if key and value:
+            (shared if key == "shared_focus" else joint).append(value)
+    return shared, joint
+
+
 def _raise_if_budget_exhausted(path, budget, block_count=None):
     if budget.exhausted or (
         block_count is not None and block_count > MAX_RAW_BLOCK_RESCANS
@@ -328,8 +373,7 @@ def parse_focus_tree(raw, path, cancelled=None):
     # rewards keep their comments (issue #372).
     comment_mask = mask_comments(raw)
     _check_cancelled(cancelled)
-    shared_refs = re.findall(r"\bshared_focus\s*=\s*([^\s{]\S*)", txt)
-    joint_refs = re.findall(r"\bjoint_focus\s*=\s*([^\s{]\S*)", txt)
+    shared_refs, joint_refs = _scalar_focus_refs(txt)
 
     block_starts = focus_block_starts(txt)
     rescan_budget = _RawRescanBudget()

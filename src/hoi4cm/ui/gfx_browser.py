@@ -46,7 +46,7 @@ from hoi4cm.ui.theme import (
     TEXT_DIM,
 )
 from hoi4cm.ui.thumbnail_grid import ThumbnailItem, VirtualThumbnailGrid
-from hoi4cm.ui.widgets import _safe_after, grab_when_visible
+from hoi4cm.ui.widgets import Debouncer, grab_when_visible
 
 
 def _catalog_image_paths(catalog, *, under=None, search=""):
@@ -423,19 +423,14 @@ def open_universal_gfx_browser(
         _rebuild_grid(pairs)
 
     def _on_folder_select(evt=None):
+        search_later.cancel()
         s = folder_lb.curselection()
         if s:
             _load_folder(s[0])
 
+    search_later = Debouncer(bwin, 300, _on_folder_select)
     folder_lb.bind("<<ListboxSelect>>", _on_folder_select)
-    search_var.trace_add(
-        "write",
-        lambda *_: _safe_after(
-            bwin,
-            300,
-            lambda: _on_folder_select() if folder_lb.curselection() else None,
-        ),
-    )
+    search_var.trace_add("write", search_later)
 
     hint_kws = gfx_hints or []
     pre_sel = 0
@@ -586,6 +581,18 @@ def open_gfx_placement_editor(
 
     items = list(initial_items or [])
     _drag_state = {"active": None, "ox": 0, "oy": 0}
+    # Entry variables per placed item (keyed by id; items are dicts).
+    _dim_vars: dict[int, dict[str, tk.StringVar]] = {}
+    _syncing = [False]
+
+    def _sync_dims(item):
+        """Show the item's current x/y/w/h in its entries without re-triggering."""
+        _syncing[0] = True
+        try:
+            for attr, sv in _dim_vars.get(id(item), {}).items():
+                sv.set(str(item[attr]))
+        finally:
+            _syncing[0] = False
 
     def _load_img(path, max_w, max_h):
         try:
@@ -706,12 +713,14 @@ def open_gfx_placement_editor(
                 cv_place.move(item[obj_key], dx, dy)
         if item.get("label_id"):
             cv_place.move(item["label_id"], dx, dy)
+        _sync_dims(item)
         _update_code()
 
     def _drag_end(e, item):
         item["x"] = _snap(item["x"])
         item["y"] = _snap(item["y"])
         _render_item(item)
+        _sync_dims(item)
         _update_code()
         _drag_state["active"] = None
 
@@ -847,6 +856,7 @@ def open_gfx_placement_editor(
     def _update_props_list():
         for w in props_frame.winfo_children():
             w.destroy()
+        _dim_vars.clear()
         for i, it in enumerate(items):
             row2 = tk.Frame(
                 props_frame,
@@ -874,14 +884,19 @@ def open_gfx_placement_editor(
             ).pack(side="left", fill="x", expand=True)
             for lbl2, attr in [("x", "x"), ("y", "y"), ("w", "w"), ("h", "h")]:
                 sv = tk.StringVar(value=str(it[attr]))
+                _dim_vars.setdefault(id(it), {})[attr] = sv
 
-                def _on_dim(v, it2=it, a=attr, sv2=sv):
+                # Tk passes (name, index, mode); keyword-only defaults keep
+                # the item and field from being overwritten by them.
+                def _on_dim(*_, it2=it, a=attr, sv2=sv):
+                    if _syncing[0]:
+                        return
                     try:
                         it2[a] = int(sv2.get())
-                        _render_item(it2)
-                        _update_code()
-                    except ValueError, TypeError, tk.TclError, RuntimeError:
-                        pass
+                    except ValueError:
+                        return  # half-typed value
+                    _render_item(it2)
+                    _update_code()
 
                 sv.trace_add("write", _on_dim)
                 tk.Label(
@@ -1359,21 +1374,16 @@ def open_focus_icon_browser(win, on_select, current_gfx="", *, index=None, confi
         pairs = _collect_files(folder_path)
         _rebuild(pairs)
 
-    def _on_folder_select(evt):
+    def _on_folder_select(_event=None):
+        search_later.cancel()
         sel = folder_lb.curselection()
         if not sel:
             return
         _load_folder(folders[sel[0]][1])
 
+    search_later = Debouncer(gwin, 300, _on_folder_select)
     folder_lb.bind("<<ListboxSelect>>", _on_folder_select)
-    search_var.trace_add(
-        "write",
-        lambda *_: _safe_after(
-            gwin,
-            300,
-            lambda: _on_folder_select(None) if folder_lb.curselection() else None,
-        ),
-    )
+    search_var.trace_add("write", search_later)
 
     # Auto-select first folder
     if folders:
@@ -1551,12 +1561,14 @@ def open_folder_gfx_browser(
         status_lbl.config(text=tr("gfx.icons_count", "{count} icons", count=len(pairs)))
 
     def _on_folder_select(_event=None) -> None:
+        search_later.cancel()
         selection = folder_lb.curselection()
         if selection:
             _load_folder(folders[selection[0]][1])
 
+    search_later = Debouncer(bwin, 300, _on_folder_select)
     folder_lb.bind("<<ListboxSelect>>", _on_folder_select)
-    search_var.trace_add("write", lambda *_: _safe_after(bwin, 300, _on_folder_select))
+    search_var.trace_add("write", search_later)
 
     if folders:
         folder_lb.selection_set(0)

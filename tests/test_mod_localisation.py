@@ -56,14 +56,50 @@ def test_lookup_localisation_preserves_raw_values_and_versioned_keys(tmp_path):
     )
 
 
-def test_lookup_localisation_keeps_unversioned_colon_keys_unmatched(tmp_path):
+def test_lookup_localisation_reads_unversioned_colon_keys(tmp_path):
     folder = tmp_path / "localisation" / "english"
     folder.mkdir(parents=True)
     (folder / "unversioned.yml").write_text(
         'l_english:\n TST: "Title"\n TST_desc: "Description"\n', encoding="utf-8"
     )
 
-    assert localisation.lookup_localisation(str(tmp_path), "TST") == ("", "")
+    assert localisation.lookup_localisation(str(tmp_path), "TST") == (
+        "Title",
+        "Description",
+    )
+
+
+@pytest.mark.parametrize("title_suffix,desc_suffix", [(":", ":12"), (":7", ":")])
+def test_lookup_localisation_mixes_versioned_and_unversioned_entries(
+    tmp_path, title_suffix, desc_suffix
+):
+    folder = tmp_path / "localisation" / "english"
+    folder.mkdir(parents=True)
+    (folder / "values.yml").write_text(
+        f'l_english:\n TST{title_suffix} "First"\n'
+        f' TST:0 "Later"\n TST_desc{desc_suffix} "Description"\n',
+        encoding="utf-8",
+    )
+
+    assert localisation.lookup_localisation(str(tmp_path), "TST") == (
+        "First",
+        "Description",
+    )
+
+
+def test_lookup_localisation_does_not_confuse_similar_unversioned_keys(tmp_path):
+    folder = tmp_path / "localisation" / "english"
+    folder.mkdir(parents=True)
+    (folder / "values.yml").write_text(
+        'l_english:\n TST_extra: "Wrong"\n TST_desc_extra: "Wrong"\n'
+        ' TST: "A \\"quoted\\" title"\n TST_desc: "Line\\nnext"\n',
+        encoding="utf-8",
+    )
+
+    assert localisation.lookup_localisation(str(tmp_path), "TST") == (
+        r"A \"quoted\" title",
+        r"Line\nnext",
+    )
 
 
 def test_lookup_localisation_only_reads_the_configured_language(tmp_path):
@@ -112,3 +148,69 @@ def test_lookup_localisation_skips_unreadable_files(tmp_path, monkeypatch, failu
     monkeypatch.setattr(localisation, "read_file_with_encoding", read_with_failure)
 
     assert localisation.lookup_localisation(str(tmp_path), "TST") == ("Title", "")
+
+
+@pytest.mark.parametrize("root", [None, "", "missing"])
+def test_read_localisation_returns_empty_for_missing_roots(root):
+    assert localisation.read_localisation(root) == {}
+
+
+def test_read_localisation_decodes_values_and_keeps_the_first_definition(tmp_path):
+    folder = tmp_path / "localisation" / "english"
+    folder.mkdir(parents=True)
+    (folder / "a.yml").write_text(
+        'l_english:\n TST:0 "First"\n TST_desc: "Line\\nnext \\"q\\""\n',
+        encoding="utf-8",
+    )
+    (folder / "b.yml").write_text(
+        'l_english:\n TST:0 "Later"\n OTHER:1 "Other"\n', encoding="utf-8"
+    )
+
+    assert localisation.read_localisation(str(tmp_path)) == {
+        "TST": "First",
+        "TST_desc": 'Line\nnext "q"',
+        "OTHER": "Other",
+    }
+
+
+def test_read_localisation_only_reads_the_configured_language(tmp_path):
+    for language, title in (("english", "English"), ("french", "Français")):
+        folder = tmp_path / "localisation" / language
+        folder.mkdir(parents=True)
+        (folder / "values.yml").write_text(
+            f'l_{language}:\n TST:0 "{title}"\n', encoding="utf-8"
+        )
+
+    assert localisation.read_localisation(str(tmp_path), language="french") == {
+        "TST": "Français"
+    }
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        None,
+        OSError("unreadable"),
+        ValueError("invalid"),
+        UnicodeDecodeError("utf-8", b"x", 0, 1, "invalid"),
+    ],
+    ids=["unreadable-result", "os-error", "value-error", "decode-error"],
+)
+def test_read_localisation_skips_unreadable_files(tmp_path, monkeypatch, failure):
+    folder = tmp_path / "localisation" / "english"
+    folder.mkdir(parents=True)
+    bad = folder / "a.yml"
+    bad.touch()
+    (folder / "b.yml").write_text('l_english:\n TST:0 "Title"\n', encoding="utf-8")
+    read = localisation.read_file_with_encoding
+
+    def read_with_failure(path):
+        if path == str(bad):
+            if failure is not None:
+                raise failure
+            return None, None
+        return read(path)
+
+    monkeypatch.setattr(localisation, "read_file_with_encoding", read_with_failure)
+
+    assert localisation.read_localisation(str(tmp_path)) == {"TST": "Title"}

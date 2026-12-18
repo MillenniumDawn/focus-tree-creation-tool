@@ -89,12 +89,17 @@ from hoi4cm.core import (  # noqa: E402
     worst_severity_per_focus,
 )
 from hoi4cm.editor import (  # noqa: E402
-    AutosaveWriter,
+    DocumentState,
     ExtraTreeState,
     ExtraTreeUndoHistory,
+    RecoveryEligibilityError,
+    RevokedRecoveryError,
     choose_project_save_path,
     clear_workspace_autosave,
+    fresh_document_state,
+    project_relative_path,
     read_project,
+    recapture_like,
     sibling_autosave_path,
     validate_project_file_path,
     workspace_autosave_path,
@@ -116,10 +121,11 @@ from hoi4cm.models import (  # noqa: E402
     TreeMetadata,
     apply_sidebar_values,
     form_focus_id,
-    parse_ai_will_do,
+    parse_ai_will_do_status,
     parse_focus_cost,
     sidebar_values_match_focus,
 )
+from hoi4cm.models import parse_ai_will_do as parse_ai_will_do  # noqa: E402
 from hoi4cm.ui import (  # noqa: E402
     BG_CARD,
     BG_DARK,
@@ -138,6 +144,7 @@ from hoi4cm.ui import (  # noqa: E402
     YELLOW,
     ApplicationLifecycle,
     ProjectSidebar,
+    RecoveryController,
     Tooltip,
     TutorialController,
     UnderlinedTabButton,
@@ -145,6 +152,7 @@ from hoi4cm.ui import (  # noqa: E402
     _safe_after,
     build_canvas_toolbar,
     grab_when_visible,
+    invalidate_recovery,
     make_progress,
     progress_modal,
     report_error,
@@ -365,8 +373,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self.offset = [80, 60]
         self.zoom = 1.5
         self._grid_img = None
-        self._grid_item = None
-        self._grid_key = None
         self._validation_issues = []
         self._validation_worst = {}
         self._validation = ValidationController(self)
@@ -381,6 +387,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._autosave_job = None
         self._autosave_interval_ms = _AUTOSAVE_INTERVAL_MS
         self._last_project_path = None
+        self._recovery = RecoveryController(self)
         self.protocol("WM_DELETE_WINDOW", self._on_app_close)
         self._build_ui()
         self._redraw()
@@ -412,6 +419,22 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             if ans and not self._save():
                 return
         assert self._lifecycle is not None
+        controller = vars(self).get("_recovery")
+        if controller is not None:
+            try:
+                controller.close()
+            except RecoveryEligibilityError as error:
+                report_error(
+                    tr(
+                        "dialog.recovery_close_error.body",
+                        "Recovery could not be discarded; "
+                        "the application remains open:\n{error}",
+                        error=error,
+                    ),
+                    error,
+                    parent=self,
+                )
+                return
         if not self._lifecycle.begin_close():
             return
         try:
@@ -433,8 +456,10 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         return saved
 
     def note_mod_file_written(self, path: str):
-        """Update the index, then drop stale PhotoImages on the Tk thread."""
-        return self.images.evict(self.index.note_file_written(path))
+        """Update the index, then refresh stale icons on the Tk thread."""
+        names = self.index.note_file_written(path)
+        self._invalidate_canvas_sprites(names)
+        return self.images.evict(names)
 
     def _workspace_fingerprint(self):
         try:
@@ -571,46 +596,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             self._autosave_job = None
 
     def _autosave_tick(self) -> None:
-        self._autosave_job = None
-        sibling_failed = False
-        try:
-            editor = self.__dict__.get("_focus_editor")
-            if editor is not None:
-                editor.flush(autosave=True)
-            if self._is_dirty():
-                path = workspace_autosave_path()
-                self._capture_workspace()
-                writer = getattr(self, "_autosave_writer", None)
-                if writer is None:
-                    writer = self._autosave_writer = AutosaveWriter()
-                sibling = self._last_project_path
-                sibling_path = sibling_autosave_path(sibling) if sibling else None
-                paths = (path, sibling_path) if sibling_path else (path,)
-
-                def sibling_error() -> None:
-                    nonlocal sibling_failed
-                    sibling_failed = True
-                    log.exception("sibling autosave failed")
-                    if getattr(self, "_sibling_autosave_failing", None) != sibling_path:
-                        self._sibling_autosave_failing = sibling_path
-                        self._log_error(
-                            f"Sibling autosave failed for {sibling_path}: "
-                            f"{sys.exception()}"
-                        )
-
-                writer.save(self.workspace, paths, sibling_error)
-                if not sibling_failed:
-                    self._sibling_autosave_failing = None
-            else:
-                self._sibling_autosave_failing = None
-            self._autosave_failing = False
-        except Exception as ex:
-            log.exception("workspace autosave failed")
-            if not getattr(self, "_autosave_failing", False):
-                self._autosave_failing = True
-                self._log_error(f"Workspace autosave failed: {ex}")
-        finally:
-            self._schedule_autosave()
+        """Queue recovery without changing the manual-save dirty state."""
+        self._recovery.tick()
 
     def _maybe_offer_autosave_restore(self) -> None:
         path = workspace_autosave_path()
@@ -620,6 +607,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             return
         try:
             autosaved = read_project(path)
+        except RevokedRecoveryError:
+            return
         except Exception as ex:
             log.exception("autosave restore read failed")
             self._log_error(f"Could not read autosave {path}: {ex}")
@@ -679,13 +668,16 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                     title=tr("dialog.autosave_restore_error.title", "Restore Failed"),
                 )
         else:
+            invalidate_recovery(self)
             clear_workspace_autosave(path)
 
     def _close_app_caches(self):
         self.images.clear()
         self.wiz_img_caches.clear()
 
-    def _begin_document_generation(self):
+    def _begin_document_generation(self, *, preserve_recovery=False):
+        if not preserve_recovery:
+            invalidate_recovery(self)
         editor = self.__dict__.get("_focus_editor")
         if editor is not None:
             editor.reset()
@@ -794,7 +786,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         nudge_selection(self, dx, dy)
 
     def _build_layout(self):
-        """Build body: status bar, left panel, canvas, sash, sidebar."""
+        """Build the status bar, project sidebar, canvas and contextual editor."""
         # ── Status bar (packed BEFORE body so it stays at bottom) ──
         self._statusbar = tk.Frame(self, bg="#060810", height=24)
         self._statusbar.pack(side="bottom", fill="x")
@@ -857,8 +849,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self.cv.pack(fill="both", expand=True)
         self._bind_canvas()
         self._focus_editor = FocusEditor(self)
-        self._sb_frame = self._focus_editor.focus_panel
-        self._build_sidebar(self._sb_frame)
+        self._build_sidebar()
         self._focus_editor.finish_build()
         mark_editor_saved(self)
         self._editor_chrome.start()
@@ -1015,7 +1006,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
     # ── UNDO ────────────────────────────────────────────────────
     def _push_undo(
-        self, label="action", touched_ids=None, run=None, *, tree_state=False
+        self,
+        label="action",
+        touched_ids=None,
+        run=None,
+        *,
+        tree_state=False,
+        document_state=False,
     ):
         """Call BEFORE making a change to save enough state to undo it.
 
@@ -1028,9 +1025,17 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
         `run` keys a stream of edits that undo as one step (typing in one
         field); see `UndoStack.push`.
+
+        `tree_state` snapshots the extra-tree registry. Use `document_state`
+        for main-tree imports to also restore metadata and file destinations.
         """
         history = self._tree_undo_history
-        state = self._snapshot_extra_tree_state() if tree_state else None
+        if document_state:
+            state = DocumentState.capture_from(self)
+        elif tree_state:
+            state = self._snapshot_extra_tree_state()
+        else:
+            state = None
         with history.track(self._undo_stack, label, state):
             self._undo_stack.push(label, self.focuses, touched_ids, run=run)
 
@@ -1039,6 +1044,15 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         return ExtraTreeState.capture(
             self._extra_trees, self._shared_focuses, self._joint_focuses
         )
+
+    def _reset_to_fresh_tree(self, *, tree_id, tag, name, prefix):
+        """Drop every trace of the previous tree once a replacement is confirmed."""
+        state = fresh_document_state(
+            tree_id=tree_id, country_tag=tag, country_name=name, focus_prefix=prefix
+        )
+        state.restore_into(self)
+        self._restore_extra_tree_state(state.extra_trees)
+        self._update_title()
 
     def _restore_extra_tree_state(self, state):
         """Restore extra-tree metadata and refresh its panels before redraw."""
@@ -1070,12 +1084,16 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             return
         label, changed_ids, removed_ids = result
         tree_state = history.undo(
-            label, self._snapshot_extra_tree_state, aligned=aligned
+            label, lambda entry: recapture_like(entry, self), aligned=aligned
         )
-        if tree_state is not None:
+        if isinstance(tree_state, DocumentState):
+            tree_state.restore_into(self)
+            self._restore_extra_tree_state(tree_state.extra_trees)
+            self._update_title()
+        elif tree_state is not None:
             self._restore_extra_tree_state(tree_state)
         for fid in changed_ids | removed_ids:
-            self.cv.delete("F" + str(fid))
+            self._delete_focus_bundle(fid)
         if self.selected and self.selected.id in removed_ids:
             self.selected = None
             self._hide_form()
@@ -1116,12 +1134,16 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             return
         label, changed_ids, removed_ids = result
         tree_state = history.redo(
-            label, self._snapshot_extra_tree_state, aligned=aligned
+            label, lambda entry: recapture_like(entry, self), aligned=aligned
         )
-        if tree_state is not None:
+        if isinstance(tree_state, DocumentState):
+            tree_state.restore_into(self)
+            self._restore_extra_tree_state(tree_state.extra_trees)
+            self._update_title()
+        elif tree_state is not None:
             self._restore_extra_tree_state(tree_state)
         for fid in changed_ids | removed_ids:
-            self.cv.delete("F" + str(fid))
+            self._delete_focus_bundle(fid)
         if self.selected and self.selected.id in removed_ids:
             self.selected = None
             self._hide_form()
@@ -1278,7 +1300,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             ).pack(fill="x", padx=2, pady=1)
 
     # ── SIDEBAR ──────────────────────────────────────────────────
-    def _build_sidebar(self, sb):
+    def _build_sidebar(self):
         sb = self._focus_editor.tree_panel
         # ── Loaded Trees Panel ────────────────────────────────────────
         _lt_outer = tk.Frame(sb, bg=BG_PANEL)
@@ -2306,10 +2328,20 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         return var
 
     def _set_gfx(self, name):
+        flushed = False
+        if self.selected:
+            revision = self.focuses.content_revision
+            self._autosave()
+            flushed = self.focuses.content_revision != revision
         self._fv_gfx.set(name)
-        if self.selected and self.selected.gfx != name:
+        gfx_changed = self.selected and self.selected.gfx != name
+        if self.selected is not None and gfx_changed:
+            self._push_undo("change gfx", touched_ids=(self.selected.id,))
             self.selected.gfx = name
             self.focuses.mark_content_changed()
+        if flushed:
+            self._invalidate_focus_list_structure()
+        if gfx_changed or flushed:
             self._redraw_now()
 
     def _attach_autocomplete(self, entry_widget, var, get_choices_fn):
@@ -2474,6 +2506,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._set_field_error("_fv_cost_entry", cost_err)
         self._set_field_error("_fv_x_entry", x_err)
         self._set_field_error("_fv_y_entry", y_err)
+        ai_will_do, ai_valid = parse_ai_will_do_status(raw_ai)
+        self._set_field_error("_fv_ai_raw", not ai_valid)
 
         return FocusSidebarValues(
             # An untouched field keeps the imported id verbatim; sanitizing it
@@ -2482,7 +2516,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             icon=self._fv_icon.get(),
             gfx=self._fv_gfx.get().strip() or "GFX_goal_generic_political_pressure",
             cost=cost,
-            ai_will_do=parse_ai_will_do(raw_ai),
+            ai_will_do=ai_will_do,
             ai_will_do_raw=raw_ai,
             x=x,
             y=y,
@@ -2506,7 +2540,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         """
         try:
             return parser(var.get()), False
-        except ValueError, TypeError:
+        except ValueError, TypeError, OverflowError:
             self._log_error(
                 f"Invalid {field_name} value {var.get()!r}; using fallback {fallback}"
             )
@@ -2569,7 +2603,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 return True
             if not editor.close():
                 return False
-        if self.selected and self.selected.id != f.id:
+        elif self.selected and self.selected.id != f.id:
             self._autosave()
         self.selected = f
         self._redraw()
@@ -2613,14 +2647,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._fv_x.set(str(f.x))
         self._fv_y.set(str(f.y))
         self._fv_cost.set(str(f.cost))
+        for entry_attr in ("_fv_cost_entry", "_fv_x_entry", "_fv_y_entry"):
+            self._set_field_error(entry_attr, False)
         self._fv_loc_name.set(getattr(f, "loc_name", "") or "")
         self._fv_ai_raw.delete("1.0", "end")
-        raw = getattr(f, "ai_will_do_raw", "").strip()
-        if raw:
-            self._fv_ai_raw.insert("1.0", raw)
-        else:
-            # MD convention: ai_will_do uses `base = X` at top level
-            self._fv_ai_raw.insert("1.0", f"    base = {f.ai_will_do}")
+        raw = getattr(f, "ai_will_do_raw", "").strip() or f"    base = {f.ai_will_do}"
+        self._fv_ai_raw.insert("1.0", raw)
+        self._set_field_error("_fv_ai_raw", not parse_ai_will_do_status(raw)[1])
         self._fv_desc.delete("1.0", "end")
         self._fv_desc.insert("1.0", f.desc)
         self._fv_search.set(getattr(f, "search_filters", "FOCUS_FILTER_POLITICAL"))
@@ -3211,16 +3244,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             self._begin_document_generation()
             self._undo_stack.clear()
 
-            # Set tree ID
-            self._navigation_started = True
-            self._navigation_source = ""
-            self._tree_id.set(tree_id)
-            self._update_title()
-
-            # Store setup on app for export
-            self._tree_country_tag = tag
-            self._tree_country_name = name
-            self._tree_focus_prefix = foc_pfx
+            self._reset_to_fresh_tree(
+                tree_id=tree_id, tag=tag, name=name, prefix=foc_pfx
+            )
 
             # Update Tree ID field hint
             self._hint(
@@ -3231,10 +3257,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                     prefix=foc_pfx,
                 )
             )
-
-            # Prefill new focus default name with prefix
-            self._default_focus_prefix = foc_pfx
-            self._last_project_path = None
 
             win.destroy()
             messagebox.showinfo(
@@ -4369,7 +4391,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         # ── Step 7: Commit to canvas ──────────────────────────────────
         # Whole tree is replaced — full snapshot, not worth bounding the
         # touched set for a rare bulk import.
-        self._push_undo("draw.io import")
+        self._push_undo("draw.io import", document_state=True)
         self.cv.delete("all")
         self.focuses.clear()
         self._reset_canvas_bounds()
@@ -4380,18 +4402,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._grid_img = None
         self._hide_form()
 
-        # Apply tree metadata from dialog
-        self._tree_id.set(tree_id)
-        self._update_title()
-        self._tree_country_tag = tag
-        self._tree_country_name = result.get("name", "")
-        self._tree_focus_prefix = prefix
-        self._default_focus_prefix = prefix
+        self._reset_to_fresh_tree(
+            tree_id=tree_id, tag=tag, name=result.get("name", ""), prefix=prefix
+        )
 
         # Build Focus objects (sorted by visual order) and wire prerequisites.
         new_focuses = build_drawio_focuses(drawio_result, FocusDocument())
         self.focuses.load(new_focuses)
-        self._last_project_path = None
 
         self._redraw()
         self._invalidate_focus_list_structure()
@@ -4525,17 +4542,16 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             if import_generation != self._import_generation:
                 return
             parsed, new_focuses = result
-            # Commit import targets only after parse/build succeeded and this
-            # generation is still current.
+            # Capture the old export targets before assigning the new ones.
+            self._push_undo("import tree", document_state=True)
             self.edit_focus_file = path
             self._navigation_started = True
             self._navigation_source = path
-            if detected_loc_path:
-                self.edit_loc_file = detected_loc_path
+            # An unmatched tree must not inherit the previous tree's loc file.
+            self.edit_loc_file = detected_loc_path
 
             # clear existing
             # Clear canvas; _items refs are gone since we cv.delete('all')
-            self._push_undo("import tree", tree_state=True)
             self.cv.delete("all")
             self.focuses.clear()
             self._reset_canvas_bounds()
@@ -5730,7 +5746,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         )
         self.workspace.main_tree = TreeDocument(
             metadata=meta,
-            file_path=self.edit_focus_file or "",
+            file_path=project_relative_path(self.edit_focus_file, self.index.root),
             had_wrapper=getattr(self, "_tree_had_wrapper", True),
             focus_ids=set(self.focuses.tree_membership.get(0, ())),
             extras=main_extras,
@@ -5761,7 +5777,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 TreeDocument(
                     metadata=tree_meta,
                     tree_type=tree.get("type", "shared"),
-                    file_path=tree.get("file_path", ""),
+                    file_path=project_relative_path(
+                        tree.get("file_path", ""), self.index.root
+                    ),
                     had_wrapper=tree.get("had_wrapper", True),
                     focus_ids=set(tree.get("focus_ids", ())),
                     extras={
@@ -5780,7 +5798,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._begin_document_generation()
         self.workspace = workspace
         self._navigation_started = True
-        self._navigation_source = workspace.main_tree.file_path
         self.focuses = workspace.focuses
         self._undo_stack.clear()
         meta = workspace.main_tree.metadata
@@ -5800,6 +5817,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             if mod_root
             else ""
         )
+        self._navigation_source = focus_path or workspace.main_tree.file_path
         if focus_path:
             self.edit_focus_file = focus_path
         self._cfp_x = meta.cfp_x
@@ -5815,7 +5833,11 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 {
                     **tree.extras,
                     "type": tree.tree_type,
-                    "file_path": tree.file_path,
+                    "file_path": (
+                        validate_project_file_path(tree.file_path, mod_root)
+                        if mod_root
+                        else tree.file_path
+                    ),
                     "tree_id": tree_meta.tree_id,
                     "cfp_x": tree_meta.cfp_x,
                     "cfp_y": tree_meta.cfp_y,
@@ -5830,6 +5852,10 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._canvas_min = list(workspace.canvas_min)
         self._canvas_max = list(workspace.canvas_max)
         self._default_focus_prefix = workspace.default_focus_prefix
+        if workspace.__dict__.pop("_loaded_from_recovery", False):
+            self._saved_revision = -1
+            self._saved_fingerprint = None
+            self._last_project_path = None
 
     def _save(self, *, save_as=False):
         editor = self.__dict__.get("_focus_editor")
@@ -5861,6 +5887,21 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         except Exception as e:
             log.error("project save failed: %s", e, exc_info=True)
             report_write_failure(self, path, e)
+            return False
+        try:
+            invalidate_recovery(self)
+        except RecoveryEligibilityError as error:
+            report_error(
+                tr(
+                    "dialog.recovery_save_error.body",
+                    "Project saved to {path}, but recovery could not be discarded.\n"
+                    "The workspace remains marked as unsaved:\n{error}",
+                    path=path,
+                    error=error,
+                ),
+                error,
+                parent=self,
+            )
             return False
         self._last_project_path = path
         try:
@@ -5927,7 +5968,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         if not path:
             return
 
-        self._begin_document_generation()
+        self._begin_document_generation(preserve_recovery=True)
         modal = progress_modal(
             self, tr("dialog.load_project.title", "Load Project"), determinate=False
         )
@@ -5936,6 +5977,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             return read_project(path)
 
         def on_done(workspace):
+            recovered = getattr(workspace, "_loaded_from_recovery", False)
             self.cv.delete("all")
             self.selected = None
             self._lines.clear()
@@ -5943,11 +5985,14 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             self._grid_key = None
             self._grid_img = None
             self._install_workspace(workspace)
-            self._last_project_path = path
-            try:
-                self._mark_clean()
-            except Exception as e:
-                add_error(f"Failed to mark workspace clean: {e}")
+            self._last_project_path = None if recovered else path
+            if recovered:
+                self._update_title()
+            else:
+                try:
+                    self._mark_clean()
+                except Exception as e:
+                    add_error(f"Failed to mark workspace clean: {e}")
             try:
                 clear_workspace_autosave()
             except Exception:
@@ -6106,10 +6151,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         """Synchronize explorer selection after a canvas selection."""
         if hasattr(self, "_project_sidebar"):
             self._project_sidebar.sync_selection(force=True)
-        focus_list = getattr(self, "_focus_list", None)
-        if focus_list is not None:
-            sel_id = self.selected.id if self.selected else None
-            focus_list.update_selection(sel_id)
 
     def _toggle_focus_list(self):
         """Collapse or restore project navigation without losing its state."""
@@ -6399,13 +6440,18 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         from tkinter import ttk
 
         try:
+            signature = (
+                validation_signature(self)
+                if self.__dict__.get("_editor_chrome") is not None
+                else None
+            )
             sprites = self._validation_sprites()
             loc_keys = self._validation_loc_keys()
             issues = validate_document(self.focuses, sprites=sprites, loc_keys=loc_keys)
             self._validation_issues = issues
             self._validation_worst = worst_severity_per_focus(issues)
-            if self.__dict__.get("_editor_chrome") is not None:
-                validation_completed(self, validation_signature(self))
+            if signature is not None:
+                validation_completed(self, signature)
             self._redraw(channels=RedrawChannel.VIEW)
             self._invalidate_focus_list_structure()
         except Exception:
@@ -6646,7 +6692,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             if failures or not show_dialog:
                 return
             result = results[0]
-            assert plan.loc_path is not None
             if result.localisation_added:
                 loc_saved = "\n" + tr(
                     "export.localisation_added",

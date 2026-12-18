@@ -7,6 +7,7 @@ functions/classes here so the App and every wizard can share them.
 import time
 import tkinter as tk
 import tkinter.font as tkfont
+from collections.abc import Callable
 from typing import Any
 
 from hoi4cm.ui.theme import BG_CARD, BORDER_G, SEL_BG, TEXT
@@ -124,6 +125,43 @@ def _safe_after_idle(widget, fn):
         widget.after_idle(guarded)
     except _DESTROYED_WIDGET_ERRORS:
         pass
+
+
+class Debouncer:
+    """Call *fn* once, *delay_ms* after the last of a burst of calls.
+
+    A new call replaces the pending one, and destroying *widget* cancels it.
+    """
+
+    def __init__(self, widget: Any, delay_ms: int, fn: Callable[[], object]) -> None:
+        self._widget = widget
+        self._delay_ms = delay_ms
+        self._fn = fn
+        self._job: str | None = None
+        widget.bind("<Destroy>", self._on_destroy, add="+")
+
+    def __call__(self, *_args: object) -> None:
+        self.cancel()
+        try:
+            self._job = self._widget.after(self._delay_ms, self._run)
+        except _DESTROYED_WIDGET_ERRORS:
+            self._job = None
+
+    def cancel(self) -> None:
+        job, self._job = self._job, None
+        if job is not None:
+            try:
+                self._widget.after_cancel(job)
+            except _DESTROYED_WIDGET_ERRORS:
+                pass
+
+    def _run(self) -> None:
+        self._job = None
+        self._fn()
+
+    def _on_destroy(self, event: Any) -> None:
+        if event.widget is self._widget:
+            self.cancel()
 
 
 # ── Scrollable dropdown ─────────────────────────────────────────
@@ -410,6 +448,7 @@ class Tooltip:
 
 
 __all__ = [
+    "Debouncer",
     "Tooltip",
     "UnderlinedTabButton",
     "grab_when_visible",

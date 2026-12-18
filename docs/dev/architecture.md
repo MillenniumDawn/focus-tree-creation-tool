@@ -100,11 +100,12 @@
   `menubar.MenuController`), `tasks.py` (the `run_bg`/`progress_modal`
   background-worker plumbing, see "Threading model" below), theme
   constants, and small shared widgets (`Tooltip`, `_safe_after`,
-  `UnderlinedTabButton`).
+  `UnderlinedTabButton` and `Debouncer`, which keeps one pending call per
+  burst for the GFX browser searches).
   The virtualized pooled-row lists live here too: `focus_list.py`'s
   `VirtualFocusList` over `_PooledList`, reused by `checklist.py`'s
-  `VirtualChecklist` and `loaded_trees.py` (the sidebar's Loaded Trees
-  panel), plus `thumbnail_grid.py`'s own pooled virtual grid. Also
+  `VirtualChecklist` and `loaded_trees.py` (the Loaded Trees panel in
+  Tree Settings), plus `thumbnail_grid.py`'s own pooled virtual grid. Also
   `scene_index.py` (hit-testing/culling over the document revision),
   `image_broker.py` (bounded decoded-image caches, see `performance.md`'s
   cache inventory), `canvas_renderer.py` (the `FocusCanvasBundle` drawn
@@ -121,15 +122,21 @@
 - **`editor/`**: project save/load and autosave plumbing, no tkinter:
   `extra_tree_undo.py` pairs shallow extra-tree registry snapshots with the
   App's bounded focus undo history without copying tree metadata for ordinary
-  edits. It tracks actual committed entries for coalesced pushes and conditional
+  edits. A document-replacing import snapshots the main-tree metadata and
+  export targets as well, so undo/redo restore what the import overwrote. It
+  tracks actual committed entries for coalesced pushes and conditional
   code-edit records, including partial edits that raise and bounded eviction,
   `project_codec.py` (`write_project`/`read_project`/`encode_project`/
   `decode_project`, plus project-file-path validation) and
   `workspace_autosave.py` (the `~/.hoi4cm/autosave/workspace.json` primary
-  and sibling `.autosave.json` paths, and their clearing).
+  and sibling `.autosave.json` paths, and their clearing). `recovery.py` captures
+  compact immutable UTF-8 recovery bytes and checks generation and durable
+  eligibility, with no live workspace objects passed to workers.
 - **`perf/`**: the deterministic profiling harness (`tracking.py`, stdlib
   only, no tkinter) that `scripts/track_perf.py` drives; see
-  `performance.md` for the areas and how to read a report.
+  `performance.md` for the areas and how to read a report. The separate
+  `recovery_callback.py` probe measures full recovery callbacks and Tk timer gaps
+  under an isolated display; it is not part of the headless tracking harness.
 
 ## Contextual editing and status
 
@@ -223,8 +230,21 @@ truncate-in-place write destroys it if the process dies mid-write (issue #46).
 `notifying_workspace_files(index, mod_root, on_written=None)` (same module,
 re-exported from `hoi4cm.wizards._shared`) builds a writer that updates only
 its loaded mod. UI callers pass `App.note_mod_file_written`, which updates
-that index and evicts affected names from the App's image cache on Tk.
+that index, evicts affected names from the App's image cache, and makes visible
+canvas cards re-request their icons, all on Tk.
 Writing elsewhere never touches live state.
+
+Script scans retain per-file contributions on the owning `ModIndex`. A successful
+write or deletion reparses only that script file and rebuilds the affected domains'
+ID lists, including focus variables. Duplicate contributors and scan ordering are
+preserved. Domain lookup and contribution grouping resolve directory symlinks the
+same way scans do, while rejecting targets outside the mod. Notifications refresh
+every domain sharing a directory. Known file symlinks are retained with the scan
+and checked on writes so their contributions refresh under their original names
+(including event filename groups), without resolving every scanned file. The
+notification invalidates that file's persistent contribution even when its size
+and modification time did not change. Autocomplete reads these live lists when its
+popup opens; it does not need a widget rebuild or full mod scan.
 
 `mod.gfx_writer.append_sprite_types` renders declarations into new or existing
 `spriteTypes` wrappers without replacing user content. Callers still pass the
@@ -352,6 +372,10 @@ adopts the candidate into `App.index`.
 
 ### Validation inputs
 
+Prerequisite cycle detection uses an explicit depth-first traversal stack, so
+deep chains do not depend on Python's recursion limit. Parent traversal and
+cycle diagnostic ordering follow the existing depth-first order.
+
 `ui/validation.py` owns the App's background validation scheduling. It compares
 document identity and `content_revision`, catalog identity and generation, loaded
 state, localisation path and file metadata, localisation language, and UI language
@@ -364,6 +388,53 @@ A one-second metadata poll catches external localisation changes and changes
 without a redraw. It reads no file contents on Tk. The existing explicit Refresh
 bypasses deduplication, coalescing repeated refreshes during a running pass. The
 controller cancels its pending timer and poll when the App lifecycle closes.
+
+### Recovery saves
+
+`ui/recovery.py` owns the App's recovery scheduling and error streaks. It captures
+one immutable UTF-8 snapshot on Tk, dispatches file work through `run_bg`, and
+coalesces ticks during primary writes into one latest-state follow-up. The sibling
+writer runs independently, retaining at most one running and one latest pending
+snapshot, so a stalled sibling cannot starve primary saves. The successful primary
+token holds detached metadata and document identity/revision, not another focus
+snapshot. Completion does not change the manual-save dirty state.
+
+`editor/recovery.py` stages each destination through `WorkspaceFiles.stage_bytes`.
+No destination I/O runs under the generation lock, so a blocked sibling rename
+cannot block primary writes or invalidation. Each destination retains one worker
+across invalidation; its next generation waits for that worker to finish.
+
+Recovery payloads carry an opaque eligibility token. `recovery_eligibility.py`
+keeps one local SQLite row under `~/.hoi4cm/autosave/`, with the current token and
+at most one previously committed token while a replacement is attempted. First
+capture serialization completes before registration; failed capture or writing
+leaves the previous recovery readable. Successful primary publication retires
+the previous token. Repeated captures reuse the generation's token. Registry
+transactions have a process-local lock independent of destination I/O, and zero
+SQLite busy timeout for external contention.
+
+Manual save, document replacement, declined restore, and clean shutdown revoke
+eligibility before clearing or abandoning recovery. Even a rename already inside
+the OS can therefore only leave an ineligible file after revocation. We do not
+unlink that late output, which could race another process's newer publication.
+`decode_project` and `read_project` reject revoked payloads, including manually
+opened sibling files and reads after restart. Startup silently skips revoked
+recovery. A crash preserves eligibility; a clean close intentionally discards
+the current generation, including already completed recovery files. Ordinary
+project files remain portable: decoding strips recovery metadata, and manual
+saves do not inherit eligibility. Recovery eligibility is machine-local; copy an
+ordinary saved project to transfer it. Loading a recovery decodes it before
+revoking its generation and leaves it dirty with no ordinary save destination.
+Startup restore also explicitly marks the recovered document dirty.
+If revocation fails, normal close/save abort their state change
+and report the failure; document replacement also fails before adoption.
+
+Primary and sibling destinations share identical bytes, and partial failure
+retries the complete pair. The asynchronous writer rejects tokenless payloads.
+The existing bounded daemon executor lets process shutdown finish even if a
+destination syscall never returns. See
+[the callback measurements](perf-385-recovery.md) for the remaining snapshot pause
+and memory cost.
 
 ### The `run_bg` contract
 

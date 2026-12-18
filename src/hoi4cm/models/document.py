@@ -208,15 +208,17 @@ class FocusDocument(MutableMapping[int, Focus]):
         # Extra-tree raw/relative export coords track the canvas move so a
         # dragged (or sidebar-edited) focus doesn't re-export its stale file
         # position; see _render_coordinates in focus_tree/codec.py.
-        if getattr(focus, "_raw_gx", None) is not None:
-            focus._raw_gx += dgx
-            focus._raw_gy += dgy
-        if getattr(focus, "_rel_dx", None) is not None:
-            focus._rel_dx += dgx
-            focus._rel_dy += dgy
-        if getattr(focus, "_build_gx", None) is not None:
-            focus._build_gx += dgx
-            focus._build_gy += dgy
+        for attr, delta in (
+            ("_raw_gx", dgx),
+            ("_raw_gy", dgy),
+            ("_rel_dx", dgx),
+            ("_rel_dy", dgy),
+            ("_build_gx", dgx),
+            ("_build_gy", dgy),
+        ):
+            value = getattr(focus, attr, None)
+            if value is not None:
+                setattr(focus, attr, value + delta)
         focus.x, focus.y = x, y
         # Only occupied_positions depends on x/y, so update it in place rather
         # than rebuilding every index. This keeps a drag cheap on a big tree.
