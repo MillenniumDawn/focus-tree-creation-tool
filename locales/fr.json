@@ -13,6 +13,8 @@
   "menu.help": "Aide",
   "menu.start_tutorial": "Démarrer le tutoriel",
   "menu.start_tutorial.tip": "Repassez le flux de travail élémentaire d'un arbre de focus.",
+  "menu.documentation": "Guide d'utilisation",
+  "menu.documentation.tip": "Ouvre le guide d'utilisation dans le navigateur web.",
   "menu.section.project": "Projet",
   "menu.section.recent": "Récents",
   "menu.section.import_export": "Importer / Exporter",

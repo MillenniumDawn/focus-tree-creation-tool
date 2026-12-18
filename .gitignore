@@ -37,6 +37,10 @@ desktop.ini
 # Claude Code local settings (user-specific, should not be committed)
 .claude/settings.local.json
 
+# Docs site (site/)
+node_modules/
+.astro/
+
 # Distribution / build output
 dist/
 build_tmp/

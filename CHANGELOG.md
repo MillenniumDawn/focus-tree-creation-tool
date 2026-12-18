@@ -8,6 +8,13 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Add a user guide at
+  <https://millenniumdawn.github.io/focus-tree-creation-tool/>, and open it from
+  **Help > Documentation**. It covers installing, a first focus tree, the Focus
+  Tree Editor and Decision Maker, exporting, shortcuts, settings and
+  troubleshooting. The focus-tree pages describe the Spotlight and Edit Focus
+  workflow. The German, Spanish and Chinese menu text is machine translated.
+
 ---
 
 ## [0.4.8] — 2026-12-18

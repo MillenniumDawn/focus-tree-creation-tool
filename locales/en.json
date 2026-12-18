@@ -12,6 +12,8 @@
   "menu.help": "Help",
   "menu.start_tutorial": "Start Tutorial",
   "menu.start_tutorial.tip": "Walk through the basic focus-tree workflow again.",
+  "menu.documentation": "Documentation",
+  "menu.documentation.tip": "Open the user guide in your web browser.",
   "menu.section.project": "Project",
   "menu.section.recent": "Recent",
   "menu.section.import_export": "Import / Export",

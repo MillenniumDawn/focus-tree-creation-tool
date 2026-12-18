@@ -12,6 +12,8 @@
   "menu.help": "Hilfe",
   "menu.start_tutorial": "Tutorial starten",
   "menu.start_tutorial.tip": "Führt noch einmal durch den grundlegenden Fokusbaum-Arbeitsablauf.",
+  "menu.documentation": "Dokumentation",
+  "menu.documentation.tip": "Öffnet das Benutzerhandbuch im Webbrowser.",
   "menu.section.project": "Projekt",
   "menu.section.recent": "Zuletzt verwendet",
   "menu.section.import_export": "Import / Export",

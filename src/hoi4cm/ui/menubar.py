@@ -2,11 +2,19 @@
 """Top menu bar and programmatic dropdown previews for the guided tutorial."""
 
 import tkinter as tk
+import webbrowser
 from collections.abc import Callable
 
 from hoi4cm.core.i18n import tr
 from hoi4cm.ui.theme import BG_CARD, BG_DARK, BORDER_G, TEXT, TEXT_DIM, YELLOW
 from hoi4cm.ui.widgets import Tooltip
+
+DOCS_URL = "https://millenniumdawn.github.io/focus-tree-creation-tool/"
+
+
+def open_documentation() -> None:
+    """Open the user guide in the default web browser."""
+    webbrowser.open(DOCS_URL)
 
 
 class MenuController:
@@ -615,6 +623,15 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                     "Walk through the basic focus-tree workflow again.",
                 ),
                 "start_tutorial",
+            ),
+            (
+                tr("menu.documentation", "Documentation"),
+                open_documentation,
+                "",
+                tr(
+                    "menu.documentation.tip",
+                    "Open the user guide in your web browser.",
+                ),
             ),
         ],
     )

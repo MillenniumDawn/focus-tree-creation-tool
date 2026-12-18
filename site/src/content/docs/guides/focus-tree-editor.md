@@ -1,0 +1,137 @@
+---
+title: Focus Tree Editor
+description: Build national focus trees on the canvas, edit each focus and connect the path.
+sidebar:
+  order: 1
+---
+
+The Focus Tree Editor is the main screen. It has three parts:
+
+- **Content sidebar** on the left. Switch between Focus Trees, Decisions,
+  Events, Ideas, Dynamic Modifiers and Character Editor, and browse your project.
+- **Canvas** in the middle, where you place and connect focuses.
+- **Toolbar** above the canvas.
+
+## Canvas controls
+
+| Action | Input |
+| --- | --- |
+| Add a focus | Right-click an empty cell, or **+ Focus** |
+| Select a focus and open its Spotlight | Left-click the focus |
+| Move a focus | Drag it. It snaps to the grid and skips taken cells. |
+| Add or remove from a multi-selection | `Ctrl` + click, or turn on **Multi** |
+| Deselect | Click empty canvas |
+| Pan | Middle-button drag, or `Ctrl` + drag |
+| Zoom | Mouse wheel, or the **-** and **+** buttons |
+| Fit every focus on screen | `0`, or **Fit** |
+
+See [Keyboard shortcuts](/focus-tree-creation-tool/reference/keyboard-shortcuts/) for the rest.
+
+## Focus Spotlight
+
+Click a focus to open its Spotlight. It offers six actions:
+
+| Action | What it does |
+| --- | --- |
+| Edit Focus | Opens the focus editor window |
+| Add Prerequisite | Picks the focus or focuses that must come first |
+| Add Effect | Opens the effect picker for the completion reward |
+| Add Child | Adds a focus in the next free cell below, with this one as its prerequisite |
+| Duplicate | Copies the focus |
+| Delete | Removes the focus |
+
+**Focus Actions** in the toolbar, `Shift+F10` or the `Menu` key opens the
+Spotlight for the selected focus. `Escape` closes it.
+
+## Edit Focus
+
+Edit Focus opens the focus in its own window. Click **Apply & Close** to keep
+your changes. If a field is invalid when you press `Escape` or close the window,
+the app asks whether to discard the edit.
+
+### Properties
+
+| Field | HOI4 key | Notes |
+| --- | --- | --- |
+| Focus ID | `id` | Unique, for example `TAG_my_focus` |
+| Localized Name | localization | The name shown in game |
+| Description | localization | The focus tooltip |
+| Cost | `cost` | `1` is 7 days |
+| Icon GFX name | `icon` | A sprite key. **Browse GFX** opens the picker. |
+| X, Y | `x`, `y` | Grid position |
+
+The Properties tab also lists **Prerequisites**, **Mutually exclusive** links
+and **Offsets** (conditional position shifts).
+
+### Effects
+
+The completion reward. **+ Add Effect** opens a searchable effect picker. Effects
+imported from an existing file that the app has no form for are kept verbatim
+and stay editable as raw HOI4 script.
+
+### Advanced settings
+
+**Advanced settings** reveals two more tabs:
+
+- **Conditions**: availability, bypass and cancel triggers, search filters, and
+  the flags `available_if_capitulated`, `cancel_if_invalid` and
+  `continue_if_invalid`.
+- **Code**: the focus as HOI4 script. Read it, or edit it directly. Use this for
+  any block without its own field, such as `ai_will_do`.
+
+## Connecting focuses
+
+### Prerequisites
+
+1. Select the later focus.
+2. Click **Prereq** in the toolbar, or **Add Prerequisite** in the Spotlight.
+3. Pick the focus or focuses that must be completed first.
+4. Choose **Add as OR Group** (any one is enough) or **Add as AND Group** (each
+   one is required).
+
+Arrows on the canvas show the path.
+
+### Mutually exclusive
+
+1. Select a focus.
+2. Click **Mutex** in the toolbar.
+3. Click the focus it should lock out. A line shows the link.
+
+While it waits, the toolbar button reads **Cancel Mutex**. Click it, or click
+the first focus again, to stop without linking.
+
+## Picking an icon
+
+**Browse GFX** opens the GFX Browser. It lists sprites from your mod's
+`gfx/interface/goals/` folder and any extra folders set in
+[Settings](/focus-tree-creation-tool/reference/settings/). Filter by name, then
+click a sprite to use it. It reads `.png`, `.tga` and `.dds` files.
+
+## More than one tree
+
+**Tree Settings** in the toolbar shows the tree ID, the continuous focus
+position, and the loaded trees:
+
+- **+ Shared** loads a `shared_focus` tree. Its focuses show an amber `[S]` badge.
+- **+ Joint** loads a `joint_focus` tree. Its focuses show a purple `[J]` badge.
+- **Load All** scans the mod's `national_focus` folder and loads the trees you check.
+- **Save All** exports every loaded tree at once.
+
+The project explorer in the sidebar also lists unopened tree files from
+`common/national_focus`. Double-click one, or press `Enter`, to open it.
+
+## Importing
+
+- **File > Import .txt** reads an existing HOI4 focus tree. Fields the app has no
+  form for are kept, so an import and export round-trip doesn't drop them.
+- **File > Import Draw.io** turns a Draw.io diagram into focuses and
+  prerequisite arrows.
+
+## Tips
+
+- **Edit > Bulk Rename Prefix** swaps a prefix across every focus ID,
+  prerequisite and mutex link.
+- **Search Focuses** finds a focus by ID or name. **Reveal Selected** centers
+  the canvas on the selected focus.
+- The undo history keeps 60 steps. Loading or unloading an extra tree is one
+  step. Unloading asks first, and `Ctrl+Z` brings back the tree and its focuses.

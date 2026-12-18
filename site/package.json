@@ -1,0 +1,17 @@
+{
+  "name": "hoi4cm-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "0.43.3",
+    "astro": "7.5.2"
+  },
+  "engines": {
+    "node": ">=22.23.4"
+  }
+}
