@@ -9,8 +9,10 @@
   path/XML sanitizing, the sparse undo stack (`undo.py`, `UndoStack`; a
   keyed `run` folds a stream of edits such as keystrokes in one effect field
   into one entry, and `record` pushes only if the edit changed something),
-  and a bounded LRU mapping (`lru.py`, `LRUCache`) backing the in-memory
-  `PhotoImage` caches. Re-exported flat through `core/__init__.py` (the
+  a bounded LRU mapping (`lru.py`, `LRUCache`) backing the in-memory
+  `PhotoImage` caches, and `desktop.py` (`open_external`), which opens URLs
+  and folders and undoes the frozen Linux build's `LD_LIBRARY_PATH` change so
+  the browser or file manager loads its own libraries. Re-exported flat through `core/__init__.py` (the
   "facade", see below). Everything else in the package can depend on `core`;
   `app_config.py` owns persisted preferences and builds immutable scan inputs;
   it uses the mod scan settings and localisation target types. Other core

@@ -14,6 +14,7 @@
   "menu.start_tutorial.tip": "再次查看基础国策树制作流程。",
   "menu.documentation": "文档",
   "menu.documentation.tip": "在网页浏览器中打开用户指南。",
+  "menu.documentation.failed": "无法打开网页浏览器。用户指南地址：\n{url}",
   "menu.section.project": "项目",
   "menu.section.recent": "最近使用",
   "menu.section.import_export": "导入 / 导出",

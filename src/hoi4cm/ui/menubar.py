@@ -2,10 +2,11 @@
 """Top menu bar and programmatic dropdown previews for the guided tutorial."""
 
 import tkinter as tk
-import webbrowser
 from collections.abc import Callable
 
+from hoi4cm.core.desktop import open_external
 from hoi4cm.core.i18n import tr
+from hoi4cm.ui.error_report import report_error
 from hoi4cm.ui.theme import BG_CARD, BG_DARK, BORDER_G, TEXT, TEXT_DIM, YELLOW
 from hoi4cm.ui.widgets import Tooltip
 
@@ -13,8 +14,18 @@ DOCS_URL = "https://millenniumdawn.github.io/focus-tree-creation-tool/"
 
 
 def open_documentation() -> None:
-    """Open the user guide in the default web browser."""
-    webbrowser.open(DOCS_URL)
+    """Open the user guide in the default web browser, or show its address."""
+    try:
+        open_external(DOCS_URL)
+    except OSError as exc:
+        report_error(
+            tr(
+                "menu.documentation.failed",
+                "Could not open your web browser. The user guide is at:\n{url}",
+                url=DOCS_URL,
+            ),
+            exc,
+        )
 
 
 class MenuController:

@@ -132,8 +132,8 @@ h1#_top:not([data-page-title]) {
 }
 
 /* Sidebar and "On this page": MD's table of contents links, with a left bar
-   on the current entry. */
-.sidebar-content a,
+   on the current entry. "ul" skips the mobile menu's GitHub icon link. */
+.sidebar-content ul a,
 starlight-toc a {
   border-inline-start: 3px solid transparent;
   border-radius: 0;
@@ -143,15 +143,15 @@ starlight-toc a {
     border-color 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.sidebar-content a:hover,
+.sidebar-content ul a:hover,
 starlight-toc a:hover {
   background-color: var(--md-primary-light);
   color: var(--md-primary);
 }
 
-.sidebar-content a[aria-current="page"],
-.sidebar-content a[aria-current="page"]:hover,
-.sidebar-content a[aria-current="page"]:focus,
+.sidebar-content ul a[aria-current="page"],
+.sidebar-content ul a[aria-current="page"]:hover,
+.sidebar-content ul a[aria-current="page"]:focus,
 starlight-toc a[aria-current="true"] {
   border-inline-start-color: var(--md-primary);
   background-color: var(--md-primary-light);

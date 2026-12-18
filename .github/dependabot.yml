@@ -1,0 +1,12 @@
+# The user guide in site/ pins exact Astro and Starlight versions; this keeps
+# them moving. One grouped PR a week instead of one per package.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/site"
+    schedule:
+      interval: "weekly"
+    groups:
+      site:
+        patterns:
+          - "*"

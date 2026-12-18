@@ -22,6 +22,18 @@ Each release also carries a `SHA256SUMS.txt` you can check the download against.
 On macOS and Linux, a browser download is not marked executable. Run
 `chmod +x HOI4ContentMaker-linux` (or the macOS file) before you start it.
 
+### First launch
+
+The builds are not code-signed, so Windows and macOS warn the first time you
+run one.
+
+- **Windows:** SmartScreen shows "Windows protected your PC". Click **More
+  info**, then **Run anyway**.
+- **macOS:** macOS refuses to open the file. Open **System Settings > Privacy &
+  Security**, find the message about `HOI4ContentMaker-mac`, and click **Open
+  Anyway**. You can also clear the download flag in Terminal:
+  `xattr -d com.apple.quarantine HOI4ContentMaker-mac`.
+
 ### Pre-release builds
 
 Every change merged to `main` is published as a GitHub pre-release with the same
