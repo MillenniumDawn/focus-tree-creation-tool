@@ -29,7 +29,7 @@ from hoi4cm.editor.project_codec import read_project
 from hoi4cm.editor.workspace_autosave import sibling_autosave_path
 from hoi4cm.mod.index import ModIndex, ScanSettings
 from hoi4cm.models import Focus
-from hoi4cm.ui import settings_dialog
+from hoi4cm.ui import settings_dialog, theme
 from hoi4cm.ui.canvas import CanvasMixin
 from hoi4cm.ui.canvas_scheduler import RedrawChannel
 from hoi4cm.ui.gfx_browser import (
@@ -39,7 +39,7 @@ from hoi4cm.ui.gfx_browser import (
     open_universal_gfx_browser,
 )
 from hoi4cm.ui.lifecycle import TkOwner
-from hoi4cm.ui.theme import BORDER_G, RED, TEXT_DIM, XGRID, YGRID
+from hoi4cm.ui.theme import XGRID, YGRID
 from hoi4cm.ui.thumbnail_grid import ThumbnailItem, VirtualThumbnailGrid
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards import decision as decision_wizard
@@ -126,24 +126,22 @@ def test_app_builds_its_chrome(app):
 def test_validation_preserves_sidebar_theme_and_style(app, opened):
     from tkinter import ttk
 
-    from hoi4cm.ui.project_sidebar import NAVY
-
     style = ttk.Style(app)
-    theme = style.theme_use()
+    ttk_theme = style.theme_use()
     properties = ("background", "fieldbackground", "foreground", "rowheight")
     before = {name: style.lookup("Project.Treeview", name) for name in properties}
     scrollbar = style.lookup("Project.Vertical.TScrollbar", "troughcolor")
-    assert before["background"] == NAVY
+    assert before["background"] == theme.SIDEBAR_BG
     app._validate_tree()
     _assert_built(opened())
     app._refresh_validation_dialog(app._validation_win)
     app.update()
-    assert style.theme_use() == theme
+    assert style.theme_use() == ttk_theme
     assert {
         name: style.lookup("Project.Treeview", name) for name in properties
     } == before
     assert style.lookup("Project.Vertical.TScrollbar", "troughcolor") == scrollbar
-    assert style.lookup("Val.Treeview", "background") == "#050810"
+    assert style.lookup("Val.Treeview", "background") == theme.BG_DEEP
 
 
 def test_project_explorer_search_expansion_selection_and_keyboard(app, monkeypatch):
@@ -583,7 +581,7 @@ def test_keyboard_action_list_has_all_labels_and_escape_is_noop(app):
 
 
 def test_spotlight_reflow_keyboard_and_dismissal_preserve_document(app):
-    from hoi4cm.ui.focus_spotlight import TRANSPARENT
+    TRANSPARENT = theme.TRANSPARENT_KEY
 
     app._new_focus_at(60, 44)
     focus = app.selected
@@ -1779,14 +1777,14 @@ def test_pending_raw_key_entry_is_flagged_until_it_resolves(app):
     app.setvar(name, "taken")
 
     assert app.getvar(name) == "taken"  # pending text kept
-    assert key_entry.cget("fg") == str(RED)
-    assert key_entry.cget("highlightbackground") == str(RED)
+    assert key_entry.cget("fg") == theme.RED
+    assert key_entry.cget("highlightbackground") == theme.RED
     assert _effect_fields(focus) == {"old": "1", "taken": "2"}
 
     app.setvar(name, "freename")
 
-    assert key_entry.cget("fg") == str(TEXT_DIM)
-    assert key_entry.cget("highlightbackground") == str(BORDER_G)
+    assert key_entry.cget("fg") == theme.TEXT_DIM
+    assert key_entry.cget("highlightbackground") == theme.BORDER_G
     assert list(_effect_fields(focus)) == ["freename", "taken"]
 
 

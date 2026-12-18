@@ -5,8 +5,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from hoi4cm.core.i18n import tr
+from hoi4cm.ui import theme
 from hoi4cm.ui.focus_list import _PooledList
-from hoi4cm.ui.theme import BG_CARD, BG_DARK, BLUE, BORDER_G, TEXT, TEXT_DIM
 
 
 @dataclass(frozen=True)
@@ -32,45 +32,45 @@ class _LoadedTreeRow:
         self._on_unload = on_unload
         self.frame = tk.Frame(
             master,
-            bg=BG_CARD,
+            bg=theme.BG_CARD,
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
         )
         self.badge = tk.Label(
             self.frame,
-            bg=BG_CARD,
-            fg="#000000",
+            bg=theme.BG_CARD,
+            fg=theme.SHADOW,
             font=("Courier", 8, "bold"),
             padx=4,
             pady=2,
         )
         self.badge.pack(side="left")
-        info_f = tk.Frame(self.frame, bg=BG_CARD)
+        info_f = tk.Frame(self.frame, bg=theme.BG_CARD)
         info_f.pack(side="left", fill="x", expand=True)
         self.id_label = tk.Label(
             info_f,
-            bg=BG_CARD,
-            fg=TEXT,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
             font=("Courier", 8, "bold"),
             anchor="w",
         )
         self.id_label.pack(fill="x", padx=4, pady=(2, 0))
         self.summary_label = tk.Label(
             info_f,
-            bg=BG_CARD,
-            fg=TEXT_DIM,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 7),
             anchor="w",
         )
         self.summary_label.pack(fill="x", padx=4, pady=(0, 2))
-        btn_f = tk.Frame(self.frame, bg=BG_CARD)
+        btn_f = tk.Frame(self.frame, bg=theme.BG_CARD)
         btn_f.pack(side="right", padx=2)
         self.save_btn = tk.Button(
             btn_f,
             text=tr("common.save", "Save"),
             command=self._export,
-            bg=BG_CARD,
-            fg=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.BLUE,
             font=("Helvetica", 8),
             relief="flat",
             padx=4,
@@ -82,8 +82,8 @@ class _LoadedTreeRow:
             btn_f,
             text="✕",
             command=self._unload,
-            bg=BG_CARD,
-            fg=TEXT_DIM,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8),
             relief="flat",
             padx=4,
@@ -126,7 +126,7 @@ class VirtualLoadedTreesList(_PooledList[_LoadedTreeRow]):
         on_unload: Callable[[int], None],
         row_height: int = 48,
         overscan_rows: int = 2,
-        background: str = BG_DARK,
+        background: str | None = None,
     ) -> None:
         self._on_export = on_export
         self._on_unload = on_unload
@@ -134,7 +134,7 @@ class VirtualLoadedTreesList(_PooledList[_LoadedTreeRow]):
             master,
             row_height=row_height,
             overscan_rows=overscan_rows,
-            background=background,
+            background=background or theme.BG_DARK,
         )
 
     def _make_row(self) -> _LoadedTreeRow:

@@ -27,23 +27,12 @@ from hoi4cm.core.image import PIL_OK, PILImage, PILImageTk
 from hoi4cm.mod import WorkspaceFiles, glob_script_paths, read_localisation
 from hoi4cm.script.syntax import match_brace, parse_block, tokenize
 from hoi4cm.ui import (
-    BG_CARD,
-    BG_DARK,
-    BG_PANEL,
-    BLUE,
-    BORDER,
-    BORDER_G,
-    GOLD,
-    GREEN,
-    ORANGE,
-    RED,
-    TEXT,
-    TEXT_DIM,
     ThumbnailItem,
     VirtualThumbnailGrid,
     _safe_after,
     open_folder_gfx_browser,
     report_error,
+    theme,
 )
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards import _generators
@@ -387,7 +376,7 @@ def open_event_wizard(app):
     win = tk.Toplevel(app)
     preview_image_loader = TkImageLoader(win)
     win.title(tr("wizard.event.title", "Event Maker"))
-    win.configure(bg=BG_DARK)
+    win.configure(bg=theme.BG_DARK)
     win.geometry("1320x820")
     win.resizable(True, True)
     grab_when_visible(win)
@@ -481,7 +470,7 @@ def open_event_wizard(app):
                 text=tr(
                     "event.empty_preview", "+ Create or select an event\nto see preview"
                 ),
-                fill="#5a6070",
+                fill=theme.TEXT_DIM,
                 font=("Helvetica", 11, "italic"),
                 justify="center",
             )
@@ -489,20 +478,6 @@ def open_event_wizard(app):
 
         # ── authentic HOI4 colour palette ────────────────────────────
         # ── HOI4 in-game dark theme (matches Image 2 reference) ─────
-        HOI_WIN_BG = "#0f1520"  # dark navy event window background
-        HOI_PIC_BG = "#090d12"  # near-black picture area
-        HOI_BORDER = "#2a3d2a"  # dark green outer frame border
-        HOI_DIVIDER = "#1a2a3a"  # subtle navy divider
-        HOI_INNER = "#0c1018"  # inner bevel (darker)
-        HOI_BADGE = "#3a6b3a"  # green "COUNTRY EVENT" badge colour
-        HOI_PIC_DSH = "#3a6b3a"  # dashed green picture placeholder border
-        HOI_TITLE = "#8a9ab0"  # dim blue-grey title text
-        HOI_BODY = "#c8d4e0"  # light grey body text
-        HOI_BODY_BG = "#131c2b"  # title+body section background
-        HOI_OPT_BG = "#0f1a2a"  # dark navy option button bg
-        HOI_OPT_BDR = "#2a3a4a"  # option border
-        HOI_OPT_TXT = "#e0e8f0"  # near-white option text
-        SHADOW = "#000000"
 
         # ── layout ───────────────────────────────────────────────────
         is_news = ev.etype == "news_event"
@@ -526,13 +501,19 @@ def open_event_wizard(app):
                 y0 + off,
                 x0 + ev_w + off,
                 y0 + ev_h + off,
-                fill=SHADOW,
+                fill=theme.SHADOW,
                 outline="",
             )
 
         # ── window background ────────────────────────────────────────
         cv.create_rectangle(
-            x0, y0, x0 + ev_w, y0 + ev_h, fill=HOI_WIN_BG, outline=HOI_BORDER, width=2
+            x0,
+            y0,
+            x0 + ev_w,
+            y0 + ev_h,
+            fill=theme.GAME_EVENT_WIN_BG,
+            outline=theme.GAME_EVENT_BORDER,
+            width=2,
         )
         # inner bevel line
         cv.create_rectangle(
@@ -541,7 +522,7 @@ def open_event_wizard(app):
             x0 + ev_w - 3,
             y0 + ev_h - 3,
             fill="",
-            outline=HOI_INNER,
+            outline=theme.GAME_EVENT_INNER,
             width=1,
         )
 
@@ -549,7 +530,12 @@ def open_event_wizard(app):
         pic_y0 = y0 + 2
         pic_y1 = y0 + pic_h
         cv.create_rectangle(
-            x0 + 2, pic_y0, x0 + ev_w - 2, pic_y1, fill=HOI_PIC_BG, outline=""
+            x0 + 2,
+            pic_y0,
+            x0 + ev_w - 2,
+            pic_y1,
+            fill=theme.GAME_EVENT_PIC_BG,
+            outline="",
         )
 
         # ── Picture: load via PIL (supports DDS/TGA/PNG) ────────────────
@@ -673,7 +659,7 @@ def open_event_wizard(app):
                 bx1p,
                 by1p,
                 fill="",
-                outline=HOI_PIC_DSH,
+                outline=theme.GAME_EVENT_BADGE,
                 dash=(4, 3),
                 width=1,
             )
@@ -684,7 +670,7 @@ def open_event_wizard(app):
                 cx,
                 cy - int(8 * scale),
                 text=f"[ {gfx_short} ]",
-                fill=HOI_PIC_DSH,
+                fill=theme.GAME_EVENT_BADGE,
                 font=("Courier", fs_gfx),
                 width=ev_w - 20,
             )
@@ -692,15 +678,27 @@ def open_event_wizard(app):
                 cx,
                 cy + int(10 * scale),
                 text=f"{exp_w2} × {exp_h2}",
-                fill=HOI_INNER,
+                fill=theme.GAME_EVENT_INNER,
                 font=("Courier", max(6, fs_gfx - 1)),
             )
 
         # ── gold divider ─────────────────────────────────────────────
-        cv.create_line(x0 + 1, pic_y1, x0 + ev_w - 1, pic_y1, fill=HOI_DIVIDER, width=2)
+        cv.create_line(
+            x0 + 1,
+            pic_y1,
+            x0 + ev_w - 1,
+            pic_y1,
+            fill=theme.GAME_EVENT_DIVIDER,
+            width=2,
+        )
         # thin inner highlight below divider
         cv.create_line(
-            x0 + 1, pic_y1 + 2, x0 + ev_w - 1, pic_y1 + 2, fill=HOI_INNER, width=1
+            x0 + 1,
+            pic_y1 + 2,
+            x0 + ev_w - 1,
+            pic_y1 + 2,
+            fill=theme.GAME_EVENT_INNER,
+            width=1,
         )
 
         # ── title+body section background ───────────────────────────
@@ -709,7 +707,7 @@ def open_event_wizard(app):
             pic_y1 + 2,
             x0 + ev_w - 2,
             y0 + ev_h - 2,
-            fill=HOI_BODY_BG,
+            fill=theme.GAME_EVENT_BODY_BG,
             outline="",
         )
 
@@ -720,7 +718,7 @@ def open_event_wizard(app):
             x0 + ev_w // 2,
             title_y,
             text=(ev.title_text or tr("event.preview.title", "Event Title")).upper(),
-            fill=HOI_TITLE,
+            fill=theme.GAME_TEXT_DIM,
             font=("Georgia", fs_t, "bold"),
             anchor="n",
             width=ev_w - 24,
@@ -733,7 +731,7 @@ def open_event_wizard(app):
             x0 + 14,
             desc_y,
             text=ev.desc_text or tr("event.preview.description", "Event description."),
-            fill=HOI_BODY,
+            fill=theme.GAME_TEXT,
             font=("Georgia", fs_d),
             anchor="nw",
             width=ev_w - 28,
@@ -753,7 +751,7 @@ def open_event_wizard(app):
             opts_y - int(5 * scale),
             x0 + ev_w - 8,
             opts_y - int(5 * scale),
-            fill=HOI_OPT_BDR,
+            fill=theme.GAME_EVENT_OPT_BORDER,
             width=1,
         )
 
@@ -765,7 +763,13 @@ def open_event_wizard(app):
             # (no shadow — matches app theme)
             # button bg with gradient feel (two rects)
             cv.create_rectangle(
-                ox0, oy, ox1, oy + opt_h, fill=HOI_OPT_BG, outline=HOI_OPT_BDR, width=1
+                ox0,
+                oy,
+                ox1,
+                oy + opt_h,
+                fill=theme.GAME_EVENT_OPT_BG,
+                outline=theme.GAME_EVENT_OPT_BORDER,
+                width=1,
             )
             # (no highlight line — matches app theme)
             label = opt.get("text") or opt.get("name", "Option")
@@ -775,14 +779,14 @@ def open_event_wizard(app):
                 (ox0 + ox1) // 2,
                 oy + opt_h // 2,
                 text=label,
-                fill=HOI_OPT_TXT,
+                fill=theme.GAME_EVENT_OPT_TEXT,
                 font=("Georgia", fs_o),
             )
 
         # ── type badge (top-left corner tab) ─────────────────────────
         badge = "NEWS EVENT" if is_news else "COUNTRY EVENT"
-        badge_fg = HOI_BADGE
-        badge_bg = HOI_WIN_BG
+        badge_fg = theme.GAME_EVENT_BADGE
+        badge_bg = theme.GAME_EVENT_WIN_BG
         fs_b = max(7, int(8 * scale))
         bpad = 6
         bw = len(badge) * int(6.5 * scale) + bpad * 2
@@ -792,7 +796,7 @@ def open_event_wizard(app):
         by0 = y0 - bh
         by1 = y0
         cv.create_rectangle(
-            bx0, by0, bx1, by1, fill=badge_bg, outline=HOI_BORDER, width=1
+            bx0, by0, bx1, by1, fill=badge_bg, outline=theme.GAME_EVENT_BORDER, width=1
         )
         cv.create_text(
             bx0 + bw // 2,
@@ -808,7 +812,7 @@ def open_event_wizard(app):
                 x0 + ev_w - 6,
                 y0 - bh // 2,
                 text=tr("event.preview.major", "★  MAJOR EVENT"),
-                fill="#f0c040",
+                fill=theme.GOLD,
                 font=("Courier", fs_b, "bold"),
                 anchor="e",
             )
@@ -830,20 +834,20 @@ def open_event_wizard(app):
         )
         for ev in visible_events:
             is_sel = sel[0] and sel[0].uid == ev.uid
-            bg = BG_CARD if is_sel else BG_PANEL
+            bg = theme.BG_CARD if is_sel else theme.BG_PANEL
             fr = tk.Frame(
                 list_inner,
                 bg=bg,
                 highlightthickness=1,
-                highlightbackground=BORDER_G if is_sel else BORDER,
+                highlightbackground=theme.BORDER_G if is_sel else theme.BORDER,
             )
             fr.pack(fill="x", padx=4, pady=2)
-            badge_col = BLUE if ev.etype == "news_event" else GREEN
+            badge_col = theme.BLUE if ev.etype == "news_event" else theme.GREEN
             tk.Label(
                 fr,
                 text="N" if ev.etype == "news_event" else "C",
                 bg=badge_col,
-                fg=BG_DARK,
+                fg=theme.BG_DARK,
                 font=("Courier", 8, "bold"),
                 width=2,
             ).pack(side="left")
@@ -851,7 +855,7 @@ def open_event_wizard(app):
                 fr,
                 text=ev.eid,
                 bg=bg,
-                fg=TEXT if is_sel else TEXT_DIM,
+                fg=theme.TEXT if is_sel else theme.TEXT_DIM,
                 font=("Courier", 9),
                 anchor="w",
                 cursor="hand2",
@@ -938,45 +942,54 @@ def open_event_wizard(app):
     # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
     # ── Top bar ──────────────────────────────────────────────────────
-    topbar = tk.Frame(win, bg=BG_DARK, height=44)
+    topbar = tk.Frame(win, bg=theme.BG_DARK, height=44)
     topbar.pack(fill="x")
     topbar.pack_propagate(False)
 
     tk.Label(
         topbar,
         text=tr("wizard.event.header", "EVENT MAKER"),
-        bg=BG_DARK,
-        fg=TEXT,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT,
         font=("Helvetica", 11, "bold"),
         padx=12,
     ).pack(side="left")
-    tk.Frame(topbar, bg=BORDER_G, width=1, height=24).pack(side="left", padx=4, pady=10)
+    tk.Frame(topbar, bg=theme.BORDER_G, width=1, height=24).pack(
+        side="left", padx=4, pady=10
+    )
 
     status_lbl = tk.Label(
-        topbar, text="", bg=BG_DARK, fg=TEXT_DIM, font=("Helvetica", 8, "italic")
+        topbar,
+        text="",
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
+        font=("Helvetica", 8, "italic"),
     )
     status_lbl.pack(side="right", padx=14)
 
     def _build_opt_row(parent, idx, opt):
         frm = tk.Frame(
-            parent, bg=BG_CARD, highlightthickness=1, highlightbackground=BORDER_G
+            parent,
+            bg=theme.BG_CARD,
+            highlightthickness=1,
+            highlightbackground=theme.BORDER_G,
         )
         frm.pack(fill="x", pady=2)
-        hdr = tk.Frame(frm, bg=BG_DARK)
+        hdr = tk.Frame(frm, bg=theme.BG_DARK)
         hdr.pack(fill="x")
         tk.Label(
             hdr,
             text=tr("event.option.header", "  Option {number}", number=idx + 1),
-            bg=BG_DARK,
-            fg=TEXT_DIM,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8, "bold"),
         ).pack(side="left")
         tk.Button(
             hdr,
             text="✕",
             command=lambda i=idx: _del_option(i),
-            bg=BG_DARK,
-            fg=RED,
+            bg=theme.BG_DARK,
+            fg=theme.RED,
             relief="flat",
             font=("Helvetica", 9),
             cursor="hand2",
@@ -984,13 +997,13 @@ def open_event_wizard(app):
         ).pack(side="right")
 
         def _row(lbl, key, is_text=False, height=3):
-            r = tk.Frame(frm, bg=BG_CARD)
+            r = tk.Frame(frm, bg=theme.BG_CARD)
             r.pack(fill="x", padx=6, pady=2)
             tk.Label(
                 r,
                 text=lbl,
-                bg=BG_CARD,
-                fg=TEXT_DIM,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT_DIM,
                 font=("Helvetica", 8),
                 width=10,
                 anchor="w",
@@ -998,13 +1011,13 @@ def open_event_wizard(app):
             if is_text:
                 t = tk.Text(
                     r,
-                    bg=BG_DARK,
-                    fg=TEXT,
-                    insertbackground=BLUE,
+                    bg=theme.BG_DARK,
+                    fg=theme.TEXT,
+                    insertbackground=theme.BLUE,
                     font=("Courier", 9),
                     relief="flat",
                     highlightthickness=1,
-                    highlightbackground=BORDER,
+                    highlightbackground=theme.BORDER,
                     height=height,
                     wrap="none",
                 )
@@ -1022,13 +1035,13 @@ def open_event_wizard(app):
                 tk.Entry(
                     r,
                     textvariable=sv,
-                    bg=BG_DARK,
-                    fg=TEXT,
-                    insertbackground=BLUE,
+                    bg=theme.BG_DARK,
+                    fg=theme.TEXT,
+                    insertbackground=theme.BLUE,
                     font=("Helvetica", 9),
                     relief="flat",
                     highlightthickness=1,
-                    highlightbackground=BORDER,
+                    highlightbackground=theme.BORDER,
                 ).pack(side="left", fill="x", expand=True, ipady=2)
                 sv.trace_add(
                     "write",
@@ -1041,38 +1054,38 @@ def open_event_wizard(app):
         _row(tr("event.option.name", "name:"), "name")
         _row(tr("event.option.text", "text:"), "text")
         # Effects row with picker button
-        eff_hdr_r = tk.Frame(frm, bg=BG_CARD)
+        eff_hdr_r = tk.Frame(frm, bg=theme.BG_CARD)
         eff_hdr_r.pack(fill="x", padx=6, pady=(4, 0))
         tk.Label(
             eff_hdr_r,
             text="effects:",
-            bg=BG_CARD,
-            fg=TEXT_DIM,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8),
             width=10,
             anchor="w",
         ).pack(side="left")
         # Build effects textbox manually so we have a direct reference for the picker
-        eff_text_r = tk.Frame(frm, bg=BG_CARD)
+        eff_text_r = tk.Frame(frm, bg=theme.BG_CARD)
         eff_text_r.pack(fill="x", padx=6, pady=(0, 2))
         tk.Label(
             eff_text_r,
             text="",
-            bg=BG_CARD,
-            fg=TEXT_DIM,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8),
             width=10,
             anchor="w",
         ).pack(side="left")
         eff_t = tk.Text(
             eff_text_r,
-            bg=BG_DARK,
-            fg=TEXT,
-            insertbackground=BLUE,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT,
+            insertbackground=theme.BLUE,
             font=("Courier", 9),
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER,
+            highlightbackground=theme.BORDER,
             height=3,
             wrap="none",
         )
@@ -1088,15 +1101,15 @@ def open_event_wizard(app):
         tk.Button(
             eff_hdr_r,
             text=tr("effect_picker.button_search", "Effect Picker"),
-            bg=BG_CARD,
-            fg=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.BLUE,
             relief="flat",
             font=("Helvetica", 8),
             cursor="hand2",
             padx=6,
             pady=1,
             highlightthickness=1,
-            highlightbackground=BORDER,
+            highlightbackground=theme.BORDER,
             command=lambda t=eff_t: _open_effect_picker(t),
         ).pack(side="right")
         _row(tr("event.option.ai_chance", "ai_chance:"), "ai_chance")
@@ -1314,15 +1327,15 @@ def open_event_wizard(app):
 
         dlg = tk.Toplevel(win)
         dlg.title(tr("event.browse.title", "Browse Mod Events"))
-        dlg.configure(bg=BG_DARK)
+        dlg.configure(bg=theme.BG_DARK)
         dlg.geometry("520x440")
         dlg.resizable(True, True)
         grab_when_visible(dlg)
         tk.Label(
             dlg,
             text=tr("event.browser.header", "BROWSE MOD EVENTS"),
-            bg=BG_DARK,
-            fg=TEXT,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT,
             font=("Helvetica", 11, "bold"),
             pady=8,
         ).pack(fill="x", padx=12)
@@ -1332,13 +1345,13 @@ def open_event_wizard(app):
                 "event.browser.description",
                 "Select a file to import. Already-loaded events are preserved.",
             ),
-            bg=BG_DARK,
-            fg=TEXT_DIM,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 9),
         ).pack(fill="x", padx=12)
-        tk.Frame(dlg, bg=BORDER_G, height=1).pack(fill="x", pady=(4, 0))
+        tk.Frame(dlg, bg=theme.BORDER_G, height=1).pack(fill="x", pady=(4, 0))
 
-        frm = tk.Frame(dlg, bg=BG_DARK)
+        frm = tk.Frame(dlg, bg=theme.BG_DARK)
         frm.pack(fill="both", expand=True, padx=10, pady=6)
         lb = make_scrolled_listbox(frm)
         for fp in files:
@@ -1433,13 +1446,13 @@ def open_event_wizard(app):
         if which == "preview":
             gfx_panel.pack_forget()
             preview_panel.pack(fill="both", expand=True)
-            tab_preview_btn.config(bg=BORDER_G, fg=TEXT)
-            tab_gfx_btn.config(bg=BG_DARK, fg=TEXT_DIM)
+            tab_preview_btn.config(bg=theme.BORDER_G, fg=theme.TEXT)
+            tab_gfx_btn.config(bg=theme.BG_DARK, fg=theme.TEXT_DIM)
         else:
             preview_panel.pack_forget()
             gfx_panel.pack(fill="both", expand=True)
-            tab_gfx_btn.config(bg=BORDER_G, fg=TEXT)
-            tab_preview_btn.config(bg=BG_DARK, fg=TEXT_DIM)
+            tab_gfx_btn.config(bg=theme.BORDER_G, fg=theme.TEXT)
+            tab_preview_btn.config(bg=theme.BG_DARK, fg=theme.TEXT_DIM)
 
     def _open_event_gfx_browser():
         """Event picture browser — identical layout/behaviour to Ideas/Focus GFX browser."""
@@ -1497,88 +1510,92 @@ def open_event_wizard(app):
 
     # BUILD UI body: three-pane layout + inline GFX grid + preview canvas
 
-    def _tb_btn(lbl, cmd, fg=TEXT):
+    def _tb_btn(lbl, cmd, fg=theme.TEXT):
         b = tk.Button(
             topbar,
             text=lbl,
             command=cmd,
-            bg=BG_CARD,
+            bg=theme.BG_CARD,
             fg=fg,
-            activebackground=BORDER_G,
-            activeforeground=TEXT,
+            activebackground=theme.BORDER_G,
+            activeforeground=theme.TEXT,
             font=("Helvetica", 9),
             relief="flat",
             padx=9,
             pady=4,
             cursor="hand2",
             highlightthickness=1,
-            highlightbackground=BORDER,
+            highlightbackground=theme.BORDER,
         )
         b.pack(side="left", padx=2, pady=6)
         return b
 
-    _tb_btn(tr("event.new", "+ New"), _new_event, GREEN)
-    _tb_btn(tr("common.import_txt", "Import .txt"), _import_txt, BLUE)
+    _tb_btn(tr("event.new", "+ New"), _new_event, theme.GREEN)
+    _tb_btn(tr("common.import_txt", "Import .txt"), _import_txt, theme.BLUE)
     if app.index.loaded:
-        _tb_btn(tr("common.browse_mod", "Browse Mod"), _browse_mod_events, BLUE)
-    _tb_btn(tr("common.export_txt", "Export .txt"), _export_txt, TEXT)
-    _tb_btn(tr("common.copy_yml", "Copy .yml"), _copy_yml, GOLD)
-    _tb_btn(tr("common.save_to_mod", "Save to Mod"), _save_to_mod, GREEN)
-    _tb_btn(tr("common.delete", "Delete"), _delete_event, RED)
+        _tb_btn(tr("common.browse_mod", "Browse Mod"), _browse_mod_events, theme.BLUE)
+    _tb_btn(tr("common.export_txt", "Export .txt"), _export_txt, theme.TEXT)
+    _tb_btn(tr("common.copy_yml", "Copy .yml"), _copy_yml, theme.GOLD)
+    _tb_btn(tr("common.save_to_mod", "Save to Mod"), _save_to_mod, theme.GREEN)
+    _tb_btn(tr("common.delete", "Delete"), _delete_event, theme.RED)
 
-    tk.Frame(win, bg=BORDER_G, height=1).pack(fill="x")
+    tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x")
 
-    body = tk.Frame(win, bg=BG_DARK)
+    body = tk.Frame(win, bg=theme.BG_DARK)
     body.pack(fill="both", expand=True)
 
     # LEFT: event list
-    left_frm = tk.Frame(body, bg=BG_PANEL, width=200)
+    left_frm = tk.Frame(body, bg=theme.BG_PANEL, width=200)
     left_frm.pack(side="left", fill="y")
     left_frm.pack_propagate(False)
     tk.Label(
         left_frm,
         text=tr("event.list_header", "  EVENTS"),
-        bg=BG_DARK,
-        fg=TEXT_DIM,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 9, "bold"),
         pady=6,
     ).pack(fill="x")
-    tk.Frame(left_frm, bg=BORDER, height=1).pack(fill="x")
+    tk.Frame(left_frm, bg=theme.BORDER, height=1).pack(fill="x")
     # ── Event search bar ────────────────────────────────────────────────
     _ev_filter = tk.StringVar()
-    ev_search_row = tk.Frame(left_frm, bg=BG_PANEL)
+    ev_search_row = tk.Frame(left_frm, bg=theme.BG_PANEL)
     ev_search_row.pack(fill="x", padx=4, pady=3)
     tk.Label(
-        ev_search_row, text="🔍", bg=BG_PANEL, fg=TEXT_DIM, font=("Helvetica", 9)
+        ev_search_row,
+        text="🔍",
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
+        font=("Helvetica", 9),
     ).pack(side="left", padx=(2, 0))
     ev_filter_ent = tk.Entry(
         ev_search_row,
         textvariable=_ev_filter,
-        bg=BG_CARD,
-        fg=TEXT,
-        insertbackground=BLUE,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        insertbackground=theme.BLUE,
         relief="flat",
         font=("Helvetica", 9),
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
     )
     ev_filter_ent.pack(side="left", fill="x", expand=True, ipady=3, padx=4)
     tk.Button(
         ev_search_row,
         text="✕",
         command=lambda: _ev_filter.set(""),
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         relief="flat",
         font=("Helvetica", 8),
         cursor="hand2",
         padx=2,
     ).pack(side="left")
-    tk.Frame(left_frm, bg=BORDER_G, height=1).pack(fill="x")
+    tk.Frame(left_frm, bg=theme.BORDER_G, height=1).pack(fill="x")
 
-    list_cv = tk.Canvas(left_frm, bg=BG_PANEL, highlightthickness=0)
+    list_cv = tk.Canvas(left_frm, bg=theme.BG_PANEL, highlightthickness=0)
     list_sb = tk.Scrollbar(left_frm, orient="vertical", command=list_cv.yview)
-    list_inner = tk.Frame(list_cv, bg=BG_PANEL)
+    list_inner = tk.Frame(list_cv, bg=theme.BG_PANEL)
     _list_win = list_cv.create_window((0, 0), window=list_inner, anchor="nw")
     list_cv.configure(yscrollcommand=list_sb.set)
     list_inner.bind(
@@ -1592,26 +1609,26 @@ def open_event_wizard(app):
     list_sb.pack(side="right", fill="y")
     list_cv.pack(side="left", fill="both", expand=True)
     _ev_filter.trace_add("write", lambda *_: _refresh_list())
-    tk.Frame(body, bg=BORDER_G, width=1).pack(side="left", fill="y")
+    tk.Frame(body, bg=theme.BORDER_G, width=1).pack(side="left", fill="y")
 
     # MIDDLE: scrollable form
-    mid_frm = tk.Frame(body, bg=BG_PANEL, width=420)
+    mid_frm = tk.Frame(body, bg=theme.BG_PANEL, width=420)
     mid_frm.pack(side="left", fill="y")
     mid_frm.pack_propagate(False)
     tk.Label(
         mid_frm,
         text=tr("event.properties_header", "  EVENT PROPERTIES"),
-        bg=BG_DARK,
-        fg=TEXT_DIM,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 9, "bold"),
         pady=6,
     ).pack(fill="x")
-    tk.Frame(mid_frm, bg=BORDER, height=1).pack(fill="x")
-    form_wrap = tk.Frame(mid_frm, bg=BG_PANEL)
+    tk.Frame(mid_frm, bg=theme.BORDER, height=1).pack(fill="x")
+    form_wrap = tk.Frame(mid_frm, bg=theme.BG_PANEL)
     form_wrap.pack(fill="both", expand=True)
-    form_cv = tk.Canvas(form_wrap, bg=BG_PANEL, highlightthickness=0)
+    form_cv = tk.Canvas(form_wrap, bg=theme.BG_PANEL, highlightthickness=0)
     form_sb = tk.Scrollbar(form_wrap, orient="vertical", command=form_cv.yview)
-    F = tk.Frame(form_cv, bg=BG_PANEL)
+    F = tk.Frame(form_cv, bg=theme.BG_PANEL)
     _fwid = form_cv.create_window((0, 0), window=F, anchor="nw")
     form_cv.configure(yscrollcommand=form_sb.set)
     F.bind("<Configure>", lambda e: form_cv.configure(scrollregion=form_cv.bbox("all")))
@@ -1622,19 +1639,19 @@ def open_event_wizard(app):
     )
     form_cv.pack(side="left", fill="both", expand=True)
     form_sb.pack(side="right", fill="y")
-    tk.Frame(body, bg=BORDER_G, width=1).pack(side="left", fill="y")
+    tk.Frame(body, bg=theme.BORDER_G, width=1).pack(side="left", fill="y")
 
     # RIGHT: tab panel
-    right_frm = tk.Frame(body, bg=BG_DARK)
+    right_frm = tk.Frame(body, bg=theme.BG_DARK)
     right_frm.pack(side="left", fill="both", expand=True)
 
-    tab_bar = tk.Frame(right_frm, bg=BG_DARK)
+    tab_bar = tk.Frame(right_frm, bg=theme.BG_DARK)
     tab_bar.pack(fill="x")
     tab_preview_btn = tk.Button(
         tab_bar,
         text=tr("event.tab.live_preview", "  LIVE PREVIEW  "),
-        bg=BORDER_G,
-        fg=TEXT,
+        bg=theme.BORDER_G,
+        fg=theme.TEXT,
         font=("Helvetica", 9, "bold"),
         relief="flat",
         padx=10,
@@ -1646,8 +1663,8 @@ def open_event_wizard(app):
     tab_gfx_btn = tk.Button(
         tab_bar,
         text=tr("event.tab.gfx_picker", "  GFX PICKER  "),
-        bg=BG_DARK,
-        fg=TEXT_DIM,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 9, "bold"),
         relief="flat",
         padx=10,
@@ -1656,74 +1673,74 @@ def open_event_wizard(app):
         command=lambda: _show_tab("gfx"),
     )
     tab_gfx_btn.pack(side="left")
-    tk.Frame(tab_bar, bg=BORDER, height=1).pack(fill="x", side="bottom")
+    tk.Frame(tab_bar, bg=theme.BORDER, height=1).pack(fill="x", side="bottom")
 
     # LIVE PREVIEW panel
-    preview_panel = tk.Frame(right_frm, bg=BG_DARK)
+    preview_panel = tk.Frame(right_frm, bg=theme.BG_DARK)
     tk.Label(
         preview_panel,
         text=tr("event.preview_hint", "  approximate in-game appearance"),
-        bg=BG_DARK,
-        fg=TEXT_DIM,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 7, "italic"),
         pady=2,
     ).pack(fill="x")
-    tk.Frame(preview_panel, bg=BORDER, height=1).pack(fill="x")
-    preview_cv = tk.Canvas(preview_panel, bg=BG_DARK, highlightthickness=0)
+    tk.Frame(preview_panel, bg=theme.BORDER, height=1).pack(fill="x")
+    preview_cv = tk.Canvas(preview_panel, bg=theme.BG_DARK, highlightthickness=0)
     preview_cv.pack(fill="both", expand=True, padx=8, pady=8)
     preview_cv.bind("<Configure>", lambda e: _schedule_preview())
 
     # GFX PICKER panel — inline image-grid (same as Ideas/Focus browser)
-    gfx_panel = tk.Frame(right_frm, bg=BG_DARK)
+    gfx_panel = tk.Frame(right_frm, bg=theme.BG_DARK)
 
-    _gfx_hdr = tk.Frame(gfx_panel, bg=BG_DARK)
+    _gfx_hdr = tk.Frame(gfx_panel, bg=theme.BG_DARK)
     _gfx_hdr.pack(fill="x")
     tk.Label(
         _gfx_hdr,
         text=tr("event.picture_browser_header", "  EVENT PICTURE BROWSER"),
-        bg=BG_DARK,
-        fg=TEXT_DIM,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 9, "bold"),
         pady=6,
     ).pack(side="left")
     gfx_dim_lbl = tk.Label(
         _gfx_hdr,
         text="",
-        bg=BG_DARK,
-        fg=TEXT_DIM,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 8, "italic"),
         anchor="e",
         padx=8,
     )
     gfx_dim_lbl.pack(side="right")
-    tk.Frame(gfx_panel, bg=BORDER, height=1).pack(fill="x")
+    tk.Frame(gfx_panel, bg=theme.BORDER, height=1).pack(fill="x")
 
-    _gfx_flt = tk.Frame(gfx_panel, bg=BG_DARK)
+    _gfx_flt = tk.Frame(gfx_panel, bg=theme.BG_DARK)
     _gfx_flt.pack(fill="x", padx=8, pady=4)
     tk.Label(
         _gfx_flt,
         text=tr("common.filter", "Filter:"),
-        bg=BG_DARK,
-        fg=TEXT_DIM,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 9),
     ).pack(side="left")
     v_gfx_search = tk.StringVar()
     tk.Entry(
         _gfx_flt,
         textvariable=v_gfx_search,
-        bg=BG_CARD,
-        fg=TEXT,
-        insertbackground=BLUE,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        insertbackground=theme.BLUE,
         font=("Helvetica", 10),
         relief="flat",
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
     ).pack(side="left", padx=6, fill="x", expand=True, ipady=3)
     gfx_status_lbl = tk.Label(
         _gfx_flt,
         text=tr("event.gfx_load_hint", "load a mod or Browse GFX >"),
-        bg=BG_DARK,
-        fg=TEXT_DIM,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 8),
     )
     gfx_status_lbl.pack(side="right", padx=4)
@@ -1731,8 +1748,8 @@ def open_event_wizard(app):
     gfx_compat_lbl = tk.Label(
         gfx_panel,
         text="",
-        bg=BG_DARK,
-        fg=TEXT_DIM,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 8, "bold"),
         anchor="w",
         padx=10,
@@ -1746,7 +1763,9 @@ def open_event_wizard(app):
         gfx_key = item.key
         _gfx_selected = gfx_key
         _gfx_sel_lbl.config(text=gfx_key[-40:] if len(gfx_key) > 40 else gfx_key)
-        _gfx_sel_btn.config(bg="#14532d", fg="#c8f0d8", cursor="hand2", state="normal")
+        _gfx_sel_btn.config(
+            bg=theme.GREEN_BG, fg=theme.GREEN_PALE, cursor="hand2", state="normal"
+        )
         # Live-update the preview immediately on every tile click
         v_picture.set(gfx_key)
         if sel[0]:
@@ -1781,18 +1800,18 @@ def open_event_wizard(app):
     )
     gfx_grid.pack(fill="both", expand=True)
 
-    _gfx_bot = tk.Frame(gfx_panel, bg=BG_DARK)
+    _gfx_bot = tk.Frame(gfx_panel, bg=theme.BG_DARK)
     _gfx_bot.pack(fill="x", padx=8, pady=6)
     _gfx_sel_lbl = tk.Label(
-        _gfx_bot, text="", bg=BG_DARK, fg=BLUE, font=("Helvetica", 9)
+        _gfx_bot, text="", bg=theme.BG_DARK, fg=theme.BLUE, font=("Helvetica", 9)
     )
     _gfx_sel_lbl.pack(side="left", padx=4)
     tk.Button(
         _gfx_bot,
         text=tr("gfx.browse_gfx", "Browse GFX >"),
         command=_open_event_gfx_browser,
-        bg=BG_CARD,
-        fg=TEXT_DIM,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT_DIM,
         relief="flat",
         font=("Helvetica", 9),
         cursor="hand2",
@@ -1802,8 +1821,8 @@ def open_event_wizard(app):
     _gfx_sel_btn = tk.Button(
         _gfx_bot,
         text=tr("common.select_arrow", "Select ->"),
-        bg="#1a3322",
-        fg="#4b7a5e",
+        bg=theme.GREEN_BG_DIM,
+        fg=theme.GREEN_DIM,
         relief="flat",
         font=("Helvetica", 10, "bold"),
         padx=14,
@@ -1828,7 +1847,7 @@ def open_event_wizard(app):
                     h=nh,
                     profile=pname,
                 ),
-                fg=GREEN,
+                fg=theme.GREEN,
             )
         else:
             gfx_dim_lbl.config(
@@ -1839,7 +1858,7 @@ def open_event_wizard(app):
                     h=ch,
                     profile=pname,
                 ),
-                fg=TEXT_DIM,
+                fg=theme.TEXT_DIM,
             )
         if app.index.loaded and app.index.root:
             ev_dir = os.path.join(
@@ -1874,7 +1893,7 @@ def open_event_wizard(app):
         if gfx_name is None:
             gfx_name = v_picture.get() if sel[0] else ""
         if not gfx_name:
-            gfx_compat_lbl.config(text="", fg=TEXT_DIM)
+            gfx_compat_lbl.config(text="", fg=theme.TEXT_DIM)
             return
         ev_type = sel[0].etype if sel[0] else "country_event"
         cw, ch, nw, nh = _get_active_dims()
@@ -1895,7 +1914,7 @@ def open_event_wizard(app):
                             profile=pname,
                             type=ev_type,
                         ),
-                        fg=GREEN,
+                        fg=theme.GREEN,
                     )
                 else:
                     gfx_compat_lbl.config(
@@ -1909,7 +1928,7 @@ def open_event_wizard(app):
                             expected_h=exp_h,
                             profile=pname,
                         ),
-                        fg=ORANGE,
+                        fg=theme.ORANGE,
                     )
                 return
         is_r = gfx_name.startswith("GFX_report_event_")
@@ -1928,42 +1947,42 @@ def open_event_wizard(app):
         )
         if ev_type == "country_event":
             if is_r:
-                gfx_compat_lbl.config(text=prefix_ok, fg=GREEN)
+                gfx_compat_lbl.config(text=prefix_ok, fg=theme.GREEN)
             elif is_n:
                 gfx_compat_lbl.config(
                     text=tr(
                         "event.gfx.compat_news_prefix",
                         "  warn  GFX_news_event_* is for news_event",
                     ),
-                    fg=ORANGE,
+                    fg=theme.ORANGE,
                 )
             else:
-                gfx_compat_lbl.config(text=load_mod, fg=TEXT_DIM)
+                gfx_compat_lbl.config(text=load_mod, fg=theme.TEXT_DIM)
         else:
             if is_n:
-                gfx_compat_lbl.config(text=prefix_ok, fg=GREEN)
+                gfx_compat_lbl.config(text=prefix_ok, fg=theme.GREEN)
             elif is_r:
                 gfx_compat_lbl.config(
                     text=tr(
                         "event.gfx.compat_report_prefix",
                         "  warn  GFX_report_event_* is for country_event",
                     ),
-                    fg=ORANGE,
+                    fg=theme.ORANGE,
                 )
             else:
-                gfx_compat_lbl.config(text=load_mod, fg=TEXT_DIM)
+                gfx_compat_lbl.config(text=load_mod, fg=theme.TEXT_DIM)
 
     v_gfx_search.trace_add("write", lambda *_: _safe_after(win, 300, _refresh_gfx_list))
 
     def _hsep():
-        tk.Frame(F, bg=BORDER, height=1).pack(fill="x", padx=6, pady=4)
+        tk.Frame(F, bg=theme.BORDER, height=1).pack(fill="x", padx=6, pady=4)
 
     def _sec(text):
         tk.Label(
             F,
             text=f"  {text}",
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8, "bold"),
             pady=3,
         ).pack(fill="x")
@@ -1972,8 +1991,8 @@ def open_event_wizard(app):
         tk.Label(
             F,
             text=text,
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 7, "italic"),
             anchor="w",
             padx=10,
@@ -1984,8 +2003,8 @@ def open_event_wizard(app):
             tk.Label(
                 F,
                 text=label,
-                bg=BG_PANEL,
-                fg=TEXT_DIM,
+                bg=theme.BG_PANEL,
+                fg=theme.TEXT_DIM,
                 font=("Helvetica", 8),
                 anchor="w",
             ).pack(fill="x", padx=8, pady=(3, 0))
@@ -1993,13 +2012,13 @@ def open_event_wizard(app):
         tk.Entry(
             F,
             textvariable=sv,
-            bg=BG_CARD,
-            fg=TEXT,
-            insertbackground=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            insertbackground=theme.BLUE,
             font=("Helvetica", 10),
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER,
+            highlightbackground=theme.BORDER,
         ).pack(fill="x", padx=8, ipady=3, pady=(0, 1))
         sv.trace_add("write", _schedule_preview)
         return sv
@@ -2009,20 +2028,20 @@ def open_event_wizard(app):
             tk.Label(
                 F,
                 text=label,
-                bg=BG_PANEL,
-                fg=TEXT_DIM,
+                bg=theme.BG_PANEL,
+                fg=theme.TEXT_DIM,
                 font=("Helvetica", 8),
                 anchor="w",
             ).pack(fill="x", padx=8, pady=(3, 0))
         t = tk.Text(
             F,
-            bg=BG_CARD,
-            fg=TEXT,
-            insertbackground=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            insertbackground=theme.BLUE,
             font=("Courier", 9),
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER,
+            highlightbackground=theme.BORDER,
             height=height,
             wrap="word",
         )
@@ -2032,7 +2051,7 @@ def open_event_wizard(app):
 
     # ── Type ──────────────────────────────────────────────────────
     _sec(tr("event.section.type", "TYPE"))
-    type_row = tk.Frame(F, bg=BG_PANEL)
+    type_row = tk.Frame(F, bg=theme.BG_PANEL)
     type_row.pack(fill="x", padx=8, pady=2)
     v_etype = tk.StringVar(value="country_event")
     for val, lbl in [
@@ -2044,10 +2063,10 @@ def open_event_wizard(app):
             text=lbl,
             variable=v_etype,
             value=val,
-            bg=BG_PANEL,
-            fg=TEXT,
-            selectcolor=BG_DARK,
-            activebackground=BG_PANEL,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT,
+            selectcolor=theme.BG_DARK,
+            activebackground=theme.BG_PANEL,
             font=("Helvetica", 9),
             command=_on_type_change,
         ).pack(side="left", padx=8)
@@ -2072,33 +2091,33 @@ def open_event_wizard(app):
     # ── Picture ───────────────────────────────────────────────────
     _hsep()
     _sec(tr("event.section.picture", "PICTURE"))
-    pic_row = tk.Frame(F, bg=BG_PANEL)
+    pic_row = tk.Frame(F, bg=theme.BG_PANEL)
     pic_row.pack(fill="x", padx=8, pady=2)
     tk.Label(
         pic_row,
         text=tr("event.field.gfx_key", "GFX key:"),
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 8),
     ).pack(side="left")
     v_picture = tk.StringVar(value="GFX_report_event_generic_handshake")
     tk.Entry(
         pic_row,
         textvariable=v_picture,
-        bg=BG_CARD,
-        fg=TEXT,
-        insertbackground=BLUE,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        insertbackground=theme.BLUE,
         font=("Helvetica", 9),
         relief="flat",
         highlightthickness=1,
-        highlightbackground=BORDER,
+        highlightbackground=theme.BORDER,
     ).pack(side="left", fill="x", expand=True, ipady=2, padx=(4, 4))
     tk.Button(
         pic_row,
         text=tr("gfx.browse_gfx", "Browse GFX >"),
         command=_open_event_gfx_browser,
-        bg=BG_CARD,
-        fg=TEXT_DIM,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT_DIM,
         relief="flat",
         font=("Helvetica", 8),
         cursor="hand2",
@@ -2114,7 +2133,7 @@ def open_event_wizard(app):
     v_fire_once = tk.BooleanVar(value=False)
     v_triggered = tk.BooleanVar(value=True)
     v_hidden = tk.BooleanVar(value=False)
-    flags_row = tk.Frame(F, bg=BG_PANEL)
+    flags_row = tk.Frame(F, bg=theme.BG_PANEL)
     flags_row.pack(fill="x", padx=8)
     for v, lbl in [
         (v_major, "major"),
@@ -2126,10 +2145,10 @@ def open_event_wizard(app):
             flags_row,
             text=lbl,
             variable=v,
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
-            selectcolor=BG_DARK,
-            activebackground=BG_PANEL,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
+            selectcolor=theme.BG_DARK,
+            activebackground=theme.BG_PANEL,
             font=("Helvetica", 8),
             cursor="hand2",
         ).pack(anchor="w")
@@ -2143,13 +2162,13 @@ def open_event_wizard(app):
             "MEAN TIME TO HAPPEN  (leave blank for is_triggered_only)",
         )
     )
-    mtth_row = tk.Frame(F, bg=BG_PANEL)
+    mtth_row = tk.Frame(F, bg=theme.BG_PANEL)
     mtth_row.pack(fill="x", padx=8, pady=2)
     tk.Label(
         mtth_row,
         text=tr("event.field.days", "days:"),
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 8),
         width=7,
     ).pack(side="left")
@@ -2157,20 +2176,20 @@ def open_event_wizard(app):
     tk.Entry(
         mtth_row,
         textvariable=v_mtth_d,
-        bg=BG_CARD,
-        fg=TEXT,
-        insertbackground=BLUE,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        insertbackground=theme.BLUE,
         font=("Helvetica", 9),
         relief="flat",
         highlightthickness=1,
-        highlightbackground=BORDER,
+        highlightbackground=theme.BORDER,
         width=6,
     ).pack(side="left", ipady=2, padx=(0, 10))
     tk.Label(
         mtth_row,
         text=tr("event.field.months", "months:"),
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 8),
         width=8,
     ).pack(side="left")
@@ -2178,13 +2197,13 @@ def open_event_wizard(app):
     tk.Entry(
         mtth_row,
         textvariable=v_mtth_m,
-        bg=BG_CARD,
-        fg=TEXT,
-        insertbackground=BLUE,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        insertbackground=theme.BLUE,
         font=("Helvetica", 9),
         relief="flat",
         highlightthickness=1,
-        highlightbackground=BORDER,
+        highlightbackground=theme.BORDER,
         width=6,
     ).pack(side="left", ipady=2)
     v_mtth_d.trace_add("write", _schedule_preview)
@@ -2202,69 +2221,69 @@ def open_event_wizard(app):
     tk.Button(
         F,
         text=tr("trigger_picker.button", "+ Insert trigger"),
-        bg=BG_CARD,
-        fg=BLUE,
+        bg=theme.BG_CARD,
+        fg=theme.BLUE,
         relief="flat",
         font=("Helvetica", 8),
         cursor="hand2",
         padx=6,
         pady=1,
         highlightthickness=1,
-        highlightbackground=BORDER,
+        highlightbackground=theme.BORDER,
         command=lambda: _open_trigger_picker(t_trigger),
     ).pack(anchor="e", padx=8, pady=(0, 2))
     _hsep()
-    imm_hdr = tk.Frame(F, bg=BG_PANEL)
+    imm_hdr = tk.Frame(F, bg=theme.BG_PANEL)
     imm_hdr.pack(fill="x", padx=8, pady=(4, 0))
     tk.Label(
         imm_hdr,
         text=tr("event.section.immediate_effects", "IMMEDIATE EFFECTS  (optional)"),
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 8, "bold"),
     ).pack(side="left")
     tk.Button(
         imm_hdr,
         text=tr("effect_picker.button_search", "Effect Picker"),
-        bg=BG_CARD,
-        fg=BLUE,
+        bg=theme.BG_CARD,
+        fg=theme.BLUE,
         relief="flat",
         font=("Helvetica", 8),
         cursor="hand2",
         padx=6,
         pady=1,
         highlightthickness=1,
-        highlightbackground=BORDER,
+        highlightbackground=theme.BORDER,
         command=lambda: _open_effect_picker(t_immediate),
     ).pack(side="right")
     t_immediate = _textbox("", height=3)
 
     # ── Options ───────────────────────────────────────────────────
     _hsep()
-    opt_hdr = tk.Frame(F, bg=BG_PANEL)
+    opt_hdr = tk.Frame(F, bg=theme.BG_PANEL)
     opt_hdr.pack(fill="x", padx=8, pady=2)
     tk.Label(
         opt_hdr,
         text=tr("event.section.options", "OPTIONS"),
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 8, "bold"),
     ).pack(side="left")
     tk.Button(
         opt_hdr,
         text=tr("event.add_option", "+ Add Option"),
         command=_add_option,
-        bg=BG_CARD,
-        fg=GREEN,
+        bg=theme.BG_CARD,
+        fg=theme.GREEN,
         relief="flat",
         font=("Helvetica", 8),
         cursor="hand2",
         padx=6,
         pady=2,
         highlightthickness=1,
-        highlightbackground=BORDER,
+        highlightbackground=theme.BORDER,
     ).pack(side="right")
-    opt_box = tk.Frame(F, bg=BG_PANEL)
+    opt_box = tk.Frame(F, bg=theme.BG_PANEL)
     opt_box.pack(fill="x", padx=6, pady=4)
 
     # ── Apply button ──────────────────────────────────────────────
@@ -2273,14 +2292,14 @@ def open_event_wizard(app):
         F,
         text=tr("common.apply_changes", "Apply Changes"),
         command=_apply_event,
-        bg=BG_CARD,
-        fg=GREEN,
+        bg=theme.BG_CARD,
+        fg=theme.GREEN,
         font=("Helvetica", 10, "bold"),
         relief="flat",
         pady=5,
         cursor="hand2",
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
     ).pack(fill="x", padx=8, pady=(0, 12))
 
     # ── Init ─────────────────────────────────────────────────────

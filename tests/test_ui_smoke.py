@@ -1,17 +1,17 @@
 """Headless smoke tests for the UI module imports and splash error handling.
 
 These tests do NOT start a Tk event loop. They verify that:
-- Theme constants (including BORDER) are importable and have the expected type.
+- Theme roles (including BORDER) resolve on the live theme module.
 - The splash callback wrapper logs fatal construction errors.
 """
 
 
-def test_border_is_exported_from_hoi4cm_ui():
-    """BORDER must be importable — its absence was the regression root cause."""
-    from hoi4cm.ui import BORDER
+def test_border_is_a_theme_role():
+    """BORDER must resolve — its absence was the regression root cause."""
+    from hoi4cm.ui import theme
 
-    assert isinstance(BORDER, str)
-    assert BORDER.startswith("#")
+    assert isinstance(theme.BORDER, str)
+    assert theme.BORDER.startswith("#")
 
 
 def test_gfx_browser_and_settings_importable_from_facade():

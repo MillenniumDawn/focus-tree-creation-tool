@@ -31,18 +31,10 @@ from hoi4cm.mod import glob_script_paths, lookup_localisation
 from hoi4cm.script.ideas import find_idea_block, iter_idea_blocks
 from hoi4cm.script.syntax import parse_script, serialize_block
 from hoi4cm.ui import (
-    BG_CARD,
-    BG_DARK,
-    BG_PANEL,
-    BLUE,
-    BORDER_G,
-    ORANGE,
-    RED,
-    TEXT,
-    TEXT_DIM,
     ScrollableDropdown,
     open_folder_gfx_browser,
     report_error,
+    theme,
 )
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards._generators import build_national_spirit_output
@@ -188,7 +180,7 @@ def open_national_spirit_wizard(app):
     """Visual National Spirit / Idea builder with searchable modifier cards."""
     win = tk.Toplevel(app)
     win.title(tr("wizard.national_spirit.title", "National Spirit Builder"))
-    win.configure(bg=BG_DARK)
+    win.configure(bg=theme.BG_DARK)
     win.geometry("820x860")
     win.resizable(True, True)
     grab_when_visible(win)
@@ -220,22 +212,22 @@ def open_national_spirit_wizard(app):
     tk.Label(
         win,
         text=tr("wizard.national_spirit.header", "NATIONAL SPIRIT BUILDER"),
-        bg=BG_DARK,
-        fg=TEXT,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT,
         font=("Helvetica", 12, "bold"),
         pady=10,
     ).pack(fill="x", padx=14)
-    tk.Frame(win, bg=BORDER_G, height=1).pack(fill="x")
+    tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x")
 
     # ── Two-column layout ─────────────────────────────────────────────
-    body = tk.Frame(win, bg=BG_DARK)
+    body = tk.Frame(win, bg=theme.BG_DARK)
     body.pack(fill="both", expand=True)
 
     # Draggable split — PanedWindow
     paned = tk.PanedWindow(
         body,
         orient="horizontal",
-        bg=BORDER_G,
+        bg=theme.BORDER_G,
         sashwidth=5,
         sashrelief="flat",
         handlesize=0,
@@ -243,12 +235,12 @@ def open_national_spirit_wizard(app):
     paned.pack(fill="both", expand=True)
 
     # LEFT pane (scrollable form)
-    left_outer = tk.Frame(paned, bg=BG_PANEL)
+    left_outer = tk.Frame(paned, bg=theme.BG_PANEL)
     paned.add(left_outer, minsize=300, width=460, stretch="always")
 
-    lc = tk.Canvas(left_outer, bg=BG_PANEL, highlightthickness=0)
+    lc = tk.Canvas(left_outer, bg=theme.BG_PANEL, highlightthickness=0)
     lsb = tk.Scrollbar(left_outer, orient="vertical", command=lc.yview)
-    lfrm = tk.Frame(lc, bg=BG_PANEL)
+    lfrm = tk.Frame(lc, bg=theme.BG_PANEL)
     lc.create_window((0, 0), window=lfrm, anchor="nw")
     lc.configure(yscrollcommand=lsb.set)
     lfrm.bind("<Configure>", lambda e: lc.configure(scrollregion=lc.bbox("all")))
@@ -267,16 +259,16 @@ def open_national_spirit_wizard(app):
     lc.pack(fill="both", expand=True)
 
     # RIGHT pane (preview)
-    right_outer = tk.Frame(paned, bg=BG_DARK)
+    right_outer = tk.Frame(paned, bg=theme.BG_DARK)
     paned.add(right_outer, minsize=200, width=360, stretch="always")
     # Preview header with Edit toggle
-    prev_hdr = tk.Frame(right_outer, bg=BG_DARK)
+    prev_hdr = tk.Frame(right_outer, bg=theme.BG_DARK)
     prev_hdr.pack(fill="x", pady=(8, 2))
     tk.Label(
         prev_hdr,
         text=tr("common.output_preview", "  OUTPUT PREVIEW"),
-        bg=BG_DARK,
-        fg=TEXT_DIM,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 9, "bold"),
         anchor="w",
     ).pack(side="left")
@@ -286,49 +278,49 @@ def open_national_spirit_wizard(app):
     _edit_btn = tk.Button(
         prev_hdr,
         text=tr("common.edit", "Edit"),
-        bg=BG_CARD,
-        fg=TEXT_DIM,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT_DIM,
         relief="flat",
         font=("Helvetica", 8, "bold"),
         padx=8,
         pady=1,
         cursor="hand2",
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
     )
     _edit_btn.pack(side="right", padx=4)
 
     _save_raw_btn = tk.Button(
         prev_hdr,
         text=tr("common.save_raw", "Save Raw"),
-        bg=BG_CARD,
-        fg=TEXT_DIM,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT_DIM,
         relief="flat",
         font=("Helvetica", 8, "bold"),
         padx=8,
         pady=1,
         cursor="hand2",
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
     )
     _save_raw_btn.pack(side="right", padx=2)
 
     _lock_lbl = tk.Label(
         prev_hdr,
         text=tr("common.live", "live"),
-        bg=BG_DARK,
-        fg=TEXT_DIM,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 7, "italic"),
     )
     _lock_lbl.pack(side="right")
     preview_txt = tk.Text(
         right_outer,
-        bg="#0d1117",
-        fg="#a8d8a8",
+        bg=theme.BG_DARK,
+        fg=theme.GREEN_PALE,
         font=("Courier", 9),
         relief="flat",
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
         wrap="none",
         state="disabled",
     )
@@ -339,14 +331,14 @@ def open_national_spirit_wizard(app):
 
     # ── UI helpers ────────────────────────────────────────────────────
     def _sep():
-        tk.Frame(lfrm, bg=BORDER_G, height=1).pack(fill="x", padx=8, pady=6)
+        tk.Frame(lfrm, bg=theme.BORDER_G, height=1).pack(fill="x", padx=8, pady=6)
 
     def _sec(text):
         tk.Label(
             lfrm,
             text=text,
-            bg=BG_PANEL,
-            fg=TEXT,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT,
             font=("Helvetica", 9, "bold"),
             anchor="w",
             padx=10,
@@ -357,21 +349,21 @@ def open_national_spirit_wizard(app):
         tk.Label(
             lfrm,
             text=text,
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8),
             anchor="w",
             padx=12,
         ).pack(fill="x")
 
     def _field(label, var, width=None):
-        row = tk.Frame(lfrm, bg=BG_PANEL)
+        row = tk.Frame(lfrm, bg=theme.BG_PANEL)
         row.pack(fill="x", padx=10, pady=2)
         tk.Label(
             row,
             text=label,
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 9),
             width=14,
             anchor="w",
@@ -380,66 +372,68 @@ def open_national_spirit_wizard(app):
         e = tk.Entry(
             row,
             textvariable=var,
-            bg=BG_CARD,
-            fg=TEXT,
-            insertbackground=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            insertbackground=theme.BLUE,
             font=("Helvetica", 10),
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
             **kw,
         )
         e.pack(side="left", fill="x", expand=True, ipady=4)
         return e
 
     def _dropdown(label, var, options):
-        row = tk.Frame(lfrm, bg=BG_PANEL)
+        row = tk.Frame(lfrm, bg=theme.BG_PANEL)
         row.pack(fill="x", padx=10, pady=2)
         tk.Label(
             row,
             text=label,
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 9),
             width=14,
             anchor="w",
         ).pack(side="left")
         om = tk.OptionMenu(row, var, *options)
         om.config(
-            bg=BG_CARD,
-            fg=TEXT,
-            activebackground=BORDER_G,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            activebackground=theme.BORDER_G,
             font=("Helvetica", 9),
             relief="flat",
             anchor="w",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
         )
-        om["menu"].config(bg=BG_CARD, fg=TEXT, activebackground=BORDER_G)
+        om["menu"].config(
+            bg=theme.BG_CARD, fg=theme.TEXT, activebackground=theme.BORDER_G
+        )
         om.pack(side="left", fill="x", expand=True)
 
     def _trigger_field(label, height=2, picker=False):
-        row = tk.Frame(lfrm, bg=BG_PANEL)
+        row = tk.Frame(lfrm, bg=theme.BG_PANEL)
         row.pack(fill="x", padx=10, pady=2)
-        label_row = tk.Frame(row, bg=BG_PANEL)
+        label_row = tk.Frame(row, bg=theme.BG_PANEL)
         label_row.pack(fill="x")
         tk.Label(
             label_row,
             text=label,
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 9),
             anchor="nw",
         ).pack(side="left")
         t = tk.Text(
             row,
-            bg=BG_CARD,
-            fg=TEXT,
-            insertbackground=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            insertbackground=theme.BLUE,
             font=("Courier", 9),
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
             height=height,
             wrap="none",
         )
@@ -451,15 +445,15 @@ def open_national_spirit_wizard(app):
                 command=lambda tw=t: open_trigger_picker(
                     win, tw, on_insert=_refresh_preview
                 ),
-                bg=BG_CARD,
-                fg=BLUE,
+                bg=theme.BG_CARD,
+                fg=theme.BLUE,
                 relief="flat",
                 font=("Helvetica", 8),
                 cursor="hand2",
                 padx=6,
                 pady=1,
                 highlightthickness=1,
-                highlightbackground=BORDER_G,
+                highlightbackground=theme.BORDER_G,
             ).pack(side="right")
         t.bind("<KeyRelease>", lambda e: _refresh_preview())
         return t
@@ -475,13 +469,13 @@ def open_national_spirit_wizard(app):
     _field(tr("spirit.field.idea_id", "Idea ID:"), v_id)
     _field(tr("spirit.field.name_loc_key", "Name loc key:"), v_name_key)
     # Picture GFX row with ⊞ browse button
-    _gfx_row = tk.Frame(lfrm, bg=BG_PANEL)
+    _gfx_row = tk.Frame(lfrm, bg=theme.BG_PANEL)
     _gfx_row.pack(fill="x", padx=10, pady=2)
     tk.Label(
         _gfx_row,
         text=tr("spirit.field.picture_gfx", "Picture GFX:"),
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 9),
         width=14,
         anchor="w",
@@ -489,26 +483,26 @@ def open_national_spirit_wizard(app):
     _gfx_ent = tk.Entry(
         _gfx_row,
         textvariable=v_picture,
-        bg=BG_CARD,
-        fg=TEXT,
-        insertbackground=BLUE,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        insertbackground=theme.BLUE,
         font=("Helvetica", 10),
         relief="flat",
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
     )
     _gfx_ent.pack(side="left", fill="x", expand=True, ipady=4)
     tk.Button(
         _gfx_row,
         text="⊞",
         command=lambda: _open_idea_gfx_browser(),
-        bg=BG_CARD,
-        fg=TEXT_DIM,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT_DIM,
         relief="flat",
         font=("Helvetica", 11),
         cursor="hand2",
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
         padx=4,
     ).pack(side="right", padx=(2, 0))
 
@@ -605,7 +599,7 @@ def open_national_spirit_wizard(app):
     _sep()
     # ── MODIFIER BUILDER ──────────────────────────────────────────────
     _sec(tr("spirit.section.modifiers", "MODIFIERS"))
-    mod_outer = tk.Frame(lfrm, bg=BG_PANEL)
+    mod_outer = tk.Frame(lfrm, bg=theme.BG_PANEL)
     mod_outer.pack(fill="x", padx=8, pady=4)
 
     # Search bar — use _sv.set() exclusively (not entry.insert/delete which bypasses textvariable)
@@ -614,13 +608,13 @@ def open_national_spirit_wizard(app):
     search_entry = tk.Entry(
         mod_outer,
         textvariable=_sv,
-        bg=BG_CARD,
-        fg=TEXT_DIM,
-        insertbackground=BLUE,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT_DIM,
+        insertbackground=theme.BLUE,
         font=("Helvetica", 10),
         relief="flat",
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
     )
     _sv.set(_PH)
     search_entry.pack(fill="x", expand=True, ipady=4, padx=2, pady=(0, 2))
@@ -628,24 +622,24 @@ def open_national_spirit_wizard(app):
     def _ph_in(e):
         if _sv.get() == _PH:
             _sv.set("")
-            search_entry.config(fg=TEXT)
+            search_entry.config(fg=theme.TEXT)
 
     def _ph_out(e):
         if not _sv.get():
             _sv.set(_PH)
-            search_entry.config(fg=TEXT_DIM)
+            search_entry.config(fg=theme.TEXT_DIM)
 
     search_entry.bind("<FocusIn>", _ph_in)
     search_entry.bind("<FocusOut>", _ph_out)
 
     # Category + dropdown row
-    cd_row = tk.Frame(mod_outer, bg=BG_PANEL)
+    cd_row = tk.Frame(mod_outer, bg=theme.BG_PANEL)
     cd_row.pack(fill="x", pady=2)
     tk.Label(
         cd_row,
         text=tr("common.category", "Category:"),
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 9),
     ).pack(side="left")
     _mc = tk.StringVar(value=MODIFIER_CATS[0])
@@ -653,22 +647,25 @@ def open_national_spirit_wizard(app):
         cd_row, _mc, *MODIFIER_CATS, command=lambda _: _rebuild_mod_dd()
     )
     cat_om.config(
-        bg=BG_CARD,
-        fg=TEXT,
-        activebackground=BORDER_G,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        activebackground=theme.BORDER_G,
         font=("Helvetica", 9),
         relief="flat",
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
         width=14,
         anchor="w",
     )
     cat_om["menu"].config(
-        bg=BG_CARD, fg=TEXT, activebackground=BORDER_G, font=("Helvetica", 9)
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        activebackground=theme.BORDER_G,
+        font=("Helvetica", 9),
     )
     cat_om.pack(side="left", padx=4)
 
-    dd_frame = tk.Frame(cd_row, bg=BG_PANEL)
+    dd_frame = tk.Frame(cd_row, bg=theme.BG_PANEL)
     dd_frame.pack(side="left", fill="x", expand=True)
     _mt = tk.StringVar()
 
@@ -737,8 +734,8 @@ def open_national_spirit_wizard(app):
             tk.Label(
                 dd_frame,
                 text=tr("modifier.none_found", "No modifiers found"),
-                bg=BG_PANEL,
-                fg=TEXT_DIM,
+                bg=theme.BG_PANEL,
+                fg=theme.TEXT_DIM,
                 font=("Helvetica", 9),
             ).pack(anchor="w")
             return
@@ -760,25 +757,25 @@ def open_national_spirit_wizard(app):
         mod_outer,
         text=tr("modifier.add", "+ Add Modifier"),
         command=lambda: _add_mod_card(),
-        bg="#14532d",
-        fg="#4ade80",
+        bg=theme.GREEN_BG,
+        fg=theme.GREEN_LIGHT,
         font=("Helvetica", 10, "bold"),
         relief="flat",
         pady=6,
         cursor="hand2",
     ).pack(fill="x", padx=2, pady=(4, 2))
 
-    tk.Frame(mod_outer, bg=BORDER_G, height=1).pack(fill="x", pady=4)
+    tk.Frame(mod_outer, bg=theme.BORDER_G, height=1).pack(fill="x", pady=4)
     tk.Label(
         mod_outer,
         text=tr("modifier.added", "  ADDED MODIFIERS"),
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 8, "bold"),
         anchor="w",
     ).pack(fill="x")
 
-    mod_box = tk.Frame(mod_outer, bg=BG_PANEL)
+    mod_box = tk.Frame(mod_outer, bg=theme.BG_PANEL)
     mod_box.pack(fill="x", padx=2)
 
     def _refresh_mod_cards():
@@ -788,8 +785,8 @@ def open_national_spirit_wizard(app):
             tk.Label(
                 mod_box,
                 text=tr("modifier.none_added", "None -- add modifiers above"),
-                bg=BG_PANEL,
-                fg=TEXT_DIM,
+                bg=theme.BG_PANEL,
+                fg=theme.TEXT_DIM,
                 font=("Helvetica", 9, "italic"),
             ).pack(anchor="w", padx=6)
             return
@@ -803,11 +800,11 @@ def open_national_spirit_wizard(app):
         hint = defn.get("hint", "number")
         desc = defn.get("desc", "")
         known = bool(defn)
-        hdr_bg = "#0d1117" if known else "#1a1020"
-        bdr = BORDER_G if known else ORANGE
+        hdr_bg = theme.BG_DARK if known else theme.PURPLE_BG
+        bdr = theme.BORDER_G if known else theme.ORANGE
 
         card = tk.Frame(
-            mod_box, bg=BG_CARD, highlightthickness=1, highlightbackground=bdr
+            mod_box, bg=theme.BG_CARD, highlightthickness=1, highlightbackground=bdr
         )
         card.pack(fill="x", pady=2)
 
@@ -817,7 +814,7 @@ def open_national_spirit_wizard(app):
             hdr,
             text=f"[{cat}]  {key}",
             bg=hdr_bg,
-            fg=TEXT_DIM if known else ORANGE,
+            fg=theme.TEXT_DIM if known else theme.ORANGE,
             font=("Helvetica", 9, "bold"),
             anchor="w",
             padx=6,
@@ -827,20 +824,20 @@ def open_national_spirit_wizard(app):
             text="X",
             command=lambda idx=i: _rm_mod(idx),
             bg=hdr_bg,
-            fg=RED,
+            fg=theme.RED,
             relief="flat",
             font=("Georgia", 9),
             cursor="hand2",
             padx=4,
         ).pack(side="right")
 
-        val_row = tk.Frame(card, bg=BG_CARD)
+        val_row = tk.Frame(card, bg=theme.BG_CARD)
         val_row.pack(fill="x", padx=6, pady=3)
         tk.Label(
             val_row,
             text=tr("common.value_label", "value:"),
-            bg=BG_CARD,
-            fg=TEXT_DIM,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 9),
             width=6,
             anchor="w",
@@ -849,13 +846,13 @@ def open_national_spirit_wizard(app):
         ve = tk.Entry(
             val_row,
             textvariable=vvar,
-            bg=BG_CARD,
-            fg=TEXT,
-            insertbackground=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            insertbackground=theme.BLUE,
             font=("Helvetica", 10),
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
         )
         ve.pack(side="left", fill="x", expand=True, ipady=3)
         vvar.trace_add("write", lambda *a, idx=i, v=vvar: _update_mod_val(idx, v))
@@ -865,8 +862,8 @@ def open_national_spirit_wizard(app):
             tk.Label(
                 card,
                 text=info,
-                bg=BG_CARD,
-                fg=TEXT_DIM,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT_DIM,
                 font=("Helvetica", 8),
                 anchor="w",
                 padx=6,
@@ -910,13 +907,13 @@ def open_national_spirit_wizard(app):
     )
     t_extra = tk.Text(
         lfrm,
-        bg=BG_CARD,
-        fg=TEXT,
-        insertbackground=BLUE,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        insertbackground=theme.BLUE,
         font=("Courier", 10),
         relief="flat",
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
         height=4,
         wrap="none",
     )
@@ -1018,26 +1015,34 @@ def open_national_spirit_wizard(app):
             preview_txt.config(state="normal")
             preview_txt.delete("1.0", "end")
             preview_txt.insert("1.0", _get_output_text())
-            preview_txt.config(bg="#0d1a0d", highlightbackground="#4ade80")
+            preview_txt.config(
+                bg=theme.GREEN_BG_DIM, highlightbackground=theme.GREEN_LIGHT
+            )
             _edit_btn.config(
-                text=tr("common.cancel_edit", "Cancel Edit"), fg="#ef4444", bg="#2a0a0a"
+                text=tr("common.cancel_edit", "Cancel Edit"),
+                fg=theme.RED,
+                bg=theme.RED_BG,
             )
             _lock_lbl.config(
                 text=tr(
                     "common.editing_save_raw_hint",
                     "editing - click Save Raw to keep changes",
                 ),
-                fg="#fbbf24",
+                fg=theme.YELLOW,
             )
         else:
             # Cancel edit — discard changes and go fully back to live-from-fields
             _raw_override[0] = None
-            _edit_btn.config(text=tr("common.edit", "Edit"), fg=TEXT_DIM, bg=BG_CARD)
-            _save_raw_btn.config(
-                text=tr("common.save_raw", "Save Raw"), fg=TEXT_DIM, bg=BG_CARD
+            _edit_btn.config(
+                text=tr("common.edit", "Edit"), fg=theme.TEXT_DIM, bg=theme.BG_CARD
             )
-            preview_txt.config(bg="#0d1117", highlightbackground=BORDER_G)
-            _lock_lbl.config(text=tr("common.live", "live"), fg=TEXT_DIM)
+            _save_raw_btn.config(
+                text=tr("common.save_raw", "Save Raw"),
+                fg=theme.TEXT_DIM,
+                bg=theme.BG_CARD,
+            )
+            preview_txt.config(bg=theme.BG_DARK, highlightbackground=theme.BORDER_G)
+            _lock_lbl.config(text=tr("common.live", "live"), fg=theme.TEXT_DIM)
             _refresh_preview()
 
     def _save_raw():
@@ -1047,8 +1052,12 @@ def open_national_spirit_wizard(app):
         txt = preview_txt.get("1.0", "end").strip()
         _raw_override[0] = txt
         _edit_mode[0] = False
-        preview_txt.config(state="disabled", bg="#0d1117", highlightbackground=ORANGE)
-        _edit_btn.config(text=tr("common.edit", "Edit"), fg=TEXT_DIM, bg=BG_CARD)
+        preview_txt.config(
+            state="disabled", bg=theme.BG_DARK, highlightbackground=theme.ORANGE
+        )
+        _edit_btn.config(
+            text=tr("common.edit", "Edit"), fg=theme.TEXT_DIM, bg=theme.BG_CARD
+        )
 
         # ── Parse safe fields from the raw text ──────────────────────────
         changes = []
@@ -1293,7 +1302,8 @@ def open_national_spirit_wizard(app):
 
         # ── Build notification message ────────────────────────────────────
         _lock_lbl.config(
-            text=tr("common.raw_override_active", "raw override active"), fg=ORANGE
+            text=tr("common.raw_override_active", "raw override active"),
+            fg=theme.ORANGE,
         )
 
         parts = []
@@ -1455,7 +1465,7 @@ def open_national_spirit_wizard(app):
 
         dlg = tk.Toplevel(win)
         dlg.title(tr("spirit.browse_existing.title", "Browse Existing Spirits"))
-        dlg.configure(bg=BG_DARK)
+        dlg.configure(bg=theme.BG_DARK)
         dlg.geometry("600x520")
         dlg.resizable(True, True)
         grab_when_visible(dlg)
@@ -1463,8 +1473,8 @@ def open_national_spirit_wizard(app):
         tk.Label(
             dlg,
             text=tr("spirit.browse_existing.header", "BROWSE EXISTING SPIRITS"),
-            bg=BG_DARK,
-            fg=TEXT,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT,
             font=("Helvetica", 11, "bold"),
             pady=8,
         ).pack(fill="x", padx=12)
@@ -1474,26 +1484,26 @@ def open_national_spirit_wizard(app):
                 "spirit.browse_existing.hint",
                 "Select a spirit to load it into the editor.",
             ),
-            bg=BG_DARK,
-            fg=TEXT_DIM,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 9),
         ).pack(fill="x", padx=12)
-        tk.Frame(dlg, bg=BORDER_G, height=1).pack(fill="x", pady=(4, 0))
+        tk.Frame(dlg, bg=theme.BORDER_G, height=1).pack(fill="x", pady=(4, 0))
 
         sv_q = tk.StringVar()
         tk.Entry(
             dlg,
             textvariable=sv_q,
-            bg=BG_CARD,
-            fg=TEXT,
-            insertbackground=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            insertbackground=theme.BLUE,
             font=("Helvetica", 10),
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
         ).pack(fill="x", padx=10, pady=6, ipady=3)
 
-        frm_list = tk.Frame(dlg, bg=BG_DARK)
+        frm_list = tk.Frame(dlg, bg=theme.BG_DARK)
         frm_list.pack(fill="both", expand=True, padx=10)
         lb = make_scrolled_listbox(frm_list, font=("Courier", 9))
 
@@ -1528,8 +1538,8 @@ def open_national_spirit_wizard(app):
                 "{count} spirits found in mod",
                 count=len(spirits),
             ),
-            bg=BG_DARK,
-            fg=TEXT_DIM,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8),
         )
         info_lbl.pack(padx=10, anchor="w", pady=(2, 0))
@@ -1632,15 +1642,15 @@ def open_national_spirit_wizard(app):
             dlg, tr("common.load_selected", "Load Selected"), _load_selected
         )
 
-    tk.Frame(win, bg=BORDER_G, height=1).pack(fill="x")
-    bot = tk.Frame(win, bg=BG_DARK, pady=8)
+    tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x")
+    bot = tk.Frame(win, bg=theme.BG_DARK, pady=8)
     bot.pack(fill="x")
     tk.Button(
         bot,
         text=tr("common.copy_to_clipboard", "Copy to Clipboard"),
         command=_copy_output,
-        bg=BG_CARD,
-        fg=TEXT,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
         relief="flat",
         font=("Helvetica", 10, "bold"),
         padx=16,
@@ -1651,8 +1661,8 @@ def open_national_spirit_wizard(app):
         bot,
         text=tr("common.save_to_mod_folder", "Save to Mod Folder"),
         command=_save_to_mod,
-        bg="#1a3a1a",
-        fg="#4ade80",
+        bg=theme.GREEN_BG_DIM,
+        fg=theme.GREEN_LIGHT,
         relief="flat",
         font=("Helvetica", 10, "bold"),
         padx=16,
@@ -1664,8 +1674,8 @@ def open_national_spirit_wizard(app):
             bot,
             text=tr("common.browse_existing", "Browse Existing"),
             command=_browse_existing_spirits,
-            bg=BG_CARD,
-            fg=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.BLUE,
             relief="flat",
             font=("Helvetica", 10, "bold"),
             padx=14,
@@ -1676,8 +1686,8 @@ def open_national_spirit_wizard(app):
         bot,
         text=tr("common.close", "Close"),
         command=_on_spirit_close,
-        bg=BG_CARD,
-        fg=TEXT_DIM,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT_DIM,
         relief="flat",
         font=("Helvetica", 10),
         padx=16,

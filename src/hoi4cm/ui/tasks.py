@@ -33,8 +33,8 @@ from types import SimpleNamespace
 from hoi4cm.core.i18n import tr
 from hoi4cm.core.logger import add_error, get_logger
 from hoi4cm.focus_tree.batch_load import make_cancel_handle
+from hoi4cm.ui import theme
 from hoi4cm.ui.lifecycle import ApplicationLifecycle, find_lifecycle
-from hoi4cm.ui.theme import BG_DARK, BLUE, BORDER_G, TEXT, TEXT_DIM
 from hoi4cm.ui.widgets import _safe_after
 
 log = get_logger("tasks")
@@ -197,7 +197,7 @@ def progress_modal(parent, title, *, determinate=True, cancellable=False):
     """
     win = tk.Toplevel(parent)
     win.title(title)
-    win.configure(bg=BG_DARK)
+    win.configure(bg=theme.BG_DARK)
     win.geometry("420x180" if cancellable else "420x140")
     win.resizable(False, False)
 
@@ -226,16 +226,20 @@ def progress_modal(parent, title, *, determinate=True, cancellable=False):
     tk.Label(
         win,
         text=title,
-        bg=BG_DARK,
-        fg=TEXT,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT,
         font=("Helvetica", 10, "bold"),
         pady=12,
     ).pack()
-    status_lbl = tk.Label(win, text="", bg=BG_DARK, fg=TEXT_DIM, font=("Helvetica", 9))
+    status_lbl = tk.Label(
+        win, text="", bg=theme.BG_DARK, fg=theme.TEXT_DIM, font=("Helvetica", 9)
+    )
     status_lbl.pack()
-    bar_frame = tk.Frame(win, bg=BORDER_G, height=6, width=380)
+    bar_frame = tk.Frame(win, bg=theme.BORDER_G, height=6, width=380)
     bar_frame.pack(pady=8)
-    bar_fill = tk.Frame(bar_frame, bg=BLUE, height=6, width=0 if determinate else 40)
+    bar_fill = tk.Frame(
+        bar_frame, bg=theme.BLUE, height=6, width=0 if determinate else 40
+    )
     bar_fill.place(x=0, y=0, height=6)
 
     if cancellable:
@@ -243,8 +247,8 @@ def progress_modal(parent, title, *, determinate=True, cancellable=False):
             win,
             text=tr("common.cancel", "Cancel"),
             command=request_cancel,
-            bg="#450a0a",
-            fg="#f87171",
+            bg=theme.RED_BG,
+            fg=theme.RED_LIGHT,
             font=("Helvetica", 9),
             relief="flat",
             padx=12,

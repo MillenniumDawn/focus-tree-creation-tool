@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from hoi4cm.core.i18n import tr
 from hoi4cm.models import Focus
+from hoi4cm.ui import theme
 from hoi4cm.ui.app_contracts import CanvasHost
 from hoi4cm.ui.canvas_renderer import FocusCanvasBundle
 from hoi4cm.ui.canvas_scheduler import DirtyRedrawState, RedrawChannel
@@ -20,19 +21,7 @@ from hoi4cm.ui.image_broker import ImageBroker
 from hoi4cm.ui.scene_index import DEBUG_VALIDATE, SceneIndex
 from hoi4cm.ui.tasks import get_executor
 from hoi4cm.ui.theme import (
-    BG_CARD,
-    BLUE,
-    BORDER_G,
     BOX,
-    FC_BG,
-    FC_BORDER,
-    FC_SEL,
-    FC_SEL_BD,
-    MUTEX_COL,
-    ORANGE,
-    PREREQ_COL,
-    TEXT,
-    TEXT_DIM,
     XGRID,
     YGRID,
 )
@@ -373,7 +362,7 @@ class CanvasMixin(_CanvasState):
         H = max(1, self.cv.winfo_height())
         x0, y0 = self.w2c(self._canvas_min[0] - 0.5, self._canvas_min[1] - 0.5)
         x1, y1 = self.w2c(self._canvas_max[0] + 0.5, self._canvas_max[1] + 0.5)
-        outside = "#080b12"
+        outside = theme.BG_DEEP
 
         def _mask(a, b, c, d):
             if c > a and d > b:
@@ -386,7 +375,7 @@ class CanvasMixin(_CanvasState):
         _mask(max(x0, 0), 0, min(x1, W), y0)  # top
         _mask(max(x0, 0), y1, min(x1, W), H)  # bottom
         self.cv.create_rectangle(
-            x0, y0, x1, y1, outline=BLUE, width=2, tags="canvas_mask"
+            x0, y0, x1, y1, outline=theme.BLUE, width=2, tags="canvas_mask"
         )
         self.cv.tag_lower("canvas_mask")
         if self.cv.find_withtag("grid"):
@@ -633,8 +622,8 @@ class CanvasMixin(_CanvasState):
         x1 = gx1 * XGRID * z + self.offset[0] - stepx / 2
         y0 = gy0 * YGRID * z + self.offset[1] - stepy / 2
         y1 = gy1 * YGRID * z + self.offset[1] - stepy / 2
-        minor = "#1e293b"  # subtle cell line
-        major = "#2d3a4e"  # brighter line every other column/row
+        minor = theme.GRID_MINOR  # subtle cell line
+        major = theme.GRID_MAJOR  # brighter line every other column/row
 
         used = 0
         # Vertical cell boundaries (a boundary sits at each gx - 0.5).
@@ -718,14 +707,14 @@ class CanvasMixin(_CanvasState):
             cx = gx * stepx + self.offset[0]
             while cx < W + step:
                 if gx % interval == 0:
-                    col = "#6a9a4a" if gx % 2 == 0 else "#4a6a2a"
+                    col = theme.RULER_A if gx % 2 == 0 else theme.RULER_B
                     draw(
                         "rectangle",
                         cx - fsz,
                         1,
                         cx + fsz,
                         fsz * 2 + 2,
-                        fill="#0a0e08",
+                        fill=theme.RULER_BG,
                         outline="",
                     )
                     draw(
@@ -746,7 +735,7 @@ class CanvasMixin(_CanvasState):
             cy = gy * stepy + self.offset[1]
             while cy < H + step:
                 if gy % interval == 0:
-                    col = "#6a9a4a" if gy % 2 == 0 else "#4a6a2a"
+                    col = theme.RULER_A if gy % 2 == 0 else theme.RULER_B
                     lbl = str(gy)
                     w = fsz * len(lbl)
                     draw(
@@ -755,7 +744,7 @@ class CanvasMixin(_CanvasState):
                         cy - fsz,
                         w + 6,
                         cy + fsz,
-                        fill="#0a0e08",
+                        fill=theme.RULER_BG,
                         outline="",
                     )
                     draw(
@@ -773,14 +762,14 @@ class CanvasMixin(_CanvasState):
             # ── (0,0) origin marker — bright cross so you always know the anchor ──
             ox, oy = self.w2c(0, 0)
             ms = max(6, int(12 * self.zoom))  # marker size
-            draw("line", ox - ms, oy, ox + ms, oy, fill="#4aaa4a", width=2)
-            draw("line", ox, oy - ms, ox, oy + ms, fill="#4aaa4a", width=2)
+            draw("line", ox - ms, oy, ox + ms, oy, fill=theme.RULER_ORIGIN, width=2)
+            draw("line", ox, oy - ms, ox, oy + ms, fill=theme.RULER_ORIGIN, width=2)
             draw(
                 "text",
                 ox + ms + 3,
                 oy - ms - 3,
                 text="(0,0)",
-                fill="#4aaa4a",
+                fill=theme.RULER_ORIGIN,
                 font=("Courier", 8, "bold"),
                 anchor="sw",
             )
@@ -847,9 +836,9 @@ class CanvasMixin(_CanvasState):
 
         need = len(edges) * 2  # 1 line + 1 arrowhead polygon per edge
         while len(self._lines) < need:
-            ln = cv.create_line(0, 0, 0, 0, fill=PREREQ_COL, width=2, tags="line")
+            ln = cv.create_line(0, 0, 0, 0, fill=theme.PREREQ_COL, width=2, tags="line")
             ar = cv.create_polygon(
-                0, 0, 0, 0, 0, 0, fill=PREREQ_COL, outline="", tags="line"
+                0, 0, 0, 0, 0, 0, fill=theme.PREREQ_COL, outline="", tags="line"
             )
             self._lines += [ln, ar]
 
@@ -869,7 +858,7 @@ class CanvasMixin(_CanvasState):
                 # Solid filled triangle arrowhead pointing down into child
                 cv.coords(ar, x1, y1, x1 - asz, y1 - aht, x1 + asz, y1 - aht)
                 # Cross-tree prereqs: dimmer color + dashed line
-                arr_col = "#94a3b8" if cross else PREREQ_COL
+                arr_col = theme.TEXT_MUTED if cross else theme.PREREQ_COL
                 arr_dash = (
                     (max(4, int(6 * self.zoom)), max(3, int(4 * self.zoom)))
                     if cross
@@ -884,7 +873,7 @@ class CanvasMixin(_CanvasState):
                 dl = max(4, int(9 * self.zoom))
                 cv.itemconfig(
                     ln,
-                    fill=MUTEX_COL,
+                    fill=theme.MUTEX_COL,
                     width=max(1, lw - 1),
                     dash=(dl, dl),
                     state="normal",
@@ -995,22 +984,22 @@ class CanvasMixin(_CanvasState):
         # Tree-specific border color and badge
         tree_idx = getattr(f, "tree_idx", 0)
         badge_txt, tree_col = self._get_tree_badge(tree_idx)
-        base_border = tree_col if tree_idx > 0 else FC_BORDER
+        base_border = tree_col if tree_idx > 0 else theme.FC_BORDER
         border_col = (
-            FC_SEL_BD
+            theme.FC_SEL_BD
             if sel
-            else ("#00e5ff" if msel else (ORANGE if mut else base_border))
+            else (theme.CYAN if msel else (theme.ORANGE if mut else base_border))
         )
-        fill_col = FC_SEL if sel else ("#0a2030" if msel else FC_BG)
+        fill_col = theme.FC_SEL if sel else (theme.CYAN_BG if msel else theme.FC_BG)
         bw = 3 if sel else (2 if msel else 1)
         # validation overlay: error red, warning amber when not selected
         val_sev = self._validation_worst.get(f.id)
         if val_sev and not sel and not msel and not mut:
             if val_sev == "error":
-                border_col = "#ef4444"
+                border_col = theme.RED
                 bw = max(bw, 2)
             elif val_sev == "warning":
-                border_col = "#f59e0b"
+                border_col = theme.AMBER
 
         if lod == "compact":
             state_key = (
@@ -1027,7 +1016,7 @@ class CanvasMixin(_CanvasState):
             tag = "F" + str(f.id)
             if bundle is None:
                 shadow = self.cv.create_rectangle(
-                    0, 0, 1, 1, outline="", fill="#060a10", tags=("focus", tag)
+                    0, 0, 1, 1, outline="", fill=theme.BG_DEEP, tags=("focus", tag)
                 )
                 box_rect = self.cv.create_rectangle(
                     0, 0, 1, 1, outline=border_col, fill=fill_col, tags=("focus", tag)
@@ -1092,10 +1081,16 @@ class CanvasMixin(_CanvasState):
         if bundle is None:
             # Create all items exactly once, bind events once
             shadow = cv.create_rectangle(
-                0, 0, 1, 1, outline="", fill="#060a10", tags=("focus", tag)
+                0, 0, 1, 1, outline="", fill=theme.BG_DEEP, tags=("focus", tag)
             )
             mat = cv.create_rectangle(
-                0, 0, 1, 1, outline=FC_BORDER, fill=BG_CARD, tags=("focus", tag)
+                0,
+                0,
+                1,
+                1,
+                outline=theme.FC_BORDER,
+                fill=theme.BG_CARD,
+                tags=("focus", tag),
             )
             box_rect = cv.create_rectangle(
                 0, 0, 1, 1, outline=border_col, fill=fill_col, tags=("focus", tag)
@@ -1113,14 +1108,21 @@ class CanvasMixin(_CanvasState):
                 0, 0, 1, 1, fill=border_col, outline="", tags=("focus", tag)
             )
             glow = cv.create_rectangle(
-                0, 0, 1, 1, outline=FC_SEL_BD, fill="", width=2, tags=("focus", tag)
+                0,
+                0,
+                1,
+                1,
+                outline=theme.FC_SEL_BD,
+                fill="",
+                width=2,
+                tags=("focus", tag),
             )
             ico = cv.create_text(
                 0,
                 0,
                 text=f.icon,
                 font=("TkDefaultFont", ico_size),
-                fill=TEXT,
+                fill=theme.TEXT,
                 tags=("focus", tag),
             )
             img_item = cv.create_image(0, 0, anchor="center", tags=("focus", tag))
@@ -1129,7 +1131,7 @@ class CanvasMixin(_CanvasState):
                 0,
                 1,
                 1,
-                fill="#0d1525",
+                fill=theme.HEADER_BG,
                 outline="",
                 stipple="gray50",
                 tags=("focus", "focus_lbl", tag),
@@ -1139,7 +1141,7 @@ class CanvasMixin(_CanvasState):
                 0,
                 text=label_text,
                 font=("Helvetica", lbl_size),
-                fill="#e2e8f0",
+                fill=theme.TEXT,
                 anchor="n",
                 tags=("focus", "focus_lbl", tag),
             )
@@ -1148,7 +1150,7 @@ class CanvasMixin(_CanvasState):
                 0,
                 text="",
                 font=("Helvetica", max(5, int(5 * z)), "bold"),
-                fill="#000000",
+                fill=theme.SHADOW,
                 tags=("focus", tag),
             )
             off_ind = cv.create_text(
@@ -1156,7 +1158,7 @@ class CanvasMixin(_CanvasState):
                 0,
                 text="",
                 font=("Helvetica", max(4, int(4 * z)), "bold"),
-                fill="#06b6d4",
+                fill=theme.CYAN,
                 tags=("focus", tag),
             )
             items = (
@@ -1277,7 +1279,7 @@ class CanvasMixin(_CanvasState):
                             state="normal",
                             text=current.icon,
                             font=("TkDefaultFont", icon_size),
-                            fill=TEXT,
+                            fill=theme.TEXT,
                         )
                         self.cv.itemconfig(current_image_item, state="hidden")
                     else:
@@ -1309,7 +1311,7 @@ class CanvasMixin(_CanvasState):
                 state="normal",
                 text=f.icon,
                 font=("TkDefaultFont", ico_size),
-                fill=TEXT,
+                fill=theme.TEXT,
             )
             cv.itemconfig(img_item, state="hidden")
         cv.itemconfig(lbl_bg, state="normal" if label_text else "hidden")
@@ -1317,7 +1319,7 @@ class CanvasMixin(_CanvasState):
             lbl,
             text=label_text,
             font=("Helvetica", lbl_size),
-            fill="#e2e8f0",
+            fill=theme.TEXT,
             width=0,
             anchor="n",
             state="normal" if label_text else "hidden",
@@ -1341,7 +1343,7 @@ class CanvasMixin(_CanvasState):
                 off_ind,
                 text="⊕",
                 font=("Helvetica", off_sz, "bold"),
-                fill="#06b6d4",
+                fill=theme.CYAN,
                 state="normal",
             )
         else:
@@ -1626,9 +1628,9 @@ class CanvasMixin(_CanvasState):
             max_rows = max(3, (ch - 8) // row_height)
             first = max(0, len(extra) - (max_rows - 2))
             if first:
-                header = (f"■ … {first} more trees", TEXT_DIM)
+                header = (f"■ … {first} more trees", theme.TEXT_DIM)
             else:
-                header = ("■ Main tree", FC_BORDER)
+                header = ("■ Main tree", theme.FC_BORDER)
             rows.append(header)
             for idx in range(first, len(extra)):
                 et = extra[idx]
@@ -1636,7 +1638,7 @@ class CanvasMixin(_CanvasState):
                 rows.append(
                     (f"■ [{badge}] {et['type'].capitalize()}: {et['tree_id']}", col)
                 )
-            rows.append(("· · ·  cross-tree prereq", "#94a3b8"))
+            rows.append(("· · ·  cross-tree prereq", theme.TEXT_MUTED))
 
         key = (ch, tuple(rows))
         stack_key = (
@@ -1742,7 +1744,7 @@ class CanvasMixin(_CanvasState):
             _draw_box(
                 self._cfp_x / XGRID,
                 self._cfp_y / YGRID,
-                "#22d3ee",
+                theme.CYAN,
                 tr("canvas.cfp_label", "Continuous\nFocus Position"),
             )
 
@@ -1752,9 +1754,9 @@ class CanvasMixin(_CanvasState):
                 badge, _ = self._get_tree_badge(idx)
                 tree_type = et.get("type", "shared")
                 if tree_type == "joint":
-                    col = "#a855f7"
+                    col = theme.PURPLE_DEEP
                 else:
-                    col = "#f59e0b"
+                    col = theme.AMBER
                 _draw_box(
                     et["cfp_x"] / XGRID,
                     et["cfp_y"] / YGRID,
@@ -1781,9 +1783,9 @@ class CanvasMixin(_CanvasState):
             if self._mm_canvas is None or not self._mm_canvas.winfo_exists():
                 mm = tk.Canvas(
                     self.cv,
-                    bg="#070c15",
+                    bg=theme.BG_DEEP,
                     highlightthickness=1,
-                    highlightbackground=BORDER_G,
+                    highlightbackground=theme.BORDER_G,
                     cursor="crosshair",
                 )
                 self._mm_canvas = mm
@@ -1793,8 +1795,8 @@ class CanvasMixin(_CanvasState):
                 close_lbl = tk.Label(
                     mm,
                     text="×",
-                    bg="#070c15",
-                    fg=TEXT_DIM,
+                    bg=theme.BG_DEEP,
+                    fg=theme.TEXT_DIM,
                     font=("Helvetica", 9, "bold"),
                     cursor="hand2",
                 )
@@ -1840,7 +1842,7 @@ class CanvasMixin(_CanvasState):
                                 fy,
                                 px,
                                 py,
-                                fill="#1e3048",
+                                fill=theme.BORDER,
                                 width=1,
                                 tags="mm_content",
                             )
@@ -1871,7 +1873,7 @@ class CanvasMixin(_CanvasState):
         for mx, my, tree_idx in dot_positions:
             _, color = self._get_tree_badge(tree_idx)
             if tree_idx == 0:
-                color = "#475569"
+                color = theme.BORDER_G
             if dot_idx < len(self._mm_dot_pool):
                 item = self._mm_dot_pool[dot_idx]
                 mm.coords(item, mx - dot, my - dot, mx + dot, my + dot)
@@ -2015,7 +2017,7 @@ class CanvasMixin(_CanvasState):
             )
 
         if self._cfp_x is not None and self._cfp_y is not None:
-            _mm_cfp(self._cfp_x / XGRID, self._cfp_y / YGRID, "#22d3ee")
+            _mm_cfp(self._cfp_x / XGRID, self._cfp_y / YGRID, theme.CYAN)
         for idx, et in enumerate(self._extra_trees, start=1):
             if et.get("cfp_x") is not None and et.get("cfp_y") is not None:
                 _, col = self._get_tree_badge(idx)
@@ -2036,8 +2038,8 @@ class CanvasMixin(_CanvasState):
                 vy0,
                 vx1,
                 vy1,
-                outline="#60a5fa",
-                fill="#60a5fa",
+                outline=theme.BLUE_LIGHT,
+                fill=theme.BLUE_LIGHT,
                 stipple="gray12",
                 width=1,
                 tags="mm_overlay",
@@ -2050,7 +2052,7 @@ class CanvasMixin(_CanvasState):
             4,
             MM_H - 4,
             text=tr("canvas.minimap_label", "M — minimap"),
-            fill="#1e3048",
+            fill=theme.BORDER,
             anchor="sw",
             font=("Helvetica", 7),
             tags="mm_overlay",

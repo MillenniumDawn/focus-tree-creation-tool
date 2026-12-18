@@ -7,11 +7,7 @@ from dataclasses import dataclass, field
 from math import ceil, floor
 from typing import Literal, Protocol
 
-from hoi4cm.ui.theme import BG_PANEL, BLUE, TEXT_DIM
-
-SELECTED_BG = "#1e2d4a"
-SELECTED_FG = "#93c5fd"
-HOVER_BG = "#253550"
+from hoi4cm.ui import theme
 
 
 @dataclass(frozen=True)
@@ -79,22 +75,22 @@ class _FocusRow:
         self.selected = False
         self._on_select = on_select
         self._on_activate = on_activate
-        self.frame = tk.Frame(master, bg=BG_PANEL, cursor="hand2")
-        self.bar = tk.Frame(self.frame, bg=BG_PANEL, width=3)
+        self.frame = tk.Frame(master, bg=theme.BG_PANEL, cursor="hand2")
+        self.bar = tk.Frame(self.frame, bg=theme.BG_PANEL, width=3)
         self.bar.pack(side="left", fill="y")
         self.dot = tk.Label(
             self.frame,
             text="\u25cf",
-            bg=BG_PANEL,
-            fg="#fbbf24",
+            bg=theme.BG_PANEL,
+            fg=theme.YELLOW,
             font=("Helvetica", 7),
             padx=2,
         )
         self.dot.pack(side="left")
         self.label = tk.Label(
             self.frame,
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Courier", 9),
             anchor="w",
             padx=2,
@@ -112,26 +108,26 @@ class _FocusRow:
         self.key = item.key
         self.label.configure(text=item.name)
         if item.validation_severity == "error":
-            color = "#ef4444"
+            color = theme.RED
         elif item.validation_severity == "warning":
-            color = "#f59e0b"
+            color = theme.AMBER
         elif item.validation_severity == "info":
-            color = "#60a5fa"
+            color = theme.BLUE_LIGHT
         elif item.has_broken_prerequisite:
-            color = "#ef4444"
+            color = theme.RED
         elif item.has_effects:
-            color = "#22c55e"
+            color = theme.GREEN
         else:
-            color = "#fbbf24"
+            color = theme.YELLOW
         self.dot.configure(fg=color)
         self.apply_selection(selected)
 
     def apply_selection(self, selected: bool) -> None:
         self.selected = selected
-        bg = SELECTED_BG if selected else BG_PANEL
-        fg = SELECTED_FG if selected else TEXT_DIM
+        bg = theme.FC_SEL if selected else theme.BG_PANEL
+        fg = theme.BLUE_PALE if selected else theme.TEXT_DIM
         self._set_background(bg)
-        self.bar.configure(bg=BLUE if selected else bg)
+        self.bar.configure(bg=theme.BLUE if selected else bg)
         self.label.configure(fg=fg)
 
     def _set_background(self, color: str) -> None:
@@ -149,7 +145,7 @@ class _FocusRow:
 
     def _enter(self, _event) -> None:
         if not self.selected:
-            self._set_background(HOVER_BG)
+            self._set_background(theme.BG_HOVER)
 
     def _leave(self, _event) -> None:
         self.apply_selection(self.selected)
@@ -317,7 +313,7 @@ class VirtualFocusList(_PooledList[_FocusRow]):
         multi_select: bool = False,
         row_height: int = 27,
         overscan_rows: int = 2,
-        background: str = BG_PANEL,
+        background: str | None = None,
     ) -> None:
         self._on_select = on_select
         self._on_activate = on_activate
@@ -330,7 +326,7 @@ class VirtualFocusList(_PooledList[_FocusRow]):
             master,
             row_height=row_height,
             overscan_rows=overscan_rows,
-            background=background,
+            background=background or theme.BG_PANEL,
         )
 
     @property

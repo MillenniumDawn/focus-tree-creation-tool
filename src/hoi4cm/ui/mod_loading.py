@@ -27,22 +27,12 @@ from hoi4cm.core.paths import separate_line_append
 from hoi4cm.mod import find_loc_files, notifying_workspace_files
 from hoi4cm.mod.discovery import script_paths
 from hoi4cm.mod.index import ModIndex
+from hoi4cm.ui import theme
 from hoi4cm.ui.canvas_renderer import FocusCanvasBundle
 from hoi4cm.ui.error_report import report_error
 from hoi4cm.ui.lifecycle import ApplicationLifecycle, TkOwner
 from hoi4cm.ui.sprite_images import SpriteImageCache
 from hoi4cm.ui.tasks import make_progress, progress_modal, run_bg
-from hoi4cm.ui.theme import (
-    BG_CARD,
-    BG_DARK,
-    BLUE,
-    BORDER,
-    BORDER_G,
-    GREEN,
-    SEL_BG,
-    TEXT,
-    TEXT_DIM,
-)
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards._shared import WizardImageCaches
 
@@ -304,7 +294,7 @@ class ModLoadingMixin:
         self._mod_label_base = f"📂 {mod_name}{md_badge}  |  {self.index.summary()}"
         self._mod_lbl.config(
             text=self._mod_label_base,
-            fg="#a78bfa" if self.index.is_md else GREEN,
+            fg=theme.PURPLE if self.index.is_md else theme.GREEN,
         )
         host._apply_md_visibility()
         self._refresh_mod_dropdowns()
@@ -432,7 +422,7 @@ class ModLoadingMixin:
 
         dlg = tk.Toplevel(cast(Any, self))  # type: ignore[arg-type]
         dlg.title(tr("edit_targets.title", "Set Edit Targets"))
-        dlg.configure(bg=BG_DARK)
+        dlg.configure(bg=theme.BG_DARK)
         # Cap height to screen height - 80px so the dialog always fits
         _sh = dlg.winfo_screenheight()
         dlg.geometry(f"640x{min(700, _sh - 80)}")
@@ -443,8 +433,8 @@ class ModLoadingMixin:
         tk.Label(
             dlg,
             text=tr("edit_targets.header", "  SET EDIT TARGETS"),
-            bg=BG_DARK,
-            fg=TEXT,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT,
             font=("Helvetica", 11, "bold"),
             pady=10,
             anchor="w",
@@ -457,30 +447,33 @@ class ModLoadingMixin:
                 "  New content is always placed at the END of the file - "
                 "nothing existing is changed.",
             ),
-            bg=BG_DARK,
-            fg=TEXT_DIM,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 9),
             justify="left",
             anchor="w",
         ).pack(fill="x", padx=10)
-        tk.Frame(dlg, bg=BORDER_G, height=1).pack(fill="x", pady=(6, 0))
+        tk.Frame(dlg, bg=theme.BORDER_G, height=1).pack(fill="x", pady=(6, 0))
 
         # ── Bottom bar (packed BEFORE scrollable body so it's always visible) ──
-        tk.Frame(dlg, bg=BORDER_G, height=1).pack(fill="x", side="bottom")
-        bot = tk.Frame(dlg, bg=BG_DARK)
+        tk.Frame(dlg, bg=theme.BORDER_G, height=1).pack(fill="x", side="bottom")
+        bot = tk.Frame(dlg, bg=theme.BG_DARK)
         bot.pack(fill="x", padx=14, pady=10, side="bottom")
 
         # ── Scrollable body ────────────────────────────────────────────────
-        _body_outer = tk.Frame(dlg, bg=BG_DARK)
+        _body_outer = tk.Frame(dlg, bg=theme.BG_DARK)
         _body_outer.pack(fill="both", expand=True)
         _body_vsb = tk.Scrollbar(_body_outer, orient="vertical")
         _body_vsb.pack(side="right", fill="y")
         _body_cv = tk.Canvas(
-            _body_outer, bg=BG_DARK, highlightthickness=0, yscrollcommand=_body_vsb.set
+            _body_outer,
+            bg=theme.BG_DARK,
+            highlightthickness=0,
+            yscrollcommand=_body_vsb.set,
         )
         _body_cv.pack(side="left", fill="both", expand=True)
         _body_vsb.config(command=_body_cv.yview)
-        body = tk.Frame(_body_cv, bg=BG_DARK)
+        body = tk.Frame(_body_cv, bg=theme.BG_DARK)
         _body_win = _body_cv.create_window((0, 0), window=body, anchor="nw")
 
         def _body_configure(e):
@@ -508,7 +501,7 @@ class ModLoadingMixin:
         )
 
         # inner padding frame so content isn't flush against the canvas edge
-        body_pad = tk.Frame(body, bg=BG_DARK)
+        body_pad = tk.Frame(body, bg=theme.BG_DARK)
         body_pad.pack(fill="both", expand=True, padx=14, pady=10)
         body = body_pad  # sections use this as their parent
 
@@ -536,23 +529,23 @@ class ModLoadingMixin:
             tk.Label(
                 parent,
                 text=title,
-                bg=BG_DARK,
-                fg=TEXT,
+                bg=theme.BG_DARK,
+                fg=theme.TEXT,
                 font=("Helvetica", 9, "bold"),
                 anchor="w",
             ).pack(fill="x", pady=(10, 2))
-            row = tk.Frame(parent, bg=BG_DARK)
+            row = tk.Frame(parent, bg=theme.BG_DARK)
             row.pack(fill="x")
             ent = tk.Entry(
                 row,
                 textvariable=path_var,
-                bg=BG_CARD,
-                fg=TEXT,
-                insertbackground=BLUE,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT,
+                insertbackground=theme.BLUE,
                 font=("Courier", 9),
                 relief="flat",
                 highlightthickness=1,
-                highlightbackground=BORDER_G,
+                highlightbackground=theme.BORDER_G,
             )
             ent.pack(side="left", fill="x", expand=True, ipady=3, padx=(0, 4))
 
@@ -570,8 +563,8 @@ class ModLoadingMixin:
                 row,
                 text=tr("common.browse", "Browse"),
                 command=_browse,
-                bg=BG_CARD,
-                fg=TEXT_DIM,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT_DIM,
                 relief="flat",
                 font=("Helvetica", 9),
                 cursor="hand2",
@@ -585,25 +578,25 @@ class ModLoadingMixin:
                         "edit_targets.quick_pick",
                         "  Quick-pick (double-click to select):",
                     ),
-                    bg=BG_DARK,
-                    fg=TEXT_DIM,
+                    bg=theme.BG_DARK,
+                    fg=theme.TEXT_DIM,
                     font=("Helvetica", 8, "italic"),
                     anchor="w",
                 ).pack(fill="x", pady=(4, 0))
-                lbf = tk.Frame(parent, bg=BG_DARK)
+                lbf = tk.Frame(parent, bg=theme.BG_DARK)
                 lbf.pack(fill="x")
                 lb = tk.Listbox(
                     lbf,
-                    bg=BG_CARD,
-                    fg=TEXT_DIM,
-                    selectbackground=SEL_BG,
-                    selectforeground=TEXT,
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT_DIM,
+                    selectbackground=theme.SEL_BG,
+                    selectforeground=theme.TEXT,
                     font=("Courier", 9),
                     height=min(4, len(file_list)),
                     relief="flat",
                     bd=0,
                     highlightthickness=1,
-                    highlightbackground=BORDER_G,
+                    highlightbackground=theme.BORDER_G,
                     activestyle="none",
                 )
                 sb = tk.Scrollbar(lbf, orient="vertical", command=lb.yview)
@@ -656,8 +649,8 @@ class ModLoadingMixin:
             tk.Label(
                 parent,
                 textvariable=hint_var,
-                bg=BG_DARK,
-                fg=TEXT_DIM,
+                bg=theme.BG_DARK,
+                fg=theme.TEXT_DIM,
                 font=("Helvetica", 8, "italic"),
                 anchor="w",
             ).pack(fill="x")
@@ -673,7 +666,7 @@ class ModLoadingMixin:
             ideas_dir,
             tr("filedialog.select_ideas_txt", "Select Ideas .txt file"),
         )
-        tk.Frame(body, bg=BORDER, height=1).pack(fill="x", pady=6)
+        tk.Frame(body, bg=theme.BORDER, height=1).pack(fill="x", pady=6)
         _make_section(
             body,
             tr(
@@ -687,7 +680,7 @@ class ModLoadingMixin:
             tr("filedialog.select_events_txt", "Select Events .txt file"),
         )
 
-        tk.Frame(body, bg=BORDER, height=1).pack(fill="x", pady=6)
+        tk.Frame(body, bg=theme.BORDER, height=1).pack(fill="x", pady=6)
 
         # ── auto-detect national_focus files in the mod ───────────────
         focus_files = []
@@ -718,7 +711,7 @@ class ModLoadingMixin:
             ),
         )
 
-        tk.Frame(body, bg=BORDER, height=1).pack(fill="x", pady=6)
+        tk.Frame(body, bg=theme.BORDER, height=1).pack(fill="x", pady=6)
 
         # ── auto-detect loc files in the mod ──────────────────────────
         loc_files = []
@@ -749,7 +742,7 @@ class ModLoadingMixin:
             ),
         )
 
-        tk.Frame(body, bg=BORDER, height=1).pack(fill="x", pady=6)
+        tk.Frame(body, bg=theme.BORDER, height=1).pack(fill="x", pady=6)
 
         # ── auto-detect scripted_localisation files ───────────────────
         sloc_files = []
@@ -788,8 +781,8 @@ class ModLoadingMixin:
                 "edit_targets.footer_hint",
                 "You can change these any time via Set Edit Targets in the toolbar.",
             ),
-            bg=BG_DARK,
-            fg=TEXT_DIM,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8, "italic"),
         ).pack(side="left")
 
@@ -852,8 +845,8 @@ class ModLoadingMixin:
             bot,
             text=tr("common.skip", "Skip"),
             command=_skip,
-            bg=BG_CARD,
-            fg=TEXT_DIM,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT_DIM,
             relief="flat",
             font=("Helvetica", 10),
             cursor="hand2",
@@ -864,8 +857,8 @@ class ModLoadingMixin:
             bot,
             text=tr("common.confirm", "Confirm"),
             command=_confirm,
-            bg="#14532d",
-            fg="#c8f0d8",
+            bg=theme.GREEN_BG,
+            fg=theme.GREEN_PALE,
             relief="flat",
             font=("Helvetica", 10, "bold"),
             cursor="hand2",

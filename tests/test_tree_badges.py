@@ -5,6 +5,7 @@ asked about, so the thing worth pinning is that it still numbers and colours
 trees exactly the way that scan did.
 """
 
+from hoi4cm.ui import theme
 from hoi4cm.ui.tree_badges import JOINT_COLORS, SHARED_COLORS, build_tree_badges
 
 
@@ -12,14 +13,18 @@ def _trees(*types):
     return [{"type": kind, "tree_id": f"tree_{i}"} for i, kind in enumerate(types)]
 
 
+def _color(roles, n):
+    return getattr(theme, roles[n % len(roles)])
+
+
 def _reference(extra_trees, tree_idx):
     """The pre-table derivation, kept as the oracle for these tests."""
     info = extra_trees[tree_idx - 1]
     if info["type"] == "shared":
         n = sum(1 for t in extra_trees[: tree_idx - 1] if t["type"] == "shared")
-        return ("S" if n == 0 else f"S{n + 1}"), SHARED_COLORS[n % len(SHARED_COLORS)]
+        return ("S" if n == 0 else f"S{n + 1}"), _color(SHARED_COLORS, n)
     n = sum(1 for t in extra_trees[: tree_idx - 1] if t["type"] == "joint")
-    return ("J" if n == 0 else f"J{n + 1}"), JOINT_COLORS[n % len(JOINT_COLORS)]
+    return ("J" if n == 0 else f"J{n + 1}"), _color(JOINT_COLORS, n)
 
 
 def test_empty_tree_list_has_no_badges():
@@ -30,7 +35,10 @@ def test_first_tree_of_each_type_is_unnumbered():
     badges = build_tree_badges(_trees("shared", "joint"))
 
     assert [badge for badge, _ in badges] == ["S", "J"]
-    assert [color for _, color in badges] == [SHARED_COLORS[0], JOINT_COLORS[0]]
+    assert [color for _, color in badges] == [
+        _color(SHARED_COLORS, 0),
+        _color(JOINT_COLORS, 0),
+    ]
 
 
 def test_numbering_counts_within_type_not_position():
@@ -43,8 +51,8 @@ def test_colors_cycle_once_a_type_runs_past_its_palette():
     kinds = ["shared"] * (len(SHARED_COLORS) + 2)
     badges = build_tree_badges(_trees(*kinds))
 
-    assert badges[len(SHARED_COLORS)][1] == SHARED_COLORS[0]
-    assert badges[len(SHARED_COLORS) + 1][1] == SHARED_COLORS[1]
+    assert badges[len(SHARED_COLORS)][1] == _color(SHARED_COLORS, 0)
+    assert badges[len(SHARED_COLORS) + 1][1] == _color(SHARED_COLORS, 1)
 
 
 def test_unknown_tree_type_is_badged_as_joint():

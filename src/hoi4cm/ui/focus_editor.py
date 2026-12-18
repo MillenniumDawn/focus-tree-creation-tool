@@ -8,7 +8,7 @@ from typing import Any
 
 from hoi4cm.core.i18n import tr
 from hoi4cm.models.sidebar_form import parse_focus_cost, sidebar_values_match_focus
-from hoi4cm.ui.theme import BG_CARD, BG_DARK, BG_PANEL, BLUE, TEXT
+from hoi4cm.ui import theme
 from hoi4cm.ui.widgets import Tooltip
 
 
@@ -79,7 +79,7 @@ class FocusEditor:
         self.window = tk.Toplevel(app)
         self.window.withdraw()
         self.window.title(tr("focus_action.edit_focus", "Edit Focus"))
-        self.window.configure(bg=BG_PANEL)
+        self.window.configure(bg=theme.BG_PANEL)
         self.window.geometry("480x700")
         self.window.minsize(380, 320)
         self.window.transient(app)
@@ -102,13 +102,13 @@ class FocusEditor:
             "<Down>",
         ):
             self.window.bind(sequence, app.bind(sequence))
-        header = tk.Frame(self.window, bg=BG_DARK)
+        header = tk.Frame(self.window, bg=theme.BG_DARK)
         header.pack(fill="x")
         self.heading = tk.Label(
             header,
             text=tr("focus_action.edit_focus", "Edit Focus"),
-            bg=BG_DARK,
-            fg=TEXT,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT,
             font=("Segoe UI", 11, "bold"),
             padx=10,
             pady=8,
@@ -118,13 +118,13 @@ class FocusEditor:
             header,
             text=tr("focus_editor.apply_close", "Apply & Close"),
             command=self.close,
-            bg=BG_CARD,
-            fg=TEXT,
-            highlightcolor=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            highlightcolor=theme.BLUE,
             highlightthickness=2,
         ).pack(side="right", padx=8, pady=4)
-        self.tree_panel = tk.Frame(self.window, bg=BG_PANEL)
-        self.focus_panel = tk.Frame(self.window, bg=BG_PANEL)
+        self.tree_panel = tk.Frame(self.window, bg=theme.BG_PANEL)
+        self.focus_panel = tk.Frame(self.window, bg=theme.BG_PANEL)
         self.advanced = False
         self.advanced_panel: tk.Frame | None = None
         self.advanced_button: tk.Button | None = None
@@ -229,34 +229,36 @@ class FocusEditor:
         self.app._focus_actions.dismiss()
 
     def make_advanced_properties(self, parent: tk.Frame) -> tk.Frame:
-        self.advanced_panel = tk.Frame(parent, bg=BG_PANEL)
+        self.advanced_panel = tk.Frame(parent, bg=theme.BG_PANEL)
         return self.advanced_panel
 
     def finish_build(self) -> None:
-        controls = tk.Frame(self.tree_panel, bg=BG_PANEL)
+        controls = tk.Frame(self.tree_panel, bg=theme.BG_PANEL)
         controls.pack(
             fill="x", padx=8, pady=8, before=self.tree_panel.winfo_children()[0]
         )
         tk.Label(
             controls,
             text=tr("focus_editor.tree_id", "Focus tree ID"),
-            bg=BG_PANEL,
-            fg=TEXT,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT,
         ).pack(anchor="w")
         self._tree_entry(controls, self.app._tree_id).pack(fill="x", pady=(0, 5))
         tk.Label(
             controls,
             text=tr("toolbar.continuous_focus_pos", "Continuous Focus Pos:"),
-            bg=BG_PANEL,
-            fg=TEXT,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT,
         ).pack(anchor="w")
-        position = tk.Frame(controls, bg=BG_PANEL)
+        position = tk.Frame(controls, bg=theme.BG_PANEL)
         position.pack(fill="x", pady=(0, 5))
         for axis, variable in (
             ("x:", self.app._cfp_x_var),
             ("y:", self.app._cfp_y_var),
         ):
-            tk.Label(position, text=axis, bg=BG_PANEL, fg=TEXT).pack(side="left")
+            tk.Label(position, text=axis, bg=theme.BG_PANEL, fg=theme.TEXT).pack(
+                side="left"
+            )
             self._tree_entry(position, variable, width=8).pack(
                 side="left", padx=(2, 10)
             )
@@ -301,9 +303,9 @@ class FocusEditor:
                 controls,
                 text=label,
                 command=command,
-                bg=BG_CARD,
-                fg=TEXT,
-                highlightcolor=BLUE,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT,
+                highlightcolor=theme.BLUE,
                 highlightthickness=2,
             )
             button.pack(fill="x", pady=2)
@@ -312,9 +314,9 @@ class FocusEditor:
             self.focus_panel,
             text=self._advanced_text(),
             command=self.toggle_advanced,
-            bg=BG_CARD,
-            fg=TEXT,
-            highlightcolor=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            highlightcolor=theme.BLUE,
             highlightthickness=2,
             font=("Segoe UI", 10),
             pady=5,
@@ -329,10 +331,10 @@ class FocusEditor:
         entry = tk.Entry(
             parent,
             textvariable=variable,
-            bg=BG_CARD,
-            fg=TEXT,
-            insertbackground=TEXT,
-            highlightcolor=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            insertbackground=theme.TEXT,
+            highlightcolor=theme.BLUE,
             highlightthickness=2,
             **options,
         )

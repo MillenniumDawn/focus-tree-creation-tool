@@ -13,9 +13,12 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-# Cycled per tree of that type, so adjacent trees stay distinguishable.
-SHARED_COLORS = ("#f59e0b", "#fb923c", "#fcd34d", "#f97316")
-JOINT_COLORS = ("#a855f7", "#818cf8", "#c084fc", "#60a5fa")
+from hoi4cm.ui import theme
+
+# Theme roles cycled per tree of that type, so adjacent trees stay
+# distinguishable. Names, not colors, so a theme switch takes effect.
+SHARED_COLORS = ("AMBER", "ORANGE_LIGHT", "YELLOW_LIGHT", "ORANGE")
+JOINT_COLORS = ("PURPLE_DEEP", "INDIGO", "PURPLE_LIGHT", "BLUE_LIGHT")
 
 
 def build_tree_badges(
@@ -32,11 +35,13 @@ def build_tree_badges(
     for info in extra_trees:
         if info.get("type") == "shared":
             label = "S" if shared == 0 else f"S{shared + 1}"
-            badges.append((label, SHARED_COLORS[shared % len(SHARED_COLORS)]))
+            role = SHARED_COLORS[shared % len(SHARED_COLORS)]
+            badges.append((label, getattr(theme, role)))
             shared += 1
         else:
             label = "J" if joint == 0 else f"J{joint + 1}"
-            badges.append((label, JOINT_COLORS[joint % len(JOINT_COLORS)]))
+            role = JOINT_COLORS[joint % len(JOINT_COLORS)]
+            badges.append((label, getattr(theme, role)))
             joint += 1
     return badges
 
