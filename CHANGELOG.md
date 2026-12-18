@@ -63,6 +63,9 @@ the version by hand. See `AGENTS.md`.
 - Redraw the canvas correctly after loading a second project that happens to
   share the first project's edit count.
 
+- Undo and redo no longer leave a moved or edited focus missing from the
+  canvas. Its card is redrawn and stays clickable at any zoom level (#432).
+
 - Save the main and extra tree export destinations in a project relative to the
   mod folder, so reopening the project (or moving the mod) restores them
   instead of warning about unsafe paths. Destinations outside the mod are not

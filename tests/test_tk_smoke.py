@@ -824,6 +824,97 @@ def test_focus_callbacks_released_on_cull_lod_and_external_delete(app):
         gc.collect()
 
 
+def _click_card(root: main_mod.App, focus: Focus) -> None:
+    x, y = root.w2c(focus.x, focus.y)
+    root.cv.event_generate("<Motion>", x=x, y=y)
+    root.cv.event_generate("<ButtonPress-1>", x=x, y=y)
+    root.cv.event_generate("<ButtonRelease-1>", x=x, y=y)
+    root.update()
+
+
+def _assert_card_live(root: main_mod.App, focus: Focus, lod: str) -> None:
+    """The bundle owns exactly the live Tk items drawn at the focus position."""
+    root.update()
+    bundle = root._focus_bundles[focus.id]
+    assert bundle.lod == lod
+    assert all(root.cv.type(item) for item in bundle.items)
+    assert set(root.cv.find_withtag(f"F{focus.id}")) == set(bundle.items)
+    box = bundle.items[1 if lod == "compact" else 2]
+    x1, y1, x2, y2 = root.cv.coords(box)
+    assert ((x1 + x2) / 2, (y1 + y2) / 2) == pytest.approx(root.w2c(focus.x, focus.y))
+    root.selected = None
+    _click_card(root, focus)
+    assert root.selected is focus
+
+
+@pytest.mark.parametrize(("zoom", "lod"), [(1.0, "full"), (0.3, "compact")])
+def test_undo_redo_keep_the_canvas_card_live_and_clickable(monkeypatch, zoom, lod):
+    """#432: undo/redo drop a changed focus's bundle with its Tk items."""
+    monkeypatch.setattr(main_mod.App, "_run_startup_prompts", lambda self: None)
+    root = main_mod.App()
+    try:
+        focus = Focus(id=1, x=3, y=2)
+        root.focuses.extend([focus])
+        root.zoom = zoom
+        root.update()
+        root._redraw_now(RedrawChannel.VIEW | RedrawChannel.SCENE, reason="test")
+        _assert_card_live(root, focus, lod)
+        _pump(root, 0.1)  # settle redraw jobs, which register Tcl commands too
+        baseline = _tcl_commands(root.cv)
+        broker = root._image_broker
+        assert broker is not None
+        released = []
+        release = broker.release
+        monkeypatch.setattr(
+            broker, "release", lambda owner: (released.append(owner), release(owner))
+        )
+
+        # Drag the card two cells right through the real item bindings.
+        x, y = root.w2c(focus.x, focus.y)
+        step = round(2 * XGRID * zoom)
+        root.cv.event_generate("<Motion>", x=x, y=y)
+        root.cv.event_generate("<ButtonPress-1>", x=x, y=y)
+        root.cv.event_generate("<B1-Motion>", x=x + step, y=y)
+        root.cv.event_generate("<ButtonRelease-1>", x=x + step, y=y)
+        root.update()
+        assert (focus.x, focus.y) == (5, 2)
+        root._redraw_now(RedrawChannel.VIEW | RedrawChannel.SCENE, reason="test")
+        _assert_card_live(root, focus, lod)
+
+        # Edit it through the sidebar autosave.
+        root._select(focus)
+        root._fv_loc_name.set("Renamed")
+        root._fv_y.set("4")
+        root._autosave()
+        assert (focus.x, focus.y, focus.loc_name) == (5, 4, "Renamed")
+        root._redraw_now(RedrawChannel.VIEW | RedrawChannel.SCENE, reason="test")
+        _assert_card_live(root, focus, lod)
+
+        for step_fn, state in (
+            (root._undo, (5, 2, "")),
+            (root._undo, (3, 2, "")),
+            (root._redo, (5, 2, "")),
+            (root._redo, (5, 4, "Renamed")),
+        ):
+            released.clear()
+            step_fn()
+            # The stale bundle and its image pin go before any frame draws.
+            assert 1 not in root._focus_bundles
+            assert ("canvas", 1) in released
+            root._redraw_now(RedrawChannel.VIEW | RedrawChannel.SCENE, reason="test")
+            focus = root.focuses[1]
+            assert (focus.x, focus.y, focus.loc_name) == state
+            _assert_card_live(root, focus, lod)
+            _pump(root, 0.1)
+            # Names embed object ids, so compare counts: a leak would grow them.
+            assert len(_tcl_commands(root.cv)) == len(baseline)
+    finally:
+        assert root._lifecycle is not None
+        root._lifecycle.finish_close()
+        root.destroy()
+        gc.collect()
+
+
 def test_scroll_burst_coalesces_and_keeps_pointer_anchor(app, monkeypatch):
     cv = tk.Canvas(app)
     try:
