@@ -70,6 +70,10 @@ the version by hand. See `AGENTS.md`.
 - Fix the GFX placement editor so typing an x, y, width or height updates the
   preview and generated code, and dragging an item updates its fields.
 
+- Keep a sprite's icon when a .gfx rewrite moves its name between the focus and
+  ideas icon folders. The image found on disk for that name shows again instead
+  of the icon going missing until the next refresh (#456).
+
 - Stop saving an incomplete graphics scan to the cache when a folder listing or
   file check fails once. Assets that were readable still load, and the next
   refresh rescans instead of reusing the partial inventory.

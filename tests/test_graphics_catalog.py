@@ -866,6 +866,64 @@ def test_deleting_first_same_stem_image_reclaims_the_name(graphics_tree):
     _assert_incremental_matches_refresh(graphics_tree, config, applied)
 
 
+@pytest.mark.parametrize(
+    ("name", "disk_image", "home_texture", "away_texture", "home_map"),
+    [
+        (
+            "GFX_focus_shifted",
+            "gfx/interface/goals/shifted.dds",
+            "gfx/interface/goals/declared_shifted.dds",
+            "gfx/interface/ideas/declared_shifted.png",
+            "sprites",
+        ),
+        (
+            "GFX_idea_shifted",
+            "gfx/interface/ideas/shifted.png",
+            "gfx/interface/ideas/declared_shifted.png",
+            "gfx/interface/goals/declared_shifted.dds",
+            "idea_sprites",
+        ),
+    ],
+)
+def test_declaration_switching_families_restores_shadowed_disk_claim(
+    graphics_tree, name, disk_image, home_texture, away_texture, home_map
+):
+    config = _config()
+    disk_path = graphics_tree / disk_image
+    disk_path.write_bytes(b"disk")
+    gfx = graphics_tree / "interface" / "shifted.gfx"
+    gfx.write_text(
+        f'spriteType = {{ name = "{name}" texturefile = "{home_texture}" }}\n'
+    )
+    catalog = GraphicsCatalog()
+    maps = catalog.refresh(str(graphics_tree), config, read_text=read_file)
+    applied = _AppliedMaps(maps.sprites, maps.idea_sprites, maps.decision_sprites)
+    # the declaration shadows the disk claim
+    assert getattr(applied, home_map)[name] == str(graphics_tree / home_texture)
+
+    # leaving the family surfaces the disk claim; coming back shadows it again
+    for texture, expected_home in (
+        (away_texture, str(disk_path)),
+        (home_texture, str(graphics_tree / home_texture)),
+    ):
+        gfx.write_text(
+            f'spriteType = {{ name = "{name}" texturefile = "{texture}" }}\n'
+        )
+        delta = catalog.note_written(str(gfx), read_text=read_file)
+        assert delta is not None
+        applied.apply(delta)
+        assert getattr(applied, home_map)[name] == expected_home
+        _assert_incremental_matches_refresh(graphics_tree, config, applied)
+        if texture == away_texture:
+            # the restored claim is an upsert, not a drop
+            removed = {
+                "sprites": delta.removed_sprites,
+                "idea_sprites": delta.removed_idea_sprites,
+            }[home_map]
+            assert name not in removed
+            assert getattr(delta, home_map)[name] == str(disk_path)
+
+
 def test_snapshot_store_is_deferred_until_flush(graphics_tree):
     catalog = GraphicsCatalog()
     catalog.refresh(str(graphics_tree), _config(), read_text=read_file)
