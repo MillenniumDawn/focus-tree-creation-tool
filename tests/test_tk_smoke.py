@@ -181,7 +181,12 @@ def test_project_explorer_search_expansion_selection_and_keyboard(app, monkeypat
     assert not tree.item("tree:0", "open")
     assert tree.exists(f"focus:{second.id}")
     assert tree.selection() == (f"focus:{second.id}",)
+    # #528: a collapsed group's rows are inserted when it opens, as ttk does.
+    assert not tree.exists(f"focus:{first.id}")
+    tree.focus("tree:0")
+    tree.event_generate("<<TreeviewOpen>>")
     tree.item("tree:0", open=True)
+    assert tree.exists(f"focus:{first.id}")
     tree.selection_set(f"focus:{first.id}")
     tree.focus(f"focus:{first.id}")
     tree.focus_force()
@@ -208,6 +213,28 @@ def test_project_explorer_search_expansion_selection_and_keyboard(app, monkeypat
     second.tree_idx = 0
     app.focuses.touch()
     sidebar.refresh()
+
+
+def test_project_explorer_inserts_collapsed_rows_on_demand(app):
+    """#528: rows under a collapsed group wait until it opens or is selected."""
+    sidebar = app._project_sidebar
+    tree = sidebar.tree
+    app._new_focus_at(70, 70)
+    focus = app.selected
+    app.selected = None
+    sidebar.sync_selection()
+    app.update()
+    sidebar.render()
+    tree.item("tree:0", open=False)
+    sidebar.render()
+    key = f"focus:{focus.id}"
+    assert not tree.exists(key)
+    assert tree.get_children("tree:0")  # a stand-in keeps the expand arrow
+    app.selected = focus
+    sidebar.sync_selection()
+    assert tree.exists(key)
+    assert tree.selection() == (key,)
+    assert not any(k.startswith("lazy:") for k in tree.get_children("tree:0"))
 
 
 def test_canvas_deselect_clears_only_focus_highlights(app):
@@ -1909,7 +1936,8 @@ def _tcl_commands(cv: tk.Canvas) -> set[str]:
     return set(getattr(cv, "_tclCommands", None) or ())
 
 
-def test_focus_callbacks_released_on_cull_lod_and_external_delete(app):
+def test_focus_cards_register_no_per_item_commands(app):
+    """#529: culling and LOD swaps register and release no Tcl commands."""
     cv = tk.Canvas(app)
     try:
         fake = AppFake(cv=cv)
@@ -1918,22 +1946,17 @@ def test_focus_callbacks_released_on_cull_lod_and_external_delete(app):
         for _ in range(3):
             fake.zoom = 1.0
             fake._draw_focus(focus, _FAR_RECT)
-            full_commands = _tcl_commands(cv) - baseline
-            assert len(full_commands) == 70
+            assert _tcl_commands(cv) == baseline
             fake.zoom = 0.3
             fake._draw_focus(focus, _FAR_RECT)
-            assert len(_tcl_commands(cv) - baseline) == 15
-            # Tkinter names use Python object IDs, which can be reused after free.
-            retired = full_commands - _tcl_commands(cv)
-            assert not any(cv.tk.call("info", "commands", cmd) for cmd in retired)
+            assert _tcl_commands(cv) == baseline
             cv.delete("all")
             fake._validate_canvas_probe()
-            assert _tcl_commands(cv) == baseline
             fake.zoom = 1.0
             fake._draw_focus(focus, _FAR_RECT)
             fake._reclaim_focus_bundles(set())
             assert _tcl_commands(cv) == baseline
-            fake._reclaim_focus_bundles(set())
+            assert not cv.find_withtag("F1")
     finally:
         cv.destroy()
         gc.collect()
