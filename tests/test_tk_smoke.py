@@ -2353,6 +2353,9 @@ def test_narrow_window_hides_the_sidebar_until_it_widens(app):
         sidebar._fit_width(SimpleNamespace(widget=app, width=width))
 
     try:
+        # The real window may already be narrow (Windows CI), so start wide.
+        resize(1200)
+        assert app._left_panel_visible
         resize(800)
         assert not app._left_panel_visible
         resize(1040)  # inside the margin: stays hidden
