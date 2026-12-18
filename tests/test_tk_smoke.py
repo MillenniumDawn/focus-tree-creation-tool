@@ -1434,6 +1434,138 @@ def test_character_wizard_opens_with_a_loaded_mod(app, opened, tmp_path, monkeyp
     _assert_built(opened())
 
 
+def _wizard_panes(win: tk.Toplevel) -> tuple[tk.Misc, tk.Misc]:
+    (body,) = [w for w in win.winfo_children() if isinstance(w, tk.PanedWindow)]
+    assert str(body.cget("orient")) == "horizontal"
+    left, right = (win.nametowidget(str(pane)) for pane in body.panes())
+    assert left.winfo_rootx() < right.winfo_rootx()
+    return left, right
+
+
+def _wizard_button(win: tk.Toplevel, label: str) -> tk.Button:
+    (button,) = [w for w in _buttons(win) if w.cget("text") == label]
+    return button
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "_national_spirit_wizard",
+        "_dyn_mod_wizard",
+        "_additional_income_wizard",
+        "_character_wizard",
+        "_decision_wizard",
+        "_event_wizard",
+    ],
+)
+def test_wizard_layout_and_output(app, opened, command, tmp_path, monkeypatch):
+    from tkinter import ttk
+
+    monkeypatch.setattr(app.index, "loaded", True)
+    monkeypatch.setattr(app.index, "root", str(tmp_path))
+    monkeypatch.setattr(app.index, "is_md", True)
+    errors = []
+    monkeypatch.setattr(app, "report_callback_exception", lambda *e: errors.append(e))
+    getattr(app, command)()
+    (win,) = opened()
+    win.geometry("840x480")
+    if command == "_decision_wizard":
+        _wizard_button(win, tr("decision.new_category", "+ New Category")).invoke()
+    win.update()
+    left, right = _wizard_panes(win)
+    assert right.winfo_ismapped()
+    form = max(
+        (w for w in _descendants(left) if isinstance(w, tk.Canvas)),
+        key=lambda w: w.winfo_rooty(),
+    )
+    assert form.winfo_ismapped() and form.cget("yscrollcommand")
+    bar = next(w for w in form.master.winfo_children() if isinstance(w, ttk.Scrollbar))
+    assert bar.configure("command")[-1] == bar.cget("command")
+    fields = [w for w in _descendants(form) if isinstance(w, tk.Entry)]
+    marker = "TEST_preview"
+    if command == "_character_wizard":
+        _set_entry(fields[0], "TAG")
+        combo = next(w for w in _descendants(form) if isinstance(w, ttk.Combobox))
+        combo.set(marker)
+    else:
+        _set_entry(fields[0], marker)
+        if command in ("_decision_wizard", "_event_wizard"):
+            _set_entry(fields[1], marker)
+        fields[0].event_generate("<MouseWheel>", delta=-120)
+        assert form.yview()[0] > 0
+    _pump(win, 0.15)
+    assert not errors
+    if command == "_event_wizard":
+        canvas = next(
+            w
+            for w in _descendants(right)
+            if isinstance(w, tk.Canvas) and w.winfo_ismapped()
+        )
+        assert marker.upper() in [
+            canvas.itemcget(i, "text")
+            for i in canvas.find_all()
+            if canvas.type(i) == "text"
+        ]
+        description, trigger, *_ = (
+            w for w in _descendants(form) if isinstance(w, tk.Text)
+        )
+        description.insert("1.0", "Pasted description")
+        _pump(win, 0.15)
+        assert any(
+            "Pasted description" in canvas.itemcget(i, "text")
+            for i in canvas.find_all()
+            if canvas.type(i) == "text"
+        )
+        trigger.insert("1.0", "has_country_flag = just_inserted")
+    else:
+        assert any(
+            marker in w.get("1.0", "end")
+            for w in _descendants(right)
+            if isinstance(w, tk.Text) and w.winfo_ismapped()
+        )
+    save, generate, close = (
+        _wizard_button(win, label)
+        for label in (
+            tr("common.save", "Save"),
+            tr("common.generate", "Generate"),
+            tr("common.close", "Close"),
+        )
+    )
+    assert save.master is generate.master is close.master
+    assert save.winfo_x() < generate.winfo_x() < close.winfo_x()
+    for action in (save, generate, close):
+        assert action.winfo_ismapped()
+        assert action.winfo_width() >= action.winfo_reqwidth()
+        assert action.winfo_rooty() >= right.winfo_rooty() + right.winfo_height()
+    generate.invoke()
+    assert marker in win.clipboard_get()
+    if command == "_event_wizard":
+        assert "has_country_flag = just_inserted" in win.clipboard_get()
+    assert not list(tmp_path.rglob("*.txt"))
+    close.invoke()
+    assert not win.winfo_exists()
+    assert not errors
+
+
+def test_decision_commands_fit_with_long_translations(app, opened, monkeypatch):
+    from hoi4cm.core import i18n
+
+    monkeypatch.setattr(i18n, "I18N_STRINGS", i18n.load_strings("de"))
+    monkeypatch.setattr(app.index, "loaded", True)
+    app._decision_wizard()
+    (win,) = opened()
+    win.geometry("800x460")
+    win.update()
+    for frame in win.winfo_children():
+        if isinstance(frame, tk.Frame):
+            for command in _buttons(frame):
+                assert command.winfo_ismapped(), command.cget("text")
+                assert command.winfo_width() >= command.winfo_reqwidth(), command.cget(
+                    "text"
+                )
+                assert command.winfo_x() + command.winfo_width() <= frame.winfo_width()
+
+
 def test_edit_targets_prompt_opens_with_a_loaded_mod(
     app, opened, tmp_path, monkeypatch
 ):

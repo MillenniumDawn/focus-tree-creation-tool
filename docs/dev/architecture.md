@@ -62,8 +62,9 @@
   preserving discovery order and their existing versioned-key matching rather
   than substituting the focus localisation decoder.
 - **`wizards/`**: the `open_*_wizard(app)` entry points (decision,
-  event, national spirit, dynamic modifier, additional income, character) plus
-  `_shared.py` for cross-wizard state, including shared effect/trigger pickers.
+  event, national spirit, dynamic modifier, additional income, character).
+  `_layout.py` builds the scrolling form, preview pane and bottom action bar.
+  `_shared.py` holds cross-wizard state and the effect and trigger pickers.
   `character_codec.py` keeps character-file assignments as ordered
   occurrences so duplicate roles/portraits and unknown fields survive edits.
   The package `__init__` resolves the

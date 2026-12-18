@@ -62,8 +62,9 @@ shapes cover what is here:
 `tests/test_tk_smoke.py` is the one file marked `tk`. It builds the real `App`
 once and calls each command that opens a dialog, asserting a non-empty
 Toplevel appears. That catches the NameError-on-click class (#45). The same
-file holds the focus-callback and wheel-zoom regressions, which need a real
-canvas and must not share a process with the headless suite. Add a dialog to
+file checks the wizard layout, live previews and clipboard, and the focus and
+wheel-zoom callbacks. Those need real widgets and must not share a process
+with the headless suite. Add a dialog to
 its parameter list when you add one. Do not add click-through tests.
 
 ## Coverage
@@ -73,19 +74,21 @@ its parameter list when you add one. Do not add click-through tests.
 in `[tool.coverage.run]` in `pyproject.toml`; `--cov` without a value uses
 that list. `pytest --cov --cov-report=term-missing` prints per-file gaps.
 CI then runs the Tk smoke in a separate process and appends coverage for
-`ui/project_sidebar.py`, `ui/focus_editor.py` and `ui/editor_chrome.py` only.
+`ui/project_sidebar.py`, `ui/focus_editor.py`, `ui/editor_chrome.py`,
+`ui/theming.py` and `wizards/_layout.py`.
 Those stay in the package floor; Tk execution does not raise the headless
 monolith measurement. The filtered reports keep independent floors rather than
 one blended percentage:
 
 ```sh
 xvfb-run -a pytest -m tk --cov=hoi4cm.ui.project_sidebar \
-  --cov=hoi4cm.ui.focus_editor --cov=hoi4cm.ui.editor_chrome --cov-append
+  --cov=hoi4cm.ui.focus_editor --cov=hoi4cm.ui.editor_chrome \
+  --cov=hoi4cm.ui.theming --cov=hoi4cm.wizards._layout --cov-append
 coverage report --include='src/hoi4cm/*' --fail-under=91
 coverage report --include='hoi4_content_maker.py' --fail-under=34
 ```
 
-Measured with that Tk coverage appended: 91% for the package and 39% for the
+Measured with that Tk coverage appended: 92% for the package and 44% for the
 headless monolith. The floors remain 91% and 34%. These are floors, not
 targets: raise them as coverage climbs. The package and monolith must stay
 separately included in `pyproject.toml` so a future change cannot silently stop
@@ -305,7 +308,7 @@ keyboard navigation and dismissal. The checklists below cover the rest by
 hand, and each one is a candidate for extraction into a pure function
 with a headless test.
 
-What a wizard save writes is the worked example: the four "Save to Mod" paths
+What a wizard save writes is the worked example: the four mod save paths
 live in `wizards/_saves.py` and `tests/test_wizard_saves.py` checks them
 against `tmp_path` trees (see `wizards.md`).
 

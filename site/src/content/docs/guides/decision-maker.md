@@ -5,16 +5,9 @@ sidebar:
   order: 2
 ---
 
-The Decision Maker is a three-panel editor for HOI4 decision categories and
-decisions.
-
-```
-┌──────────────────┬─────────────────────────┬──────────────────────┐
-│  CATEGORIES &    │  DECISION PROPERTIES    │  Preview / Chain /   │
-│  DECISIONS       │  (editor)               │  Code                │
-│  (tree)          │                         │                      │
-└──────────────────┴─────────────────────────┴──────────────────────┘
-```
+Select a category or decision in the tree at the upper left. Edit its
+properties in the scrolling form below it and watch the preview on the right.
+Drag either divider to give the tree, form or preview more room.
 
 ## Opening it
 
@@ -54,7 +47,7 @@ isolates the parent category.
 
 Type to filter the tree by category ID, decision ID or display name.
 
-## The properties editor (center)
+## The properties editor (lower left)
 
 Click a category or decision in the tree to load it into the editor.
 
@@ -121,19 +114,21 @@ The raw Paradox script the editor will write. Edit it here and click **Apply
 Edits** to sync it back. The parser re-imports every category and decision from
 the text.
 
-## Toolbar buttons
+## Toolbar and bottom bar
 
 | Button | Action |
 | --- | --- |
 | `+ New Category` | Create an empty category |
 | `+ New Decision` | Create a decision in the selected category |
+| `Browse Mod` | Pick a decisions file from the loaded mod |
 | `Import .txt` | Import a decisions `.txt` file from your mod |
 | `Import .yml loc` | Import a localization `.yml` for display names |
 | `Import scripted_loc` | Import a scripted localization file |
-| `Export .txt` | Export decisions and categories to `.txt` files |
-| `Copy .yml` | Copy the localization YAML to the clipboard |
-| `Save to Mod` | Write the files into the loaded mod |
 | `Undo` | Step back through your changes |
+
+The bottom bar stays visible as you scroll. **Save** writes the files,
+**Generate** copies both script sections to the clipboard, and **Close**
+keeps an autosave. **Export .txt** and **Copy .yml** are also here.
 
 ## Country tag names
 
@@ -150,7 +145,7 @@ preview uses them to render loc tokens:
 The preview slows down with many categories. Work on one at a time:
 
 1. Click **Solo** to hide everything but the selected category.
-2. Edit in the center panel. The preview renders only that category.
+2. Edit the form below the tree. The preview renders only that category.
 3. Click **👁 All** to see everything again.
 
 Hidden categories are **left out** of the decisions and categories `.txt`
@@ -182,14 +177,15 @@ Writes two files:
 Copies a YAML block with the configured localization header and every `name:0`
 and `desc:0` key.
 
-### Save to Mod
+### Save
 
-Writes to your mod's `common/decisions/` and `localisation/` folders. A mod must
-be loaded.
+Writes to your mod's `common/decisions/` and `localisation/` folders. If no
+mod is loaded, choose the mod folder when prompted.
 
 ## Autosave
 
-The Decision Maker autosaves after every change. When you reopen it, it asks:
+The Decision Maker autosaves every minute and when you close it. When you
+reopen it, it asks:
 
 > An autosave was found with N categories and N decisions. Restore it?
 

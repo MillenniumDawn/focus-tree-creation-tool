@@ -99,7 +99,7 @@ def _duplicate_ids(ids):
 
 def _append_banner(encoding):
     """The appended-content banner, plain ASCII if ``encoding`` lacks box chars."""
-    banner = "# ── Appended by HOI4 Content Maker " "─────────────────────────────────"
+    banner = "# ── Appended by HOI4 Content Maker ─────────────────────────────────"
     try:
         banner.encode(encoding)
     except UnicodeEncodeError:

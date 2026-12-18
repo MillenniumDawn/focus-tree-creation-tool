@@ -77,6 +77,7 @@ jobs:
           --cov=hoi4cm.ui.focus_editor
           --cov=hoi4cm.ui.editor_chrome
           --cov=hoi4cm.ui.theming
+          --cov=hoi4cm.wizards._layout
           --cov-append
           --cov-report=term-missing
       - name: Coverage gate (hoi4cm package)

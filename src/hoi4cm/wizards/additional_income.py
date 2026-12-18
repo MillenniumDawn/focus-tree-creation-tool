@@ -19,6 +19,7 @@ from hoi4cm.ui import (
 from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards import _generators
+from hoi4cm.wizards._layout import WizardLayout, preview_header, script_preview
 from hoi4cm.wizards._shared import (
     _LOC_KEY_RE,
     notifying_workspace_files,
@@ -118,46 +119,21 @@ def open_additional_income_wizard(app):
         return
     win = tk.Toplevel(app)
     win.title(tr("wizard.additional_income.title", "MD Additional Income Wizard"))
-    win.configure(bg=theme.BG_DARK)
-    win.geometry(f"880x{min(800, win.winfo_screenheight() - 80)}")
-    win.resizable(True, True)
+    layout = WizardLayout(
+        win, tr("wizard.additional_income.header", "Additional Income Wizard")
+    )
     grab_when_visible(win)
-
-    # ── Header ───────────────────────────────────────────────────────────
-    hdr = tk.Frame(win, bg=theme.GREEN_BG_DIM, pady=8)
-    hdr.pack(fill="x")
     tk.Label(
-        hdr,
-        text=tr("wizard.additional_income.header", "Additional Income Wizard"),
-        bg=theme.GREEN_BG_DIM,
-        fg=theme.GREEN_LIGHT,
-        font=(theme.UI_FONT, 13, "bold"),
-    ).pack(side="left", padx=12)
-    tk.Label(
-        hdr,
+        layout.header,
         text=tr(
             "wizard.additional_income.subtitle",
             "Wires up 00_money_system.txt · money_scripted_localization.txt · {filename}",
             filename=app.app_config.loc_target.filename("MD_money"),
         ),
-        bg=theme.GREEN_BG_DIM,
+        bg=theme.BG_DARK,
         fg=theme.TEXT_DIM,
         font=(theme.UI_FONT, 8),
     ).pack(side="left", padx=4)
-    tk.Button(
-        hdr,
-        text="✕",
-        command=win.destroy,
-        bg=theme.GREEN_BG_DIM,
-        fg=theme.TEXT_DIM,
-        relief="flat",
-        font=(theme.UI_FONT, 10),
-        cursor="hand2",
-    ).pack(side="right", padx=10)
-
-    # ── Scrollable body ──────────────────────────────────────────────────
-    body_outer = tk.Frame(win, bg=theme.BG_DARK)
-    body_outer.pack(fill="both", expand=True, padx=12, pady=8)
 
     def _lbl(parent, text, bold=False, dim=False):
         fg = theme.TEXT_DIM if dim else theme.TEXT
@@ -166,74 +142,37 @@ def open_additional_income_wizard(app):
             parent, text=text, bg=theme.BG_PANEL, fg=fg, font=font, anchor="w"
         ).pack(fill="x", pady=(6, 1))
 
-    def _field(parent, label, default, hint="", width=36):
-        row = tk.Frame(parent, bg=theme.BG_PANEL)
-        row.pack(fill="x", pady=2)
-        tk.Label(
-            row,
-            text=label,
-            bg=theme.BG_PANEL,
-            fg=theme.TEXT_DIM,
-            font=(theme.UI_FONT, 9),
-            width=22,
-            anchor="w",
-        ).pack(side="left")
+    def _field(parent, label, default, hint=""):
+        _lbl(parent, label, dim=True)
         var = tk.StringVar(value=default)
         e = tk.Entry(
-            row,
+            parent,
             textvariable=var,
             bg=theme.BG_CARD,
             fg=theme.TEXT,
             font=(theme.MONO_FONT, 9),
             relief="flat",
-            width=width,
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
             insertbackground=theme.TEXT,
         )
-        e.pack(side="left", padx=4)
+        e.pack(fill="x", ipady=3)
         if hint:
             tk.Label(
-                row,
+                parent,
                 text=hint,
                 bg=theme.BG_PANEL,
                 fg=theme.TEXT_DIM,
                 font=(theme.UI_FONT, 8, "italic"),
-            ).pack(side="left", padx=4)
+                anchor="w",
+            ).pack(fill="x", pady=(1, 2))
         return var
 
     def _sep(parent):
         tk.Frame(parent, bg=theme.BORDER_G, height=1).pack(fill="x", pady=6)
 
-    # ── Section card ─────────────────────────────────────────────────────
-    card = tk.Frame(
-        body_outer,
-        bg=theme.BG_PANEL,
-        highlightthickness=1,
-        highlightbackground=theme.BORDER_G,
-    )
-    card.pack(fill="both", expand=True)
-    # The form is taller than a laptop screen, so it scrolls (#538).
-    body_cv = tk.Canvas(card, bg=theme.BG_PANEL, highlightthickness=0)
-    body_sb = ThemedScrollbar(card, orient="vertical", command=body_cv.yview)
-    holder = tk.Frame(body_cv, bg=theme.BG_PANEL)
-    holder_win = body_cv.create_window((0, 0), window=holder, anchor="nw")
-    body_cv.configure(yscrollcommand=body_sb.set)
-    holder.bind(
-        "<Configure>", lambda e: body_cv.configure(scrollregion=body_cv.bbox("all"))
-    )
-    body_cv.bind("<Configure>", lambda e: body_cv.itemconfig(holder_win, width=e.width))
-    body_sb.pack(side="right", fill="y")
-    body_cv.pack(side="left", fill="both", expand=True)
-
-    def _wheel(event):
-        up = getattr(event, "num", 0) == 4 or getattr(event, "delta", 0) > 0
-        body_cv.yview_scroll(-3 if up else 3, "units")
-
-    for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-        win.bind(seq, _wheel, add="+")
-    inner = tk.Frame(holder, bg=theme.BG_PANEL)
-    inner.pack(fill="both", expand=True, padx=12, pady=8)
+    inner = layout.form
+    inner.configure(padx=12, pady=8)
 
     # ── SECTION 1: Income Source Identity ────────────────────────────────
     tk.Label(
@@ -290,20 +229,7 @@ def open_additional_income_wizard(app):
 
     # ── Formula Type ───────────────────────────────────────────────────────
     formula_var = tk.StringVar(value="fixed")
-    ftype_frm = tk.Frame(inner, bg=theme.BG_PANEL)
-    ftype_frm.pack(fill="x", pady=(4, 2))
-    tk.Label(
-        ftype_frm,
-        text=tr("income.field.formula_type", "Formula Type:"),
-        bg=theme.BG_PANEL,
-        fg=theme.TEXT_DIM,
-        font=(theme.UI_FONT, 9),
-        width=22,
-        anchor="nw",
-    ).pack(side="left", anchor="n")
-    # One option per line, so the longest never runs off the window (#538).
-    choices = tk.Frame(ftype_frm, bg=theme.BG_PANEL)
-    choices.pack(side="left", fill="x")
+    _lbl(inner, tr("income.field.formula_type", "Formula Type:"), dim=True)
     for _val, _lbl_txt in [
         ("fixed", tr("income.formula.fixed", "Fixed rate  (e.g. 0.05 = +5%)")),
         (
@@ -319,7 +245,7 @@ def open_additional_income_wizard(app):
         ),
     ]:
         tk.Radiobutton(
-            choices,
+            inner,
             text=_lbl_txt,
             variable=formula_var,
             value=_val,
@@ -406,8 +332,6 @@ def open_additional_income_wizard(app):
         inner,
         tr("income.field.spirit_description", "Spirit Description"),
         "Our open trade policies generate additional government revenue.",
-        "",
-        width=48,
     )
 
     _sep(inner)
@@ -432,8 +356,6 @@ def open_additional_income_wizard(app):
         inner,
         tr("income.field.tooltip_display_text", "Tooltip Display Text"),
         "+5% Additional Income from Free Trade",
-        "",
-        width=48,
     )
 
     _sep(inner)
@@ -510,19 +432,9 @@ def open_additional_income_wizard(app):
     # ── Mode: create new spirit OR just wire existing ─────────────────────
     _sep(inner)
     mode_var = tk.StringVar(value="wire_only")
-    mode_frm = tk.Frame(inner, bg=theme.BG_PANEL)
-    mode_frm.pack(fill="x", pady=2)
-    tk.Label(
-        mode_frm,
-        text=tr("income.field.action", "Action:"),
-        bg=theme.BG_PANEL,
-        fg=theme.TEXT_DIM,
-        font=(theme.UI_FONT, 9),
-        width=22,
-        anchor="w",
-    ).pack(side="left")
+    _lbl(inner, tr("income.field.action", "Action:"), dim=True)
     tk.Radiobutton(
-        mode_frm,
+        inner,
         text=tr(
             "income.action.wire_only",
             "Wire up money system files only (spirit already exists)",
@@ -534,9 +446,9 @@ def open_additional_income_wizard(app):
         selectcolor=theme.BG_CARD,
         font=(theme.UI_FONT, 9),
         activebackground=theme.BG_PANEL,
-    ).pack(side="left", padx=4)
+    ).pack(anchor="w", padx=4)
     tk.Radiobutton(
-        mode_frm,
+        inner,
         text=tr("income.action.also_spirit", "Also generate spirit code snippet"),
         variable=mode_var,
         value="also_spirit",
@@ -545,16 +457,16 @@ def open_additional_income_wizard(app):
         selectcolor=theme.BG_CARD,
         font=(theme.UI_FONT, 9),
         activebackground=theme.BG_PANEL,
-    ).pack(side="left", padx=4)
+    ).pack(anchor="w", padx=4)
 
-    # ── Results area ──────────────────────────────────────────────────────
+    preview_header(layout.preview)
     result_frm = tk.Frame(
-        inner,
+        layout.preview,
         bg=theme.BG_DEEP,
         highlightthickness=1,
         highlightbackground=theme.BORDER_G,
     )
-    result_frm.pack(fill="both", expand=True, pady=(6, 0))
+    preview = script_preview(layout.preview)
     result_txt = tk.Text(
         result_frm,
         bg=theme.BG_DEEP,
@@ -575,31 +487,46 @@ def open_additional_income_wizard(app):
         result_txt.delete("1.0", "end")
         result_txt.insert("1.0", text)
         result_txt.config(fg=color, state="disabled")
-        body_cv.yview_moveto(1.0)
-
-    # ── Apply button ──────────────────────────────────────────────────────
-    def _apply():
-        state = collect_additional_income_state(
-            {
-                "idea_id": v_idea_id,
-                "country_tag": v_country_tag,
-                "variable_name": v_variable_name,
-                "amount": v_amount,
-                "tooltip_key": v_tooltip_key,
-                "spirit_name": v_spirit_name,
-                "spirit_desc": v_spirit_desc,
-                "tooltip_text": v_tooltip_text,
-                "mode": mode_var,
-                "formula_type": formula_var,
-            }
+        result_frm.pack(
+            side="bottom", fill="x", padx=8, pady=(0, 8), before=preview.master
         )
+
+    fields = {
+        "idea_id": v_idea_id,
+        "country_tag": v_country_tag,
+        "variable_name": v_variable_name,
+        "amount": v_amount,
+        "tooltip_key": v_tooltip_key,
+        "spirit_name": v_spirit_name,
+        "spirit_desc": v_spirit_desc,
+        "tooltip_text": v_tooltip_text,
+        "mode": mode_var,
+        "formula_type": formula_var,
+    }
+
+    def _state():
+        state = collect_additional_income_state(fields)
+        if state["idea_id"]:
+            state["idea_id"] = sanitize_component(state["idea_id"], fallback="new_idea")
+        return state
+
+    def _refresh_preview(*_):
+        result_frm.pack_forget()
+        preview.configure(state="normal")
+        preview.delete("1.0", "end")
+        preview.insert("1.0", _generators.build_income_output(_state()))
+        preview.configure(state="disabled")
+
+    for var in fields.values():
+        var.trace_add("write", _refresh_preview)
+    _refresh_preview()
+
+    def _apply():
+        state = _state()
         idea_id = state["idea_id"]
-        country_tag = state["country_tag"]
         variable_name = state["variable_name"]
         amount = state["amount"]
         tooltip_key = state["tooltip_key"]
-        spirit_name = state["spirit_name"]
-        spirit_desc = state["spirit_desc"]
         tooltip_text = state["tooltip_text"]
         mode = state["mode"]
         formula_type = state["formula_type"]
@@ -614,9 +541,6 @@ def open_additional_income_wizard(app):
                 parent=win,
             )
             return
-
-        # idea_id becomes an output filename below — keep it a safe segment.
-        idea_id = sanitize_component(idea_id, fallback="new_idea")
 
         if not app.index.loaded or not app.index.root:
             messagebox.showwarning(
@@ -654,14 +578,7 @@ def open_additional_income_wizard(app):
             output_lines.append(
                 "── Spirit Code Snippet (paste into your ideas file) ──"
             )
-            snippet = _generators.build_income_spirit_snippet(
-                idea_id=idea_id,
-                country_tag=country_tag,
-                variable_name=variable_name,
-                tooltip_key=tooltip_key,
-                spirit_name=spirit_name,
-                spirit_desc=spirit_desc,
-            )
+            snippet = _generators.income_spirit_from_state(state)
             output_lines.append(snippet)
 
             # Copy to clipboard
@@ -673,18 +590,9 @@ def open_additional_income_wizard(app):
             "\n".join(output_lines), theme.GREEN_LIGHT if not errs else theme.ORANGE
         )
 
-    btn_row = tk.Frame(win, bg=theme.BG_DARK)
-    # Packed ahead of the body, so a short window clips the body, never this button.
-    btn_row.pack(side="bottom", fill="x", padx=12, pady=(0, 8), before=body_outer)
-    tk.Button(
-        btn_row,
-        text=tr("income.apply_wire_money", "Apply - Wire Up Money System Files"),
-        command=_apply,
-        bg=theme.GREEN_BG,
-        fg=theme.GREEN_LIGHT,
-        font=(theme.UI_FONT, 10, "bold"),
-        relief="flat",
-        pady=8,
-        cursor="hand2",
-        highlightthickness=0,
-    ).pack(fill="x")
+    layout.actions(
+        save=_apply,
+        save_hint=tr("income.apply_wire_money", "Apply - Wire Up Money System Files"),
+        generate=lambda: preview.get("1.0", "end-1c"),
+        close=win.destroy,
+    )

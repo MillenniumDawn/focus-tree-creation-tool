@@ -90,10 +90,10 @@ TUTORIAL_STEPS = (
         "Use a wizard for related content",
         "tutorial.step.wizards.body",
         (
-            "The Tools section of the File menu contains guided builders for "
-            "national spirits, dynamic modifiers, decisions, and events. Each wizard "
-            "previews its generated HOI4 script and can connect that content to your "
-            "focus effects."
+            "Open a wizard from File > Tools or the sidebar. Scroll through the "
+            "form on the left and check the live preview on the right. At the "
+            "bottom, Save writes files, Generate copies the script to the clipboard, "
+            "and Close exits the wizard."
         ),
         menu_key="file",
         menu_item_keys=(

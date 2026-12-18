@@ -46,6 +46,8 @@ if _os.path.isdir(_SRC) and _SRC not in _sys.path:
     _sys.path.insert(0, _SRC)
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from hoi4cm.focus_tree.validate import Severity
     from hoi4cm.ui.app_contracts import CanvasHost, EffectsHost, ModLoadingHost
     from hoi4cm.ui.canvas_renderer import FocusCanvasBundle
@@ -304,6 +306,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     edit_scripted_loc_file: str
 
     if TYPE_CHECKING:
+        _sync_theme_picker: Callable[[], None]
 
         def _check_mixin_contracts(self) -> None:
             """Keep the three UI mixin contracts tied to their real host."""
@@ -852,7 +855,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._sb_zoom_lbl = _sb_item(tr("status.zoom", "Zoom: {zoom}%", zoom=100))
         self._sb_mod_lbl2 = _sb_item(tr("status.mod_none", "Mod: none"))
         # The full mod summary sits at the right; this short copy is redundant.
-        self._sb_mod_lbl2.master.pack_forget()
+        cast(tk.Frame, self._sb_mod_lbl2.master).pack_forget()
         build_status_notes(self, self._statusbar)
 
         body = tk.Frame(self, bg=theme.BG_DARK)

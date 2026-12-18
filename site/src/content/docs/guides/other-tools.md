@@ -5,9 +5,13 @@ sidebar:
   order: 3
 ---
 
-Open each tool from the content sidebar or the **Tools** section of the **File** menu. Each one previews
-the HOI4 script it will write, and most can link what you build to a focus
-effect.
+Open a wizard from the content sidebar or the **Tools** section of **File**.
+Scroll through the form on the left and check the live preview on the right.
+Drag the divider to resize the panes. The bottom bar stays in view:
+
+- **Save** writes the files. Some tools ask you to choose a mod folder.
+- **Generate** copies the script to the clipboard without writing files.
+- **Close** works like closing the window, including any unsaved changes prompt.
 
 ## National Spirit Builder
 
@@ -23,7 +27,9 @@ Builds `dynamic_modifiers = { ... }` entries, with pickers for the modifiers.
 
 ## Event Maker
 
-A multi-tab event editor.
+Select an event above the form. The preview updates as you type, without
+an Apply step. Use **Export .txt** or **Copy .yml** in the bottom bar to get
+script and localization separately.
 
 - Country events and news events
 - Option builder: add options, each with its own effects
@@ -34,12 +40,18 @@ A multi-tab event editor.
 
 ## Character Editor
 
-Creates and edits character definitions, roles, portraits and traits.
+Enter a country tag and character ID to preview a new character, or use
+**Open file**. You can edit the script directly on the right. Place the cursor
+where you want to insert a role, portrait or trait. Once you edit the script
+or open a file, changing the ID field won't replace the script. Use **New**
+to start over.
 
 ## Add Income (Millennium Dawn)
 
-Shows up when the loaded mod is Millennium Dawn. It creates or links a national
-spirit and wires it into the money system files.
+Available in Millennium Dawn mode. Review the rate calculation and tooltip
+on the right before you save. **Save** updates the money system files. If you
+choose **Also generate spirit code snippet**, Save also copies the snippet
+for you to paste into your ideas file.
 
 See [Exporting to your mod](/focus-tree-creation-tool/guides/exporting/) for
 where each tool's files go.

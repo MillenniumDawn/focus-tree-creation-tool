@@ -1,0 +1,240 @@
+"""Shared two-pane layout and output controls for the authoring wizards."""
+
+from __future__ import annotations
+
+import tkinter as tk
+from collections.abc import Callable
+from tkinter import ttk
+from typing import Literal
+
+from hoi4cm.core import tr
+from hoi4cm.ui import theme
+from hoi4cm.ui.chrome_style import ThemedScrollbar
+from hoi4cm.ui.toolbar import wrap_commands
+from hoi4cm.ui.widgets import Tooltip
+
+
+def on_text_change(widget: tk.Text, callback: Callable[[], None]) -> None:
+    """Include paste and picker insertions, not only key releases."""
+
+    def changed(_event):
+        if widget.edit_modified():
+            widget.edit_modified(False)
+            callback()
+
+    widget.edit_modified(False)
+    widget.bind("<<Modified>>", changed, add="+")
+
+
+def scrolling_form(parent: tk.Frame) -> tuple[tk.Canvas, tk.Frame]:
+    """Fit the form to its viewport and scroll only under the pointer."""
+    canvas = tk.Canvas(parent, bg=theme.BG_PANEL, highlightthickness=0)
+    bar = ThemedScrollbar(parent, command=canvas.yview)
+    form = tk.Frame(canvas, bg=theme.BG_PANEL)
+    window = canvas.create_window(0, 0, window=form, anchor="nw")
+    canvas.configure(yscrollcommand=bar.set)
+    form.bind("<Configure>", lambda e: canvas.config(scrollregion=canvas.bbox("all")))
+
+    def resize(event):
+        canvas.itemconfigure(window, width=event.width)
+        for child in form.winfo_children():
+            if isinstance(child, (tk.Label, tk.Radiobutton)):
+                child.configure(wraplength=max(event.width - 60, 120))
+
+    def wheel(event):
+        widget = event.widget
+        if widget is not canvas and not str(widget).startswith(f"{canvas}."):
+            return None
+        if isinstance(widget, (tk.Listbox, ttk.Combobox)):
+            return None
+        if isinstance(widget, tk.Text) and widget.yview() != (0.0, 1.0):
+            return None
+        if canvas.yview() == (0.0, 1.0):
+            return None
+        up = event.num == 4 or event.delta > 0
+        canvas.yview_scroll(-1 if up else 1, "units")
+        return "break"
+
+    canvas.bind("<Configure>", resize)
+    for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+        parent.winfo_toplevel().bind(sequence, wheel, add="+")
+    bar.pack(side="right", fill="y")
+    canvas.pack(fill="both", expand=True)
+    return canvas, form
+
+
+def _split(
+    parent: tk.Misc, orientation: Literal["horizontal", "vertical"]
+) -> tk.PanedWindow:
+    return tk.PanedWindow(
+        parent,
+        orient=orientation,
+        bg=theme.BORDER_G,
+        sashwidth=5,
+        sashrelief="flat",
+        handlesize=0,
+    )
+
+
+def button(
+    parent,
+    text,
+    command,
+    fg=None,
+    *,
+    side: Literal["left", "right"] = "left",
+    primary=False,
+):
+    control = tk.Button(
+        parent,
+        text=text,
+        command=command,
+        bg=theme.GREEN_BG if primary else theme.BG_CARD,
+        fg=theme.ON_ACCENT if primary else fg or theme.TEXT,
+        activebackground=theme.BORDER_G,
+        activeforeground=theme.TEXT,
+        relief="flat",
+        font=(theme.UI_FONT, 9, "bold" if primary else "normal"),
+        cursor="hand2",
+        padx=10,
+        pady=5,
+        highlightthickness=1,
+        highlightbackground=theme.BORDER_G,
+    )
+    control.pack(side=side, padx=3)
+    return control
+
+
+class WizardLayout:
+    """Keep the action bar visible even when the form is taller than the screen."""
+
+    def __init__(self, win: tk.Toplevel, title: str, *, properties: str = "") -> None:
+        self.win = win
+        win.configure(bg=theme.BG_DARK)
+        width = min(1120, win.winfo_screenwidth() - 40)
+        height = min(800, win.winfo_screenheight() - 80)
+        win.geometry(f"{width}x{height}")
+        win.minsize(800, 460)
+        self.footer = tk.Frame(win, name="actions", bg=theme.BG_DARK)
+        self.footer.pack(side="bottom", fill="x", padx=9, pady=8)
+        self.status = tk.Label(
+            self.footer, bg=theme.BG_DARK, fg=theme.TEXT_DIM, font=(theme.UI_FONT, 9)
+        )
+        self.header = tk.Frame(win, bg=theme.BG_DARK)
+        self.header.pack(fill="x", padx=9, pady=6)
+        tk.Label(
+            self.header,
+            text=title,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT,
+            font=(theme.UI_FONT, 11, "bold"),
+            pady=5,
+        ).pack(side="left", padx=(3, 12))
+        body = _split(win, "horizontal")
+        body.pack(fill="both", expand=True)
+        left = tk.Frame(body, bg=theme.BG_PANEL)
+        self.preview = tk.Frame(body, bg=theme.BG_DARK)
+        body.add(left, minsize=340, width=520, stretch="always")
+        body.add(self.preview, minsize=300, width=500, stretch="always")
+        if properties:
+            panes = _split(left, "vertical")
+            panes.pack(fill="both", expand=True)
+            self.records = tk.Frame(panes, bg=theme.BG_PANEL)
+            left = tk.Frame(panes, bg=theme.BG_PANEL)
+            panes.add(self.records, minsize=160, height=230, stretch="never")
+            panes.add(left, minsize=140, stretch="always")
+            self.heading = tk.Label(
+                left,
+                text=properties,
+                bg=theme.BG_DARK,
+                fg=theme.TEXT_DIM,
+                font=(theme.UI_FONT, 9, "bold"),
+                anchor="w",
+                pady=6,
+            )
+            self.heading.pack(fill="x")
+        self.canvas, self.form = scrolling_form(left)
+
+    def actions(
+        self,
+        *,
+        save: Callable[[], object],
+        save_hint: str,
+        generate: Callable[[], str],
+        close: Callable[[], None],
+    ) -> None:
+        def copy_output():
+            text = generate()
+            if text:
+                self.win.clipboard_clear()
+                self.win.clipboard_append(text)
+                self.status.configure(text=tr("common.copied", "Copied!"))
+
+        wrap_commands(self.header)
+        self.win.protocol("WM_DELETE_WINDOW", close)
+        button(self.footer, tr("common.close", "Close"), close, side="right")
+        generate_button = button(
+            self.footer, tr("common.generate", "Generate"), copy_output, side="right"
+        )
+        Tooltip(generate_button, tr("common.copy_to_clipboard", "Copy to Clipboard"))
+        save_button = button(
+            self.footer, tr("common.save", "Save"), save, side="right", primary=True
+        )
+        Tooltip(save_button, save_hint)
+        self.status.pack(side="right", padx=8)
+
+
+def script_preview(parent: tk.Frame, *, editable: bool = False) -> tk.Text:
+    """A script viewport with both scrollbars, including for long unwrapped lines."""
+    frame = tk.Frame(parent, bg=theme.BG_DARK)
+    frame.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+    text = tk.Text(
+        frame,
+        bg=theme.BG_DARK,
+        fg=theme.GREEN_PALE,
+        insertbackground=theme.TEXT,
+        font=(theme.MONO_FONT, 9),
+        relief="flat",
+        highlightthickness=1,
+        highlightbackground=theme.BORDER_G,
+        wrap="none",
+        undo=editable,
+        state="normal" if editable else "disabled",
+    )
+    vertical = ThemedScrollbar(frame, command=text.yview)
+    horizontal = ThemedScrollbar(frame, orient="horizontal", command=text.xview)
+    text.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
+    text.grid(row=0, column=0, sticky="nsew")
+    vertical.grid(row=0, column=1, sticky="ns")
+    horizontal.grid(row=1, column=0, sticky="ew")
+    frame.rowconfigure(0, weight=1)
+    frame.columnconfigure(0, weight=1)
+    return text
+
+
+def preview_header(parent: tk.Frame) -> tk.Frame:
+    header = tk.Frame(parent, bg=theme.BG_DARK)
+    header.pack(fill="x", padx=6, pady=(8, 4))
+    tk.Label(
+        header,
+        text=tr("common.output_preview", "  OUTPUT PREVIEW"),
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
+        font=(theme.UI_FONT, 9, "bold"),
+    ).pack(side="left")
+    return header
+
+
+def raw_preview(parent: tk.Frame) -> tuple[tk.Text, tk.Button, tk.Button, tk.Label]:
+    header = preview_header(parent)
+    edit = button(header, tr("common.edit", "Edit"), None, side="right")
+    save = button(header, tr("common.save_raw", "Save Raw"), None, side="right")
+    lock = tk.Label(
+        header,
+        text=tr("common.live", "live"),
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
+        font=(theme.UI_FONT, 7, "italic"),
+    )
+    lock.pack(side="right")
+    return script_preview(parent), edit, save, lock

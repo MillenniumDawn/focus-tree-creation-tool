@@ -972,6 +972,64 @@ def generate_decision_loc_yml(cats, decs, *, loc_language="english"):
     return "\n".join(lines) + "\n"
 
 
+def build_income_blocks(idea_id, variable_name, amount, tooltip_key, formula_type):
+    """Return the rate injection, scripted localization and tooltip token."""
+    base = {"gdp_pct": "gdp_total", "population": "population_total"}.get(formula_type)
+    rate = f"\t\tset_variable = {{ {variable_name} = {base or amount} }}\n"
+    if base:
+        rate += f"\t\tmultiply_variable = {{ {variable_name} = {amount} }}\n"
+    injection = (
+        "\n\tif = {\n"
+        f"\t\tlimit = {{ has_idea = {idea_id} }}\n"
+        f"{rate}"
+        f"\t\tadd_to_variable = {{ additional_income_rate = {variable_name} }}\n"
+        "\t}"
+    )
+    name = f"additional_income_summary_{idea_id}"
+    defined = (
+        "\ndefined_text = {\n"
+        f"\tname = {name}\n"
+        "\ttext = {\n"
+        f"\t\ttrigger = {{ has_idea = {idea_id} }}\n"
+        f'\t\tlocalization_key = "{tooltip_key}"\n'
+        "\t}\n}\n"
+    )
+    return injection, defined, f"[{name}]"
+
+
+def build_income_output(state):
+    """Preview the snippets to insert, not replacements for whole mod files."""
+    rate, defined, token = build_income_blocks(
+        state["idea_id"],
+        state["variable_name"],
+        state["amount"],
+        state["tooltip_key"],
+        state["formula_type"],
+    )
+    output = (
+        f"# 00_money_system.txt: calculate_additional_income_rate{rate}\n\n"
+        f"# money_scripted_localization.txt{defined}\n"
+        f"# ADDITIONAL_INCOME_REVENUES_TOOLTIP\n{token}\n"
+    )
+    if state["tooltip_text"]:
+        tooltip = json.dumps(state["tooltip_text"], ensure_ascii=False)
+        output += f' {state["tooltip_key"]}: {tooltip}\n'
+    if state["mode"] == "also_spirit":
+        output += "\n# common/ideas\n" + income_spirit_from_state(state)
+    return output
+
+
+def income_spirit_from_state(state):
+    return build_income_spirit_snippet(
+        idea_id=state["idea_id"],
+        country_tag=state["country_tag"],
+        variable_name=state["variable_name"],
+        tooltip_key=state["tooltip_key"],
+        spirit_name=state["spirit_name"],
+        spirit_desc=state["spirit_desc"],
+    )
+
+
 def build_income_spirit_snippet(
     *,
     idea_id,

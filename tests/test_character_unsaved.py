@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -58,7 +59,8 @@ def wizard(tmp_path, monkeypatch):
     characters_dir.mkdir(parents=True)
     path = characters_dir / "OLD.txt"
     path.write_text(ORIGINAL, encoding="latin-1")
-    wiz = object.__new__(character_mod.CharacterWizard)
+    app = SimpleNamespace(index=ModIndex(), note_mod_file_written=lambda _: None)
+    wiz = character_mod.CharacterWizard(app)
     wiz.editor = _Editor(ORIGINAL)
     wiz.saved_text = ORIGINAL
     wiz.current_path = str(path)
@@ -67,14 +69,10 @@ def wizard(tmp_path, monkeypatch):
     wiz.win = _Win()
     wiz.tag_var = _Var("NEW")
     wiz.id_var = _Var("NEW_char")
-    wiz.app = SimpleNamespace(index=ModIndex(), note_mod_file_written=lambda _: None)
-    wiz.body_indent = "\t\t"
-    wiz.character_close_indent = "\t"
     other = characters_dir / "OTHER.txt"
     other.write_text('characters = { OTHER = { name = "Other" } }\n', encoding="utf-8")
-    wiz.other_path = str(other)
     monkeypatch.setattr(
-        character_mod.filedialog, "askopenfilename", lambda **_kw: wiz.other_path
+        character_mod.filedialog, "askopenfilename", lambda **_kw: str(other)
     )
     monkeypatch.setattr(character_mod.messagebox, "showinfo", lambda *_a, **_kw: None)
     return wiz
@@ -117,7 +115,7 @@ def _completed(wiz, transition):
         return wiz.win.destroyed
     if transition is _new:
         return wiz.editor.text.startswith("characters") and wiz.current_path is None
-    return wiz.current_path == wiz.other_path
+    return wiz.current_path == str(Path(wiz.mod_root) / "common/characters/OTHER.txt")
 
 
 TRANSITIONS = pytest.mark.parametrize(
@@ -145,6 +143,17 @@ def test_may_leave_buffer(modified, choice, save_ok, expected, asks):
 
     assert character_mod.may_leave_buffer(modified, ask, lambda: save_ok) is expected
     assert bool(asked) is asks
+
+
+@pytest.mark.parametrize("opened", [True, False], ids=["open-file", "edited-template"])
+def test_live_preview_never_replaces_an_open_or_edited_script(wizard, opened):
+    if not opened:
+        wizard.current_path = None
+        wizard.editor.text = EDITED
+    wizard.id_var.set("TAG_another")
+    wizard._preview_new()
+    assert wizard.editor.text == (ORIGINAL if opened else EDITED)
+    assert wizard.saved_text == ORIGINAL
 
 
 @TRANSITIONS
