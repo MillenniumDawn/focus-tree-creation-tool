@@ -69,13 +69,7 @@ def _tokenize(source: str) -> list[_ScriptToken]:
         else:
             tokens.append(_ScriptToken(text))
 
-    merged: list[_ScriptToken] = []
-    position = 0
-    while position < len(tokens):
-        token = tokens[position]
-        merged.append(token)
-        position += 1
-    return merged
+    return tokens
 
 
 @dataclass
