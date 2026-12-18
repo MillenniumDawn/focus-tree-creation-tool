@@ -18,6 +18,12 @@ export default defineConfig({
           href: "https://github.com/MillenniumDawn/focus-tree-creation-tool",
         },
       ],
+      customCss: ["./src/styles/md-theme.css"],
+      // MD's docs use dark code blocks in both color modes.
+      expressiveCode: {
+        themes: ["github-dark-default"],
+        styleOverrides: { borderRadius: "6px" },
+      },
       editLink: {
         baseUrl:
           "https://github.com/MillenniumDawn/focus-tree-creation-tool/edit/main/site/",
