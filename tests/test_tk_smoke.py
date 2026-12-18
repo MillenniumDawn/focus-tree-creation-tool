@@ -1194,6 +1194,8 @@ def test_language_switch_relabels_the_open_app_and_keeps_edits(app, opened):
 
 
 def test_keyboard_shortcuts_window_opens_from_the_menu_and_its_key(app, opened):
+    from hoi4cm.ui.shortcuts import display
+
     help_menu = app._menu_controller.buttons["help"]
     help_menu.invoke()
     app.update()
@@ -1212,7 +1214,10 @@ def test_keyboard_shortcuts_window_opens_from_the_menu_and_its_key(app, opened):
     window = app._shortcuts_dialog
     assert window.winfo_exists()
     texts = {w.cget("text") for w in theming.walk(window) if isinstance(w, tk.Label)}
-    assert {"Ctrl+S", "Ctrl+Shift+V", "Ctrl+Y or Ctrl+Shift+Z"} <= texts
+    # macOS shows Cmd in place of Ctrl.
+    expected = {display("Ctrl+S"), display("Ctrl+Shift+V")}
+    expected.add(f"{display('Ctrl+Y')} or {display('Ctrl+Shift+Z')}")
+    assert expected <= texts
     window.destroy()
 
     # Caps Lock reports Ctrl+/ unchanged and Ctrl+S as Control-S: both bound.
