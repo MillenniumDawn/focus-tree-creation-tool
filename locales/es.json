@@ -14,6 +14,7 @@
   "menu.start_tutorial.tip": "Repasa de nuevo el flujo de trabajo básico de árboles de focos.",
   "menu.documentation": "Documentación",
   "menu.documentation.tip": "Abre la guía de usuario en el navegador web.",
+  "menu.documentation.failed": "No se pudo abrir el navegador web. La guía de usuario está en:\n{url}",
   "menu.section.project": "Proyecto",
   "menu.section.recent": "Recientes",
   "menu.section.import_export": "Importar / Exportar",

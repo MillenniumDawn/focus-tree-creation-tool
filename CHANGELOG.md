@@ -14,6 +14,12 @@ the version by hand. See `AGENTS.md`.
   Tree Editor and Decision Maker, exporting, shortcuts, settings and
   troubleshooting. The focus-tree pages describe the Spotlight and Edit Focus
   workflow. The German, Spanish and Chinese menu text is machine translated.
+  If no browser starts, the app shows the guide's address instead.
+
+- Revealing a source file's folder in the project explorer could fail in the
+  Linux build, because the file manager inherited the build's bundled library
+  path. It and the user guide link now start with the library path you had
+  before the app launched.
 
 ---
 

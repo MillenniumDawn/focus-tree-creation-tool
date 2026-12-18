@@ -25,7 +25,7 @@ Builds `dynamic_modifiers = { ... }` entries, with pickers for the modifiers.
 
 A multi-tab event editor.
 
-- Event types: country, news, state and unit leader
+- Country events and news events
 - Option builder: add options, each with its own effects
 - Effect picker with autocomplete
 - Scripted localization import and export

@@ -15,6 +15,7 @@
   "menu.start_tutorial.tip": "Repassez le flux de travail élémentaire d'un arbre de focus.",
   "menu.documentation": "Guide d'utilisation",
   "menu.documentation.tip": "Ouvre le guide d'utilisation dans le navigateur web.",
+  "menu.documentation.failed": "Impossible d'ouvrir le navigateur web. Le guide d'utilisation se trouve à l'adresse :\n{url}",
   "menu.section.project": "Projet",
   "menu.section.recent": "Récents",
   "menu.section.import_export": "Importer / Exporter",

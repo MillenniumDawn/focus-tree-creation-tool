@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import os
-import subprocess
-import sys
 import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
 from typing import Any
 
+from hoi4cm.core.desktop import open_external
 from hoi4cm.core.i18n import tr
 from hoi4cm.core.logger import add_error
 from hoi4cm.ui.project_index import (
@@ -43,14 +41,7 @@ def sidebar_icon(master, name, size, scale):
 
 def reveal_source(path):
     """Reveal an existing resource's containing folder using the platform shell."""
-    parent = str(Path(path).parent)
-    if sys.platform == "win32":
-        os.startfile(parent)
-    else:
-        # The folder viewer owns its lifetime; never wait on the Tk thread.
-        subprocess.Popen(  # pylint: disable=consider-using-with
-            ["open" if sys.platform == "darwin" else "xdg-open", parent]
-        )
+    open_external(str(Path(path).parent))
 
 
 class ProjectSidebar:

@@ -45,9 +45,9 @@ Spotlight for the selected focus. `Escape` closes it.
 
 ## Edit Focus
 
-Edit Focus opens the focus in its own window. Click **Apply & Close** to keep
-your changes. If a field is invalid when you press `Escape` or close the window,
-the app asks whether to discard the edit.
+Edit Focus opens the focus in its own window. **Apply & Close**, `Escape` and
+the window's close button all apply your changes. If a field is invalid, the
+app asks whether to discard the edit or keep editing.
 
 ### Properties
 
