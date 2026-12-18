@@ -8,6 +8,12 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- **Validate Tree** has a shortcut, `Ctrl+Shift+V`. **Help > Keyboard
+  Shortcuts** (`Ctrl+/`) lists every shortcut, and the menus show each one,
+  including the new **Edit > Redo** and **Edit > Search Focuses** items.
+- Shortcuts such as `Ctrl+S`, `Ctrl+O` and `Ctrl+F` now work with Caps Lock on,
+  and on macOS with `Cmd` as well as `Ctrl`.
+
 - Changing **Settings > Language > UI language** now relabels the whole app at
   once, including open wizards, menus, tooltips and the status bar. Open trees,
   the selection and unsaved edits are kept. Before, only new windows changed and

@@ -1178,5 +1178,21 @@
   "explorer.tree_files.unloaded": "加载 Mod 以浏览其他国策树",
   "explorer.tree_files.loading": "正在查找国策树文件…",
   "explorer.tree_files.unopened": "未打开的国策树文件 — 按 Enter 或双击打开",
-  "explorer.tree_files.none": "未找到国策树文件 — 请新建国策树"
+  "explorer.tree_files.none": "未找到国策树文件 — 请新建国策树",
+  "menu.redo": "重做",
+  "menu.redo.tip": "重新应用上一次撤销的更改。",
+  "menu.search_focuses": "搜索焦点",
+  "menu.search_focuses.tip": "跳转到侧边栏搜索并筛选焦点列表。",
+  "menu.keyboard_shortcuts": "键盘快捷键",
+  "menu.keyboard_shortcuts.tip": "列出所有键盘快捷键。",
+  "shortcuts.title": "键盘快捷键",
+  "shortcuts.group.project": "项目",
+  "shortcuts.group.edit": "编辑",
+  "shortcuts.group.view": "视图",
+  "shortcuts.group.help": "帮助",
+  "shortcuts.move": "将所选内容移动一格",
+  "shortcuts.spotlight": "打开所选焦点的聚光面板",
+  "shortcuts.close_editor": "关闭聚光面板或焦点编辑器",
+  "shortcuts.arrow_keys": "方向键",
+  "shortcuts.or": " 或 "
 }

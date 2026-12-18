@@ -1178,5 +1178,21 @@
   "explorer.tree_files.unloaded": "Load a mod to browse other trees",
   "explorer.tree_files.loading": "Discovering focus-tree files…",
   "explorer.tree_files.unopened": "Unopened focus-tree file — Enter or double-click to open",
-  "explorer.tree_files.none": "No focus-tree files found — create a new tree"
+  "explorer.tree_files.none": "No focus-tree files found — create a new tree",
+  "menu.redo": "Redo",
+  "menu.redo.tip": "Reapply the last change you undid.",
+  "menu.search_focuses": "Search Focuses",
+  "menu.search_focuses.tip": "Jump to the sidebar search and filter the focus list.",
+  "menu.keyboard_shortcuts": "Keyboard Shortcuts",
+  "menu.keyboard_shortcuts.tip": "List every keyboard shortcut.",
+  "shortcuts.title": "Keyboard Shortcuts",
+  "shortcuts.group.project": "Project",
+  "shortcuts.group.edit": "Editing",
+  "shortcuts.group.view": "View",
+  "shortcuts.group.help": "Help",
+  "shortcuts.move": "Move the selection one cell",
+  "shortcuts.spotlight": "Open the Spotlight for the selected focus",
+  "shortcuts.close_editor": "Close the Spotlight or the focus editor",
+  "shortcuts.arrow_keys": "Arrow keys",
+  "shortcuts.or": " or "
 }

@@ -1193,6 +1193,38 @@ def test_language_switch_relabels_the_open_app_and_keeps_edits(app, opened):
         app._editor_chrome.navigate("Focus Trees")
 
 
+def test_keyboard_shortcuts_window_opens_from_the_menu_and_its_key(app, opened):
+    help_menu = app._menu_controller.buttons["help"]
+    help_menu.invoke()
+    app.update()
+    dropdown = opened()[-1]
+    item = next(
+        w
+        for w in theming.walk(dropdown)
+        if isinstance(w, tk.Button)
+        and w.cget("text") == tr("menu.keyboard_shortcuts", "Keyboard Shortcuts")
+    )
+    item.invoke()
+    app.update()
+    app.after(50)
+    time.sleep(0.05)
+    app.update()
+    window = app._shortcuts_dialog
+    assert window.winfo_exists()
+    texts = {w.cget("text") for w in theming.walk(window) if isinstance(w, tk.Label)}
+    assert {"Ctrl+S", "Ctrl+Shift+V", "Ctrl+Y or Ctrl+Shift+Z"} <= texts
+    window.destroy()
+
+    # Caps Lock reports Ctrl+/ unchanged and Ctrl+S as Control-S: both bound.
+    assert app.bind("<Control-S>") and app.bind("<Control-s>")
+    app.cv.focus_force()
+    app.update()
+    app.cv.event_generate("<Control-slash>")
+    app.update()
+    assert app._shortcuts_dialog.winfo_exists()
+    app._shortcuts_dialog.destroy()
+
+
 @pytest.mark.parametrize(
     "command",
     [

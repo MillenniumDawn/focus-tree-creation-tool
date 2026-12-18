@@ -92,7 +92,8 @@
   spirit, event and dynamic-modifier wizards' picture fields),
   `settings_dialog.py` (`open_settings`), `menubar.py`/`toolbar.py`
   (`build_menubar`/`build_toolbar_row2`, the one-shot builders behind
-  `App`'s top bar), `editor_chrome.py` (content navigation and save/validation
+  `App`'s top bar), `shortcuts.py` (the keyboard shortcut table, see
+  "Keyboard shortcuts" below), `editor_chrome.py` (content navigation and save/validation
   status), `project_sidebar.py` (resizable/collapsible content navigation and
   native project Treeview), `project_index.py` (read-only ownership snapshots,
   ancestor-preserving name/ID/path filtering and resource discovery), `focus_editor.py` (the persistent contextual focus editor and tree
@@ -650,6 +651,18 @@ The Settings page (`settings_dialog.open_settings`) is a frame placed over the
 canvas host, not a Toplevel. `EditorChrome.navigate` opens it for "Settings" and
 removes it on any other navigation, and `App._settings_page_open()` keeps the
 tree's keyboard shortcuts from editing the hidden tree.
+
+## Keyboard shortcuts
+
+`ui/shortcuts.py` holds every main-window shortcut in one table (`SHORTCUTS`):
+its keys, its menu group, its label, and whether it waits while the Settings
+page is open (`tree`) or also while the user types in a field (`canvas`).
+`App._build_keybinds` hands `bind_shortcuts()` one action per bound id and fails
+on a missing or unknown one. Each `Ctrl` letter is bound in both cases, so Caps
+Lock does not break it, and on macOS with Command too. The menus read their key
+hints from `hint()`, and Help > Keyboard Shortcuts (`open_shortcuts_dialog`)
+lists the table. `tests/test_shortcuts.py` fails on a hard-coded hint in
+`menubar.py` and on a key the user guide's shortcut page leaves out.
 
 ## Live language switching
 

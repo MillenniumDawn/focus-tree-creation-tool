@@ -11,6 +11,7 @@ from hoi4cm.ui import theme
 from hoi4cm.ui.error_report import report_error
 from hoi4cm.ui.project_sidebar import sidebar_icon
 from hoi4cm.ui.retranslate import remember
+from hoi4cm.ui.shortcuts import hint, open_shortcuts_dialog
 from hoi4cm.ui.widgets import Tooltip
 
 DOCS_URL = "https://millenniumdawn.github.io/focus-tree-creation-tool/"
@@ -379,7 +380,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
             (
                 tr("menu.new_tree", "New Tree"),
                 app._new_tree_dialog,
-                "Ctrl+N",
+                hint("new_tree"),
                 tr(
                     "menu.new_tree.tip",
                     "Start fresh - set country tag and auto-prefix all focus IDs.",
@@ -388,7 +389,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
             (
                 tr("menu.save_project", "Save Project"),
                 app._save,
-                "Ctrl+S",
+                hint("save"),
                 tr(
                     "menu.save_project.tip",
                     "Save the current project to its .json file, or choose a location for the first save.",
@@ -398,7 +399,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
             (
                 tr("menu.save_project_as", "Save Project As"),
                 app._save_as,
-                "Ctrl+Shift+S",
+                hint("save_as"),
                 tr(
                     "menu.save_project_as.tip",
                     "Save a copy under a new .json filename.",
@@ -408,7 +409,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
             (
                 tr("menu.load_project", "Load Project"),
                 app._load,
-                "Ctrl+O",
+                hint("load"),
                 tr(
                     "menu.load_project.tip",
                     "Open a previously saved .json project file.",
@@ -449,7 +450,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
             (
                 tr("menu.validate_tree", "Validate Tree"),
                 app._validate_tree,
-                "",
+                hint("validate"),
                 tr(
                     "menu.validate_tree.tip",
                     "Check for broken prerequisites, missing effects, and bad GFX references.",
@@ -459,7 +460,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
             (
                 tr("menu.export_txt", "Export .txt"),
                 app._export,
-                "Ctrl+E",
+                hint("export"),
                 tr(
                     "menu.export_txt.tip",
                     "Write HOI4-ready script to a .txt file for your mod folder.",
@@ -469,7 +470,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
             (
                 tr("menu.export_mod", "Export to Mod"),
                 lambda: app._export(to_mod=True),
-                "Ctrl+Shift+E",
+                hint("export_mod"),
                 tr(
                     "menu.export_mod.tip",
                     "Write directly into your loaded mod's national_focus folder.",
@@ -533,7 +534,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
             (
                 tr("menu.toggle_grid", "Toggle Grid"),
                 app._toggle_grid,
-                "G",
+                hint("toggle_grid"),
                 tr(
                     "menu.toggle_grid.tip",
                     "Show or hide the background snap grid on the canvas.",
@@ -542,7 +543,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
             (
                 tr("menu.toggle_minimap", "Toggle Minimap"),
                 app._toggle_minimap,
-                "M",
+                hint("toggle_minimap"),
                 tr(
                     "menu.toggle_minimap.tip",
                     "Show or hide the minimap overview in the bottom-right corner.",
@@ -551,7 +552,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
             (
                 tr("menu.toggle_focus_list", "Toggle Focus List"),
                 app._toggle_focus_list,
-                "F",
+                hint("toggle_focus_list"),
                 tr(
                     "menu.toggle_focus_list.tip",
                     "Collapse or expand the left-side focus list panel.",
@@ -560,7 +561,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
             (
                 tr("menu.fit_all_focuses", "Fit All Focuses"),
                 app._fit_all,
-                "0",
+                hint("fit_all"),
                 tr(
                     "menu.fit_all_focuses.tip",
                     "Zoom and pan so every focus on the canvas is visible at once.",
@@ -570,7 +571,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
             (
                 tr("menu.settings_dots", "Settings..."),
                 app._open_settings,
-                "Ctrl+,",
+                hint("settings"),
                 tr(
                     "menu.settings.tip",
                     "Configure mod path, GFX directories, MD detection, and UI options.",
@@ -618,17 +619,23 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
             (
                 tr("menu.undo", "Undo"),
                 app._undo,
-                "Ctrl+Z",
+                hint("undo"),
                 tr(
                     "menu.undo.tip",
                     "Revert the last canvas action (move, add, delete, edit).",
                 ),
             ),
+            (
+                tr("menu.redo", "Redo"),
+                app._redo,
+                hint("redo"),
+                tr("menu.redo.tip", "Reapply the last change you undid."),
+            ),
             None,
             (
                 tr("menu.duplicate_focus", "Duplicate Focus"),
                 app._duplicate_focus,
-                "",
+                hint("duplicate"),
                 tr(
                     "menu.duplicate_focus.tip",
                     "Copy the selected focus - gets a _copy suffix, shifted one column right.",
@@ -647,7 +654,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
             (
                 tr("menu.select_all", "Select All"),
                 app._select_all_focuses,
-                "Ctrl+A",
+                hint("select_all"),
                 tr(
                     "menu.select_all.tip",
                     "Enable multi-select and mark every focus on the canvas.",
@@ -656,7 +663,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
             (
                 tr("menu.delete_selected", "Delete Selected"),
                 app._delete_selected,
-                "Del",
+                hint("delete"),
                 tr(
                     "menu.delete_selected.tip",
                     "Remove all multi-selected focuses after confirmation.",
@@ -671,6 +678,16 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                     "Delete ALL focuses from the canvas.\nSave first!",
                 ),
             ),
+            None,
+            (
+                tr("menu.search_focuses", "Search Focuses"),
+                app._editor_chrome.search,
+                hint("search"),
+                tr(
+                    "menu.search_focuses.tip",
+                    "Jump to the sidebar search and filter the focus list.",
+                ),
+            ),
         ],
     )
 
@@ -683,12 +700,19 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
             (
                 tr("menu.start_tutorial", "Start Tutorial"),
                 tutorial_command,
-                "",
+                hint("tutorial"),
                 tr(
                     "menu.start_tutorial.tip",
                     "Walk through the basic focus-tree workflow again.",
                 ),
                 "start_tutorial",
+            ),
+            (
+                tr("menu.keyboard_shortcuts", "Keyboard Shortcuts"),
+                lambda: open_shortcuts_dialog(app),
+                hint("shortcuts"),
+                tr("menu.keyboard_shortcuts.tip", "List every keyboard shortcut."),
+                "keyboard_shortcuts",
             ),
             (
                 tr("menu.documentation", "Documentation"),

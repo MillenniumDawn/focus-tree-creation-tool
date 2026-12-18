@@ -1178,5 +1178,21 @@
   "explorer.tree_files.unloaded": "Carga un mod para explorar otros árboles",
   "explorer.tree_files.loading": "Buscando archivos de árboles de focos…",
   "explorer.tree_files.unopened": "Archivo de árbol de focos sin abrir — Intro o doble clic para abrir",
-  "explorer.tree_files.none": "No se encontraron archivos de árboles de focos — crea un árbol nuevo"
+  "explorer.tree_files.none": "No se encontraron archivos de árboles de focos — crea un árbol nuevo",
+  "menu.redo": "Rehacer",
+  "menu.redo.tip": "Vuelve a aplicar el último cambio deshecho.",
+  "menu.search_focuses": "Buscar focos",
+  "menu.search_focuses.tip": "Ir a la búsqueda de la barra lateral y filtrar la lista de focos.",
+  "menu.keyboard_shortcuts": "Atajos de teclado",
+  "menu.keyboard_shortcuts.tip": "Muestra todos los atajos de teclado.",
+  "shortcuts.title": "Atajos de teclado",
+  "shortcuts.group.project": "Proyecto",
+  "shortcuts.group.edit": "Edición",
+  "shortcuts.group.view": "Vista",
+  "shortcuts.group.help": "Ayuda",
+  "shortcuts.move": "Mover la selección una celda",
+  "shortcuts.spotlight": "Abrir el Spotlight del foco seleccionado",
+  "shortcuts.close_editor": "Cerrar el Spotlight o el editor de focos",
+  "shortcuts.arrow_keys": "Teclas de flecha",
+  "shortcuts.or": " o "
 }

@@ -5,6 +5,10 @@ sidebar:
   order: 1
 ---
 
+**Help > Keyboard Shortcuts** (`Ctrl+/`) lists these in the app, and each menu
+item shows its shortcut. On macOS, use `Cmd` in place of `Ctrl`. Shortcuts work
+with Caps Lock on.
+
 ## Project
 
 | Shortcut | Action |
@@ -13,6 +17,7 @@ sidebar:
 | `Ctrl+O` | Load project |
 | `Ctrl+S` | Save project |
 | `Ctrl+Shift+S` | Save project as |
+| `Ctrl+Shift+V` | Validate the tree |
 | `Ctrl+E` | Export the tree, asking where to save a new one |
 | `Ctrl+Shift+E` | Export the tree into the loaded mod |
 
@@ -24,10 +29,11 @@ sidebar:
 | `Ctrl+Y` or `Ctrl+Shift+Z` | Redo |
 | `Ctrl+D` | Duplicate the selected focus |
 | `Ctrl+A` | Select every focus |
-| `Delete` | Delete the selection |
+| `Ctrl+F` | Search focuses in the sidebar |
+| `Del` | Delete the selection |
 | Arrow keys | Move the selection one cell, if the target cells are free |
 | `Shift+F10` or `Menu` | Open the Spotlight for the selected focus |
-| `Escape` | Close the Spotlight or the focus editor |
+| `Esc` | Close the Spotlight or the focus editor |
 
 ## View
 
@@ -45,8 +51,8 @@ These work while the canvas has keyboard focus, not while you type in a field.
 | Shortcut | Action |
 | --- | --- |
 | `F1` | Start the tutorial |
+| `Ctrl+/` | List every keyboard shortcut |
 | `Ctrl+,` | Open Settings |
-| `Ctrl+F` | Search focuses in the sidebar |
 
 ## Project explorer
 
