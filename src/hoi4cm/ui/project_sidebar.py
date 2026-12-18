@@ -22,6 +22,9 @@ from hoi4cm.ui.project_index import (
 from hoi4cm.ui.tasks import run_bg
 from hoi4cm.ui.widgets import Tooltip
 
+# Placeholder child of a collapsed group whose rows are not inserted yet.
+_LAZY = "lazy:"
+
 
 def sidebar_icon(master, name, size, scale):
     """Load supplied transparent symbols using Tk alone, including frozen builds."""
@@ -57,6 +60,8 @@ class ProjectSidebar:
         self._searching = False
         self._expanded = {"project", "focus-trees"}
         self._known_keys = set()
+        self._children: dict[str, list[ExplorerItem]] = {}
+        self._query = ""
         self._width = 280
         self._hover = ""
         self._selected_id = None
@@ -456,8 +461,8 @@ class ProjectSidebar:
         self.tree.pack(fill="both", expand=True)
         self.tree.tag_configure("state", foreground=theme.SIDEBAR_MUTED)
         self.tree.bind("<<TreeviewSelect>>", self.select)
-        self.tree.bind("<<TreeviewOpen>>", lambda _event: self.folder_icon(True))
-        self.tree.bind("<<TreeviewClose>>", lambda _event: self.folder_icon(False))
+        self.tree.bind("<<TreeviewOpen>>", self._opened)
+        self.tree.bind("<<TreeviewClose>>", self._closed)
         self.tree.bind("<Return>", self.activate)
         self.tree.bind("<Double-1>", self.activate)
         self.tree.bind("<Shift-F10>", self.spotlight)
@@ -578,38 +583,37 @@ class ProjectSidebar:
         )
 
         def work():
-            return tuple(
-                (
-                    item,
-                    (
-                        discover_focus_files(item.path)
-                        if item.kind == "tree_catalog"
-                        else discover_resources(item.path)
-                    ),
-                )
-                for item in categories
-            )
-
-        def done(results):
-            if self.app.index.root != root or generation != self._discovery_generation:
-                return
-            entries = []
-            for category, (paths, errors) in results:
+            results = []
+            for category in categories:
                 if category.kind == "tree_catalog":
-                    self._focus_files, self._focus_errors = paths, errors
-                    for error in errors:
-                        add_error(f"Focus-tree discovery: {error}")
+                    results.append((category, discover_focus_files(category.path), ()))
                     continue
-                entries.extend(
+                paths, errors = discover_resources(category.path)
+                base = Path(category.path)
+                rows = tuple(
                     ExplorerItem(
                         f"file:{path}",
                         category.key,
-                        str(Path(path).relative_to(category.path)),
+                        str(Path(path).relative_to(base)),
                         "file",
                         path,
                     )
                     for path in paths
                 )
+                results.append((category, (paths, errors), rows))
+            return tuple(results)
+
+        def done(results):
+            if self.app.index.root != root or generation != self._discovery_generation:
+                return
+            entries = []
+            for category, (paths, errors), rows in results:
+                if category.kind == "tree_catalog":
+                    self._focus_files, self._focus_errors = paths, errors
+                    for error in errors:
+                        add_error(f"Focus-tree discovery: {error}")
+                    continue
+                entries.extend(rows)
                 for index, error in enumerate(errors):
                     add_error(f"Project explorer: {error}")
                     entries.append(
@@ -682,16 +686,14 @@ class ProjectSidebar:
             self.app.after_cancel(self._job)
         self._job = None
         query = self.app._lp_search_var.get().strip()
-        if not self._searching:
-            self._expanded = (
-                {
-                    key
-                    for key in self.by_key
-                    if self.tree.exists(key) and self.tree.item(key, "open")
-                }
-                if self.tree.get_children()
-                else self._expanded
-            )
+        if not self._searching and self.tree.get_children():
+            # Only groups have an open state; unmaterialized ones keep theirs.
+            for key in self._children:
+                if key and self.tree.exists(key):
+                    if self.tree.item(key, "open"):
+                        self._expanded.add(key)
+                    else:
+                        self._expanded.discard(key)
         new_keys = set(self.by_key) - self._known_keys
         self._expanded.update(key for key in new_keys if key.startswith("tree:"))
         self._known_keys = set(self.by_key)
@@ -708,34 +710,17 @@ class ProjectSidebar:
         self.empty.pack_forget()
         self.tree_frame.pack(fill="both", expand=True)
         visible = filter_project(self.items + self.catalog + self.resources, query)
-        # Parents precede children, including asynchronously discovered resources.
+        self._children = {}
         for item in visible:
-            icon_name = item.icon or {
-                "project": (
-                    "project_folder_open"
-                    if query or item.key in self._expanded
-                    else "project_folder_closed"
-                ),
-                "tree": "file_focus_tree",
-                "tree_file": "file_focus_tree",
-                "tree_catalog": "nav_focus_trees",
-                "focus": "item_focus",
-                "file": "file_generic",
-            }.get(item.kind)
-            self.tree.insert(
-                item.parent,
-                "end",
-                iid=item.key,
-                text=" " + item.label,
-                image=self.item_icons[icon_name] if icon_name else "",
-                open=bool(query) or item.key in self._expanded,
-                tags=("state",) if item.kind == "state" else (),
-            )
+            self._children.setdefault(item.parent, []).append(item)
+        self._query = query
+        # Parents precede children, including asynchronously discovered resources.
+        self._insert_children("")
         if selected and self.tree.exists(selected[0]):
             self._restore(selected)
         elif self.app.selected is not None:
             key = f"focus:{self.app.selected.id}"
-            if self.tree.exists(key):
+            if self._materialize(key):
                 self._restore((key,))
                 self.tree.focus(key)
         if not visible:
@@ -750,6 +735,70 @@ class ProjectSidebar:
             )
         self.message.config(text=text)
         self.sync_selection()
+
+    def _row_open(self, item):
+        return bool(self._query) or item.key in self._expanded
+
+    def _insert_children(self, parent):
+        for item in self._children.get(parent, ()):
+            icon_name = item.icon or {
+                "project": (
+                    "project_folder_open"
+                    if self._row_open(item)
+                    else "project_folder_closed"
+                ),
+                "tree": "file_focus_tree",
+                "tree_file": "file_focus_tree",
+                "tree_catalog": "nav_focus_trees",
+                "focus": "item_focus",
+                "file": "file_generic",
+            }.get(item.kind)
+            opened = self._row_open(item)
+            self.tree.insert(
+                item.parent,
+                "end",
+                iid=item.key,
+                text=" " + item.label,
+                image=self.item_icons[icon_name] if icon_name else "",
+                open=opened,
+                tags=("state",) if item.kind == "state" else (),
+            )
+            if item.key in self._children:
+                if opened:
+                    self._insert_children(item.key)
+                else:
+                    # A stand-in child keeps the expand arrow until it opens.
+                    self.tree.insert(item.key, "end", iid=_LAZY + item.key)
+
+    def _fill(self, key):
+        """Insert a collapsed group's rows the first time it opens."""
+        if self.tree.exists(_LAZY + key):
+            self.tree.delete(_LAZY + key)
+            self._insert_children(key)
+
+    def _materialize(self, key):
+        """Make sure *key*'s row exists, filling its collapsed ancestors."""
+        chain = []
+        item = self.by_key.get(key)
+        while item is not None and item.parent:
+            chain.append(item.parent)
+            item = self.by_key.get(item.parent)
+        for parent in reversed(chain):
+            self._fill(parent)
+        return self.tree.exists(key)
+
+    def _opened(self, _event=None):
+        key = self.tree.focus()
+        if key:
+            self._fill(key)
+            self._expanded.add(key)
+        self.folder_icon(True)
+
+    def _closed(self, _event=None):
+        key = self.tree.focus()
+        if key:
+            self._expanded.discard(key)
+        self.folder_icon(False)
 
     def _restore(self, keys):
         """Reselect rows after a rebuild without acting on them again.
@@ -780,7 +829,7 @@ class ProjectSidebar:
                 self.tree.selection_set(())
             return
         key = f"focus:{focus.id}"
-        if self.tree.exists(key) and self.tree.selection() != (key,):
+        if self._materialize(key) and self.tree.selection() != (key,):
             self.tree.selection_set(key)
             self.tree.focus(key)
             self.tree.see(key)
@@ -878,6 +927,11 @@ class ProjectSidebar:
                 )
         elif item and item.kind != "state":
             opened = not self.tree.item(item.key, "open")
+            if opened:
+                self._fill(item.key)
+                self._expanded.add(item.key)
+            else:
+                self._expanded.discard(item.key)
             self.tree.item(item.key, open=opened)
             self.folder_icon(opened)
         return "break"
@@ -898,7 +952,7 @@ class ProjectSidebar:
             ),
             None,
         )
-        if result:
+        if result and self._materialize(result.key):
             self.tree.selection_set(result.key)
             self.tree.focus(result.key)
             self.tree.see(result.key)
