@@ -63,6 +63,11 @@ the version by hand. See `AGENTS.md`.
 - Redraw the canvas correctly after loading a second project that happens to
   share the first project's edit count.
 
+- Save the main and extra tree export destinations in a project relative to the
+  mod folder, so reopening the project (or moving the mod) restores them
+  instead of warning about unsafe paths. Destinations outside the mod are not
+  saved (#430).
+
 - Use the Tooltip Display Text you enter in the Additional Income wizard for a
   new tooltip localisation key, instead of a fixed formula. Existing keys are
   left alone.

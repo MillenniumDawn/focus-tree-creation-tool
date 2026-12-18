@@ -1,4 +1,6 @@
 import copy
+import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -7,6 +9,7 @@ from hoi4cm.core import read_file
 from hoi4cm.editor.project_codec import (
     decode_project,
     encode_project,
+    project_relative_path,
     read_project,
     validate_project_file_path,
     write_project,
@@ -194,6 +197,118 @@ def test_validate_project_file_path_requires_containment(tmp_path):
     expected = base / relative
     assert validate_project_file_path(relative, base) == str(expected)
     assert validate_project_file_path(str(expected), base) == str(expected)
+
+
+def test_project_destinations_save_relative_and_resolve_after_moving_the_mod(tmp_path):
+    mod = tmp_path / "mod"
+    main_file = mod / "common" / "national_focus" / "05_TST.txt"
+    extra_file = mod / "common" / "national_focus" / "shared_tst.txt"
+    for file in (main_file, extra_file):
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("", encoding="utf-8")
+    workspace = EditorWorkspace(
+        focuses=FocusDocument(),
+        main_tree=TreeDocument(
+            file_path=project_relative_path(str(main_file), str(mod))
+        ),
+        extra_trees=[
+            TreeDocument(
+                tree_type="shared",
+                file_path=project_relative_path(str(extra_file), str(mod)),
+            )
+        ],
+    )
+    project = tmp_path / "project.json"
+
+    write_project(project, workspace)
+
+    text = project.read_text(encoding="utf-8")
+    saved = json.loads(text)["workspace"]
+    assert saved["main_tree"]["file_path"] == "common/national_focus/05_TST.txt"
+    assert (
+        saved["extra_trees"][0]["file_path"] == "common/national_focus/shared_tst.txt"
+    )
+    assert str(tmp_path) not in text
+    restored = read_project(project)
+    assert getattr(restored, "_rejected_file_paths", None) == ()
+    moved = tmp_path / "moved"
+    shutil.copytree(mod, moved)
+    for root in (mod, moved):
+        main_path = validate_project_file_path(restored.main_tree.file_path, root)
+        extra_path = validate_project_file_path(restored.extra_trees[0].file_path, root)
+        assert main_path == str((root / "common/national_focus/05_TST.txt").resolve())
+        assert extra_path == str(
+            (root / "common/national_focus/shared_tst.txt").resolve()
+        )
+        assert Path(main_path).is_file()
+        assert Path(extra_path).is_file()
+
+
+def test_project_relative_path_keeps_a_safe_relative_path(tmp_path):
+    relative = "common/national_focus/shared.txt"
+
+    assert project_relative_path(relative, str(tmp_path)) == relative
+    assert project_relative_path(relative, None) == relative
+    assert project_relative_path("common\\national_focus\\x.txt", None) == (
+        "common/national_focus/x.txt"
+    )
+
+
+def test_project_relative_path_makes_a_contained_absolute_path_relative(tmp_path):
+    inside = tmp_path / "common" / "x.txt"
+
+    assert project_relative_path(str(inside), str(tmp_path)) == "common/x.txt"
+    assert project_relative_path(inside, str(tmp_path)) == "common/x.txt"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "",
+        None,
+        42,
+        "../outside.txt",
+        "common/../../outside.txt",
+        "..\\outside.txt",
+        "C:\\mods\\x.txt",
+        "C:x.txt",
+        "\\\\server\\share\\x.txt",
+        "/etc/passwd",
+    ],
+)
+def test_project_relative_path_drops_unsafe_input(tmp_path, path):
+    assert project_relative_path(path, str(tmp_path)) == ""
+
+
+def test_project_relative_path_drops_absolute_paths_outside_the_root(tmp_path):
+    mod = tmp_path / "mod"
+    mod.mkdir()
+
+    assert project_relative_path(str(tmp_path / "outside.txt"), str(mod)) == ""
+    assert project_relative_path(str(tmp_path / "mod_evil" / "x.txt"), str(mod)) == ""
+    assert (
+        project_relative_path(str(mod / "common" / ".." / ".." / "x.txt"), str(mod))
+        == ""
+    )
+    assert project_relative_path(str(mod), str(mod)) == ""
+
+
+@pytest.mark.parametrize("root", [None, ""])
+def test_project_relative_path_drops_absolute_paths_without_a_root(tmp_path, root):
+    assert project_relative_path(str(tmp_path / "x.txt"), root) == ""
+
+
+def test_project_relative_path_drops_a_symlink_that_escapes_the_root(tmp_path):
+    mod = tmp_path / "mod"
+    outside = tmp_path / "outside"
+    mod.mkdir()
+    outside.mkdir()
+    try:
+        (mod / "link").symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks unavailable")
+
+    assert project_relative_path(str(mod / "link" / "x.txt"), str(mod)) == ""
 
 
 def test_v2_roundtrip_preserves_workspace_and_tree_metadata():
