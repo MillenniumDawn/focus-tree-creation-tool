@@ -64,7 +64,8 @@ class ProjectSidebar:
         self._query = ""
         self._width = 280
         self._auto_hidden = False
-        self._narrow = False
+        # None until the first resize: only narrowing the window hides the sidebar.
+        self._narrow: bool | None = None
         self._hover = ""
         self._selected_id = None
         self._restored: tuple[str, ...] = ()
@@ -1008,6 +1009,11 @@ class ProjectSidebar:
             return
         narrow = event.width < self.NARROW_WIDTH
         wide = event.width >= self.NARROW_WIDTH + self.WIDE_MARGIN
+        if self._narrow is None:
+            # Tk's first event carries the window's starting size, which can be
+            # a tiny placeholder, so it sets the state without hiding anything.
+            self._narrow = narrow
+            return
         if narrow and not self._narrow and self.app._left_panel_visible:
             self.toggle()
             self._auto_hidden = True

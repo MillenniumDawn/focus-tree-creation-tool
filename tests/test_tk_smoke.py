@@ -2353,6 +2353,12 @@ def test_narrow_window_hides_the_sidebar_until_it_widens(app):
         sidebar._fit_width(SimpleNamespace(widget=app, width=width))
 
     try:
+        # Tk's first event can be a tiny placeholder before the real size (seen on
+        # macOS CI at 1024x768): it must not hide the sidebar.
+        sidebar._narrow = None
+        resize(200)
+        resize(1024)
+        assert app._left_panel_visible
         # The real window may already be narrow (Windows CI), so start wide.
         resize(1200)
         assert app._left_panel_visible
