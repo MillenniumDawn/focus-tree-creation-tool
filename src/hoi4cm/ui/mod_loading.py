@@ -1080,7 +1080,7 @@ class ModLoadingMixin:
                 # before the closing quote
 
                 pattern = re.compile(
-                    r"(" + re.escape(tooltip_loc_key) + r'(?::\d+)?\s*")(.*?)(")',
+                    r"(" + re.escape(tooltip_loc_key) + r'(?::\d*)?\s*")(.*?)(")',
                     re.DOTALL,
                 )
                 m2 = pattern.search(yml_text)
