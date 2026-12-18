@@ -8,6 +8,26 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Comments written inside a focus block or the `country` block now survive
+  importing and exporting a tree, and show in the focus's Code tab. Issue #546.
+- Exporting an imported tree you haven't changed leaves its file exactly as it
+  was, instead of rewriting it in the tool's layout. Issue #547.
+- Loading a mod and importing a tree no longer stop you with an OK dialog. A
+  short note shows in the status bar, and a dialog appears only when something
+  went wrong. Hover the mod name for what the mod contains. Issues #536 and
+  #540.
+- The Edit Focus header keeps **Apply & Close** whole, and the Dynamic
+  Modifier and Additional Income wizards open wide enough to read. Additional
+  Income scrolls when the screen is short. Issues #537 and #538.
+- The missing-icon check says that base-game icons are not checked. Issue #541.
+- The project explorer switches language with the rest of the window. Issue
+  #542.
+- **Bulk Rename** refuses an empty, unchanged or colliding prefix and says why,
+  and its button shows how many IDs it will rename. Issue #543.
+- The New Focus Tree preview reads as a hint until you enter a tag. Issue #544.
+- In a window narrower than 1000 pixels the sidebar hides itself, and comes
+  back when the window is widened. Issue #545.
+
 - Large mods stay responsive. Loading a mod, importing a tree, undo, redo and
   saving no longer freeze the window while the project explorer refills, and
   panning or zooming a tree with every focus drawn no longer stutters. Picking

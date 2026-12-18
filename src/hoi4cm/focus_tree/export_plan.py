@@ -124,16 +124,15 @@ def _source_exports_the_same(
     byte for byte as it is rather than rewritten in the tool's own layout. Any
     difference, or a file that cannot be read or parsed, means export as usual.
     """
-    if not is_file(plan.focus_path):
+    tree_idx = 0 if plan.tree_type == "main" else plan.extra_tree_idx
+    if tree_idx is None or not is_file(plan.focus_path):
         return False
     try:
         source = read_text(plan.focus_path)
         if source is None:
             return False
         parsed = parse_focus_tree(source, plan.focus_path)
-        focuses = build_focuses(
-            parsed, tree_idx=0 if plan.tree_type == "main" else plan.extra_tree_idx
-        )
+        focuses = build_focuses(parsed, tree_idx=tree_idx)
     except (OSError, ValueError, RecursionError) as error:
         _log.debug("could not compare with %s: %s", plan.focus_path, error)
         return False
