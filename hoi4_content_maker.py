@@ -127,21 +127,7 @@ from hoi4cm.models import (  # noqa: E402
 )
 from hoi4cm.models import parse_ai_will_do as parse_ai_will_do  # noqa: E402
 from hoi4cm.ui import (  # noqa: E402
-    BG_CARD,
-    BG_DARK,
-    BG_PANEL,
-    BLUE,
-    BORDER,
-    BORDER_G,
-    CANVAS_BG,
-    FC_BORDER,
-    GOLD_LT,
     ICONS,
-    ORANGE,
-    RED,
-    TEXT,
-    TEXT_DIM,
-    YELLOW,
     ApplicationLifecycle,
     ProjectSidebar,
     RecoveryController,
@@ -159,6 +145,7 @@ from hoi4cm.ui import (  # noqa: E402
     report_write_failure,
     run_bg,
     show_splash,
+    theme,
 )
 from hoi4cm.ui.canvas import CanvasMixin  # noqa: E402
 from hoi4cm.ui.canvas_scheduler import RedrawChannel  # noqa: E402
@@ -193,8 +180,8 @@ from hoi4cm.ui.loaded_trees import (  # noqa: E402
 )
 from hoi4cm.ui.menubar import build_menubar  # noqa: E402
 from hoi4cm.ui.mod_loading import ModLoadingMixin  # noqa: E402
-from hoi4cm.ui.settings_dialog import open_settings  # noqa: E402
 from hoi4cm.ui.sprite_images import SpriteImageCache  # noqa: E402
+from hoi4cm.ui.theming import switch_theme  # noqa: E402
 from hoi4cm.ui.toolbar import build_toolbar_row2  # noqa: E402
 from hoi4cm.ui.tree_badges import build_tree_badges  # noqa: E402
 from hoi4cm.ui.undo_labels import undo_label_text  # noqa: E402
@@ -325,6 +312,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._lifecycle = ApplicationLifecycle(cast(Any, self))
         self._lifecycle.add_resource(self._close_app_caches)
         self.app_config = AppConfig.load()
+        # Before any widget exists, so everything is built in the saved theme.
+        theme.apply_theme(self.app_config.ui_theme)
+        self.app_config.ui_theme = theme.current_theme_id()
         self.index = ModIndex()
         if isinstance(self.app_config.md_mode_override, bool):
             self.index.is_md = self.app_config.md_mode_override
@@ -348,7 +338,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         )
         saved_geom = self.app_config.window_geometry
         self.geometry(saved_geom if saved_geom else "1440x880")
-        self.configure(bg=BG_DARK)
+        self.configure(bg=theme.BG_DARK)
         self.resizable(True, True)
         self._navigation_started = False
         self._navigation_source = ""
@@ -705,17 +695,17 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             parent,
             text=text,
             command=cmd or (lambda: None),
-            bg=bg or BG_CARD,
-            fg=fg or TEXT,
-            activebackground=BORDER_G,
-            activeforeground=TEXT,
+            bg=bg or theme.BG_CARD,
+            fg=fg or theme.TEXT,
+            activebackground=theme.BORDER_G,
+            activeforeground=theme.TEXT,
             font=("Helvetica", font_size, "bold" if bold else "normal"),
             relief="flat",
             padx=padx,
             pady=pady,
             cursor="hand2",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
             bd=0,
         )
         if tip:
@@ -729,7 +719,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         # Continuous focus position widgets (values initialized in __init__)
         self._cfp_x_var = tk.StringVar(value="")
         self._cfp_y_var = tk.StringVar(value="")
-        toolbar = tk.Frame(self, bg=BG_DARK)
+        toolbar = tk.Frame(self, bg=theme.BG_DARK)
         toolbar.pack(fill="x")
         self._menu_controller = build_menubar(
             self,
@@ -746,6 +736,15 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     def _build_keybinds(self):
         """Bind all global keyboard shortcuts."""
 
+        def _on_tree(fn):
+            # The Settings page covers the tree; its keys must not edit it.
+            def _inner(e):
+                if self._settings_page_open():
+                    return None
+                return fn(e)
+
+            return _inner
+
         # Guard: single-key hotkeys must not fire when a text/entry widget has focus
         # (prevents '0' resetting zoom when user types into a code box, etc.)
         def _guard(fn):
@@ -754,14 +753,14 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                     return
                 fn()
 
-            return _inner
+            return _on_tree(_inner)
 
-        self.bind("<Control-z>", lambda e: self._undo())
-        self.bind("<Control-Z>", lambda e: self._undo())
-        self.bind("<Control-y>", lambda e: self._redo())
-        self.bind("<Control-Y>", lambda e: self._redo())
-        self.bind("<Control-Shift-Z>", lambda e: self._redo())
-        self.bind("<Control-Shift-z>", lambda e: self._redo())
+        self.bind("<Control-z>", _on_tree(lambda e: self._undo()))
+        self.bind("<Control-Z>", _on_tree(lambda e: self._undo()))
+        self.bind("<Control-y>", _on_tree(lambda e: self._redo()))
+        self.bind("<Control-Y>", _on_tree(lambda e: self._redo()))
+        self.bind("<Control-Shift-Z>", _on_tree(lambda e: self._redo()))
+        self.bind("<Control-Shift-z>", _on_tree(lambda e: self._redo()))
         self.bind("<Control-n>", lambda e: self._new_tree_dialog())
         self.bind("<Control-s>", lambda e: self._save())
         self.bind("<Control-Shift-s>", lambda e: self._save_as())
@@ -770,13 +769,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self.bind("<Control-e>", lambda e: self._export())
         self.bind("<Control-Shift-e>", lambda e: self._export(to_mod=True))
         self.bind("<Control-Shift-E>", lambda e: self._export(to_mod=True))
-        self.bind("<Control-d>", lambda e: self._duplicate_focus())
-        self.bind("<Control-a>", lambda e: self._select_all_focuses())
-        self.bind("<Delete>", lambda e: self._key_delete())
-        self.bind("<Left>", lambda e: self._nudge_selection(-1, 0))
-        self.bind("<Right>", lambda e: self._nudge_selection(1, 0))
-        self.bind("<Up>", lambda e: self._nudge_selection(0, -1))
-        self.bind("<Down>", lambda e: self._nudge_selection(0, 1))
+        self.bind("<Control-d>", _on_tree(lambda e: self._duplicate_focus()))
+        self.bind("<Control-a>", _on_tree(lambda e: self._select_all_focuses()))
+        self.bind("<Delete>", _on_tree(lambda e: self._key_delete()))
+        self.bind("<Left>", _on_tree(lambda e: self._nudge_selection(-1, 0)))
+        self.bind("<Right>", _on_tree(lambda e: self._nudge_selection(1, 0)))
+        self.bind("<Up>", _on_tree(lambda e: self._nudge_selection(0, -1)))
+        self.bind("<Down>", _on_tree(lambda e: self._nudge_selection(0, 1)))
         self.bind("<F1>", lambda e: self._tutorial.start(manual=True))
         self.bind("<KeyPress-g>", _guard(self._toggle_grid))
         self.bind("<KeyPress-m>", _guard(self._toggle_minimap))
@@ -790,36 +789,42 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     def _build_layout(self):
         """Build the status bar, project sidebar, canvas and contextual editor."""
         # ── Status bar (packed BEFORE body so it stays at bottom) ──
-        self._statusbar = tk.Frame(self, bg="#060810", height=24)
+        self._statusbar = tk.Frame(self, bg=theme.BG_DEEP, height=24)
         self._statusbar.pack(side="bottom", fill="x")
         self._statusbar.pack_propagate(False)
-        tk.Frame(self._statusbar, bg=BORDER_G, height=1).place(
+        tk.Frame(self._statusbar, bg=theme.BORDER_G, height=1).place(
             relx=0, rely=0, relwidth=1
         )
 
-        def _sb_item(text, fg=TEXT_DIM, var=None):
-            f = tk.Frame(self._statusbar, bg="#060810")
+        def _sb_item(text, fg=theme.TEXT_DIM, var=None):
+            f = tk.Frame(self._statusbar, bg=theme.BG_DEEP)
             f.pack(side="left", fill="y")
             lbl = tk.Label(
-                f, text=text, bg="#060810", fg=fg, font=("Courier", 9), padx=10, pady=3
+                f,
+                text=text,
+                bg=theme.BG_DEEP,
+                fg=fg,
+                font=("Courier", 9),
+                padx=10,
+                pady=3,
             )
             lbl.pack(side="left")
-            tk.Frame(f, bg=BORDER_G, width=1).pack(side="right", fill="y")
+            tk.Frame(f, bg=theme.BORDER_G, width=1).pack(side="right", fill="y")
             if var:
                 lbl.config(textvariable=var)
             return lbl
 
-        self._sb_tree_lbl = _sb_item(tr("status.tree", "Tree: "), TEXT_DIM)
+        self._sb_tree_lbl = _sb_item(tr("status.tree", "Tree: "), theme.TEXT_DIM)
         self._sb_tree_val = tk.Label(
             self._statusbar,
             text=tr("status.no_tree", "no tree"),
-            bg="#060810",
-            fg=YELLOW,
+            bg=theme.BG_DEEP,
+            fg=theme.YELLOW,
             font=("Courier", 9),
             padx=0,
         )
         self._sb_tree_val.pack(side="left")
-        tk.Frame(self._statusbar, bg=BORDER_G, width=1).pack(
+        tk.Frame(self._statusbar, bg=theme.BORDER_G, width=1).pack(
             side="left", fill="y", padx=(6, 0)
         )
         self._sb_focus_lbl = _sb_item(tr("status.focuses", "Focuses: {count}", count=0))
@@ -831,13 +836,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         tk.Label(
             self._statusbar,
             text="HOI4 Content Maker  [Wiki Accurate v2]",
-            bg="#060810",
-            fg="#2a3548",
+            bg=theme.BG_DEEP,
+            fg=theme.TEXT_FAINT,
             font=("Courier", 8),
             padx=10,
         ).pack(side="right")
 
-        body = tk.Frame(self, bg=BG_DARK)
+        body = tk.Frame(self, bg=theme.BG_DARK)
         body.pack(fill="both", expand=True)
 
         assert self._lifecycle is not None
@@ -846,7 +851,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         canvas_host = self._project_sidebar.canvas_host
         build_canvas_toolbar(self, canvas_host)
         self.cv = tk.Canvas(
-            canvas_host, bg=CANVAS_BG, highlightthickness=0, cursor="fleur"
+            canvas_host, bg=theme.CANVAS_BG, highlightthickness=0, cursor="fleur"
         )
         self.cv.pack(fill="both", expand=True)
         self._bind_canvas()
@@ -878,8 +883,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         if hasattr(self, "_errlog_btn"):
             self._errlog_btn.config(
                 text=tr("error_log.badge_errors", "! Errors ({count})", count=count),
-                fg="#f87171",
-                bg="#450a0a",
+                fg=theme.RED_LIGHT,
+                bg=theme.RED_BG,
             )
             self.after(
                 3000,
@@ -888,8 +893,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                         text=tr(
                             "error_log.badge_log_count", "! Log ({count})", count=count
                         ),
-                        fg="#f87171",
-                        bg="#450a0a",
+                        fg=theme.RED_LIGHT,
+                        bg=theme.RED_BG,
                     )
                     if count > 0
                     else None
@@ -900,26 +905,26 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         """Open the in-app error log window."""
         win = tk.Toplevel(self)
         win.title(tr("error_log.title", "Error Log"))
-        win.configure(bg="#0d1117")
+        win.configure(bg=theme.BG_DARK)
         win.geometry("760x480")
         win.resizable(True, True)
 
         # Header
-        hdr = tk.Frame(win, bg="#080c12", pady=8)
+        hdr = tk.Frame(win, bg=theme.BG_DEEP, pady=8)
         hdr.pack(fill="x")
         tk.Label(
             hdr,
             text=tr("error_log.header", "  !  Error Log"),
-            bg="#080c12",
-            fg="#f87171",
+            bg=theme.BG_DEEP,
+            fg=theme.RED_LIGHT,
             font=("Courier", 12, "bold"),
         ).pack(side="left", padx=8)
         tk.Button(
             hdr,
             text=tr("common.clear", "Clear"),
             command=lambda: _clear(),
-            bg="#450a0a",
-            fg="#f87171",
+            bg=theme.RED_BG,
+            fg=theme.RED_LIGHT,
             font=("Helvetica", 9),
             relief="flat",
             padx=8,
@@ -930,14 +935,14 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             hdr,
             text="✕",
             command=win.destroy,
-            bg="#080c12",
-            fg="#6e7681",
+            bg=theme.BG_DEEP,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 10),
             relief="flat",
             cursor="hand2",
             padx=8,
         ).pack(side="right")
-        tk.Frame(win, bg="#21262d", height=1).pack(fill="x")
+        tk.Frame(win, bg=theme.BORDER, height=1).pack(fill="x")
 
         # No errors label
         no_err = tk.Label(
@@ -946,36 +951,36 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 "error_log.empty",
                 "\n\n  ok  No errors recorded.\n\n  The program is running cleanly.",
             ),
-            bg="#0d1117",
-            fg="#22c55e",
+            bg=theme.BG_DARK,
+            fg=theme.GREEN,
             font=("Courier", 11),
             justify="left",
             anchor="nw",
         )
 
         # Scrollable log area
-        frm = tk.Frame(win, bg="#0d1117")
+        frm = tk.Frame(win, bg=theme.BG_DARK)
         frm.pack(fill="both", expand=True)
         sb = tk.Scrollbar(frm, orient="vertical")
         sb.pack(side="right", fill="y")
         txt = tk.Text(
             frm,
-            bg="#0a0f18",
-            fg="#c9d1d9",
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_SOFT,
             font=("Courier", 9),
             relief="flat",
             yscrollcommand=sb.set,
             wrap="none",
             state="disabled",
-            selectbackground="#1e3a6e",
+            selectbackground=theme.FC_SEL,
         )
         txt.pack(side="left", fill="both", expand=True)
         sb.config(command=txt.yview)
 
-        txt.tag_configure("ts", foreground="#374151")
-        txt.tag_configure("sep", foreground="#21262d")
-        txt.tag_configure("err", foreground="#f87171")
-        txt.tag_configure("tb", foreground="#c9d1d9")
+        txt.tag_configure("ts", foreground=theme.BORDER_G)
+        txt.tag_configure("sep", foreground=theme.BORDER)
+        txt.tag_configure("err", foreground=theme.RED_LIGHT)
+        txt.tag_configure("tb", foreground=theme.TEXT_SOFT)
 
         def _refresh():
             txt.config(state="normal")
@@ -1000,7 +1005,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             self._error_entries.clear()
             if hasattr(self, "_errlog_btn"):
                 self._errlog_btn.config(
-                    text=tr("error_log.badge_log", "! Log"), fg="#6e7681", bg="#161b22"
+                    text=tr("error_log.badge_log", "! Log"),
+                    fg=theme.TEXT_DIM,
+                    bg=theme.BG_PANEL,
                 )
             _refresh()
 
@@ -1266,9 +1273,11 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         for w in self._tree_meta_jf_box.winfo_children():
             w.destroy()
         self._fill_tree_meta_box(
-            self._tree_meta_sf_box, self._shared_focuses, "#86efac"
+            self._tree_meta_sf_box, self._shared_focuses, theme.GREEN_LIGHT
         )
-        self._fill_tree_meta_box(self._tree_meta_jf_box, self._joint_focuses, "#fbbf24")
+        self._fill_tree_meta_box(
+            self._tree_meta_jf_box, self._joint_focuses, theme.YELLOW
+        )
 
     def _fill_tree_meta_box(self, box, refs, color):
         """Render up to TREE_META_REF_CAP ref labels into box, plus a "+N more"."""
@@ -1276,8 +1285,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             tk.Label(
                 box,
                 text=tr("common.none_parenthesized", "  (none)"),
-                bg=BG_CARD,
-                fg=TEXT_DIM,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT_DIM,
                 font=("Helvetica", 8, "italic"),
             ).pack(anchor="w", padx=2)
             return
@@ -1286,7 +1295,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             tk.Label(
                 box,
                 text=f"  {ref}",
-                bg=BG_CARD,
+                bg=theme.BG_CARD,
                 fg=color,
                 font=("Courier", 8),
                 anchor="w",
@@ -1296,8 +1305,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             tk.Label(
                 box,
                 text=tr("sidebar.tree_refs_more", "  +{count} more", count=hidden),
-                bg=BG_CARD,
-                fg=TEXT_DIM,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT_DIM,
                 font=("Helvetica", 8, "italic"),
             ).pack(fill="x", padx=2, pady=1)
 
@@ -1305,29 +1314,29 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     def _build_sidebar(self):
         sb = self._focus_editor.tree_panel
         # ── Loaded Trees Panel ────────────────────────────────────────
-        _lt_outer = tk.Frame(sb, bg=BG_PANEL)
+        _lt_outer = tk.Frame(sb, bg=theme.BG_PANEL)
         _lt_outer.pack(fill="x")
-        tk.Frame(_lt_outer, bg=BORDER_G, height=1).pack(fill="x")
+        tk.Frame(_lt_outer, bg=theme.BORDER_G, height=1).pack(fill="x")
         tk.Label(
             _lt_outer,
             text=tr("sidebar.loaded_trees", "  LOADED TREES"),
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 7, "bold"),
             anchor="w",
         ).pack(fill="x", padx=4, pady=(3, 0))
         self._loaded_trees_empty = tk.Label(
             _lt_outer,
             text=tr("sidebar.no_extra_trees", "  No extra trees loaded"),
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8, "italic"),
             anchor="w",
         )
         # Fixed-height box (~3 rows before scrolling); wraps the pooled list
         # instead of sizing it directly since Frame.configure(height=...)
         # collides with _PooledList's own "_configure" Configure-event handler.
-        self._loaded_trees_box = tk.Frame(sb, bg=BG_DARK, height=150)
+        self._loaded_trees_box = tk.Frame(sb, bg=theme.BG_DARK, height=150)
         self._loaded_trees_box.pack_propagate(False)
         self._loaded_trees_inner = VirtualLoadedTreesList(
             self._loaded_trees_box,
@@ -1335,66 +1344,72 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             on_unload=self._unload_extra_tree,
         )
         self._loaded_trees_inner.pack(fill="both", expand=True)
-        self._loaded_trees_border = tk.Frame(sb, bg=BORDER_G, height=1)
+        self._loaded_trees_border = tk.Frame(sb, bg=theme.BORDER_G, height=1)
         self._loaded_trees_border.pack(fill="x")
         self._refresh_loaded_trees_panel()
 
         # ── Tree Meta Panel (shared/joint focuses) ────────────────────
-        meta = tk.Frame(sb, bg=BG_PANEL)
+        meta = tk.Frame(sb, bg=theme.BG_PANEL)
         meta.pack(fill="x")
-        tk.Frame(meta, bg=BORDER_G, height=1).pack(fill="x")
+        tk.Frame(meta, bg=theme.BORDER_G, height=1).pack(fill="x")
         tk.Label(
             meta,
             text=tr("sidebar.tree_references", "  TREE REFERENCES"),
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 7, "bold"),
             anchor="w",
         ).pack(fill="x", padx=4, pady=(3, 0))
         # Shared focuses row
-        sf_row = tk.Frame(meta, bg=BG_PANEL)
+        sf_row = tk.Frame(meta, bg=theme.BG_PANEL)
         sf_row.pack(fill="x", padx=4, pady=(1, 0))
         tk.Label(
             sf_row,
             text="shared_focus:",
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 7),
             anchor="w",
             width=14,
         ).pack(side="left")
         self._tree_meta_sf_box = tk.Frame(
-            sf_row, bg=BG_CARD, highlightthickness=1, highlightbackground=BORDER_G
+            sf_row,
+            bg=theme.BG_CARD,
+            highlightthickness=1,
+            highlightbackground=theme.BORDER_G,
         )
         self._tree_meta_sf_box.pack(side="left", fill="x", expand=True)
         # Joint focuses row
-        jf_row = tk.Frame(meta, bg=BG_PANEL)
+        jf_row = tk.Frame(meta, bg=theme.BG_PANEL)
         jf_row.pack(fill="x", padx=4, pady=(1, 4))
         tk.Label(
             jf_row,
             text="joint_focus:",
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 7),
             anchor="w",
             width=14,
         ).pack(side="left")
         self._tree_meta_jf_box = tk.Frame(
-            jf_row, bg=BG_CARD, highlightthickness=1, highlightbackground=BORDER_G
+            jf_row,
+            bg=theme.BG_CARD,
+            highlightthickness=1,
+            highlightbackground=theme.BORDER_G,
         )
         self._tree_meta_jf_box.pack(side="left", fill="x", expand=True)
-        tk.Frame(meta, bg=BORDER_G, height=1).pack(fill="x")
+        tk.Frame(meta, bg=theme.BORDER_G, height=1).pack(fill="x")
         self._refresh_tree_meta_panel()
 
         sb = self._focus_editor.focus_panel
         # ── Header ───────────────────────────────────────────────────
-        hdr = tk.Frame(sb, bg=BG_DARK)
+        hdr = tk.Frame(sb, bg=theme.BG_DARK)
         hdr.pack(fill="x")
         tk.Label(
             hdr,
             text=tr("sidebar.focus_properties", "  FOCUS PROPERTIES"),
-            bg=BG_DARK,
-            fg=TEXT,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT,
             font=("Helvetica", 10, "bold"),
             anchor="w",
             pady=8,
@@ -1402,17 +1417,17 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._tree_src_lbl = tk.Label(
             hdr,
             text="",
-            bg=BG_DARK,
-            fg=TEXT_DIM,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8, "italic"),
             anchor="e",
             padx=6,
         )
         self._tree_src_lbl.pack(side="right")
-        tk.Frame(sb, bg=BORDER_G, height=1).pack(fill="x")
+        tk.Frame(sb, bg=theme.BORDER_G, height=1).pack(fill="x")
 
         # ── "No selection" placeholder ────────────────────────────────
-        wrap = tk.Frame(sb, bg=BG_PANEL)
+        wrap = tk.Frame(sb, bg=theme.BG_PANEL)
         wrap.pack(fill="both", expand=True)
         self._sb_none = tk.Label(
             wrap,
@@ -1421,8 +1436,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 "\n\n  Click a focus to\n  edit its properties.\n\n"
                 "  Right-click the canvas\n  to create a new focus.",
             ),
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 10, "italic"),
             justify="left",
             anchor="nw",
@@ -1430,13 +1445,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._sb_none.pack(fill="both", expand=True)
 
         # ── Tab container ─────────────────────────────────────────────
-        self._tab_outer = tk.Frame(wrap, bg=BG_PANEL)
+        self._tab_outer = tk.Frame(wrap, bg=theme.BG_PANEL)
         # Alias used by _show_form/_hide_form. Set it now (not after the
         # sub-builders below) so the attribute survives a sub-builder failure.
         self._tab_host = self._tab_outer
 
         # Tab bar
-        tab_bar = tk.Frame(self._tab_outer, bg=BG_DARK)
+        tab_bar = tk.Frame(self._tab_outer, bg=theme.BG_DARK)
         tab_bar.pack(fill="x")
         self._tab_btns = {}
         self._active_tab = tk.StringVar(value="Properties")
@@ -1446,23 +1461,23 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             for n, (btn, panel, line) in self._tab_btns.items():
                 if n == name:
                     btn.config(
-                        bg=BG_PANEL,
-                        fg=BLUE,
+                        bg=theme.BG_PANEL,
+                        fg=theme.BLUE,
                         relief="flat",
-                        highlightbackground=BORDER_G,
+                        highlightbackground=theme.BORDER_G,
                     )
                     panel.pack(fill="both", expand=True)
                     # Active tab underline
-                    line.config(bg=BLUE)
+                    line.config(bg=theme.BLUE)
                 else:
                     btn.config(
-                        bg=BG_DARK,
-                        fg=TEXT_DIM,
+                        bg=theme.BG_DARK,
+                        fg=theme.TEXT_DIM,
                         relief="flat",
-                        highlightbackground=BG_DARK,
+                        highlightbackground=theme.BG_DARK,
                     )
                     panel.pack_forget()
-                    line.config(bg=BG_DARK)
+                    line.config(bg=theme.BG_DARK)
 
         tab_names = [
             ("Properties", tr("tab.properties", "Properties")),
@@ -1472,17 +1487,17 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         ]
 
         for tname, tlabel in tab_names:
-            col = tk.Frame(tab_bar, bg=BG_DARK)
+            col = tk.Frame(tab_bar, bg=theme.BG_DARK)
             col.pack(side="left", expand=True, fill="x")
             btn = UnderlinedTabButton(
                 col,
                 text=tlabel,
-                bg=BG_DARK,
-                fg=TEXT_DIM,
+                bg=theme.BG_DARK,
+                fg=theme.TEXT_DIM,
                 font=("Helvetica", 9, "bold"),
                 relief="flat",
-                activebackground=BG_PANEL,
-                activeforeground=BLUE,
+                activebackground=theme.BG_PANEL,
+                activeforeground=theme.BLUE,
                 cursor="hand2",
                 pady=6,
                 bd=0,
@@ -1490,13 +1505,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 command=lambda n=tname: _switch_tab(n),
             )
             btn.pack(fill="x")
-            line = tk.Frame(col, bg=BG_DARK, height=2)
+            line = tk.Frame(col, bg=theme.BG_DARK, height=2)
             line.pack(fill="x")
             # Scrollable panel per tab
-            panel_outer = tk.Frame(self._tab_outer, bg=BG_PANEL)
+            panel_outer = tk.Frame(self._tab_outer, bg=theme.BG_PANEL)
             self._tab_btns[tname] = (btn, panel_outer, line)
 
-        tk.Frame(self._tab_outer, bg=BORDER_G, height=1).pack(fill="x")
+        tk.Frame(self._tab_outer, bg=theme.BORDER_G, height=1).pack(fill="x")
 
         # Per-tab scroll frames set up below
         self._sb_frm_props = None
@@ -1504,9 +1519,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._sb_frm_cond = None
 
         def _make_scroll_panel(parent):
-            cv = tk.Canvas(parent, bg=BG_PANEL, highlightthickness=0)
+            cv = tk.Canvas(parent, bg=theme.BG_PANEL, highlightthickness=0)
             scr = tk.Scrollbar(parent, orient="vertical", command=cv.yview)
-            frm = tk.Frame(cv, bg=BG_PANEL)
+            frm = tk.Frame(cv, bg=theme.BG_PANEL)
             win = cv.create_window((0, 0), window=frm, anchor="nw")
             cv.configure(yscrollcommand=scr.set)
             frm.bind(
@@ -1549,93 +1564,103 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._fv_icon.trace_add("write", self._on_icon_change)
         self._fv_gfx = self._sb_gfx_picker()
 
-        xyrow = tk.Frame(self._sb_frm, bg=BG_PANEL)
+        xyrow = tk.Frame(self._sb_frm, bg=theme.BG_PANEL)
         xyrow.pack(fill="x", padx=8, pady=2)
         tk.Label(
-            xyrow, text="X:", bg=BG_PANEL, fg=TEXT_DIM, font=("Helvetica", 10), width=2
+            xyrow,
+            text="X:",
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
+            font=("Helvetica", 10),
+            width=2,
         ).pack(side="left")
         self._fv_x = tk.StringVar(value="0")
         self._fv_x_entry = tk.Entry(
             xyrow,
             textvariable=self._fv_x,
-            bg=BG_CARD,
-            fg=TEXT,
-            insertbackground=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            insertbackground=theme.BLUE,
             font=("Helvetica", 10),
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
             width=5,
         )
         self._fv_x_entry.pack(side="left", ipady=4, padx=(0, 6))
         tk.Label(
-            xyrow, text="Y:", bg=BG_PANEL, fg=TEXT_DIM, font=("Helvetica", 10), width=2
+            xyrow,
+            text="Y:",
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
+            font=("Helvetica", 10),
+            width=2,
         ).pack(side="left")
         self._fv_y = tk.StringVar(value="0")
         self._fv_y_entry = tk.Entry(
             xyrow,
             textvariable=self._fv_y,
-            bg=BG_CARD,
-            fg=TEXT,
-            insertbackground=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            insertbackground=theme.BLUE,
             font=("Helvetica", 10),
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
             width=5,
         )
         self._fv_y_entry.pack(side="left", ipady=4)
         tk.Label(
             xyrow,
             text=tr("focus.field.grid_hint", "(grid)"),
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8, "italic"),
         ).pack(side="left", padx=4)
 
         basic_form = self._sb_frm
         self._sb_frm = self._focus_editor.make_advanced_properties(basic_form)
         # ── OFFSETS section ───────────────────────────────────────────────
-        tk.Frame(self._sb_frm, bg=BORDER_G, height=1).pack(
+        tk.Frame(self._sb_frm, bg=theme.BORDER_G, height=1).pack(
             fill="x", padx=6, pady=(6, 2)
         )
-        off_hdr = tk.Frame(self._sb_frm, bg=BG_PANEL)
+        off_hdr = tk.Frame(self._sb_frm, bg=theme.BG_PANEL)
         off_hdr.pack(fill="x", padx=8, pady=(2, 0))
         tk.Label(
             off_hdr,
             text=tr("focus.offsets.title", "OFFSETS"),
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8, "bold"),
             anchor="w",
         ).pack(side="left")
         tk.Label(
             off_hdr,
             text=tr("focus.offsets.hint", "(conditional position shifts)"),
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 7, "italic"),
             anchor="w",
         ).pack(side="left", padx=4)
         self._offset_entries = []  # list of (x_var, y_var, trig_text) per offset block
-        self._offset_box = tk.Frame(self._sb_frm, bg=BG_PANEL)
+        self._offset_box = tk.Frame(self._sb_frm, bg=theme.BG_PANEL)
         self._offset_box.pack(fill="x", padx=8)
         self._add_offset_btn = tk.Button(
             self._sb_frm,
             text=tr("focus.offsets.add", "+ Add Offset"),
             command=self._add_offset,
-            bg=BG_CARD,
-            fg="#06b6d4",
+            bg=theme.BG_CARD,
+            fg=theme.CYAN,
             font=("Helvetica", 9),
             relief="flat",
             padx=6,
             pady=3,
             cursor="hand2",
             highlightthickness=1,
-            highlightbackground="#06b6d4",
+            highlightbackground=theme.CYAN,
         )
         self._add_offset_btn.pack(fill="x", padx=8, pady=(2, 4))
-        tk.Frame(self._sb_frm, bg=BORDER_G, height=1).pack(
+        tk.Frame(self._sb_frm, bg=theme.BORDER_G, height=1).pack(
             fill="x", padx=6, pady=(2, 4)
         )
 
@@ -1647,31 +1672,35 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         )
 
         # AI will_do raw block
-        f_ai = tk.Frame(self._focus_editor.advanced_panel, bg=BG_PANEL)
+        f_ai = tk.Frame(self._focus_editor.advanced_panel, bg=theme.BG_PANEL)
         f_ai.pack(fill="x", padx=8, pady=2)
-        hdr_ai = tk.Frame(f_ai, bg=BG_PANEL)
+        hdr_ai = tk.Frame(f_ai, bg=theme.BG_PANEL)
         hdr_ai.pack(fill="x")
         tk.Label(
             hdr_ai,
             text="ai_will_do = {",
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 9),
             anchor="w",
         ).pack(side="left", fill="x", expand=True)
         tk.Label(
-            hdr_ai, text="}", bg=BG_PANEL, fg=TEXT_DIM, font=("Helvetica", 9)
+            hdr_ai,
+            text="}",
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
+            font=("Helvetica", 9),
         ).pack(side="right")
         self._fv_ai_raw = tk.Text(
             f_ai,
-            bg=BG_CARD,
-            fg=TEXT,
-            insertbackground=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            insertbackground=theme.BLUE,
             font=("Courier", 9),
             relief="flat",
             height=5,
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
             wrap="none",
             undo=True,
         )
@@ -1688,56 +1717,62 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             tr("focus.field.description", "Description (localisation):")
         )
 
-        tk.Frame(self._sb_frm, bg=BORDER_G, height=1).pack(fill="x", padx=6, pady=6)
+        tk.Frame(self._sb_frm, bg=theme.BORDER_G, height=1).pack(
+            fill="x", padx=6, pady=6
+        )
 
         # PREREQS & MUTEX inside Properties tab
         self._sb_lbl(tr("focus.prerequisites.title", "PREREQUISITES"))
-        self._prereq_box = tk.Frame(self._sb_frm, bg=BG_PANEL)
+        self._prereq_box = tk.Frame(self._sb_frm, bg=theme.BG_PANEL)
         self._prereq_box.pack(fill="x", padx=8)
         self._conn_btn = tk.Button(
             self._sb_frm,
             text=tr("focus.prerequisites.add", "+ Add Prerequisite"),
             command=self._pick_prereq,
-            bg=BG_CARD,
-            fg=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.BLUE,
             font=("Helvetica", 9),
             relief="flat",
             padx=6,
             pady=4,
             cursor="hand2",
             highlightthickness=1,
-            highlightbackground=BLUE,
+            highlightbackground=theme.BLUE,
         )
         self._conn_btn.pack(fill="x", padx=8, pady=3)
 
-        tk.Frame(self._sb_frm, bg=BORDER_G, height=1).pack(fill="x", padx=6, pady=6)
+        tk.Frame(self._sb_frm, bg=theme.BORDER_G, height=1).pack(
+            fill="x", padx=6, pady=6
+        )
         self._sb_lbl(tr("focus.mutex.title", "MUTUALLY EXCLUSIVE"))
-        self._mutex_box = tk.Frame(self._sb_frm, bg=BG_PANEL)
+        self._mutex_box = tk.Frame(self._sb_frm, bg=theme.BG_PANEL)
         self._mutex_box.pack(fill="x", padx=8)
         tk.Button(
             self._sb_frm,
             text=tr("focus.mutex.mode", "Mutex Mode - draw exclusion line"),
             command=self._toggle_mutex,
-            bg=BG_CARD,
-            fg=ORANGE,
+            bg=theme.BG_CARD,
+            fg=theme.ORANGE,
             font=("Helvetica", 9),
             relief="flat",
             padx=6,
             pady=4,
             cursor="hand2",
             highlightthickness=1,
-            highlightbackground=ORANGE,
+            highlightbackground=theme.ORANGE,
         ).pack(fill="x", padx=8, pady=3)
 
-        tk.Frame(self._sb_frm, bg=BORDER_G, height=1).pack(fill="x", padx=6, pady=6)
+        tk.Frame(self._sb_frm, bg=theme.BORDER_G, height=1).pack(
+            fill="x", padx=6, pady=6
+        )
 
         # Save / Delete / View Code
         tk.Button(
             self._sb_frm,
             text=tr("common.save_changes", "Save Changes"),
             command=self._apply,
-            bg="#14532d",
-            fg="#0a0a0a",
+            bg=theme.GREEN_BG,
+            fg=theme.ON_ACCENT,
             font=("Helvetica", 10, "bold"),
             relief="flat",
             pady=6,
@@ -1748,8 +1783,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             self._sb_frm,
             text=tr("focus.delete", "Delete Focus"),
             command=self._delete_focus,
-            bg="#7f1d1d",
-            fg="#0a0a0a",
+            bg=theme.RED_DEEP,
+            fg=theme.ON_ACCENT,
             font=("Helvetica", 10),
             relief="flat",
             pady=5,
@@ -1760,14 +1795,14 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             self._sb_frm,
             text=tr("focus.view_code", "View Focus Code  { }"),
             command=self._view_code,
-            bg=BG_CARD,
-            fg=TEXT,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
             font=("Helvetica", 10),
             relief="flat",
             pady=5,
             cursor="hand2",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
         ).pack(fill="x", padx=8, pady=(2, 10))
 
     def _refresh_offsets(self, f=None):
@@ -1797,28 +1832,28 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             tk.Label(
                 self._offset_box,
                 text=tr("common.none", "None"),
-                bg=BG_PANEL,
-                fg=TEXT_DIM,
+                bg=theme.BG_PANEL,
+                fg=theme.TEXT_DIM,
                 font=("Helvetica", 9, "italic"),
             ).pack(anchor="w")
             return
         for i, off in enumerate(offsets):
             row = tk.Frame(
                 self._offset_box,
-                bg=BG_CARD,
+                bg=theme.BG_CARD,
                 highlightthickness=1,
-                highlightbackground=BORDER_G,
+                highlightbackground=theme.BORDER_G,
                 pady=2,
             )
             row.pack(fill="x", pady=2)
             # X / Y row + delete button
-            xy_row = tk.Frame(row, bg=BG_CARD)
+            xy_row = tk.Frame(row, bg=theme.BG_CARD)
             xy_row.pack(fill="x", padx=4)
             tk.Label(
                 xy_row,
                 text="x:",
-                bg=BG_CARD,
-                fg=TEXT_DIM,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT_DIM,
                 font=("Helvetica", 9),
                 width=2,
             ).pack(side="left")
@@ -1826,19 +1861,19 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             tk.Entry(
                 xy_row,
                 textvariable=x_var,
-                bg=BG_PANEL,
-                fg=TEXT,
+                bg=theme.BG_PANEL,
+                fg=theme.TEXT,
                 font=("Helvetica", 9),
                 relief="flat",
                 width=5,
                 highlightthickness=1,
-                highlightbackground=BORDER_G,
+                highlightbackground=theme.BORDER_G,
             ).pack(side="left", ipady=2, padx=(0, 6))
             tk.Label(
                 xy_row,
                 text="y:",
-                bg=BG_CARD,
-                fg=TEXT_DIM,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT_DIM,
                 font=("Helvetica", 9),
                 width=2,
             ).pack(side="left")
@@ -1846,19 +1881,19 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             tk.Entry(
                 xy_row,
                 textvariable=y_var,
-                bg=BG_PANEL,
-                fg=TEXT,
+                bg=theme.BG_PANEL,
+                fg=theme.TEXT,
                 font=("Helvetica", 9),
                 relief="flat",
                 width=5,
                 highlightthickness=1,
-                highlightbackground=BORDER_G,
+                highlightbackground=theme.BORDER_G,
             ).pack(side="left", ipady=2)
             del_btn = tk.Button(
                 xy_row,
                 text="✕",
-                bg=BG_CARD,
-                fg=RED,
+                bg=theme.BG_CARD,
+                fg=theme.RED,
                 relief="flat",
                 font=("Georgia", 8),
                 cursor="hand2",
@@ -1870,22 +1905,22 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             tk.Label(
                 row,
                 text="trigger = {",
-                bg=BG_CARD,
-                fg=TEXT_DIM,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT_DIM,
                 font=("Courier", 8),
                 anchor="w",
             ).pack(fill="x", padx=4)
             trig_text = tk.Text(
                 row,
-                bg=BG_PANEL,
-                fg=TEXT,
-                insertbackground=BLUE,
+                bg=theme.BG_PANEL,
+                fg=theme.TEXT,
+                insertbackground=theme.BLUE,
                 font=("Courier", 8),
                 height=3,
                 relief="flat",
                 wrap="none",
                 highlightthickness=1,
-                highlightbackground=BORDER_G,
+                highlightbackground=theme.BORDER_G,
             )
             trig_text.pack(fill="x", padx=4, pady=(0, 2))
             trig_text.insert("1.0", off.get("trigger", ""))
@@ -1893,18 +1928,23 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 row,
                 text=tr("trigger_picker.button", "+ Insert trigger"),
                 command=lambda tw=trig_text: open_trigger_picker(self, tw),
-                bg=BG_PANEL,
-                fg=BLUE,
+                bg=theme.BG_PANEL,
+                fg=theme.BLUE,
                 relief="flat",
                 font=("Helvetica", 8),
                 cursor="hand2",
                 padx=6,
                 pady=1,
                 highlightthickness=1,
-                highlightbackground=BORDER_G,
+                highlightbackground=theme.BORDER_G,
             ).pack(anchor="e", padx=4, pady=(0, 2))
             tk.Label(
-                row, text="}", bg=BG_CARD, fg=TEXT_DIM, font=("Courier", 8), anchor="w"
+                row,
+                text="}",
+                bg=theme.BG_CARD,
+                fg=theme.TEXT_DIM,
+                font=("Courier", 8),
+                anchor="w",
             ).pack(fill="x", padx=4)
             self._offset_entries.append((x_var, y_var, trig_text))
 
@@ -1982,18 +2022,18 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             tr("focus.conditions.search_filters_label", "search_filters:"),
             "FOCUS_FILTER_POLITICAL",
         )
-        tk.Frame(cond_frm, bg=BORDER_G, height=1).pack(fill="x", padx=6, pady=4)
+        tk.Frame(cond_frm, bg=theme.BORDER_G, height=1).pack(fill="x", padx=6, pady=4)
         self._sb_lbl(tr("focus.conditions.availability", "AVAILABILITY"))
         self._fv_avail = self._sb_rawblock("available = {")
-        tk.Frame(cond_frm, bg=BORDER_G, height=1).pack(fill="x", padx=6, pady=4)
+        tk.Frame(cond_frm, bg=theme.BORDER_G, height=1).pack(fill="x", padx=6, pady=4)
         self._sb_lbl(tr("focus.conditions.bypass", "BYPASS"))
         self._fv_bypass = self._sb_rawblock("bypass = {")
-        tk.Frame(cond_frm, bg=BORDER_G, height=1).pack(fill="x", padx=6, pady=4)
+        tk.Frame(cond_frm, bg=theme.BORDER_G, height=1).pack(fill="x", padx=6, pady=4)
         self._sb_lbl(tr("focus.conditions.cancel", "CANCEL"))
         self._fv_cancel2 = self._sb_rawblock("cancel = {")
-        tk.Frame(cond_frm, bg=BORDER_G, height=1).pack(fill="x", padx=6, pady=4)
+        tk.Frame(cond_frm, bg=theme.BORDER_G, height=1).pack(fill="x", padx=6, pady=4)
         self._sb_lbl(tr("focus.conditions.flags", "FLAGS"))
-        fr = tk.Frame(cond_frm, bg=BG_PANEL)
+        fr = tk.Frame(cond_frm, bg=theme.BG_PANEL)
         fr.pack(fill="x", padx=8, pady=2)
         self._fv_cancel = self._sb_check(fr, "cancel_if_invalid", True)
         self._fv_continue = self._sb_check(fr, "continue_if_invalid", False)
@@ -2003,31 +2043,31 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
     def _build_sidebar_code(self, p):
         # ── TAB 4: Code ────────────────────────────────────────────────
-        code_outer = tk.Frame(p, bg=BG_DARK)
+        code_outer = tk.Frame(p, bg=theme.BG_DARK)
         code_outer.pack(fill="both", expand=True)
         # toolbar row
-        code_hdr = tk.Frame(code_outer, bg=BG_DARK)
+        code_hdr = tk.Frame(code_outer, bg=theme.BG_DARK)
         code_hdr.pack(fill="x", padx=8, pady=(6, 2))
         self._code_edit_mode = [False]
         self._code_edit_btn = tk.Button(
             code_hdr,
             text=tr("common.edit", "Edit"),
-            bg=BG_CARD,
-            fg=TEXT_DIM,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT_DIM,
             relief="flat",
             font=("Helvetica", 8, "bold"),
             padx=8,
             pady=2,
             cursor="hand2",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
         )
         self._code_edit_btn.pack(side="right", padx=2)
         self._code_mode_lbl = tk.Label(
             code_hdr,
             text=tr("common.live", "live"),
-            bg=BG_DARK,
-            fg=TEXT_DIM,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 7, "italic"),
         )
         self._code_mode_lbl.pack(side="right")
@@ -2041,15 +2081,15 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             code_hdr,
             text=tr("common.copy", "Copy"),
             command=_copy_code,
-            bg=BG_CARD,
-            fg=TEXT_DIM,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT_DIM,
             relief="flat",
             font=("Helvetica", 8, "bold"),
             padx=8,
             pady=2,
             cursor="hand2",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
         ).pack(side="right", padx=2)
 
         def _toggle_code_edit():
@@ -2057,13 +2097,17 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             if self._code_edit_mode[0]:
                 # Enter edit mode — make text editable
                 self._code_txt.config(
-                    state="normal", bg="#0d1a0d", highlightbackground="#4ade80"
+                    state="normal",
+                    bg=theme.GREEN_BG_DIM,
+                    highlightbackground=theme.GREEN_LIGHT,
                 )
                 self._code_edit_btn.config(
-                    text=tr("common.lock", "Lock"), fg="#4ade80", bg="#1a2c1a"
+                    text=tr("common.lock", "Lock"),
+                    fg=theme.GREEN_LIGHT,
+                    bg=theme.GREEN_BG_DIM,
                 )
                 self._code_mode_lbl.config(
-                    text=tr("common.editing", "editing..."), fg="#4ade80"
+                    text=tr("common.editing", "editing..."), fg=theme.GREEN_LIGHT
                 )
             else:
                 # Lock: parse edits into the focus BEFORE overwriting the text
@@ -2075,15 +2119,17 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                         self._code_edit_mode[0] = True
                         return
                 self._code_txt.config(
-                    state="normal", bg="#050810", highlightbackground=BORDER_G
+                    state="normal", bg=theme.BG_DEEP, highlightbackground=theme.BORDER_G
                 )
                 if self.selected:
                     self._refresh_code_tab(self.selected)
                 self._code_txt.config(state="disabled")
                 self._code_edit_btn.config(
-                    text=tr("common.edit", "Edit"), fg=TEXT_DIM, bg=BG_CARD
+                    text=tr("common.edit", "Edit"), fg=theme.TEXT_DIM, bg=theme.BG_CARD
                 )
-                self._code_mode_lbl.config(text=tr("common.live", "live"), fg=TEXT_DIM)
+                self._code_mode_lbl.config(
+                    text=tr("common.live", "live"), fg=theme.TEXT_DIM
+                )
 
         self._code_edit_btn.config(command=_toggle_code_edit)
         # code text widget
@@ -2091,12 +2137,12 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         code_sb.pack(side="right", fill="y", padx=(0, 4))
         self._code_txt = tk.Text(
             code_outer,
-            bg="#050810",
-            fg="#8aad8a",
+            bg=theme.BG_DEEP,
+            fg=theme.GREEN_PALE,
             font=("Courier", 9),
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
             wrap="none",
             state="disabled",
             yscrollcommand=code_sb.set,
@@ -2121,29 +2167,34 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         tk.Label(
             self._sb_frm,
             text=f"  {t}",
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8, "bold"),
             anchor="w",
         ).pack(fill="x", pady=(4, 1))
 
     def _sb_entry(self, label, default, store_as=None):
-        f = tk.Frame(self._sb_frm, bg=BG_PANEL)
+        f = tk.Frame(self._sb_frm, bg=theme.BG_PANEL)
         f.pack(fill="x", padx=8, pady=2)
         tk.Label(
-            f, text=label, bg=BG_PANEL, fg=TEXT_DIM, font=("Helvetica", 9), anchor="w"
+            f,
+            text=label,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
+            font=("Helvetica", 9),
+            anchor="w",
         ).pack(fill="x")
         var = tk.StringVar(value=default)
         entry = tk.Entry(
             f,
             textvariable=var,
-            bg=BG_CARD,
-            fg=TEXT,
-            insertbackground=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            insertbackground=theme.BLUE,
             font=("Helvetica", 10),
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
         )
         entry.pack(fill="x", ipady=3)
         if store_as:
@@ -2151,42 +2202,54 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         return var
 
     def _sb_optmenu(self, label, options):
-        f = tk.Frame(self._sb_frm, bg=BG_PANEL)
+        f = tk.Frame(self._sb_frm, bg=theme.BG_PANEL)
         f.pack(fill="x", padx=8, pady=2)
         tk.Label(
-            f, text=label, bg=BG_PANEL, fg=TEXT_DIM, font=("Georgia", 8), anchor="w"
+            f,
+            text=label,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
+            font=("Georgia", 8),
+            anchor="w",
         ).pack(fill="x")
         var = tk.StringVar(value=options[0])
         om = tk.OptionMenu(f, var, *options)
         om.config(
-            bg=BG_CARD,
-            fg=TEXT,
-            activebackground=BORDER_G,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            activebackground=theme.BORDER_G,
             font=("Helvetica", 13),
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
             anchor="w",
         )
-        om["menu"].config(bg=BG_CARD, fg=TEXT, activebackground=BORDER_G)
+        om["menu"].config(
+            bg=theme.BG_CARD, fg=theme.TEXT, activebackground=theme.BORDER_G
+        )
         om.pack(fill="x")
         return var
 
     def _sb_text(self, label):
-        f = tk.Frame(self._sb_frm, bg=BG_PANEL)
+        f = tk.Frame(self._sb_frm, bg=theme.BG_PANEL)
         f.pack(fill="x", padx=8, pady=2)
         tk.Label(
-            f, text=label, bg=BG_PANEL, fg=TEXT_DIM, font=("Helvetica", 9), anchor="w"
+            f,
+            text=label,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
+            font=("Helvetica", 9),
+            anchor="w",
         ).pack(fill="x")
         t = tk.Text(
             f,
-            bg=BG_CARD,
-            fg=TEXT,
-            insertbackground=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            insertbackground=theme.BLUE,
             font=("Helvetica", 10),
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER,
+            highlightbackground=theme.BORDER,
             height=3,
             wrap="word",
         )
@@ -2194,25 +2257,35 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         return t
 
     def _sb_rawblock(self, label):
-        f = tk.Frame(self._sb_frm, bg=BG_PANEL)
+        f = tk.Frame(self._sb_frm, bg=theme.BG_PANEL)
         f.pack(fill="x", padx=8, pady=2)
-        hdr = tk.Frame(f, bg=BG_PANEL)
+        hdr = tk.Frame(f, bg=theme.BG_PANEL)
         hdr.pack(fill="x")
         tk.Label(
-            hdr, text=label, bg=BG_PANEL, fg=TEXT_DIM, font=("Helvetica", 9), anchor="w"
+            hdr,
+            text=label,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
+            font=("Helvetica", 9),
+            anchor="w",
         ).pack(side="left", fill="x", expand=True)
         tk.Label(
-            hdr, text="}", bg=BG_PANEL, fg=TEXT_DIM, font=("Helvetica", 9), anchor="e"
+            hdr,
+            text="}",
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
+            font=("Helvetica", 9),
+            anchor="e",
         ).pack(side="right")
         t = tk.Text(
             f,
-            bg=BG_CARD,
-            fg=TEXT,
-            insertbackground=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            insertbackground=theme.BLUE,
             font=("Courier", 10),
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
             height=3,
             wrap="none",
             undo=True,
@@ -2222,15 +2295,15 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             hdr,
             text=tr("trigger_picker.button", "+ Insert trigger"),
             command=lambda tw=t: open_trigger_picker(self, tw),
-            bg=BG_CARD,
-            fg=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.BLUE,
             relief="flat",
             font=("Helvetica", 8),
             cursor="hand2",
             padx=6,
             pady=1,
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
         ).pack(side="right", padx=(4, 0))
         return t
 
@@ -2240,10 +2313,10 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             parent,
             text=self._focus_flag_label(label),
             variable=var,
-            bg=BG_PANEL,
-            fg=TEXT,
-            selectcolor=BG_CARD,
-            activebackground=BG_PANEL,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT,
+            selectcolor=theme.BG_CARD,
+            activebackground=theme.BG_PANEL,
             font=("Helvetica", 10),
             anchor="w",
             cursor="hand2",
@@ -2283,29 +2356,29 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     # ── GFX Picker sidebar widget ────────────────────────────────────
     def _sb_gfx_picker(self):
         """Build the plain-text icon GFX name entry without a sidebar preview."""
-        f = tk.Frame(self._sb_frm, bg=BG_PANEL)
+        f = tk.Frame(self._sb_frm, bg=theme.BG_PANEL)
         f.pack(fill="x", padx=8, pady=2)
         tk.Label(
             f,
             text=tr("focus.field.icon_gfx_export", "Icon GFX name (export):"),
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 9),
             anchor="w",
         ).pack(fill="x")
-        row = tk.Frame(f, bg=BG_PANEL)
+        row = tk.Frame(f, bg=theme.BG_PANEL)
         row.pack(fill="x")
         var = tk.StringVar(value="GFX_goal_generic_political_pressure")
         ent = tk.Entry(
             row,
             textvariable=var,
-            bg=BG_CARD,
-            fg=TEXT,
-            insertbackground=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            insertbackground=theme.BLUE,
             font=("Helvetica", 10),
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
         )
         ent.pack(side="left", fill="x", expand=True, ipady=3)
         tk.Button(
@@ -2318,13 +2391,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 index=self.index,
                 config=self.app_config,
             ),
-            bg=BG_CARD,
-            fg=TEXT_DIM,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT_DIM,
             relief="flat",
             font=("Helvetica", 11),
             cursor="hand2",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
             padx=4,
         ).pack(side="right", padx=(2, 0))
         return var
@@ -2359,7 +2432,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 return
             pw = tk.Toplevel(self)
             pw.wm_overrideredirect(True)
-            pw.configure(bg=BORDER_G)
+            pw.configure(bg=theme.BORDER_G)
             entry_widget.update_idletasks()
             x = entry_widget.winfo_rootx()
             y = entry_widget.winfo_rooty() + entry_widget.winfo_height() + 1
@@ -2369,15 +2442,15 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             pw.lift()
             lb = tk.Listbox(
                 pw,
-                bg=BG_CARD,
-                fg=TEXT,
-                selectbackground=BLUE,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT,
+                selectbackground=theme.BLUE,
                 font=("Courier", 9),
                 relief="flat",
                 bd=1,
                 activestyle="none",
                 cursor="hand2",
-                selectforeground=TEXT,
+                selectforeground=theme.TEXT,
             )
             sb = tk.Scrollbar(pw, orient="vertical", command=lb.yview)
             lb.configure(yscrollcommand=sb.set)
@@ -2553,7 +2626,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         entry = getattr(self, entry_attr, None)
         if entry is None:
             return
-        entry.config(highlightbackground=RED if has_error else BORDER_G)
+        entry.config(highlightbackground=theme.RED if has_error else theme.BORDER_G)
 
     def _autosave(self):
         if not self.selected:
@@ -2640,7 +2713,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         else:
             if hasattr(self, "_tree_src_lbl"):
                 self._tree_src_lbl.config(
-                    text=tr("focus.tree_source_main", "[M] main"), fg=TEXT_DIM
+                    text=tr("focus.tree_source_main", "[M] main"), fg=theme.TEXT_DIM
                 )
         self._fv_name.set(f.name)
         self._fv_icon.set(f.icon)
@@ -2763,8 +2836,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             tk.Label(
                 self._prereq_box,
                 text=tr("common.none", "None"),
-                bg=BG_PANEL,
-                fg=TEXT_DIM,
+                bg=theme.BG_PANEL,
+                fg=theme.TEXT_DIM,
                 font=("Helvetica", 9, "italic"),
             ).pack(anchor="w")
             return
@@ -2772,17 +2845,17 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             names = [self._ref_name(p) for p in grp]
             row = tk.Frame(
                 self._prereq_box,
-                bg=BG_CARD,
+                bg=theme.BG_CARD,
                 highlightthickness=1,
-                highlightbackground=BORDER,
+                highlightbackground=theme.BORDER,
             )
             row.pack(fill="x", pady=1)
             tk.Label(
                 row,
                 text=tr("focus.prereq.group_label", "AND: ")
                 + tr("focus.prereq.group_separator", " OR ").join(names),
-                bg=BG_CARD,
-                fg=TEXT,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT,
                 font=("Helvetica", 9),
                 anchor="w",
                 padx=4,
@@ -2791,8 +2864,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 row,
                 text="✕",
                 command=lambda g=gi: self._rm_prereq(g),
-                bg=BG_CARD,
-                fg=RED,
+                bg=theme.BG_CARD,
+                fg=theme.RED,
                 relief="flat",
                 font=("Georgia", 8),
                 cursor="hand2",
@@ -2817,8 +2890,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             tk.Label(
                 self._mutex_box,
                 text=tr("common.none", "None"),
-                bg=BG_PANEL,
-                fg=TEXT_DIM,
+                bg=theme.BG_PANEL,
+                fg=theme.TEXT_DIM,
                 font=("Georgia", 9, "italic"),
             ).pack(anchor="w")
             return
@@ -2826,16 +2899,16 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             name = self._ref_name(mid)
             row = tk.Frame(
                 self._mutex_box,
-                bg=BG_CARD,
+                bg=theme.BG_CARD,
                 highlightthickness=1,
-                highlightbackground="#5a2020",
+                highlightbackground=theme.RED_BD,
             )
             row.pack(fill="x", pady=1)
             tk.Label(
                 row,
                 text=f"✖ {name}",
-                bg=BG_CARD,
-                fg=ORANGE,
+                bg=theme.BG_CARD,
+                fg=theme.ORANGE,
                 font=("Georgia", 8),
                 anchor="w",
                 padx=4,
@@ -2844,8 +2917,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 row,
                 text="✕",
                 command=lambda idx=i: self._rm_mutex(idx),
-                bg=BG_CARD,
-                fg=RED,
+                bg=theme.BG_CARD,
+                fg=theme.RED,
                 relief="flat",
                 font=("Georgia", 8),
                 cursor="hand2",
@@ -2873,34 +2946,34 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         # ── Popup window ────────────────────────────────────────────────
         win = tk.Toplevel(self)
         win.title(tr("focus_code.window_title", "Focus Code - {focus}", focus=f.name))
-        win.configure(bg="#0d1117")
+        win.configure(bg=theme.BG_DARK)
         win.geometry("680x580")
         win.resizable(True, True)
 
         # Header
-        hdr = tk.Frame(win, bg="#161b22", pady=6)
+        hdr = tk.Frame(win, bg=theme.BG_PANEL, pady=6)
         hdr.pack(fill="x")
         tk.Label(
             hdr,
             text=f"  📄  {f.name}",
-            bg="#161b22",
-            fg=TEXT,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT,
             font=("Courier", 11, "bold"),
         ).pack(side="left", padx=6)
         tk.Button(
             hdr,
             text="✕",
             command=win.destroy,
-            bg="#161b22",
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 10),
             relief="flat",
             cursor="hand2",
-            activebackground=BORDER_G,
+            activebackground=theme.BORDER_G,
         ).pack(side="right", padx=8)
 
         # Copy button row
-        btn_row = tk.Frame(win, bg=BG_PANEL, pady=4)
+        btn_row = tk.Frame(win, bg=theme.BG_PANEL, pady=4)
         btn_row.pack(fill="x", padx=8)
 
         def copy_code():
@@ -2916,15 +2989,15 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             btn_row,
             text=tr("common.copy", "Copy"),
             command=copy_code,
-            bg="#161b22",
-            fg=BLUE,
+            bg=theme.BG_PANEL,
+            fg=theme.BLUE,
             font=("Helvetica", 9, "bold"),
             relief="flat",
             padx=8,
             pady=3,
             cursor="hand2",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
         )
         copy_btn.pack(side="left", padx=(0, 4))
 
@@ -2935,14 +3008,14 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 _edit_mode[0] = True
                 txt.config(
                     state="normal",
-                    bg="#0d1117",
+                    bg=theme.BG_DARK,
                     highlightthickness=1,
-                    highlightbackground=BLUE,
+                    highlightbackground=theme.BLUE,
                 )
                 edit_btn.config(
                     text=tr("focus_code.apply_changes", "Apply Changes"),
-                    bg="#14532d",
-                    fg="#4ade80",
+                    bg=theme.GREEN_BG,
+                    fg=theme.GREEN_LIGHT,
                 )
                 discard_btn.pack(side="left", padx=4)
                 mode_lbl.config(
@@ -2961,9 +3034,11 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 txt.config(state="normal")
                 txt.delete("1.0", "end")
                 txt.insert("1.0", self._build_focus_code(f))
-                txt.config(state="disabled", bg="#0a0f18", highlightthickness=0)
+                txt.config(state="disabled", bg=theme.BG_DARK, highlightthickness=0)
                 edit_btn.config(
-                    text=tr("focus_code.edit_code", "Edit Code"), bg="#161b22", fg=TEXT
+                    text=tr("focus_code.edit_code", "Edit Code"),
+                    bg=theme.BG_PANEL,
+                    fg=theme.TEXT,
                 )
                 discard_btn.pack_forget()
                 mode_lbl.config(
@@ -2975,9 +3050,11 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             txt.config(state="normal")
             txt.delete("1.0", "end")
             txt.insert("1.0", code)
-            txt.config(state="disabled", bg="#0a0f18", highlightthickness=0)
+            txt.config(state="disabled", bg=theme.BG_DARK, highlightthickness=0)
             edit_btn.config(
-                text=tr("focus_code.edit_code", "Edit Code"), bg="#161b22", fg=TEXT
+                text=tr("focus_code.edit_code", "Edit Code"),
+                bg=theme.BG_PANEL,
+                fg=theme.TEXT,
             )
             discard_btn.pack_forget()
             mode_lbl.config(
@@ -2988,23 +3065,23 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             btn_row,
             text=tr("focus_code.edit_code", "Edit Code"),
             command=toggle_edit,
-            bg="#161b22",
-            fg=TEXT,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT,
             font=("Helvetica", 9, "bold"),
             relief="flat",
             padx=8,
             pady=3,
             cursor="hand2",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
         )
         edit_btn.pack(side="left", padx=(0, 4))
         discard_btn = tk.Button(
             btn_row,
             text=tr("focus_code.discard", "Discard"),
             command=discard_edit,
-            bg="#450a0a",
-            fg="#f87171",
+            bg=theme.RED_BG,
+            fg=theme.RED_LIGHT,
             font=("Helvetica", 9),
             relief="flat",
             padx=8,
@@ -3015,14 +3092,14 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         mode_lbl = tk.Label(
             btn_row,
             text=tr("focus_code.read_only", "Read-only - press Edit to modify"),
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8, "italic"),
         )
         mode_lbl.pack(side="right", padx=4)
 
         # Scrollable code area
-        frm = tk.Frame(win, bg=BG_PANEL)
+        frm = tk.Frame(win, bg=theme.BG_PANEL)
         frm.pack(fill="both", expand=True, padx=8, pady=(0, 8))
         sb_y = tk.Scrollbar(frm, orient="vertical")
         sb_y.pack(side="right", fill="y")
@@ -3032,16 +3109,16 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         _edit_mode = [False]
         txt = tk.Text(
             frm,
-            bg="#0a0f18",
-            fg="#c9d1d9",
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_SOFT,
             font=("Courier", 10),
             relief="flat",
             yscrollcommand=sb_y.set,
             xscrollcommand=sb_x.set,
             wrap="none",
             state="normal",
-            insertbackground="#58a6ff",
-            selectbackground="#1e3a6e",
+            insertbackground=theme.BLUE_LIGHT,
+            selectbackground=theme.FC_SEL,
         )
         txt.pack(fill="both", expand=True)
         sb_y.config(command=txt.yview)
@@ -3050,13 +3127,15 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         txt.insert("1.0", code)
 
         # Syntax highlighting tags
-        txt.tag_configure("kw", foreground="#58a6ff", font=("Courier", 10, "bold"))
-        txt.tag_configure("val", foreground="#fbbf24")
-        txt.tag_configure("brace", foreground="#6e7681")
         txt.tag_configure(
-            "comment", foreground="#22c55e", font=("Courier", 10, "italic")
+            "kw", foreground=theme.BLUE_LIGHT, font=("Courier", 10, "bold")
         )
-        txt.tag_configure("str_val", foreground="#f97316")
+        txt.tag_configure("val", foreground=theme.YELLOW)
+        txt.tag_configure("brace", foreground=theme.TEXT_DIM)
+        txt.tag_configure(
+            "comment", foreground=theme.GREEN, font=("Courier", 10, "italic")
+        )
+        txt.tag_configure("str_val", foreground=theme.ORANGE)
 
         # Precompute line-start offsets once so each match's line/col is an
         # O(log n) bisect instead of four O(n) string scans.
@@ -3100,20 +3179,20 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         """Dialog to set up a brand-new focus tree with country tag and naming."""
         win = tk.Toplevel(self)
         win.title(tr("focus.new_tree.title", "New Focus Tree"))
-        win.configure(bg=BG_DARK)
+        win.configure(bg=theme.BG_DARK)
         win.geometry("480x420")
         win.resizable(False, True)
         grab_when_visible(win)
         win.bind("<Escape>", lambda _event: win.destroy())
 
         def _row(label):
-            f = tk.Frame(win, bg=BG_DARK)
+            f = tk.Frame(win, bg=theme.BG_DARK)
             f.pack(fill="x", padx=24, pady=6)
             tk.Label(
                 f,
                 text=label,
-                bg=BG_DARK,
-                fg=TEXT_DIM,
+                bg=theme.BG_DARK,
+                fg=theme.TEXT_DIM,
                 font=("Helvetica", 9),
                 width=22,
                 anchor="w",
@@ -3122,13 +3201,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             e = tk.Entry(
                 f,
                 textvariable=var,
-                bg=BG_CARD,
-                fg=TEXT,
-                insertbackground=BLUE,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT,
+                insertbackground=theme.BLUE,
                 font=("Helvetica", 11),
                 relief="flat",
                 highlightthickness=1,
-                highlightbackground=BORDER_G,
+                highlightbackground=theme.BORDER_G,
             )
             e.pack(side="left", fill="x", expand=True, ipady=4)
             return var, e
@@ -3136,12 +3215,12 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         tk.Label(
             win,
             text=tr("focus.new_tree.header", "NEW FOCUS TREE"),
-            bg=BG_DARK,
-            fg=TEXT,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT,
             font=("Helvetica", 12, "bold"),
             pady=14,
         ).pack()
-        tk.Frame(win, bg=BORDER_G, height=1).pack(fill="x", padx=16)
+        tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x", padx=16)
 
         var_tag, ent_tag = _row(
             tr("focus.new_tree.country_tag", "Country Tag  (e.g. JAP):")
@@ -3158,17 +3237,17 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
         preview_frame = tk.Frame(
             win,
-            bg="#0d1525",
+            bg=theme.HEADER_BG,
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
         )
         preview_frame.pack(fill="x", padx=24, pady=8)
         preview_lbl = tk.Label(
             preview_frame,
             text="",
-            bg="#0d1525",
-            fg="#6ee7b7",
+            bg=theme.HEADER_BG,
+            fg=theme.GREEN_LIGHT,
             font=("Courier", 9),
             justify="left",
             anchor="w",
@@ -3273,14 +3352,14 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 ),
             )
 
-        btn_row = tk.Frame(win, bg=BG_DARK)
+        btn_row = tk.Frame(win, bg=theme.BG_DARK)
         btn_row.pack(pady=14)
         tk.Button(
             btn_row,
             text=tr("common.cancel", "Cancel"),
             command=win.destroy,
-            bg=BG_CARD,
-            fg=TEXT,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
             relief="flat",
             font=("Helvetica", 10),
             padx=16,
@@ -3291,8 +3370,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             btn_row,
             text=tr("focus.new_tree.create", "Create Tree"),
             command=_create,
-            bg="#fbbf24",
-            fg="#0a0a0a",
+            bg=theme.YELLOW,
+            fg=theme.ON_ACCENT,
             relief="flat",
             font=("Helvetica", 10, "bold"),
             padx=16,
@@ -3388,8 +3467,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._multisel_mode = not self._multisel_mode
         if self._multisel_mode:
             self._msel_btn.config(
-                bg="#1a2e4a",
-                fg="#00e5ff",
+                bg=theme.FC_SEL,
+                fg=theme.CYAN,
                 text=tr("toolbar.multi_on", "Multi-Select ON"),
             )
             self._hint(
@@ -3402,7 +3481,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         else:
             self._multi_sel.clear()
             self._msel_btn.config(
-                bg="#1a1a2e", fg=TEXT, text=tr("toolbar.multi_select", "Multi-Select")
+                bg=theme.BG_CARD,
+                fg=theme.TEXT,
+                text=tr("toolbar.multi_select", "Multi-Select"),
             )
             self._hint(
                 tr(
@@ -3559,7 +3640,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 focus=child.name,
             )
         )
-        win.configure(bg=BG_DARK)
+        win.configure(bg=theme.BG_DARK)
         win.geometry("580x520")
         win.resizable(True, True)
         grab_when_visible(win)
@@ -3568,27 +3649,31 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         tk.Label(
             win,
             text=tr("focus.prereq.select_for", "Select prerequisite(s) for:"),
-            bg=BG_DARK,
-            fg=TEXT_DIM,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 9),
         ).pack(anchor="w", padx=12, pady=(10, 0))
         tk.Label(
-            win, text=child.name, bg=BG_DARK, fg=GOLD_LT, font=("Helvetica", 10, "bold")
+            win,
+            text=child.name,
+            bg=theme.BG_DARK,
+            fg=theme.GOLD_LT,
+            font=("Helvetica", 10, "bold"),
         ).pack(anchor="w", padx=12, pady=(0, 6))
-        tk.Frame(win, bg=BORDER_G, height=1).pack(fill="x", padx=10)
+        tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x", padx=10)
 
         # Search filter — auto-focused, no placeholder delay
         sv = tk.StringVar()
         se = tk.Entry(
             win,
             textvariable=sv,
-            bg=BG_PANEL,
-            fg=TEXT,
-            insertbackground=TEXT,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT,
+            insertbackground=theme.TEXT,
             font=("Helvetica", 9),
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
         )
         se.pack(fill="x", padx=10, pady=(6, 2))
         se.insert(0, tr("focus.prereq.filter_placeholder", "Filter focuses..."))
@@ -3617,13 +3702,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         counter_lbl = tk.Label(
             win,
             textvariable=_counter_var,
-            bg=BG_DARK,
-            fg=BLUE,
+            bg=theme.BG_DARK,
+            fg=theme.BLUE,
             font=("Helvetica", 9, "bold"),
         )
         counter_lbl.pack(anchor="e", padx=14)
 
-        frm = tk.Frame(win, bg=BG_DARK)
+        frm = tk.Frame(win, bg=theme.BG_DARK)
         frm.pack(fill="both", expand=True, padx=10, pady=4)
 
         sorted_cands = sorted(candidates, key=lambda f: f.name.lower())
@@ -3647,7 +3732,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             on_select=lambda _key: _update_counter(),
             on_activate=lambda _key: _confirm_or(),
             multi_select=True,
-            background=BG_PANEL,
+            background=theme.BG_PANEL,
         )
         focus_list.pack(fill="both", expand=True)
         focus_list.invalidate_structure(items, placeholder=placeholder)
@@ -3664,10 +3749,10 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         # AND/OR explanation
         expl = tk.Frame(
             win,
-            bg="#0d1525",
+            bg=theme.HEADER_BG,
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
         )
         expl.pack(fill="x", padx=10, pady=(2, 4))
         tk.Label(
@@ -3678,8 +3763,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 "  AND group: ALL selected focuses must each be completed "
                 "(added as separate blocks)",
             ),
-            bg="#0d1525",
-            fg=TEXT_DIM,
+            bg=theme.HEADER_BG,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8),
             justify="left",
             anchor="w",
@@ -3687,7 +3772,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             pady=4,
         ).pack(fill="x")
 
-        btn_row = tk.Frame(win, bg=BG_DARK)
+        btn_row = tk.Frame(win, bg=theme.BG_DARK)
         btn_row.pack(fill="x", padx=10, pady=8)
 
         def _confirm_or():
@@ -3740,8 +3825,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             btn_row,
             text=tr("focus.prereq.add_or", "Add as OR Group"),
             command=_confirm_or,
-            bg="#14532d",
-            fg="#4ade80",
+            bg=theme.GREEN_BG,
+            fg=theme.GREEN_LIGHT,
             font=("Helvetica", 9, "bold"),
             relief="flat",
             padx=10,
@@ -3752,8 +3837,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             btn_row,
             text=tr("focus.prereq.add_and", "Add as AND Group"),
             command=_confirm_and,
-            bg="#1e3a6e",
-            fg="#93c5fd",
+            bg=theme.FC_SEL,
+            fg=theme.BLUE_PALE,
             font=("Helvetica", 9, "bold"),
             relief="flat",
             padx=10,
@@ -3764,8 +3849,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             btn_row,
             text=tr("common.cancel", "Cancel"),
             command=win.destroy,
-            bg="#450a0a",
-            fg="#f87171",
+            bg=theme.RED_BG,
+            fg=theme.RED_LIGHT,
             font=("Helvetica", 9),
             relief="flat",
             padx=10,
@@ -3807,7 +3892,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             return
         self.mutex_mode = True
         self.mutex_src = self.selected
-        self._mutex_btn.config(fg=RED, text=tr("focus.mutex.cancel", "Cancel Mutex"))
+        self._mutex_btn.config(
+            fg=theme.RED, text=tr("focus.mutex.cancel", "Cancel Mutex")
+        )
         self._hint(
             tr(
                 "hint.mutex_pick",
@@ -3817,7 +3904,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         )
         cx, cy = self.w2c(self.mutex_src.x, self.mutex_src.y)
         self._temp_line = self.cv.create_line(
-            cx, cy, cx, cy, fill=ORANGE, width=2, dash=(4, 4), tags="templine"
+            cx, cy, cx, cy, fill=theme.ORANGE, width=2, dash=(4, 4), tags="templine"
         )
 
     def _end_mutex(self):
@@ -3826,7 +3913,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         if self._temp_line:
             self.cv.delete(self._temp_line)
             self._temp_line = None
-        self._mutex_btn.config(fg=ORANGE, text=tr("toolbar.mutex", "Mutex"))
+        self._mutex_btn.config(fg=theme.ORANGE, text=tr("toolbar.mutex", "Mutex"))
         self._hint(
             tr(
                 "hint.canvas_controls",
@@ -3929,22 +4016,22 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
         setup = tk.Toplevel(self)
         setup.title(tr("drawio.setup.title", "Draw.io Import - Tree Setup"))
-        setup.configure(bg=BG_DARK)
+        setup.configure(bg=theme.BG_DARK)
         setup.geometry("480x420")
         setup.resizable(False, False)
         grab_when_visible(setup)
 
         # Header
-        hdr = tk.Frame(setup, bg="#1a0f2e", pady=10)
+        hdr = tk.Frame(setup, bg=theme.PURPLE_BG, pady=10)
         hdr.pack(fill="x")
         tk.Label(
             hdr,
             text=tr("drawio.setup.header", "  Draw.io Import - Focus Tree Setup"),
-            bg="#1a0f2e",
-            fg="#a78bfa",
+            bg=theme.PURPLE_BG,
+            fg=theme.PURPLE,
             font=("Helvetica", 12, "bold"),
         ).pack(side="left", padx=10)
-        tk.Frame(setup, bg=BORDER_G, height=1).pack(fill="x")
+        tk.Frame(setup, bg=theme.BORDER_G, height=1).pack(fill="x")
 
         tk.Label(
             setup,
@@ -3954,22 +4041,22 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 focuses=len(graph.vertices),
                 arrows=len(graph.edges),
             ),
-            bg=BG_DARK,
-            fg="#58a6ff",
+            bg=theme.BG_DARK,
+            fg=theme.BLUE_LIGHT,
             font=("Helvetica", 10, "bold"),
             pady=8,
             anchor="w",
         ).pack(fill="x", padx=16)
-        tk.Frame(setup, bg=BORDER_G, height=1).pack(fill="x", padx=16)
+        tk.Frame(setup, bg=theme.BORDER_G, height=1).pack(fill="x", padx=16)
 
         def _field(parent, label, placeholder=""):
-            row = tk.Frame(parent, bg=BG_DARK)
+            row = tk.Frame(parent, bg=theme.BG_DARK)
             row.pack(fill="x", padx=20, pady=7)
             tk.Label(
                 row,
                 text=label,
-                bg=BG_DARK,
-                fg=TEXT_DIM,
+                bg=theme.BG_DARK,
+                fg=theme.TEXT_DIM,
                 font=("Helvetica", 9),
                 width=26,
                 anchor="w",
@@ -3978,18 +4065,18 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             e = tk.Entry(
                 row,
                 textvariable=var,
-                bg=BG_CARD,
-                fg=TEXT,
-                insertbackground=BLUE,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT,
+                insertbackground=theme.BLUE,
                 font=("Helvetica", 11),
                 relief="flat",
                 highlightthickness=1,
-                highlightbackground=BORDER_G,
+                highlightbackground=theme.BORDER_G,
             )
             e.pack(side="left", fill="x", expand=True, ipady=5)
             return var, e
 
-        tk.Label(setup, text="", bg=BG_DARK).pack(pady=2)
+        tk.Label(setup, text="", bg=theme.BG_DARK).pack(pady=2)
 
         var_tag, ent_tag = _field(
             setup, tr("focus.new_tree.country_tag", "Country Tag  (e.g. JAP):")
@@ -4005,17 +4092,17 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         )
 
         # Preview code box
-        prev_frame = tk.Frame(setup, bg=BG_DARK)
+        prev_frame = tk.Frame(setup, bg=theme.BG_DARK)
         prev_frame.pack(fill="x", padx=20, pady=4)
         prev_txt = tk.Text(
             prev_frame,
-            bg="#060a10",
-            fg="#6ee7b7",
+            bg=theme.BG_DEEP,
+            fg=theme.GREEN_LIGHT,
             font=("Courier", 8),
             height=5,
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
             state="disabled",
         )
         prev_txt.pack(fill="x")
@@ -4073,14 +4160,14 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             confirmed[0] = True
             setup.destroy()
 
-        btn_row = tk.Frame(setup, bg=BG_DARK)
+        btn_row = tk.Frame(setup, bg=theme.BG_DARK)
         btn_row.pack(pady=12)
         tk.Button(
             btn_row,
             text=tr("common.cancel", "Cancel"),
             command=setup.destroy,
-            bg=BG_CARD,
-            fg=TEXT,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
             relief="flat",
             font=("Helvetica", 10),
             padx=14,
@@ -4091,8 +4178,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             btn_row,
             text=tr("common.next", "Next"),
             command=_confirm,
-            bg="#a78bfa",
-            fg="#0a0614",
+            bg=theme.PURPLE,
+            fg=theme.ON_ACCENT,
             relief="flat",
             font=("Helvetica", 10, "bold"),
             padx=14,
@@ -4115,12 +4202,12 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
         prev_win = tk.Toplevel(self)
         prev_win.title(tr("drawio.preview.title", "Draw.io Import - Preview"))
-        prev_win.configure(bg="#0d1117")
+        prev_win.configure(bg=theme.BG_DARK)
         prev_win.geometry("680x560")
         grab_when_visible(prev_win)
         prev_win.resizable(True, True)
 
-        phdr = tk.Frame(prev_win, bg="#161b22", pady=8)
+        phdr = tk.Frame(prev_win, bg=theme.BG_PANEL, pady=8)
         phdr.pack(fill="x")
         tk.Label(
             phdr,
@@ -4130,17 +4217,17 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 tag=tag,
                 count=len(drawio_result.focuses),
             ),
-            bg="#161b22",
-            fg="#a78bfa",
+            bg=theme.BG_PANEL,
+            fg=theme.PURPLE,
             font=("Helvetica", 12, "bold"),
         ).pack(side="left", padx=10)
-        tk.Frame(prev_win, bg="#30363d", height=1).pack(fill="x")
+        tk.Frame(prev_win, bg=theme.BORDER, height=1).pack(fill="x")
 
         # Tab strip: Focuses | Code Preview
-        tab_bar = tk.Frame(prev_win, bg="#0d1117")
+        tab_bar = tk.Frame(prev_win, bg=theme.BG_DARK)
         tab_bar.pack(fill="x")
-        pane_focuses = tk.Frame(prev_win, bg="#0d1117")
-        pane_code = tk.Frame(prev_win, bg="#0d1117")
+        pane_focuses = tk.Frame(prev_win, bg=theme.BG_DARK)
+        pane_code = tk.Frame(prev_win, bg=theme.BG_DARK)
 
         def _show_pane(which):
             for p in (pane_focuses, pane_code):
@@ -4155,39 +4242,39 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 tab_bar,
                 text=label,
                 command=lambda p=pane: _show_pane(p),
-                bg="#0d1117",
-                fg=TEXT_DIM,
+                bg=theme.BG_DARK,
+                fg=theme.TEXT_DIM,
                 relief="flat",
                 font=("Helvetica", 9, "bold"),
                 padx=14,
                 pady=6,
                 cursor="hand2",
-                activebackground=BG_PANEL,
-                activeforeground=BLUE,
+                activebackground=theme.BG_PANEL,
+                activeforeground=theme.BLUE,
             ).pack(side="left")
 
         # ── Focuses pane ──
-        lf = tk.Frame(pane_focuses, bg="#0d1117")
+        lf = tk.Frame(pane_focuses, bg=theme.BG_DARK)
         lf.pack(fill="both", expand=True, padx=10, pady=6)
         lsb = tk.Scrollbar(lf)
         lsb.pack(side="right", fill="y")
         lst = tk.Text(
             lf,
-            bg="#0a0f18",
-            fg="#c9d1d9",
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_SOFT,
             font=("Courier", 9),
             relief="flat",
             yscrollcommand=lsb.set,
             wrap="none",
             state="normal",
-            selectbackground="#1e3a6e",
+            selectbackground=theme.FC_SEL,
         )
         lst.pack(fill="both", expand=True)
         lsb.config(command=lst.yview)
-        lst.tag_configure("hdr", foreground="#a78bfa", font=("Courier", 9, "bold"))
-        lst.tag_configure("focus", foreground="#58a6ff")
-        lst.tag_configure("arrow", foreground="#22c55e")
-        lst.tag_configure("dim", foreground="#374151")
+        lst.tag_configure("hdr", foreground=theme.PURPLE, font=("Courier", 9, "bold"))
+        lst.tag_configure("focus", foreground=theme.BLUE_LIGHT)
+        lst.tag_configure("arrow", foreground=theme.GREEN)
+        lst.tag_configure("dim", foreground=theme.BORDER_G)
 
         lst.insert("end", f"FOCUSES  ({len(drawio_result.focuses)})\n", "hdr")
         lst.insert("end", "─" * 64 + "\n", "dim")
@@ -4205,7 +4292,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         lst.config(state="disabled")
 
         # ── Code preview pane ──
-        cf = tk.Frame(pane_code, bg="#0d1117")
+        cf = tk.Frame(pane_code, bg=theme.BG_DARK)
         cf.pack(fill="both", expand=True, padx=10, pady=6)
         csb = tk.Scrollbar(cf)
         csb.pack(side="right", fill="y")
@@ -4213,23 +4300,25 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         cxsb.pack(side="bottom", fill="x")
         ctxt = tk.Text(
             cf,
-            bg="#0a0f18",
-            fg="#c9d1d9",
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_SOFT,
             font=("Courier", 9),
             relief="flat",
             yscrollcommand=csb.set,
             xscrollcommand=cxsb.set,
             wrap="none",
             state="normal",
-            selectbackground="#1e3a6e",
+            selectbackground=theme.FC_SEL,
         )
         ctxt.pack(fill="both", expand=True)
         csb.config(command=ctxt.yview)
         cxsb.config(command=ctxt.xview)
-        ctxt.tag_configure("kw", foreground="#58a6ff", font=("Courier", 9, "bold"))
-        ctxt.tag_configure("val", foreground="#fbbf24")
-        ctxt.tag_configure("cmt", foreground="#22c55e")
-        ctxt.tag_configure("brc", foreground="#6e7681")
+        ctxt.tag_configure(
+            "kw", foreground=theme.BLUE_LIGHT, font=("Courier", 9, "bold")
+        )
+        ctxt.tag_configure("val", foreground=theme.YELLOW)
+        ctxt.tag_configure("cmt", foreground=theme.GREEN)
+        ctxt.tag_configure("brc", foreground=theme.TEXT_DIM)
 
         # Build code preview
         code_lines = []
@@ -4333,15 +4422,15 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 "on the canvas or in the project explorer, then choose Edit "
                 "Focus or Add Effect to add effects and icons.",
             ),
-            bg="#0d1117",
-            fg="#6e7681",
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8, "italic"),
             anchor="w",
             pady=4,
         )
         note.pack(fill="x", padx=10)
 
-        pbtn = tk.Frame(prev_win, bg="#0d1117", pady=8)
+        pbtn = tk.Frame(prev_win, bg=theme.BG_DARK, pady=8)
         pbtn.pack(fill="x", padx=10)
         do_it = [False]
 
@@ -4353,8 +4442,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             pbtn,
             text=tr("drawio.preview.import_skeleton", "Import as Skeleton"),
             command=_go,
-            bg="#1a3a1a",
-            fg="#4ade80",
+            bg=theme.GREEN_BG_DIM,
+            fg=theme.GREEN_LIGHT,
             font=("Helvetica", 10, "bold"),
             relief="flat",
             padx=16,
@@ -4365,8 +4454,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             pbtn,
             text=tr("common.back", "Back"),
             command=prev_win.destroy,
-            bg="#161b22",
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 10),
             relief="flat",
             padx=12,
@@ -4377,8 +4466,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             pbtn,
             text=tr("common.cancel", "Cancel"),
             command=prev_win.destroy,
-            bg="#2d1515",
-            fg="#f87171",
+            bg=theme.RED_BG,
+            fg=theme.RED_LIGHT,
             font=("Helvetica", 10),
             relief="flat",
             padx=12,
@@ -4657,7 +4746,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         """
         extra_trees = self._extra_trees
         if tree_idx <= 0 or tree_idx > len(extra_trees):
-            return "", FC_BORDER
+            return "", theme.FC_BORDER
         table = self._tree_badge_table
         if table is None or len(table) != len(extra_trees):
             table = build_tree_badges(extra_trees)
@@ -5022,7 +5111,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         # ── Checklist dialog ────────────────────────────────────────
         win = tk.Toplevel(self)
         win.title(tr("load_all.select_files.title", "Load All Trees - Select Files"))
-        win.configure(bg=BG_DARK)
+        win.configure(bg=theme.BG_DARK)
         win.geometry("740x560")
         win.resizable(True, True)
         grab_when_visible(win)
@@ -5036,44 +5125,48 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 "  Found {count} .txt files in national_focus",
                 count=len(all_files),
             ),
-            bg=BG_DARK,
-            fg=TEXT_DIM,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 9),
         ).pack(anchor="w", padx=12, pady=(10, 0))
         tk.Label(
-            win, text=f"  {init_dir}", bg=BG_DARK, fg=TEXT_DIM, font=("Courier", 8)
+            win,
+            text=f"  {init_dir}",
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
+            font=("Courier", 8),
         ).pack(anchor="w", padx=12, pady=(0, 6))
-        tk.Frame(win, bg=BORDER_G, height=1).pack(fill="x", padx=10)
+        tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x", padx=10)
 
         # Header row
-        hdr = tk.Frame(win, bg="#0d1525")
+        hdr = tk.Frame(win, bg=theme.HEADER_BG)
         hdr.pack(fill="x", padx=10, pady=(4, 0))
         tk.Label(
             hdr,
             text=tr("load_all.column.load", "Load"),
-            bg="#0d1525",
-            fg=TEXT_DIM,
+            bg=theme.HEADER_BG,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8, "bold"),
             width=5,
         ).pack(side="left")
         tk.Label(
             hdr,
             text=tr("load_all.column.filename", "Filename"),
-            bg="#0d1525",
-            fg=TEXT_DIM,
+            bg=theme.HEADER_BG,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8, "bold"),
         ).pack(side="left", padx=(0, 20))
         tk.Label(
             hdr,
             text=tr("load_all.column.type", "Type"),
-            bg="#0d1525",
-            fg=TEXT_DIM,
+            bg=theme.HEADER_BG,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8, "bold"),
         ).pack(side="right", padx=20)
 
         # Scrollable checklist. Rows are pooled and recycled (ui/checklist.py),
         # so ~790 candidate files cost ~2 dozen widget rows, not ~5,500.
-        frm = tk.Frame(win, bg=BG_DARK)
+        frm = tk.Frame(win, bg=theme.BG_DARK)
         frm.pack(fill="both", expand=True, padx=10, pady=4)
 
         rows = []
@@ -5095,16 +5188,16 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         checklist = VirtualChecklist(
             frm,
             type_choices=[
-                (tr("load_all.type.main", "Main"), "main", TEXT_DIM),
-                (tr("load_all.type.shared", "Shared"), "shared", "#f59e0b"),
-                (tr("load_all.type.joint", "Joint"), "joint", "#a855f7"),
+                (tr("load_all.type.main", "Main"), "main", theme.TEXT_DIM),
+                (tr("load_all.type.shared", "Shared"), "shared", theme.AMBER),
+                (tr("load_all.type.joint", "Joint"), "joint", theme.PURPLE_DEEP),
             ],
             loaded_marker=tr("load_all.loaded_marker", " (loaded)"),
         )
         checklist.pack(fill="both", expand=True)
         checklist.set_items(rows)
 
-        ctrl = tk.Frame(win, bg=BG_DARK)
+        ctrl = tk.Frame(win, bg=theme.BG_DARK)
         ctrl.pack(fill="x", padx=10, pady=(2, 0))
         for lbl, mode in [
             (tr("load_all.select_all_extra", "All Shared+Joint"), "all"),
@@ -5116,8 +5209,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 ctrl,
                 text=lbl,
                 command=lambda m=mode: apply_select_mode(rows, m),
-                bg=BG_CARD,
-                fg=TEXT_DIM,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT_DIM,
                 font=("Helvetica", 8),
                 relief="flat",
                 padx=6,
@@ -5126,7 +5219,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             ).pack(side="left", padx=2)
 
         # Load button
-        btn_row = tk.Frame(win, bg=BG_DARK)
+        btn_row = tk.Frame(win, bg=theme.BG_DARK)
         btn_row.pack(fill="x", padx=10, pady=8)
 
         def _do_load():
@@ -5320,8 +5413,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             btn_row,
             text=tr("load_all.load_selected", "Load Selected"),
             command=_do_load,
-            bg="#1e3a6e",
-            fg="#93c5fd",
+            bg=theme.FC_SEL,
+            fg=theme.BLUE_PALE,
             font=("Helvetica", 9, "bold"),
             relief="flat",
             padx=12,
@@ -5332,8 +5425,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             btn_row,
             text=tr("common.cancel", "Cancel"),
             command=win.destroy,
-            bg="#450a0a",
-            fg="#f87171",
+            bg=theme.RED_BG,
+            fg=theme.RED_LIGHT,
             font=("Helvetica", 9),
             relief="flat",
             padx=12,
@@ -6099,8 +6192,19 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             refresh_commands()
 
     def _open_settings(self):
-        """Settings panel — GFX paths, MD detection, extra dirs."""
-        open_settings(self)
+        """Show the Settings page in place of the canvas."""
+        self._editor_chrome.navigate("Settings")
+
+    def _settings_page_open(self):
+        page = self.__dict__.get("_settings_page")
+        return page is not None and page.winfo_exists()
+
+    def _set_theme(self, theme_id):
+        """Switch theme live and remember it; the open tree is untouched."""
+        self.app_config.ui_theme = switch_theme(self, theme_id)
+        self.save_user_config()
+        self._invalidate_tree_badges()
+        self._redraw_now()
 
     def _additional_income_wizard(self):
         """Open the MD Additional Income wizard."""
@@ -6242,7 +6346,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
         win = tk.Toplevel(self)
         win.title(tr("bulk_rename.window_title", "Bulk Rename Prefix"))
-        win.configure(bg=BG_DARK)
+        win.configure(bg=theme.BG_DARK)
         win.geometry("480x380")
         win.resizable(False, False)
         grab_when_visible(win)
@@ -6250,12 +6354,12 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         tk.Label(
             win,
             text=tr("bulk_rename.header", "BULK RENAME PREFIX"),
-            bg=BG_DARK,
-            fg=TEXT,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT,
             font=("Helvetica", 11, "bold"),
             pady=12,
         ).pack(fill="x", padx=16)
-        tk.Frame(win, bg=BORDER_G, height=1).pack(fill="x")
+        tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x")
 
         tk.Label(
             win,
@@ -6265,8 +6369,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 "prerequisite references, and mutex links.",
                 count=len(self.focuses),
             ),
-            bg=BG_DARK,
-            fg=TEXT_DIM,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 9),
             justify="left",
             anchor="w",
@@ -6274,13 +6378,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         ).pack(fill="x", padx=16)
 
         def _row(label, default):
-            f = tk.Frame(win, bg=BG_DARK)
+            f = tk.Frame(win, bg=theme.BG_DARK)
             f.pack(fill="x", padx=16, pady=3)
             tk.Label(
                 f,
                 text=label,
-                bg=BG_DARK,
-                fg=TEXT_DIM,
+                bg=theme.BG_DARK,
+                fg=theme.TEXT_DIM,
                 font=("Helvetica", 9),
                 width=8,
                 anchor="w",
@@ -6289,13 +6393,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             tk.Entry(
                 f,
                 textvariable=v,
-                bg=BG_CARD,
-                fg=TEXT,
-                insertbackground=BLUE,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT,
+                insertbackground=theme.BLUE,
                 font=("Courier", 10),
                 relief="flat",
                 highlightthickness=1,
-                highlightbackground=BORDER_G,
+                highlightbackground=theme.BORDER_G,
             ).pack(side="left", fill="x", expand=True, ipady=4)
             return v
 
@@ -6311,24 +6415,24 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         v_to = _row(tr("bulk_rename.to", "To:"), "")
 
         # Preview
-        tk.Frame(win, bg=BORDER_G, height=1).pack(fill="x", padx=16, pady=6)
+        tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x", padx=16, pady=6)
         tk.Label(
             win,
             text=tr("bulk_rename.preview", "Preview (first 5):"),
-            bg=BG_DARK,
-            fg=TEXT_DIM,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8, "bold"),
             anchor="w",
         ).pack(fill="x", padx=16)
         prev_txt = tk.Text(
             win,
-            bg="#050810",
-            fg="#4ade80",
+            bg=theme.BG_DEEP,
+            fg=theme.GREEN_LIGHT,
             font=("Courier", 9),
             relief="flat",
             height=5,
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
             state="disabled",
         )
         prev_txt.pack(fill="x", padx=16, pady=4)
@@ -6374,14 +6478,14 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 tr("bulk_rename.renamed_body", "Renamed {count} focus IDs.", count=n),
             )
 
-        bf = tk.Frame(win, bg=BG_DARK)
+        bf = tk.Frame(win, bg=theme.BG_DARK)
         bf.pack(fill="x", padx=16, pady=8)
         tk.Button(
             bf,
             text=tr("common.cancel", "Cancel"),
             command=win.destroy,
-            bg=BG_CARD,
-            fg=TEXT,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
             relief="flat",
             padx=12,
             pady=5,
@@ -6394,8 +6498,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 "bulk_rename.apply_all", "Apply to All {count}", count=len(self.focuses)
             ),
             command=_apply,
-            bg="#14532d",
-            fg="#4ade80",
+            bg=theme.GREEN_BG,
+            fg=theme.GREEN_LIGHT,
             relief="flat",
             padx=14,
             pady=5,
@@ -6437,7 +6541,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             if not issues:
                 hdr_lbl.config(
                     text=tr("validation.clean", "  Tree looks clean!"),
-                    fg="#22c55e",
+                    fg=theme.GREEN,
                 )
             else:
                 hdr_lbl.config(
@@ -6446,7 +6550,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                         "  {count} issues found",
                         count=len(issues),
                     ),
-                    fg="#fbbf24" if err else "#f59e0b",
+                    fg=theme.YELLOW if err else theme.AMBER,
                 )
         for iid in tree.get_children():
             tree.delete(iid)
@@ -6493,7 +6597,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             issues = self._validation_issues
         win = tk.Toplevel(self)
         win.title(tr("validation.title", "Tree Validation"))
-        win.configure(bg=BG_DARK)
+        win.configure(bg=theme.BG_DARK)
         win.geometry("820x460")
         win.resizable(True, True)
         self._validation_win = win
@@ -6506,13 +6610,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 pass
 
         win.protocol("WM_DELETE_WINDOW", _on_close)
-        hdr = tk.Frame(win, bg="#080c12")
+        hdr = tk.Frame(win, bg=theme.BG_DEEP)
         hdr.pack(fill="x")
         hdr_lbl = tk.Label(
             hdr,
             text="",
-            bg="#080c12",
-            fg="#fbbf24",
+            bg=theme.BG_DEEP,
+            fg=theme.YELLOW,
             font=("Helvetica", 11, "bold"),
             pady=8,
         )
@@ -6522,23 +6626,23 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             hdr,
             text="✕",
             command=_on_close,
-            bg="#080c12",
-            fg=TEXT_DIM,
+            bg=theme.BG_DEEP,
+            fg=theme.TEXT_DIM,
             relief="flat",
             cursor="hand2",
             padx=10,
         ).pack(side="right")
-        tk.Frame(win, bg=BORDER_G, height=1).pack(fill="x")
+        tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x")
         # filter row
         filt_var = tk.StringVar(value="all")
         win._val_filter_var = filt_var  # type: ignore[attr-defined]
-        filt_row = tk.Frame(win, bg=BG_DARK)
+        filt_row = tk.Frame(win, bg=theme.BG_DARK)
         filt_row.pack(fill="x", padx=8, pady=6)
         tk.Label(
             filt_row,
             text=tr("validation.filter", "Filter:"),
-            bg=BG_DARK,
-            fg=TEXT_DIM,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 9),
         ).pack(side="left")
         for val, label in (
@@ -6551,10 +6655,10 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 text=label,
                 variable=filt_var,
                 value=val,
-                bg=BG_DARK,
-                fg=TEXT,
-                selectcolor="#1e293b",
-                activebackground=BG_DARK,
+                bg=theme.BG_DARK,
+                fg=theme.TEXT,
+                selectcolor=theme.BG_CARD,
+                activebackground=theme.BG_DARK,
                 command=lambda: self._refresh_validation_dialog(win),
             ).pack(side="left", padx=6)
 
@@ -6578,8 +6682,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             filt_row,
             text=tr("validation.copy", "Copy"),
             command=_copy_filtered,
-            bg=BG_CARD,
-            fg=TEXT,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
             relief="flat",
             padx=10,
             pady=2,
@@ -6590,15 +6694,15 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             filt_row,
             text=tr("validation.revalidate", "Re-validate"),
             command=self._run_validation,
-            bg=BG_CARD,
-            fg=TEXT,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
             relief="flat",
             padx=10,
             pady=2,
             cursor="hand2",
             font=("Helvetica", 9),
         ).pack(side="right")
-        frm = tk.Frame(win, bg=BG_DARK)
+        frm = tk.Frame(win, bg=theme.BG_DARK)
         frm.pack(fill="both", expand=True, padx=8, pady=(0, 8))
         # Treeview with scrollbar
         sb = tk.Scrollbar(frm)
@@ -6629,8 +6733,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 "Click a row to select the focus on the canvas. "
                 "Double-click to center.",
             ),
-            bg=BG_DARK,
-            fg=TEXT_DIM,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8),
             anchor="w",
         )
@@ -6792,5 +6896,7 @@ if __name__ == "__main__":
         app.mainloop()
         log.info("_launch: mainloop exited")
 
+    # The splash comes up before App, so give it the saved theme here.
+    theme.apply_theme(AppConfig.load().ui_theme)
     log.info("Entry point: calling show_splash...")
     show_splash(_launch, apply_dpi_scaling=_apply_tk_dpi_scaling)

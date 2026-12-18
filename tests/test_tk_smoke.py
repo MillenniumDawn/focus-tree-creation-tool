@@ -29,7 +29,7 @@ from hoi4cm.editor.project_codec import read_project
 from hoi4cm.editor.workspace_autosave import sibling_autosave_path
 from hoi4cm.mod.index import ModIndex, ScanSettings
 from hoi4cm.models import Focus
-from hoi4cm.ui import settings_dialog
+from hoi4cm.ui import settings_dialog, theme, theming
 from hoi4cm.ui.canvas import CanvasMixin
 from hoi4cm.ui.canvas_scheduler import RedrawChannel
 from hoi4cm.ui.gfx_browser import (
@@ -39,7 +39,7 @@ from hoi4cm.ui.gfx_browser import (
     open_universal_gfx_browser,
 )
 from hoi4cm.ui.lifecycle import TkOwner
-from hoi4cm.ui.theme import BORDER_G, RED, TEXT_DIM, XGRID, YGRID
+from hoi4cm.ui.theme import XGRID, YGRID
 from hoi4cm.ui.thumbnail_grid import ThumbnailItem, VirtualThumbnailGrid
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards import decision as decision_wizard
@@ -126,24 +126,22 @@ def test_app_builds_its_chrome(app):
 def test_validation_preserves_sidebar_theme_and_style(app, opened):
     from tkinter import ttk
 
-    from hoi4cm.ui.project_sidebar import NAVY
-
     style = ttk.Style(app)
-    theme = style.theme_use()
+    ttk_theme = style.theme_use()
     properties = ("background", "fieldbackground", "foreground", "rowheight")
     before = {name: style.lookup("Project.Treeview", name) for name in properties}
     scrollbar = style.lookup("Project.Vertical.TScrollbar", "troughcolor")
-    assert before["background"] == NAVY
+    assert before["background"] == theme.SIDEBAR_BG
     app._validate_tree()
     _assert_built(opened())
     app._refresh_validation_dialog(app._validation_win)
     app.update()
-    assert style.theme_use() == theme
+    assert style.theme_use() == ttk_theme
     assert {
         name: style.lookup("Project.Treeview", name) for name in properties
     } == before
     assert style.lookup("Project.Vertical.TScrollbar", "troughcolor") == scrollbar
-    assert style.lookup("Val.Treeview", "background") == "#050810"
+    assert style.lookup("Val.Treeview", "background") == theme.BG_DEEP
 
 
 def test_project_explorer_search_expansion_selection_and_keyboard(app, monkeypatch):
@@ -583,7 +581,7 @@ def test_keyboard_action_list_has_all_labels_and_escape_is_noop(app):
 
 
 def test_spotlight_reflow_keyboard_and_dismissal_preserve_document(app):
-    from hoi4cm.ui.focus_spotlight import TRANSPARENT
+    TRANSPARENT = theme.TRANSPARENT_KEY
 
     app._new_focus_at(60, 44)
     focus = app.selected
@@ -883,31 +881,228 @@ def test_destroy_before_mapping_cancels_deferred_grab(app):
     assert app.tk.eval("llength $::dialog_map_bgerrors") == "0"
 
 
-def test_settings_builder_survives_dialog_destroy_during_idle(app, monkeypatch):
-    original_toplevel = tk.Toplevel
-    created = []
+def test_settings_page_covers_the_canvas_until_navigation_leaves_it(app, opened):
+    gear = app._project_sidebar.settings_button
+    gear.invoke()
+    app.update()
+    page = app._settings_page
 
-    def destroy_after_idle(parent):
-        dialog = original_toplevel(parent)
-        dialog.after_idle(dialog.destroy)
-        dialog.after(300, lambda: dialog.destroy() if dialog.winfo_exists() else None)
-        created.append(dialog)
-        return dialog
+    assert page.winfo_ismapped()
+    assert page.winfo_toplevel() is app
+    assert opened() == []  # a page in the main window, not a pop-up
+    assert app._editor_chrome.active_content == "Settings"
+    assert gear.cget("background") == theme.SIDEBAR_ACTIVE
+    assert page.winfo_children()
 
-    monkeypatch.setattr(settings_dialog.tk, "Toplevel", destroy_after_idle)
-
-    settings_dialog.open_settings(app)
+    app._editor_chrome.navigate("Focus Trees")
     app.update()
 
-    assert len(created) == 1
-    assert not created[0].winfo_exists()
+    assert not page.winfo_exists()
+    assert app._settings_page is None
+    assert app._editor_chrome.active_content == "Focus Trees"
+    assert gear.cget("background") == theme.SIDEBAR_BG
+
+
+def test_settings_page_closes_when_a_wizard_opens(app, opened):
+    app._open_settings()
+    app.update()
+    page = app._settings_page
+
+    app._editor_chrome.navigate("Events", app._event_wizard)
+    _assert_built(opened())
+
+    assert not page.winfo_exists()
+    assert app._editor_chrome.active_content == "Events"
+
+
+def test_tree_keys_do_nothing_while_the_settings_page_is_open(app):
+    app._new_focus_at(64, 40)
+    focus = app.selected
+    position = (focus.x, focus.y)
+    app._open_settings()
+    app.update()
+    button = next(
+        w for w in theming.walk(app._settings_page) if isinstance(w, tk.Button)
+    )
+    button.focus_force()
+    app.update()
+
+    button.event_generate("<Left>")
+    app.update()
+
+    assert (focus.x, focus.y) == position
+    app._editor_chrome.navigate("Focus Trees")
+
+
+def _leaves(value):
+    if isinstance(value, (list, tuple)):
+        for part in value:
+            yield from _leaves(part)
+    else:
+        yield str(value).lower()
+
+
+def _stale_options(where, options, others, stale):
+    for option, value in (options or {}).items():
+        if isinstance(value, tuple) and len(value) == 5 and value[0] == option:
+            value = value[4]  # a configure() row: name, db name, class, default, value
+        stale.extend((where, option, leaf) for leaf in _leaves(value) if leaf in others)
+
+
+def _stale_colors(app, theme_id):
+    """Anything still showing a color from another theme.
+
+    Reads every option Tk reports, not the recolor pass's own option lists, so
+    an option that pass skips shows up here.
+    """
+    from tkinter import ttk
+
+    current = set(theme.THEMES[theme_id].colors.values())
+    others = {
+        value for other in theme.THEMES.values() for value in other.colors.values()
+    } - current
+    stale = []
+    style = ttk.Style(app)
+    styles = {"."}
+    for widget in theming.walk(app):
+        if str(widget).rsplit(".", 1)[-1].startswith("swatch"):
+            continue  # the Settings page previews every theme on purpose
+        name = str(widget)
+        _stale_options(name, widget.configure(), others, stale)
+        if isinstance(widget, tk.Canvas):
+            for item in widget.find_all():
+                _stale_options(
+                    f"{name} item {item}", widget.itemconfigure(item), others, stale
+                )
+        elif isinstance(widget, tk.Text):
+            for tag in widget.tag_names():
+                _stale_options(
+                    f"{name} tag {tag}", widget.tag_configure(tag), others, stale
+                )
+        elif isinstance(widget, tk.Menu):
+            last = widget.index("end")
+            for index in range(0 if last is None else last + 1):
+                _stale_options(
+                    f"{name} entry {index}",
+                    widget.entryconfigure(index),
+                    others,
+                    stale,
+                )
+        if isinstance(widget, ttk.Treeview):
+            for tag in widget.tk.splitlist(widget.tk.call(widget, "tag", "names")):
+                _stale_options(
+                    f"{name} tag {tag}", widget.tag_configure(tag), others, stale
+                )
+        if isinstance(widget, ttk.Widget):
+            used = str(widget.cget("style")) or widget.winfo_class()
+            styles.update({used, f"{used}.Heading"})
+    for name in styles:
+        _stale_options(f"style {name}", style.configure(name), others, stale)
+        _stale_options(f"style map {name}", style.map(name), others, stale)
+    return stale
+
+
+def test_theme_switch_keeps_the_tree_and_recolors_every_widget(app, opened):
+    from tkinter import ttk
+
+    from hoi4cm.core.app_config import AppConfig
+    from hoi4cm.ui.editor_chrome import pending_editor_changes
+
+    # The check below must see a widget and a ttk style the recolor pass missed.
+    nord = theme.THEMES["nord"].colors["BG_PANEL"]
+    ttk.Style(app).map("Probe.Treeview", background=[("selected", nord)])
+    frame = tk.Frame(app, bg=nord)
+    tree = ttk.Treeview(app, style="Probe.Treeview")
+    stale = _stale_colors(app, theme.current_theme_id())
+    assert {where for where, *_ in stale} == {str(frame), "style map Probe.Treeview"}
+    frame.destroy()
+    tree.destroy()
+    # Open wizards are recolored in place too.
+    app._decision_wizard()
+    app._event_wizard()
+    assert len(opened()) == 2
+    app._new_focus_at(72, 46)
+    focus = app.selected
+    app._fv_loc_name.set("Unsaved draft name")
+    app.zoom = 1.6
+    app.offset[:] = [14.0, -9.0]
+    app._redraw_now()
+    app.update()
+    before = (
+        focus.to_dict(),
+        app.selected.id,
+        app.zoom,
+        tuple(app.offset),
+        app._fv_loc_name.get(),
+        len(app._undo_stack),
+    )
+    assert pending_editor_changes(app)
+
+    try:
+        for theme_id in ("cursor_dark", "monokai", "nord"):
+            app._set_theme(theme_id)
+            app.update()
+
+            assert theme.current_theme_id() == theme_id
+            assert (
+                focus.to_dict(),
+                app.selected.id,
+                app.zoom,
+                tuple(app.offset),
+                app._fv_loc_name.get(),
+                len(app._undo_stack),
+            ) == before
+            assert pending_editor_changes(app)
+            assert app.cv.cget("background") == theme.CANVAS_BG
+            style = ttk.Style(app)
+            assert style.lookup("Project.Treeview", "background") == theme.SIDEBAR_BG
+            assert _stale_colors(app, theme_id) == []
+            # A restart reads the saved choice back.
+            assert AppConfig.load().ui_theme == theme_id
+
+        app._open_settings()
+        app.update()
+        page = app._settings_page
+        widgets = list(theming.walk(page))
+        radio = next(
+            w
+            for w in widgets
+            if isinstance(w, tk.Radiobutton) and w.cget("value") == "dark_professional"
+        )
+        # The new-profile name is only stored on "+ Add Profile".
+        draft = next(
+            w for w in widgets if isinstance(w, tk.Entry) and w.get() == "My Mod"
+        )
+        draft.delete(0, "end")
+        draft.insert(0, "Unsaved profile")
+        radio.invoke()
+        app.update()
+
+        assert theme.current_theme_id() == "dark_professional"
+        assert AppConfig.load().ui_theme == "dark_professional"
+        assert app._settings_page is page and draft.winfo_exists()
+        assert draft.get() == "Unsaved profile"
+        swatch_colors = {
+            w.cget("background")
+            for w in widgets
+            if str(w).rsplit(".", 1)[-1].startswith("swatch")
+        }
+        assert swatch_colors == {
+            preset.colors[role]
+            for preset in theme.THEMES.values()
+            for role in settings_dialog.SWATCH_ROLES
+        }
+        assert _stale_colors(app, "dark_professional") == []
+    finally:
+        app._set_theme(theme.DEFAULT_THEME)
+        app._focus_editor.discard_draft()
+        app._editor_chrome.navigate("Focus Trees")
 
 
 @pytest.mark.parametrize(
     "command",
     [
         "_new_tree_dialog",
-        "_open_settings",
         "_show_error_log",
         "_validate_tree",
         "_national_spirit_wizard",
@@ -1779,14 +1974,14 @@ def test_pending_raw_key_entry_is_flagged_until_it_resolves(app):
     app.setvar(name, "taken")
 
     assert app.getvar(name) == "taken"  # pending text kept
-    assert key_entry.cget("fg") == str(RED)
-    assert key_entry.cget("highlightbackground") == str(RED)
+    assert key_entry.cget("fg") == theme.RED
+    assert key_entry.cget("highlightbackground") == theme.RED
     assert _effect_fields(focus) == {"old": "1", "taken": "2"}
 
     app.setvar(name, "freename")
 
-    assert key_entry.cget("fg") == str(TEXT_DIM)
-    assert key_entry.cget("highlightbackground") == str(BORDER_G)
+    assert key_entry.cget("fg") == theme.TEXT_DIM
+    assert key_entry.cget("highlightbackground") == theme.BORDER_G
     assert list(_effect_fields(focus)) == ["freename", "taken"]
 
 

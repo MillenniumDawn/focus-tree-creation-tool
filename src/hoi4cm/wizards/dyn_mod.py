@@ -23,16 +23,9 @@ from hoi4cm.core import (
 from hoi4cm.mod import glob_script_paths, lookup_localisation
 from hoi4cm.script.syntax import parse_script, serialize_block
 from hoi4cm.ui import (
-    BG_CARD,
-    BG_DARK,
-    BG_PANEL,
-    BLUE,
-    BORDER_G,
-    ORANGE,
-    TEXT,
-    TEXT_DIM,
     open_folder_gfx_browser,
     report_error,
+    theme,
 )
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards._generators import (
@@ -97,7 +90,7 @@ def open_dyn_mod_wizard(app):
     """Wizard to create a HOI4 dynamic modifier .txt file."""
     win = tk.Toplevel(app)
     win.title(tr("wizard.dynamic_modifier.title", "Dynamic Modifier Generator"))
-    win.configure(bg=BG_DARK)
+    win.configure(bg=theme.BG_DARK)
     win.geometry("640x720")
     win.resizable(True, True)
     grab_when_visible(win)
@@ -114,18 +107,18 @@ def open_dyn_mod_wizard(app):
     tk.Label(
         win,
         text=tr("wizard.dynamic_modifier.header", "DYNAMIC MODIFIER GENERATOR"),
-        bg=BG_DARK,
-        fg=TEXT,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT,
         font=("Helvetica", 11, "bold"),
         pady=10,
     ).pack(fill="x", padx=14)
-    tk.Frame(win, bg=BORDER_G, height=1).pack(fill="x")
+    tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x")
 
     # Draggable split
     dm_paned = tk.PanedWindow(
         win,
         orient="horizontal",
-        bg=BORDER_G,
+        bg=theme.BORDER_G,
         sashwidth=5,
         sashrelief="flat",
         handlesize=0,
@@ -133,11 +126,11 @@ def open_dyn_mod_wizard(app):
     dm_paned.pack(fill="both", expand=True)
 
     # LEFT — scrollable form
-    dm_left = tk.Frame(dm_paned, bg=BG_PANEL)
+    dm_left = tk.Frame(dm_paned, bg=theme.BG_PANEL)
     dm_paned.add(dm_left, minsize=280, width=400, stretch="always")
-    sc = tk.Canvas(dm_left, bg=BG_PANEL, highlightthickness=0)
+    sc = tk.Canvas(dm_left, bg=theme.BG_PANEL, highlightthickness=0)
     sb = tk.Scrollbar(dm_left, orient="vertical", command=sc.yview)
-    frm = tk.Frame(sc, bg=BG_PANEL)
+    frm = tk.Frame(sc, bg=theme.BG_PANEL)
     sc.create_window((0, 0), window=frm, anchor="nw")
     sc.configure(yscrollcommand=sb.set)
     frm.bind("<Configure>", lambda e: sc.configure(scrollregion=sc.bbox("all")))
@@ -148,14 +141,14 @@ def open_dyn_mod_wizard(app):
     sc.pack(fill="both", expand=True, padx=0)
 
     # RIGHT — preview panel
-    dm_right = tk.Frame(dm_paned, bg=BG_DARK)
+    dm_right = tk.Frame(dm_paned, bg=theme.BG_DARK)
     dm_paned.add(dm_right, minsize=200, width=300, stretch="always")
 
-    def lbl(text, fg=TEXT_DIM, bold=False):
+    def lbl(text, fg=theme.TEXT_DIM, bold=False):
         tk.Label(
             frm,
             text=text,
-            bg=BG_PANEL,
+            bg=theme.BG_PANEL,
             fg=fg,
             font=("Helvetica", 9, "bold" if bold else "normal"),
             anchor="w",
@@ -165,19 +158,19 @@ def open_dyn_mod_wizard(app):
         e = tk.Entry(
             frm,
             textvariable=var,
-            bg=BG_CARD,
-            fg=TEXT,
-            insertbackground=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            insertbackground=theme.BLUE,
             font=("Helvetica", 10),
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
         )
         e.pack(fill="x", padx=12, pady=2, ipady=4)
         return e
 
     def sep():
-        tk.Frame(frm, bg=BORDER_G, height=1).pack(fill="x", padx=8, pady=6)
+        tk.Frame(frm, bg=theme.BORDER_G, height=1).pack(fill="x", padx=8, pady=6)
 
     # ── Core fields ──────────────────────────────────────────
     lbl(
@@ -194,16 +187,18 @@ def open_dyn_mod_wizard(app):
     v_scope = tk.StringVar(value="country")
     om_scope = tk.OptionMenu(frm, v_scope, *DYN_MOD_SCOPES)
     om_scope.config(
-        bg=BG_CARD,
-        fg=TEXT,
-        activebackground=BORDER_G,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        activebackground=theme.BORDER_G,
         font=("Helvetica", 10),
         relief="flat",
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
         anchor="w",
     )
-    om_scope["menu"].config(bg=BG_CARD, fg=TEXT, activebackground=BORDER_G)
+    om_scope["menu"].config(
+        bg=theme.BG_CARD, fg=theme.TEXT, activebackground=theme.BORDER_G
+    )
     om_scope.pack(fill="x", padx=12, pady=2)
 
     lbl(
@@ -213,18 +208,18 @@ def open_dyn_mod_wizard(app):
         )
     )
     v_icon = tk.StringVar(value="")
-    _icon_row = tk.Frame(frm, bg=BG_PANEL)
+    _icon_row = tk.Frame(frm, bg=theme.BG_PANEL)
     _icon_row.pack(fill="x", padx=12, pady=2)
     tk.Entry(
         _icon_row,
         textvariable=v_icon,
-        bg=BG_CARD,
-        fg=TEXT,
-        insertbackground=BLUE,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        insertbackground=theme.BLUE,
         font=("Helvetica", 10),
         relief="flat",
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
     ).pack(side="left", fill="x", expand=True, ipady=4)
 
     def _open_dynmod_gfx_browser():
@@ -278,8 +273,8 @@ def open_dyn_mod_wizard(app):
         _icon_row,
         text=tr("gfx.browse_gfx", "Browse GFX >"),
         command=_open_dynmod_gfx_browser,
-        bg=BG_CARD,
-        fg=TEXT_DIM,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT_DIM,
         relief="flat",
         font=("Helvetica", 9),
         cursor="hand2",
@@ -295,13 +290,13 @@ def open_dyn_mod_wizard(app):
     )
     v_enable = tk.Text(
         frm,
-        bg=BG_CARD,
-        fg=TEXT,
-        insertbackground=BLUE,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        insertbackground=theme.BLUE,
         font=("Courier", 10),
         relief="flat",
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
         height=3,
         wrap="none",
     )
@@ -310,15 +305,15 @@ def open_dyn_mod_wizard(app):
         frm,
         text=tr("trigger_picker.button", "+ Insert trigger"),
         command=lambda: open_trigger_picker(win, v_enable, on_insert=_preview),
-        bg=BG_CARD,
-        fg=BLUE,
+        bg=theme.BG_CARD,
+        fg=theme.BLUE,
         relief="flat",
         font=("Helvetica", 8),
         cursor="hand2",
         padx=6,
         pady=1,
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
     ).pack(anchor="e", padx=12, pady=(0, 2))
 
     sep()
@@ -337,13 +332,13 @@ def open_dyn_mod_wizard(app):
     )
     v_mods = tk.Text(
         frm,
-        bg=BG_CARD,
-        fg=TEXT,
-        insertbackground=BLUE,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        insertbackground=theme.BLUE,
         font=("Courier", 10),
         relief="flat",
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
         height=8,
         wrap="none",
     )
@@ -371,13 +366,13 @@ def open_dyn_mod_wizard(app):
     )
     v_const = tk.Text(
         frm,
-        bg=BG_CARD,
-        fg=TEXT,
-        insertbackground=BLUE,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        insertbackground=theme.BLUE,
         font=("Courier", 10),
         relief="flat",
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
         height=4,
         wrap="none",
     )
@@ -405,13 +400,13 @@ def open_dyn_mod_wizard(app):
 
     sep()
     # ── Right pane: preview header + text ────────────────
-    dm_prev_hdr = tk.Frame(dm_right, bg=BG_DARK)
+    dm_prev_hdr = tk.Frame(dm_right, bg=theme.BG_DARK)
     dm_prev_hdr.pack(fill="x", pady=(8, 2))
     tk.Label(
         dm_prev_hdr,
         text=tr("common.output_preview", "  OUTPUT PREVIEW"),
-        bg=BG_DARK,
-        fg=TEXT_DIM,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 9, "bold"),
         anchor="w",
     ).pack(side="left")
@@ -421,38 +416,38 @@ def open_dyn_mod_wizard(app):
     _dm_edit_btn = tk.Button(
         dm_prev_hdr,
         text=tr("common.edit", "Edit"),
-        bg=BG_CARD,
-        fg=TEXT_DIM,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT_DIM,
         relief="flat",
         font=("Helvetica", 8, "bold"),
         padx=8,
         pady=1,
         cursor="hand2",
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
     )
     _dm_edit_btn.pack(side="right", padx=4)
 
     _dm_save_raw_btn = tk.Button(
         dm_prev_hdr,
         text=tr("common.save_raw", "Save Raw"),
-        bg=BG_CARD,
-        fg=TEXT_DIM,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT_DIM,
         relief="flat",
         font=("Helvetica", 8, "bold"),
         padx=8,
         pady=1,
         cursor="hand2",
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
     )
     _dm_save_raw_btn.pack(side="right", padx=2)
 
     _dm_lock_lbl = tk.Label(
         dm_prev_hdr,
         text=tr("common.live", "live"),
-        bg=BG_DARK,
-        fg=TEXT_DIM,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 7, "italic"),
     )
     _dm_lock_lbl.pack(side="right")
@@ -460,12 +455,12 @@ def open_dyn_mod_wizard(app):
     dm_prev_sb.pack(side="right", fill="y", padx=(0, 4))
     preview = tk.Text(
         dm_right,
-        bg="#0d1117",
-        fg="#a8d8a8",
+        bg=theme.BG_DARK,
+        fg=theme.GREEN_PALE,
         font=("Courier", 9),
         relief="flat",
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
         wrap="none",
         state="disabled",
         yscrollcommand=dm_prev_sb.set,
@@ -481,22 +476,36 @@ def open_dyn_mod_wizard(app):
     def _dm_toggle_edit():
         _dm_edit_mode[0] = not _dm_edit_mode[0]
         if _dm_edit_mode[0]:
-            preview.config(state="normal", bg="#0d1a0d", highlightbackground="#4ade80")
-            _dm_edit_btn.config(
-                text=tr("common.cancel_edit", "Cancel Edit"), fg=TEXT_DIM, bg=BG_CARD
+            preview.config(
+                state="normal",
+                bg=theme.GREEN_BG_DIM,
+                highlightbackground=theme.GREEN_LIGHT,
             )
-            _dm_lock_lbl.config(text=tr("common.editing", "editing..."), fg="#fbbf24")
+            _dm_edit_btn.config(
+                text=tr("common.cancel_edit", "Cancel Edit"),
+                fg=theme.TEXT_DIM,
+                bg=theme.BG_CARD,
+            )
+            _dm_lock_lbl.config(
+                text=tr("common.editing", "editing..."), fg=theme.YELLOW
+            )
         else:
-            preview.config(state="normal", bg="#0d1117", highlightbackground=BORDER_G)
+            preview.config(
+                state="normal", bg=theme.BG_DARK, highlightbackground=theme.BORDER_G
+            )
             _dm_show_preview()
             preview.config(state="disabled")
             _dm_raw_override[0] = None
-            _dm_edit_btn.config(text=tr("common.edit", "Edit"), fg=TEXT_DIM, bg=BG_CARD)
-            _dm_save_raw_btn.config(
-                text=tr("common.save_raw", "Save Raw"), fg=TEXT_DIM, bg=BG_CARD
+            _dm_edit_btn.config(
+                text=tr("common.edit", "Edit"), fg=theme.TEXT_DIM, bg=theme.BG_CARD
             )
-            preview.config(bg="#0d1117", highlightbackground=BORDER_G)
-            _dm_lock_lbl.config(text=tr("common.live", "live"), fg=TEXT_DIM)
+            _dm_save_raw_btn.config(
+                text=tr("common.save_raw", "Save Raw"),
+                fg=theme.TEXT_DIM,
+                bg=theme.BG_CARD,
+            )
+            preview.config(bg=theme.BG_DARK, highlightbackground=theme.BORDER_G)
+            _dm_lock_lbl.config(text=tr("common.live", "live"), fg=theme.TEXT_DIM)
 
     def _dm_save_raw():
         """Save raw preview: sync safe scalar fields back, store override,
@@ -505,8 +514,12 @@ def open_dyn_mod_wizard(app):
         txt = preview.get("1.0", "end").strip()
         _dm_raw_override[0] = txt
         _dm_edit_mode[0] = False
-        preview.config(state="disabled", bg="#0d1117", highlightbackground=ORANGE)
-        _dm_edit_btn.config(text=tr("common.edit", "Edit"), fg=TEXT_DIM, bg=BG_CARD)
+        preview.config(
+            state="disabled", bg=theme.BG_DARK, highlightbackground=theme.ORANGE
+        )
+        _dm_edit_btn.config(
+            text=tr("common.edit", "Edit"), fg=theme.TEXT_DIM, bg=theme.BG_CARD
+        )
 
         changes = []
         warnings = []
@@ -670,7 +683,8 @@ def open_dyn_mod_wizard(app):
                             )
 
         _dm_lock_lbl.config(
-            text=tr("common.raw_override_active", "raw override active"), fg=ORANGE
+            text=tr("common.raw_override_active", "raw override active"),
+            fg=theme.ORANGE,
         )
 
         parts = []
@@ -959,15 +973,15 @@ def open_dyn_mod_wizard(app):
 
         dlg = tk.Toplevel(win)
         dlg.title(tr("dynamic_modifier.browse.title", "Browse Mod Dynamic Modifiers"))
-        dlg.configure(bg=BG_DARK)
+        dlg.configure(bg=theme.BG_DARK)
         dlg.geometry("560x440")
         dlg.resizable(True, True)
         grab_when_visible(dlg)
         tk.Label(
             dlg,
             text=tr("dynamic_modifier.browser.header", "BROWSE DYNAMIC MODIFIERS"),
-            bg=BG_DARK,
-            fg=TEXT,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT,
             font=("Helvetica", 11, "bold"),
             pady=8,
         ).pack(fill="x", padx=12)
@@ -977,13 +991,13 @@ def open_dyn_mod_wizard(app):
                 "dynamic_modifier.browser.description",
                 "Select a modifier to load it into the editor.",
             ),
-            bg=BG_DARK,
-            fg=TEXT_DIM,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 9),
         ).pack(fill="x", padx=12)
-        tk.Frame(dlg, bg=BORDER_G, height=1).pack(fill="x", pady=(4, 0))
+        tk.Frame(dlg, bg=theme.BORDER_G, height=1).pack(fill="x", pady=(4, 0))
 
-        frm = tk.Frame(dlg, bg=BG_DARK)
+        frm = tk.Frame(dlg, bg=theme.BG_DARK)
         frm.pack(fill="both", expand=True, padx=10, pady=6)
         lb = make_scrolled_listbox(frm)
         for mid, fp in mods:
@@ -1088,21 +1102,21 @@ def open_dyn_mod_wizard(app):
             dlg, tr("common.load_selected", "Load Selected"), _load_selected
         )
 
-    bf = tk.Frame(win, bg=BG_DARK)
+    bf = tk.Frame(win, bg=theme.BG_DARK)
     bf.pack(fill="x", padx=12, pady=8)
     tk.Button(
         bf,
         text=tr("common.refresh", "Refresh"),
         command=_preview,
-        bg=BG_CARD,
-        fg=TEXT,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
         font=("Helvetica", 9, "bold"),
         relief="flat",
         padx=12,
         pady=5,
         cursor="hand2",
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
     ).pack(side="left", padx=2)
 
     def _dm_copy():
@@ -1114,37 +1128,37 @@ def open_dyn_mod_wizard(app):
         bf,
         text=tr("common.copy", "Copy"),
         command=_dm_copy,
-        bg=BG_CARD,
-        fg=TEXT,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
         font=("Helvetica", 9, "bold"),
         relief="flat",
         padx=12,
         pady=5,
         cursor="hand2",
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
     ).pack(side="left", padx=2)
     if app.index.loaded:
         tk.Button(
             bf,
             text=tr("common.browse_mod", "Browse Mod"),
             command=_browse_mod_dynmods,
-            bg=BG_CARD,
-            fg=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.BLUE,
             font=("Helvetica", 9, "bold"),
             relief="flat",
             padx=12,
             pady=5,
             cursor="hand2",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
         ).pack(side="left", padx=2)
     tk.Button(
         bf,
         text=tr("common.generate_all_files", "Generate All Files ->"),
         command=_save_file,
-        bg="#14532d",
-        fg="#0a0a0a",
+        bg=theme.GREEN_BG,
+        fg=theme.ON_ACCENT,
         font=("Helvetica", 10, "bold"),
         relief="flat",
         padx=14,

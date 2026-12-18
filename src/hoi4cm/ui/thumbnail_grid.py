@@ -8,9 +8,9 @@ from math import ceil, floor
 
 from hoi4cm.core.image import PIL_OK
 from hoi4cm.mod.graphics_catalog import AssetRef, FileStamp
+from hoi4cm.ui import theme
 from hoi4cm.ui.image_broker import ImageBroker, ImageTransform
 from hoi4cm.ui.tasks import get_executor
-from hoi4cm.ui.theme import BG_CARD, BG_PANEL, BLUE, BORDER_G, SEL_BG, TEXT_DIM
 
 
 @dataclass(frozen=True)
@@ -85,8 +85,9 @@ class VirtualThumbnailGrid(tk.Frame):
         label_text: Callable[[ThumbnailItem], str] | None = None,
         on_select: Callable[[ThumbnailItem], None] | None = None,
         on_activate: Callable[[ThumbnailItem], None] | None = None,
-        background: str = BG_PANEL,
+        background: str | None = None,
     ) -> None:
+        background = background or theme.BG_PANEL
         super().__init__(master, bg=background)
         self.columns = columns
         self.tile_width = tile_width
@@ -207,8 +208,8 @@ class VirtualThumbnailGrid(tk.Frame):
             y,
             x + self.tile_width,
             y + self.tile_height,
-            fill=SEL_BG if selected else BG_CARD,
-            outline=BLUE if selected else BORDER_G,
+            fill=theme.SEL_BG if selected else theme.BG_CARD,
+            outline=theme.BLUE if selected else theme.BORDER_G,
             width=2,
             tags=("thumbnail", f"thumbnail-{index}"),
         )
@@ -216,7 +217,7 @@ class VirtualThumbnailGrid(tk.Frame):
             x + self.tile_width // 2,
             y + self.image_y,
             text="..." if PIL_OK else "?",
-            fill=TEXT_DIM,
+            fill=theme.TEXT_DIM,
             font=("Helvetica", 14 if PIL_OK else 20),
             tags=("thumbnail", f"thumbnail-{index}"),
         )
@@ -224,7 +225,7 @@ class VirtualThumbnailGrid(tk.Frame):
             x + self.tile_width // 2,
             y + self.tile_height - 14,
             text=self._label_text(item),
-            fill=TEXT_DIM,
+            fill=theme.TEXT_DIM,
             font=("Helvetica", 7),
             width=self.tile_width - 8,
             tags=("thumbnail", f"thumbnail-{index}"),
@@ -302,8 +303,8 @@ class VirtualThumbnailGrid(tk.Frame):
         selected = index == self._selected_index
         self.canvas.itemconfigure(
             rectangle,
-            fill=SEL_BG if selected else BG_CARD,
-            outline=BLUE if selected else BORDER_G,
+            fill=theme.SEL_BG if selected else theme.BG_CARD,
+            outline=theme.BLUE if selected else theme.BORDER_G,
         )
 
     def _owner(self, index: int) -> tuple[int, int, int]:

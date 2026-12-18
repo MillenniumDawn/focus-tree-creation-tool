@@ -3,6 +3,7 @@
 import tkinter as tk
 
 from hoi4cm.core.logger import get_logger
+from hoi4cm.ui import theme
 
 log = get_logger("splash")
 
@@ -22,7 +23,7 @@ def show_splash(callback, apply_dpi_scaling=None):
     log.info("Splash: Tk root created")
     root.overrideredirect(True)  # borderless
     root.attributes("-topmost", True)
-    root.configure(bg="#000000")
+    root.configure(bg=theme.SHADOW)
 
     SW = root.winfo_screenwidth()
     SH = root.winfo_screenheight()
@@ -30,7 +31,7 @@ def show_splash(callback, apply_dpi_scaling=None):
     root.geometry(f"{W}x{H}+{(SW - W) // 2}+{(SH - H) // 2}")
 
     # Layered canvas
-    cv = tk.Canvas(root, width=W, height=H, bg="#000000", highlightthickness=0)
+    cv = tk.Canvas(root, width=W, height=H, bg=theme.SHADOW, highlightthickness=0)
     cv.pack(fill="both", expand=True)
 
     # ── Background gradient blocks ──────────────────────────────────
@@ -43,12 +44,12 @@ def show_splash(callback, apply_dpi_scaling=None):
 
     # Subtle grid lines
     for x in range(0, W, 55):
-        cv.create_line(x, 0, x, H, fill="#0d1520", width=1)
+        cv.create_line(x, 0, x, H, fill=theme.BG_DARK, width=1)
     for y in range(0, H, 55):
-        cv.create_line(0, y, W, y, fill="#0d1520", width=1)
+        cv.create_line(0, y, W, y, fill=theme.BG_DARK, width=1)
 
     # Corner accent lines
-    acc = "#1e3a6e"
+    acc = theme.FC_SEL
     cv.create_line(0, 0, 120, 0, fill=acc, width=2)
     cv.create_line(0, 0, 0, 80, fill=acc, width=2)
     cv.create_line(W, 0, W - 120, 0, fill=acc, width=2)
@@ -59,7 +60,7 @@ def show_splash(callback, apply_dpi_scaling=None):
     cv.create_line(W, H, W, H - 80, fill=acc, width=2)
 
     # Blue top accent bar
-    cv.create_rectangle(0, 0, W, 3, fill="#3b82f6", outline="")
+    cv.create_rectangle(0, 0, W, 3, fill=theme.BLUE, outline="")
 
     # ── Static elements ─────────────────────────────────────────────
     # Melon decoration
@@ -67,7 +68,7 @@ def show_splash(callback, apply_dpi_scaling=None):
         W // 2,
         115,
         text="🍉",
-        fill="#ffffff",
+        fill=theme.GOLD_LT,
         font=("Segoe UI Emoji", 60),
         anchor="center",
     )
@@ -77,7 +78,7 @@ def show_splash(callback, apply_dpi_scaling=None):
         W // 2,
         165,
         text="CONTENT MAKER FOR",
-        fill="#1e3a6e",
+        fill=theme.FC_SEL,
         font=("Courier", 11, "bold"),
         anchor="center",
     )
@@ -87,7 +88,7 @@ def show_splash(callback, apply_dpi_scaling=None):
         W // 2,
         230,
         text="Hearts of Iron 4",
-        fill="#000000",
+        fill=theme.SHADOW,
         font=("Georgia", 44, "bold"),
         anchor="center",
     )
@@ -97,23 +98,23 @@ def show_splash(callback, apply_dpi_scaling=None):
         W // 2,
         295,
         text="Millennium Dawn Team",
-        fill="#000000",
+        fill=theme.SHADOW,
         font=("Courier", 14),
         anchor="center",
     )
 
     # Version / loading bar container
     cv.create_rectangle(
-        W // 2 - 180, 370, W // 2 + 180, 382, fill="#0d1117", outline="#21262d"
+        W // 2 - 180, 370, W // 2 + 180, 382, fill=theme.BG_DARK, outline=theme.BORDER
     )
     bar_fill = cv.create_rectangle(
-        W // 2 - 180, 370, W // 2 - 180, 382, fill="#3b82f6", outline=""
+        W // 2 - 180, 370, W // 2 - 180, 382, fill=theme.BLUE, outline=""
     )
     bar_lbl = cv.create_text(
         W // 2,
         395,
         text="Initializing…",
-        fill="#374151",
+        fill=theme.BORDER_G,
         font=("Courier", 9),
         anchor="center",
     )
@@ -123,7 +124,7 @@ def show_splash(callback, apply_dpi_scaling=None):
         W // 2,
         460,
         text="hoi4_focus_maker  •  v2.0",
-        fill="#1e2a3a",
+        fill=theme.BG_CARD,
         font=("Courier", 8),
         anchor="center",
     )
@@ -204,7 +205,7 @@ def show_splash(callback, apply_dpi_scaling=None):
             # Darken by overlaying black rectangle
             if "overlay" not in state:
                 state["overlay"] = cv.create_rectangle(
-                    0, 0, W, H, fill="#000000", outline="", stipple="gray50"
+                    0, 0, W, H, fill=theme.SHADOW, outline="", stipple="gray50"
                 )
             if t >= 1.0:
                 log.info("Splash: animation done, destroying splash root...")

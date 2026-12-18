@@ -20,6 +20,7 @@ from hoi4cm.models import (
     TreeMetadata,
 )
 from hoi4cm.ui import recovery as recovery_ui
+from hoi4cm.ui import theme
 from hoi4cm.ui.lifecycle import ApplicationLifecycle
 
 
@@ -545,7 +546,7 @@ def test_invalid_cost_keeps_unrelated_sidebar_edits(raw):
     assert focus.cost == 7.5
     assert focus.desc == "edited description"
     app._push_undo.assert_called_once_with("edit focus", touched_ids=(focus.id,))
-    assert app._fv_cost_entry.configured["highlightbackground"] == m.RED
+    assert app._fv_cost_entry.configured["highlightbackground"] == theme.RED
 
 
 @pytest.mark.parametrize(
@@ -569,12 +570,12 @@ def test_invalid_ai_input_marks_field_and_corrected_input_clears_it(raw):
     app._fv_ai_raw.set(raw)
     values = app._read_sidebar_values()
     assert values.ai_will_do == 1
-    assert app._fv_ai_raw.configured["highlightbackground"] == m.RED
+    assert app._fv_ai_raw.configured["highlightbackground"] == theme.RED
 
     app._fv_ai_raw.set("base = -2e1")
     values = app._read_sidebar_values()
     assert values.ai_will_do == -20
-    assert app._fv_ai_raw.configured["highlightbackground"] == m.BORDER_G
+    assert app._fv_ai_raw.configured["highlightbackground"] == theme.BORDER_G
 
 
 def test_selection_recomputes_sidebar_validation_borders():
@@ -600,7 +601,7 @@ def test_selection_recomputes_sidebar_validation_borders():
         setattr(app, name, Mock())
     app._populate(invalid)
     app._read_sidebar_values()
-    assert app._fv_ai_raw.configured["highlightbackground"] == m.RED
+    assert app._fv_ai_raw.configured["highlightbackground"] == theme.RED
     for variable in (app._fv_cost, app._fv_x, app._fv_y):
         variable.set("invalid")
 
@@ -612,11 +613,11 @@ def test_selection_recomputes_sidebar_validation_borders():
         app._fv_x_entry,
         app._fv_y_entry,
     ):
-        assert entry.configured["highlightbackground"] == m.BORDER_G
+        assert entry.configured["highlightbackground"] == theme.BORDER_G
     app._select(invalid)
     assert app._fv_ai_raw.get() == "base = nope"
-    assert app._fv_ai_raw.configured["highlightbackground"] == m.RED
-    assert app._fv_cost_entry.configured["highlightbackground"] == m.BORDER_G
+    assert app._fv_ai_raw.configured["highlightbackground"] == theme.RED
+    assert app._fv_cost_entry.configured["highlightbackground"] == theme.BORDER_G
 
 
 def populate_sidebar(app, focus):

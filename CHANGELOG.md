@@ -29,6 +29,20 @@ the version by hand. See `AGENTS.md`.
   shown in the menu but never bound, now works. The German, Spanish, French and
   Chinese text is machine translated.
 
+- Pick a color theme: Dark Professional (still the default), Cursor Dark,
+  Monokai or Nord. The theme applies right away to the canvas, focus cards,
+  links, sidebar, menus, dialogs and every open wizard. Open trees, the
+  selection, zoom and unsaved edits are kept, and the app remembers the choice.
+  The event and decision previews keep HOI4's own colors. A few near-identical
+  shades in Dark Professional now share one value. Closes #520.
+
+- Settings is now a page instead of a pop-up window. Open it with the gear at
+  the top of the left sidebar or from **Tools > Settings**. A list on the
+  left jumps to Appearance, Language, Mod, Graphics, Session log and Decision
+  preview, and **Back to editor** returns to the tree. Tree shortcuts such as
+  Undo, Delete and the arrow keys do nothing while the page is open. The
+  German, Spanish, French and Chinese text is machine translated.
+
 ---
 
 ## [0.4.8] — 2026-12-18

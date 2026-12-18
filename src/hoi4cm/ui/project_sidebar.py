@@ -10,6 +10,7 @@ from typing import Any
 from hoi4cm.core.desktop import open_external
 from hoi4cm.core.i18n import tr
 from hoi4cm.core.logger import add_error
+from hoi4cm.ui import theme
 from hoi4cm.ui.project_index import (
     ExplorerItem,
     discover_focus_files,
@@ -19,13 +20,7 @@ from hoi4cm.ui.project_index import (
     project_items,
 )
 from hoi4cm.ui.tasks import run_bg
-from hoi4cm.ui.theme import BLUE, TEXT
 from hoi4cm.ui.widgets import Tooltip
-
-NAVY = "#102130"
-MUTED = "#99b9d8"
-ACTIVE = "#084d87"
-DIVIDER = "#294257"
 
 
 def sidebar_icon(master, name, size, scale):
@@ -72,7 +67,7 @@ class ProjectSidebar:
         self.panes = tk.PanedWindow(
             body,
             orient="horizontal",
-            bg=DIVIDER,
+            bg=theme.SIDEBAR_DIVIDER,
             sashwidth=5,
             bd=0,
             opaqueresize=True,
@@ -81,19 +76,19 @@ class ProjectSidebar:
         self.panes.pack(fill="both", expand=True)
         app._left_panel_visible = True
         app._left_panel = self.panel = tk.Frame(
-            self.panes, bg=NAVY, width=int(280 * scale)
+            self.panes, bg=theme.SIDEBAR_BG, width=int(280 * scale)
         )
         self.panel.pack_propagate(False)
         self.panes.add(self.panel, minsize=int(230 * scale), width=int(280 * scale))
-        self.canvas_host = tk.Frame(self.panes, bg=NAVY)
+        self.canvas_host = tk.Frame(self.panes, bg=theme.SIDEBAR_BG)
         self.panes.add(self.canvas_host, minsize=int(250 * scale), stretch="always")
-        header = tk.Frame(self.panel, bg=NAVY)
+        header = tk.Frame(self.panel, bg=theme.SIDEBAR_BG)
         header.pack(fill="x", padx=12, pady=(8, 4))
         tk.Label(
             header,
             text=tr("explorer.content", "CONTENT"),
-            bg=NAVY,
-            fg=MUTED,
+            bg=theme.SIDEBAR_BG,
+            fg=theme.SIDEBAR_MUTED,
             font=("Segoe UI", 9, "bold"),
         ).pack(side="left")
         self.collapse_icon = sidebar_icon(app, "sidebar_collapse", 28, scale)
@@ -102,13 +97,39 @@ class ProjectSidebar:
             header,
             image=self.collapse_icon,
             command=self.toggle,
-            bg=NAVY,
-            fg=MUTED,
+            bg=theme.SIDEBAR_BG,
+            fg=theme.SIDEBAR_MUTED,
             relief="flat",
             takefocus=True,
-            highlightcolor=BLUE,
+            highlightcolor=theme.BLUE,
         ).pack(side="right")
         chrome = app._editor_chrome
+        # A header button, not a nav row: another row would push the project
+        # explorer off a 768 px screen.
+        self.settings_icon = sidebar_icon(app, "nav_settings", 24, scale)
+        self.settings_button = tk.Button(
+            header,
+            image=self.settings_icon,
+            command=lambda: chrome.navigate("Settings"),
+            bg=theme.SIDEBAR_BG,
+            activebackground=theme.SIDEBAR_ACTIVE,
+            relief="flat",
+            bd=0,
+            takefocus=True,
+            highlightthickness=1,
+            highlightbackground=theme.SIDEBAR_BG,
+            highlightcolor=theme.BLUE,
+            cursor="hand2",
+        )
+        self.settings_button.pack(side="right", padx=(0, 6))
+        Tooltip(
+            self.settings_button,
+            tr(
+                "menu.settings.tip",
+                "Configure mod path, GFX directories, MD detection, and UI options.",
+            ),
+        )
+        chrome.titles["Settings"] = tr("menu.settings", "Settings")
         self.accents = {}
         self.icons = []
         for index, (label, display, command, tip) in enumerate(
@@ -165,9 +186,9 @@ class ProjectSidebar:
                 ),
             )
         ):
-            row = tk.Frame(self.panel, bg=NAVY)
+            row = tk.Frame(self.panel, bg=theme.SIDEBAR_BG)
             row.pack(fill="x", pady=2)
-            accent = tk.Frame(row, bg=NAVY, width=3)
+            accent = tk.Frame(row, bg=theme.SIDEBAR_BG, width=3)
             accent.pack(side="left", fill="y")
             icon_name = (
                 "nav_focus_trees",
@@ -189,10 +210,10 @@ class ProjectSidebar:
                 command=lambda label=label, command=command: chrome.navigate(
                     label, command
                 ),
-                bg=NAVY,
-                fg=TEXT,
-                activebackground=ACTIVE,
-                activeforeground=TEXT,
+                bg=theme.SIDEBAR_BG,
+                fg=theme.TEXT,
+                activebackground=theme.SIDEBAR_ACTIVE,
+                activeforeground=theme.TEXT,
                 font=("Segoe UI", 11),
                 relief="flat",
                 bd=0,
@@ -200,8 +221,8 @@ class ProjectSidebar:
                 pady=5,
                 takefocus=True,
                 highlightthickness=1,
-                highlightbackground=NAVY,
-                highlightcolor=BLUE,
+                highlightbackground=theme.SIDEBAR_BG,
+                highlightcolor=theme.BLUE,
                 cursor="hand2",
             )
             button.pack(fill="x", padx=(0, 8))
@@ -211,32 +232,32 @@ class ProjectSidebar:
             self.accents[label] = accent
             if label == "Add Income":
                 self._income_row = row
-        self._content_divider = tk.Frame(self.panel, bg=DIVIDER, height=1)
+        self._content_divider = tk.Frame(self.panel, bg=theme.SIDEBAR_DIVIDER, height=1)
         self._content_divider.pack(fill="x", padx=14, pady=(16, 12))
         self.set_income_visible(app.index.is_md)
-        project_header = tk.Frame(self.panel, bg=NAVY)
+        project_header = tk.Frame(self.panel, bg=theme.SIDEBAR_BG)
         project_header.pack(fill="x", padx=16)
         tk.Label(
             project_header,
             text=tr("explorer.project", "PROJECT"),
-            bg=NAVY,
-            fg=MUTED,
+            bg=theme.SIDEBAR_BG,
+            fg=theme.SIDEBAR_MUTED,
             font=("Segoe UI", 10, "bold"),
         ).pack(side="left")
         refresh = tk.Button(
             project_header,
             text="↻",
             command=self.reload_resources,
-            bg=NAVY,
-            fg=MUTED,
+            bg=theme.SIDEBAR_BG,
+            fg=theme.SIDEBAR_MUTED,
             relief="flat",
             takefocus=True,
-            highlightcolor=BLUE,
+            highlightcolor=theme.BLUE,
             bd=0,
         )
         refresh.pack(side="right")
         Tooltip(refresh, tr("explorer.refresh.tip", "Refresh project source files"))
-        search = tk.Frame(self.panel, bg=NAVY)
+        search = tk.Frame(self.panel, bg=theme.SIDEBAR_BG)
         search.pack(fill="x", padx=12, pady=(8, 10))
         self.utility_icons = {
             name: sidebar_icon(app, name, 28, scale)
@@ -246,23 +267,23 @@ class ProjectSidebar:
         app._focus_search_entry = tk.Entry(
             search,
             textvariable=app._lp_search_var,
-            bg=NAVY,
-            fg=TEXT,
-            insertbackground=TEXT,
+            bg=theme.SIDEBAR_BG,
+            fg=theme.TEXT,
+            insertbackground=theme.TEXT,
             relief="flat",
             font=("Segoe UI", 10),
             highlightthickness=1,
-            highlightbackground=DIVIDER,
-            highlightcolor=BLUE,
+            highlightbackground=theme.SIDEBAR_DIVIDER,
+            highlightcolor=theme.BLUE,
         )
         clear_search = tk.Button(
             search,
             image=self.utility_icons["close"],
             command=lambda: app._lp_search_var.set(""),
-            bg=NAVY,
+            bg=theme.SIDEBAR_BG,
             relief="flat",
             takefocus=True,
-            highlightcolor=BLUE,
+            highlightcolor=theme.BLUE,
         )
         clear_search.pack(side="right", padx=(4, 0))
         Tooltip(clear_search, tr("explorer.clear_search.tip", "Clear project search"))
@@ -273,8 +294,8 @@ class ProjectSidebar:
             text=tr("common.search_placeholder", "Search..."),
             image=self.search_hint_icon,
             compound="left",
-            bg=NAVY,
-            fg=MUTED,
+            bg=theme.SIDEBAR_BG,
+            fg=theme.SIDEBAR_MUTED,
             font=("Segoe UI", 10),
             cursor="xterm",
         )
@@ -300,14 +321,14 @@ class ProjectSidebar:
             image=self.utility_icons["new_focus"],
             compound="left",
             command=self.create_tree,
-            bg=ACTIVE,
-            fg=TEXT,
+            bg=theme.SIDEBAR_ACTIVE,
+            fg=theme.TEXT,
             relief="flat",
             anchor="w",
             padx=10,
             pady=3,
             takefocus=True,
-            highlightcolor=BLUE,
+            highlightcolor=theme.BLUE,
         )
         self.new_tree_button.pack(fill="x", padx=12, pady=(0, 10))
         Tooltip(
@@ -317,15 +338,15 @@ class ProjectSidebar:
                 "Create a new focus tree using the existing setup wizard",
             ),
         )
-        self.empty = tk.Frame(self.panel, bg=NAVY)
+        self.empty = tk.Frame(self.panel, bg=theme.SIDEBAR_BG)
         tk.Label(
             self.empty,
             text=tr(
                 "explorer.empty",
                 "Open a project or use\nNew Focus Tree to get started.",
             ),
-            bg=NAVY,
-            fg=MUTED,
+            bg=theme.SIDEBAR_BG,
+            fg=theme.SIDEBAR_MUTED,
             font=("Segoe UI", 10),
         ).pack(pady=12)
         tk.Button(
@@ -334,12 +355,12 @@ class ProjectSidebar:
             image=self.utility_icons["open_project"],
             compound="left",
             command=app._load,
-            bg=ACTIVE,
-            fg=TEXT,
+            bg=theme.SIDEBAR_ACTIVE,
+            fg=theme.TEXT,
             relief="flat",
             takefocus=True,
         ).pack(fill="x", padx=16, pady=4)
-        self.tree_frame = tk.Frame(self.panel, bg=NAVY)
+        self.tree_frame = tk.Frame(self.panel, bg=theme.SIDEBAR_BG)
         style = ttk.Style(app)
         self.item_icons = {
             name: sidebar_icon(app, name, 30, scale)
@@ -392,9 +413,9 @@ class ProjectSidebar:
         style.layout("Project.Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
         style.configure(
             "Project.Treeview",
-            background=NAVY,
-            fieldbackground=NAVY,
-            foreground=TEXT,
+            background=theme.SIDEBAR_BG,
+            fieldbackground=theme.SIDEBAR_BG,
+            foreground=theme.TEXT,
             rowheight=int(34 * scale),
             font=("Segoe UI", 10),
             borderwidth=0,
@@ -403,7 +424,7 @@ class ProjectSidebar:
         )
         style.map(
             "Project.Treeview",
-            background=[("selected", ACTIVE)],
+            background=[("selected", theme.SIDEBAR_ACTIVE)],
             foreground=[("selected", "white")],
         )
         self.tree = ttk.Treeview(
@@ -446,12 +467,12 @@ class ProjectSidebar:
         style.layout("Project.Vertical.TScrollbar", scrollbar_layout)
         style.configure(
             "Project.Vertical.TScrollbar",
-            background=DIVIDER,
-            troughcolor=NAVY,
-            arrowcolor=MUTED,
-            bordercolor=NAVY,
-            lightcolor=DIVIDER,
-            darkcolor=DIVIDER,
+            background=theme.SIDEBAR_DIVIDER,
+            troughcolor=theme.SIDEBAR_BG,
+            arrowcolor=theme.SIDEBAR_MUTED,
+            bordercolor=theme.SIDEBAR_BG,
+            lightcolor=theme.SIDEBAR_DIVIDER,
+            darkcolor=theme.SIDEBAR_DIVIDER,
         )
         scroll = ttk.Scrollbar(
             self.tree_frame,
@@ -470,7 +491,7 @@ class ProjectSidebar:
 
         self.tree.configure(yscrollcommand=scroll_state)
         self.tree.pack(fill="both", expand=True)
-        self.tree.tag_configure("state", foreground=MUTED)
+        self.tree.tag_configure("state", foreground=theme.SIDEBAR_MUTED)
         self.tree.bind("<<TreeviewSelect>>", self.select)
         self.tree.bind("<<TreeviewOpen>>", lambda _event: self.folder_icon(True))
         self.tree.bind("<<TreeviewClose>>", lambda _event: self.folder_icon(False))
@@ -495,8 +516,8 @@ class ProjectSidebar:
         self.tree.bind("<Motion>", self.hover, add="+")
         self.message = tk.Label(
             self.panel,
-            bg=NAVY,
-            fg=MUTED,
+            bg=theme.SIDEBAR_BG,
+            fg=theme.SIDEBAR_MUTED,
             font=("Segoe UI", 9),
             anchor="w",
             justify="left",
@@ -556,10 +577,17 @@ class ProjectSidebar:
         self.sync_selection()
         for label, accent in self.accents.items():
             active = label == app._editor_chrome.active_content
-            accent.config(bg=BLUE if active else NAVY)
+            accent.config(bg=theme.BLUE if active else theme.SIDEBAR_BG)
             app._editor_chrome.navigation_buttons[label].config(
-                bg=ACTIVE if active else NAVY
+                bg=theme.SIDEBAR_ACTIVE if active else theme.SIDEBAR_BG
             )
+        self.settings_button.config(
+            bg=(
+                theme.SIDEBAR_ACTIVE
+                if app._editor_chrome.active_content == "Settings"
+                else theme.SIDEBAR_BG
+            )
+        )
 
     def _placeholders(self, prefix, text):
         return tuple(

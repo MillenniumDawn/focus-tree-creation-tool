@@ -10,11 +10,8 @@ from tkinter import font as tkfont
 from typing import Any
 
 from hoi4cm.core.i18n import tr
+from hoi4cm.ui import theme
 from hoi4cm.ui.image_broker import ImageTransform
-
-TRANSPARENT = "#010203"
-CYAN = "#56c8dd"
-TEXT = "#e6edf3"
 
 
 @dataclass(frozen=True)
@@ -89,7 +86,7 @@ class RoundedAction(tk.Canvas):
     def __init__(self, parent, label, image, command, *, destructive=False):
         super().__init__(
             parent,
-            bg=TRANSPARENT,
+            bg=theme.TRANSPARENT_KEY,
             highlightthickness=0,
             takefocus=False,
             cursor="hand2",
@@ -105,10 +102,10 @@ class RoundedAction(tk.Canvas):
             compound="left",
             anchor="w",
             command=command,
-            bg="#182430",
-            fg="#ef6b73" if destructive else TEXT,
-            activeforeground=TEXT,
-            activebackground="#203442",
+            bg=theme.BG_CARD,
+            fg=theme.RED_LIGHT if destructive else theme.TEXT,
+            activeforeground=theme.TEXT,
+            activebackground=theme.BG_HOVER,
             relief="flat",
             bd=0,
             highlightthickness=0,
@@ -146,15 +143,15 @@ class RoundedAction(tk.Canvas):
     def paint(self):
         w, h = self.winfo_width(), self.winfo_height()
         fill = (
-            ("#352630" if self.hover else "#251f2a")
+            (theme.RED_BD if self.hover else theme.RED_BG)
             if self.destructive
-            else ("#203442" if self.hover else "#182430")
+            else (theme.BG_HOVER if self.hover else theme.BG_CARD)
         )
-        accent = "#ef6b73" if self.destructive else CYAN
+        accent = theme.RED_LIGHT if self.destructive else theme.CYAN
         outline = (
             accent
             if self.hover or self.focused
-            else ("#8d4d58" if self.destructive else "#3d566b")
+            else (theme.RED_DEEP if self.destructive else theme.BORDER_G)
         )
         self.delete("surface")
         r, inset = min(12, h / 4), 3
@@ -240,7 +237,7 @@ class FocusSpotlight:
         self.backdrop.withdraw()
         self.backdrop.overrideredirect(True)
         self.backdrop.transient(self.app)
-        self.backdrop.configure(bg="#02050b")
+        self.backdrop.configure(bg=theme.BG_DEEP)
         self.backdrop.attributes("-alpha", 0.72)
         self.backdrop.bind("<ButtonRelease-1>", lambda _: self.dismiss() or "break")
         self.window = tk.Toplevel(self.app)
@@ -248,8 +245,8 @@ class FocusSpotlight:
         self.window.overrideredirect(True)
         self.window.transient(self.app)
         if self.app.tk.call("tk", "windowingsystem") == "win32":
-            self.window.attributes("-transparentcolor", TRANSPARENT)
-        self.window.configure(bg=TRANSPARENT)
+            self.window.attributes("-transparentcolor", theme.TRANSPARENT_KEY)
+        self.window.configure(bg=theme.TRANSPARENT_KEY)
         self.window.bind("<Escape>", lambda _: self.dismiss() or "break")
         self.window.bind("<Tab>", lambda _: self.step(1))
         self.window.bind("<Shift-Tab>", lambda _: self.step(-1))
@@ -263,7 +260,9 @@ class FocusSpotlight:
         self.window.bind(
             "<Button-5>", lambda _: self.scroll.yview_scroll(1, "units") or "break"
         )
-        self.scroll = tk.Canvas(self.window, bg=TRANSPARENT, highlightthickness=0)
+        self.scroll = tk.Canvas(
+            self.window, bg=theme.TRANSPARENT_KEY, highlightthickness=0
+        )
         self.vbar = tk.Scrollbar(self.window, command=self.scroll.yview)
         self.hbar = tk.Scrollbar(
             self.window, orient="horizontal", command=self.scroll.xview
@@ -271,44 +270,44 @@ class FocusSpotlight:
         self.scroll.configure(
             yscrollcommand=self.vbar.set, xscrollcommand=self.hbar.set
         )
-        self.content = tk.Frame(self.scroll, bg=TRANSPARENT)
+        self.content = tk.Frame(self.scroll, bg=theme.TRANSPARENT_KEY)
         self.scroll.create_window(0, 0, window=self.content, anchor="nw")
         self.close_button = tk.Button(
             self.window,
             text=f"{tr('common.close', 'Close')} ×",
             command=self.dismiss,
-            bg=TRANSPARENT,
-            activebackground="#203442",
-            activeforeground=CYAN,
-            fg=TEXT,
+            bg=theme.TRANSPARENT_KEY,
+            activebackground=theme.BG_HOVER,
+            activeforeground=theme.CYAN,
+            fg=theme.TEXT,
             relief="flat",
             takefocus=True,
-            highlightcolor=CYAN,
-            highlightbackground=TRANSPARENT,
+            highlightcolor=theme.CYAN,
+            highlightbackground=theme.TRANSPARENT_KEY,
             highlightthickness=2,
         )
         self.preview = tk.Canvas(
             self.content,
-            bg=TRANSPARENT,
+            bg=theme.TRANSPARENT_KEY,
             highlightthickness=0,
         )
         self._art_item = self.preview.create_image(0, 0, anchor="center")
         self._fallback = self.preview.create_text(
-            0, 0, text=focus.icon, fill=TEXT, font=("Segoe UI", 52)
+            0, 0, text=focus.icon, fill=theme.TEXT, font=("Segoe UI", 52)
         )
         self.name_label = tk.Label(
             self.preview,
             text=focus.loc_name or focus.name,
-            bg=TRANSPARENT,
-            fg=TEXT,
+            bg=theme.TRANSPARENT_KEY,
+            fg=theme.TEXT,
             font=("Segoe UI", 15, "bold"),
             justify="center",
         )
         self.duration_label = tk.Label(
             self.preview,
             text=tr("focus_action.days", "{days} days", days=f"{focus.cost * 7:g}"),
-            bg=TRANSPARENT,
-            fg=CYAN,
+            bg=theme.TRANSPARENT_KEY,
+            fg=theme.CYAN,
             font=("Segoe UI", 11),
         )
         scale = self._scale()

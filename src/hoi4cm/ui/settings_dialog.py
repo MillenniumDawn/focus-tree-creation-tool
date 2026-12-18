@@ -1,5 +1,9 @@
 # ruff: noqa: E501, UP031
-"""Settings dialog: GFX paths, MD detection, extra dirs, locale, etc."""
+"""Settings page: appearance, language, mod detection, GFX paths, logs, etc.
+
+The page covers the canvas area of the main window; the project sidebar stays
+visible. It exists only while the editor's active content is "Settings".
+"""
 
 import os
 import tkinter as tk
@@ -9,19 +13,7 @@ from hoi4cm.core.config import CONFIG_PATH
 from hoi4cm.core.i18n import I18N_LANGS, get_language, set_language, tr
 from hoi4cm.core.paths import default_hoi4_mod_dir
 from hoi4cm.focus_tree.loc import LOC_LANGUAGE_NAMES
-from hoi4cm.ui.theme import (
-    BG_CARD,
-    BG_DARK,
-    BG_PANEL,
-    BLUE,
-    BORDER_G,
-    GOLD,
-    GREEN,
-    RED,
-    TEXT,
-    TEXT_DIM,
-)
-from hoi4cm.ui.widgets import grab_when_visible
+from hoi4cm.ui import theme
 
 # Built-in vanilla HOI4 tag names, used as the "Load Vanilla HOI4 Tags" quick-fill.
 VANILLA_COUNTRY_TAGS = {
@@ -109,14 +101,37 @@ def relativize_to_mod_root(path, mod_root):
     return path
 
 
+SWATCH_ROLES = ("BG_DARK", "BG_PANEL", "TEXT", "BLUE", "GREEN", "ORANGE", "RED")
+
+
+def settings_host(app):
+    """The area the Settings page covers: the canvas and its toolbar."""
+    return getattr(getattr(app, "_project_sidebar", None), "canvas_host", app)
+
+
+def close_settings_page(app):
+    """Remove the Settings page, if it is showing."""
+    page = getattr(app, "_settings_page", None)
+    app._settings_page = None
+    if page is not None and page.winfo_exists():
+        page.destroy()
+
+
 def open_settings(app):
-    """Settings panel — GFX paths, MD detection, extra dirs."""
-    win = tk.Toplevel(app)
-    win.title(tr("settings.title", "Settings"))
-    win.configure(bg=BG_DARK)
-    win.geometry("600x580")
-    win.resizable(True, True)
-    grab_when_visible(win)
+    """Show the Settings page over the canvas, built fresh from the config."""
+    close_settings_page(app)
+    win = tk.Frame(settings_host(app), bg=theme.BG_DARK)
+    win.place(relx=0, rely=0, relwidth=1, relheight=1)
+    win.lift()
+    app._settings_page = win
+    sections = []  # (navigation label, section header widget)
+
+    def _close():
+        chrome = getattr(app, "_editor_chrome", None)
+        if chrome is not None:
+            chrome.navigate("Focus Trees")
+        else:
+            close_settings_page(app)
 
     save_warning_shown = False
 
@@ -139,26 +154,50 @@ def open_settings(app):
     def _save_config():
         return _report_save_result(app.save_user_config())
 
+    header = tk.Frame(win, bg=theme.BG_DARK)
+    header.pack(fill="x")
     tk.Label(
-        win,
-        text=tr("settings.header", "SETTINGS"),
-        bg=BG_DARK,
-        fg=TEXT,
-        font=("Helvetica", 11, "bold"),
+        header,
+        text=tr("settings.title", "Settings"),
+        bg=theme.BG_DARK,
+        fg=theme.TEXT,
+        font=("Helvetica", 14, "bold"),
         pady=10,
-    ).pack(fill="x", padx=14)
-    tk.Frame(win, bg=BORDER_G, height=1).pack(fill="x")
+    ).pack(side="left", padx=16)
+    tk.Button(
+        header,
+        text=tr("settings.back", "Back to editor"),
+        command=_close,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        activebackground=theme.BG_HOVER,
+        activeforeground=theme.TEXT,
+        relief="flat",
+        padx=12,
+        pady=4,
+        cursor="hand2",
+    ).pack(side="right", padx=12)
+    tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x")
 
-    sc = tk.Canvas(win, bg=BG_PANEL, highlightthickness=0)
-    sb = tk.Scrollbar(win, orient="vertical", command=sc.yview)
-    frm = tk.Frame(sc, bg=BG_PANEL)
+    body = tk.Frame(win, bg=theme.BG_PANEL)
+    body.pack(fill="both", expand=True)
+    nav = tk.Frame(body, bg=theme.BG_DARK, width=190)
+    nav.pack(side="left", fill="y")
+    nav.pack_propagate(False)
+    tk.Frame(body, bg=theme.BORDER_G, width=1).pack(side="left", fill="y")
+    content = tk.Frame(body, bg=theme.BG_PANEL)
+    content.pack(side="left", fill="both", expand=True)
+    sc = tk.Canvas(content, bg=theme.BG_PANEL, highlightthickness=0)
+    sb = tk.Scrollbar(content, orient="vertical", command=sc.yview)
+    frm = tk.Frame(sc, bg=theme.BG_PANEL)
     sc.create_window((0, 0), window=frm, anchor="nw")
     sc.configure(yscrollcommand=sb.set)
     frm.bind("<Configure>", lambda e: sc.configure(scrollregion=sc.bbox("all")))
     sc.bind(
         "<Configure>",
         lambda e: (
-            sc.itemconfig(sc.find_withtag("all")[0], width=e.width)
+            # A readable column, not the full width of a large window.
+            sc.itemconfig(sc.find_withtag("all")[0], width=min(e.width, 760))
             if sc.find_withtag("all")
             else None
         ),
@@ -166,24 +205,27 @@ def open_settings(app):
     sb.pack(side="right", fill="y")
     sc.pack(fill="both", expand=True)
 
-    def _sec(text):
-        tk.Frame(frm, bg=BORDER_G, height=1).pack(fill="x", padx=8, pady=(10, 2))
-        tk.Label(
+    def _sec(text, nav_label=None):
+        tk.Frame(frm, bg=theme.BORDER_G, height=1).pack(fill="x", padx=8, pady=(10, 2))
+        label = tk.Label(
             frm,
             text=text,
-            bg=BG_PANEL,
-            fg=TEXT,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT,
             font=("Helvetica", 9, "bold"),
             anchor="w",
             padx=10,
             pady=3,
-        ).pack(fill="x")
+        )
+        label.pack(fill="x")
+        if nav_label:
+            sections.append((nav_label, label))
 
-    def _lbl(text, fg=TEXT_DIM):
+    def _lbl(text, fg=theme.TEXT_DIM):
         tk.Label(
             frm,
             text=text,
-            bg=BG_PANEL,
+            bg=theme.BG_PANEL,
             fg=fg,
             font=("Helvetica", 8),
             anchor="w",
@@ -191,13 +233,13 @@ def open_settings(app):
         ).pack(fill="x")
 
     def _path_row(label, attr):
-        row = tk.Frame(frm, bg=BG_PANEL)
+        row = tk.Frame(frm, bg=theme.BG_PANEL)
         row.pack(fill="x", padx=10, pady=3)
         tk.Label(
             row,
             text=label,
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 9),
             width=18,
             anchor="w",
@@ -206,13 +248,13 @@ def open_settings(app):
         e = tk.Entry(
             row,
             textvariable=var,
-            bg=BG_CARD,
-            fg=TEXT,
-            insertbackground=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            insertbackground=theme.BLUE,
             font=("Courier", 9),
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
         )
         e.pack(side="left", fill="x", expand=True, ipady=3)
 
@@ -241,25 +283,85 @@ def open_settings(app):
             row,
             text=tr("common.browse", "Browse"),
             command=_browse,
-            bg=BG_CARD,
-            fg=TEXT_DIM,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT_DIM,
             relief="flat",
             font=("Helvetica", 8),
             padx=8,
             pady=2,
             cursor="hand2",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
         ).pack(side="left", padx=(4, 0))
 
-    _sec(tr("settings.language.section", "LANGUAGE"))
-    lang_row = tk.Frame(frm, bg=BG_PANEL)
+    _sec(
+        tr("settings.appearance.section", "APPEARANCE"),
+        tr("settings.nav.appearance", "Appearance"),
+    )
+    theme_var = tk.StringVar(master=win, value=theme.current_theme_id())
+    swatches = []  # (frame, preset color)
+
+    def _apply_theme():
+        # Recolored in place, so text typed on this page is kept.
+        app._set_theme(theme_var.get())
+        # The recolor pass maps old role colors to new ones; previews stay fixed.
+        for frame, color in swatches:
+            frame.configure(bg=color)
+
+    for preset in theme.THEMES.values():
+        row = tk.Frame(frm, bg=theme.BG_PANEL)
+        row.pack(fill="x", padx=14, pady=2)
+        name = preset.name
+        if preset.id == theme.DEFAULT_THEME:
+            name = f"{name}  {tr('settings.appearance.default', '(default)')}"
+        tk.Radiobutton(
+            row,
+            text=name,
+            value=preset.id,
+            variable=theme_var,
+            command=_apply_theme,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT,
+            selectcolor=theme.BG_CARD,
+            activebackground=theme.BG_PANEL,
+            activeforeground=theme.TEXT,
+            highlightcolor=theme.BLUE,
+            anchor="w",
+            font=("Helvetica", 10),
+        ).pack(side="left")
+        swatch_row = tk.Frame(row, bg=theme.BG_PANEL)
+        swatch_row.pack(side="right")
+        for index, role in enumerate(SWATCH_ROLES):
+            # Named so tests can tell previews apart.
+            swatch = tk.Frame(
+                swatch_row,
+                name=f"swatch{index}",
+                bg=preset.colors[role],
+                width=16,
+                height=16,
+                highlightthickness=1,
+                highlightbackground=theme.BORDER_G,
+            )
+            swatch.pack(side="left", padx=1)
+            swatches.append((swatch, preset.colors[role]))
+    _lbl(
+        tr(
+            "settings.appearance.hint",
+            "  Applies right away. Open trees, the selection and unsaved edits are kept.",
+        )
+    )
+
+    _sec(
+        tr("settings.language.section", "LANGUAGE"),
+        tr("settings.nav.language", "Language"),
+    )
+    lang_row = tk.Frame(frm, bg=theme.BG_PANEL)
     lang_row.pack(fill="x", padx=10, pady=4)
     tk.Label(
         lang_row,
         text=tr("settings.language.label", "UI language:"),
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 9),
         width=18,
         anchor="w",
@@ -276,8 +378,8 @@ def open_settings(app):
     lang_name = tk.Label(
         lang_row,
         text=I18N_LANGS.get(lang_var.get(), ""),
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 8),
         padx=8,
     )
@@ -300,13 +402,13 @@ def open_settings(app):
 
     lang_combo.bind("<<ComboboxSelected>>", _apply_lang)
 
-    loc_lang_row = tk.Frame(frm, bg=BG_PANEL)
+    loc_lang_row = tk.Frame(frm, bg=theme.BG_PANEL)
     loc_lang_row.pack(fill="x", padx=10, pady=4)
     tk.Label(
         loc_lang_row,
         text=tr("settings.loc_language.label", "HOI4 localisation:"),
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 9),
         width=18,
         anchor="w",
@@ -323,8 +425,8 @@ def open_settings(app):
     loc_lang_name = tk.Label(
         loc_lang_row,
         text=LOC_LANGUAGE_NAMES.get(loc_lang_var.get(), ""),
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 8),
         padx=8,
     )
@@ -347,8 +449,11 @@ def open_settings(app):
         )
     )
 
-    _sec(tr("settings.mod_detection", "MOD DETECTION"))
-    md_color = "#a78bfa" if app.index.is_md else TEXT_DIM
+    _sec(
+        tr("settings.mod_detection", "MOD DETECTION"),
+        tr("settings.nav.mod", "Mod"),
+    )
+    md_color = theme.PURPLE if app.index.is_md else theme.TEXT_DIM
     _lbl(
         tr(
             "settings.loaded_mod",
@@ -380,7 +485,7 @@ def open_settings(app):
     )
     _lbl(tr("settings.override_manually", "  You can also override manually:"))
 
-    ovr_row = tk.Frame(frm, bg=BG_PANEL)
+    ovr_row = tk.Frame(frm, bg=theme.BG_PANEL)
     ovr_row.pack(fill="x", padx=10, pady=6)
 
     def _force(is_md):
@@ -398,15 +503,15 @@ def open_settings(app):
                     else tr("settings.md_state_off", "OFF")
                 ),
             ),
-            fg="#a78bfa" if is_md else "#4ade80",
+            fg=theme.PURPLE if is_md else theme.GREEN_LIGHT,
         )
 
     tk.Button(
         ovr_row,
         text=tr("settings.force_md_on", "Force MD ON"),
         command=lambda: _force(True),
-        bg="#2d1a4a",
-        fg="#a78bfa",
+        bg=theme.PURPLE_BG,
+        fg=theme.PURPLE,
         relief="flat",
         font=("Helvetica", 9, "bold"),
         padx=12,
@@ -417,8 +522,8 @@ def open_settings(app):
         ovr_row,
         text=tr("settings.force_md_off", "Force MD OFF  (Vanilla)"),
         command=lambda: _force(False),
-        bg="#1a2c1a",
-        fg="#4ade80",
+        bg=theme.GREEN_BG_DIM,
+        fg=theme.GREEN_LIGHT,
         relief="flat",
         font=("Helvetica", 9, "bold"),
         padx=12,
@@ -428,8 +533,8 @@ def open_settings(app):
     lbl_status = tk.Label(
         frm,
         text="",
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 8),
         anchor="w",
         padx=14,
@@ -452,13 +557,13 @@ def open_settings(app):
     )
 
     _default_hoi4 = default_hoi4_mod_dir()
-    mp_row = tk.Frame(frm, bg=BG_PANEL)
+    mp_row = tk.Frame(frm, bg=theme.BG_PANEL)
     mp_row.pack(fill="x", padx=10, pady=3)
     tk.Label(
         mp_row,
         text=tr("settings.mod_folder", "Mod folder:"),
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 9),
         width=14,
         anchor="w",
@@ -467,13 +572,13 @@ def open_settings(app):
     mp_ent = tk.Entry(
         mp_row,
         textvariable=mp_var,
-        bg=BG_CARD,
-        fg=TEXT,
-        insertbackground=BLUE,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        insertbackground=theme.BLUE,
         font=("Courier", 9),
         relief="flat",
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
     )
     mp_ent.pack(side="left", fill="x", expand=True, ipady=3)
 
@@ -498,14 +603,14 @@ def open_settings(app):
     def _reset_mod_path():
         mp_var.set(_default_hoi4)
 
-    mp_btn_row = tk.Frame(frm, bg=BG_PANEL)
+    mp_btn_row = tk.Frame(frm, bg=theme.BG_PANEL)
     mp_btn_row.pack(fill="x", padx=10, pady=(0, 4))
     tk.Button(
         mp_btn_row,
         text=tr("common.browse", "Browse"),
         command=_browse_mod_path,
-        bg=BG_CARD,
-        fg=TEXT,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
         relief="flat",
         font=("Helvetica", 9),
         padx=10,
@@ -516,8 +621,8 @@ def open_settings(app):
         mp_btn_row,
         text=tr("settings.reset_hoi4_default", "Reset to HOI4 Default"),
         command=_reset_mod_path,
-        bg=BG_CARD,
-        fg=TEXT_DIM,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT_DIM,
         relief="flat",
         font=("Helvetica", 9),
         padx=10,
@@ -533,7 +638,10 @@ def open_settings(app):
     )
 
     # ── GFX PATHS ─────────────────────────────────────────────────
-    _sec(tr("settings.gfx_paths", "GFX PATHS  (relative to mod root)"))
+    _sec(
+        tr("settings.gfx_paths", "GFX PATHS  (relative to mod root)"),
+        tr("settings.nav.graphics", "Graphics"),
+    )
     _lbl(
         tr(
             "settings.focus_icon_gfx_hint",
@@ -551,13 +659,13 @@ def open_settings(app):
     _lbl(tr("settings.reload_hint", "  Changes take effect when you reload the mod."))
 
     # Preset buttons
-    pre_row = tk.Frame(frm, bg=BG_PANEL)
+    pre_row = tk.Frame(frm, bg=theme.BG_PANEL)
     pre_row.pack(fill="x", padx=10, pady=4)
     tk.Label(
         pre_row,
         text=tr("settings.presets", "Presets:"),
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 8),
     ).pack(side="left", padx=(0, 8))
 
@@ -580,8 +688,8 @@ def open_settings(app):
             pre_row,
             text=pname,
             command=_apply,
-            bg=BG_CARD,
-            fg=TEXT_DIM,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT_DIM,
             relief="flat",
             font=("Helvetica", 8),
             padx=8,
@@ -632,13 +740,13 @@ def open_settings(app):
     )
 
     # Active profile selector
-    prof_sel_row = tk.Frame(frm, bg=BG_PANEL)
+    prof_sel_row = tk.Frame(frm, bg=theme.BG_PANEL)
     prof_sel_row.pack(fill="x", padx=10, pady=4)
     tk.Label(
         prof_sel_row,
         text=tr("settings.active_profile", "Active profile:"),
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 9),
         width=16,
         anchor="w",
@@ -669,7 +777,7 @@ def open_settings(app):
     _refresh_prof_list()
 
     # Profiles list
-    profiles_box = tk.Frame(frm, bg=BG_PANEL)
+    profiles_box = tk.Frame(frm, bg=theme.BG_PANEL)
     profiles_box.pack(fill="x", padx=10, pady=2)
 
     def _refresh_profiles_box():
@@ -681,9 +789,9 @@ def open_settings(app):
             is_active = pname == app.app_config.event_dim_active_profile
             row = tk.Frame(
                 profiles_box,
-                bg=BG_CARD,
+                bg=theme.BG_CARD,
                 highlightthickness=1,
-                highlightbackground="#4ade80" if is_active else BORDER_G,
+                highlightbackground=theme.GREEN_LIGHT if is_active else theme.BORDER_G,
             )
             row.pack(fill="x", pady=2)
             badge = (
@@ -692,15 +800,15 @@ def open_settings(app):
             tk.Label(
                 row,
                 text=badge,
-                bg=BG_CARD,
-                fg="#4ade80" if is_active else TEXT_DIM,
+                bg=theme.BG_CARD,
+                fg=theme.GREEN_LIGHT if is_active else theme.TEXT_DIM,
                 font=("Helvetica", 8, "bold"),
             ).pack(side="left")
             tk.Label(
                 row,
                 text=f"{pname}",
-                bg=BG_CARD,
-                fg=TEXT,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT,
                 font=("Helvetica", 9, "bold"),
                 width=18,
                 anchor="w",
@@ -715,8 +823,8 @@ def open_settings(app):
                     news_w=nw,
                     news_h=nh,
                 ),
-                bg=BG_CARD,
-                fg=TEXT_DIM,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT_DIM,
                 font=("Courier", 8),
             ).pack(side="left", padx=8)
             if pname != "vanilla":
@@ -724,8 +832,8 @@ def open_settings(app):
                     row,
                     text="✕",
                     command=lambda p=pname: _delete_profile(p),
-                    bg=BG_CARD,
-                    fg=RED,
+                    bg=theme.BG_CARD,
+                    fg=theme.RED,
                     relief="flat",
                     font=("Helvetica", 9),
                     cursor="hand2",
@@ -757,7 +865,7 @@ def open_settings(app):
 
     # Add new profile
     _lbl(tr("settings.add_custom_profile", "  Add custom profile:"))
-    new_prof_row = tk.Frame(frm, bg=BG_PANEL)
+    new_prof_row = tk.Frame(frm, bg=theme.BG_PANEL)
     new_prof_row.pack(fill="x", padx=10, pady=4)
 
     np_name = tk.StringVar(value="My Mod")
@@ -767,7 +875,7 @@ def open_settings(app):
     np_nh = tk.StringVar(value="330")
 
     def _lbl_s(parent, text, w=None):
-        kw = {"bg": BG_PANEL, "fg": TEXT_DIM, "font": ("Helvetica", 8)}
+        kw = {"bg": theme.BG_PANEL, "fg": theme.TEXT_DIM, "font": ("Helvetica", 8)}
         if w:
             kw["width"] = w
         tk.Label(parent, text=text, **kw).pack(side="left", padx=2)
@@ -776,12 +884,12 @@ def open_settings(app):
         tk.Entry(
             parent,
             textvariable=var,
-            bg=BG_CARD,
-            fg=TEXT,
-            insertbackground=TEXT,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            insertbackground=theme.TEXT,
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
             font=("Helvetica", 9),
             width=width,
         ).pack(side="left", padx=2)
@@ -835,8 +943,8 @@ def open_settings(app):
         frm,
         text=tr("settings.add_profile", "+ Add Profile"),
         command=_add_profile,
-        bg=BG_CARD,
-        fg="#4ade80",
+        bg=theme.BG_CARD,
+        fg=theme.GREEN_LIGHT,
         relief="flat",
         font=("Helvetica", 9, "bold"),
         padx=12,
@@ -859,7 +967,7 @@ def open_settings(app):
         )
     )
 
-    extra_box = tk.Frame(frm, bg=BG_PANEL)
+    extra_box = tk.Frame(frm, bg=theme.BG_PANEL)
     extra_box.pack(fill="x", padx=10, pady=4)
 
     def _refresh_extra():
@@ -869,24 +977,24 @@ def open_settings(app):
             tk.Label(
                 extra_box,
                 text=tr("settings.none_added", "  None added."),
-                bg=BG_PANEL,
-                fg=TEXT_DIM,
+                bg=theme.BG_PANEL,
+                fg=theme.TEXT_DIM,
                 font=("Helvetica", 9, "italic"),
             ).pack(anchor="w")
             return
         for i, d in enumerate(list(app.app_config.custom_gfx_dirs)):
             row = tk.Frame(
                 extra_box,
-                bg=BG_CARD,
+                bg=theme.BG_CARD,
                 highlightthickness=1,
-                highlightbackground=BORDER_G,
+                highlightbackground=theme.BORDER_G,
             )
             row.pack(fill="x", pady=1)
             tk.Label(
                 row,
                 text=d,
-                bg=BG_CARD,
-                fg=TEXT,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT,
                 font=("Courier", 8),
                 anchor="w",
                 padx=6,
@@ -899,8 +1007,8 @@ def open_settings(app):
                     _save_config(),
                     _refresh_extra(),
                 ],
-                bg=BG_CARD,
-                fg=RED,
+                bg=theme.BG_CARD,
+                fg=theme.RED,
                 relief="flat",
                 font=("Georgia", 9),
                 cursor="hand2",
@@ -922,8 +1030,8 @@ def open_settings(app):
         frm,
         text=tr("settings.add_extra_gfx_folder", "+ Add Extra GFX Folder"),
         command=_add_dir,
-        bg=BG_CARD,
-        fg=TEXT,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
         relief="flat",
         font=("Helvetica", 9, "bold"),
         padx=12,
@@ -932,7 +1040,10 @@ def open_settings(app):
     ).pack(anchor="w", padx=10, pady=4)
 
     # ── LOGS ──────────────────────────────────────────────────────
-    _sec(tr("settings.session_log", "SESSION LOG"))
+    _sec(
+        tr("settings.session_log", "SESSION LOG"),
+        tr("settings.nav.log", "Session log"),
+    )
     _lbl(
         tr(
             "settings.session_log.hint",
@@ -941,32 +1052,32 @@ def open_settings(app):
     )
 
     log_box_frame = tk.Frame(
-        frm, bg="#0a0f18", highlightthickness=1, highlightbackground=BORDER_G
+        frm, bg=theme.BG_DARK, highlightthickness=1, highlightbackground=theme.BORDER_G
     )
     log_box_frame.pack(fill="x", padx=10, pady=4)
 
     log_sb = tk.Scrollbar(log_box_frame, orient="vertical")
     log_txt = tk.Text(
         log_box_frame,
-        bg="#0a0f18",
-        fg="#c9d1d9",
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_SOFT,
         font=("Courier", 8),
         relief="flat",
         wrap="none",
         height=10,
         state="disabled",
         yscrollcommand=log_sb.set,
-        selectbackground="#1e3a6e",
+        selectbackground=theme.FC_SEL,
     )
     log_sb.config(command=log_txt.yview)
     log_sb.pack(side="right", fill="y")
     log_txt.pack(fill="x", expand=True)
 
-    log_txt.tag_configure("ts", foreground="#374151")
-    log_txt.tag_configure("err", foreground="#f87171")
-    log_txt.tag_configure("ok", foreground="#4ade80")
-    log_txt.tag_configure("sep", foreground="#21262d")
-    log_txt.tag_configure("tb", foreground="#c9d1d9")
+    log_txt.tag_configure("ts", foreground=theme.BORDER_G)
+    log_txt.tag_configure("err", foreground=theme.RED_LIGHT)
+    log_txt.tag_configure("ok", foreground=theme.GREEN_LIGHT)
+    log_txt.tag_configure("sep", foreground=theme.BORDER)
+    log_txt.tag_configure("tb", foreground=theme.TEXT_SOFT)
 
     def _refresh_log():
         log_txt.config(state="normal")
@@ -994,15 +1105,15 @@ def open_settings(app):
 
     _refresh_log()
 
-    log_btn_row = tk.Frame(frm, bg=BG_PANEL)
+    log_btn_row = tk.Frame(frm, bg=theme.BG_PANEL)
     log_btn_row.pack(fill="x", padx=10, pady=(0, 6))
 
     tk.Button(
         log_btn_row,
         text=tr("common.refresh", "Refresh"),
         command=_refresh_log,
-        bg=BG_CARD,
-        fg=TEXT,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
         relief="flat",
         font=("Helvetica", 9),
         padx=10,
@@ -1013,8 +1124,8 @@ def open_settings(app):
         log_btn_row,
         text=tr("settings.open_full_log", "Open Full Log Window"),
         command=app._show_error_log,
-        bg=BG_CARD,
-        fg=TEXT,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
         relief="flat",
         font=("Helvetica", 9),
         padx=10,
@@ -1026,7 +1137,7 @@ def open_settings(app):
         app._error_entries.clear()
         if hasattr(app, "_errlog_btn"):
             app._errlog_btn.config(
-                text=tr("menu.error_log", "Log"), fg="#6e7681", bg="#161b22"
+                text=tr("menu.error_log", "Log"), fg=theme.TEXT_DIM, bg=theme.BG_PANEL
             )
         _refresh_log()
 
@@ -1034,8 +1145,8 @@ def open_settings(app):
         log_btn_row,
         text=tr("common.clear", "Clear"),
         command=_clear_log,
-        bg="#450a0a",
-        fg="#f87171",
+        bg=theme.RED_BG,
+        fg=theme.RED_LIGHT,
         relief="flat",
         font=("Helvetica", 9),
         padx=10,
@@ -1048,7 +1159,8 @@ def open_settings(app):
         tr(
             "settings.country_tag_names",
             "COUNTRY TAG NAMES  (for Decision Maker preview)",
-        )
+        ),
+        tr("settings.nav.decision_preview", "Decision preview"),
     )
     _lbl(
         tr(
@@ -1063,7 +1175,7 @@ def open_settings(app):
         )
     )
 
-    tag_table = tk.Frame(frm, bg=BG_PANEL)
+    tag_table = tk.Frame(frm, bg=theme.BG_PANEL)
     tag_table.pack(fill="x", padx=10, pady=4)
 
     def _refresh_tag_table():
@@ -1077,12 +1189,12 @@ def open_settings(app):
                     "settings.no_tag_mappings",
                     "  No tag mappings defined. Add below or load vanilla defaults.",
                 ),
-                bg=BG_PANEL,
-                fg=TEXT_DIM,
+                bg=theme.BG_PANEL,
+                fg=theme.TEXT_DIM,
                 font=("Helvetica", 8, "italic"),
             ).pack(anchor="w")
         else:
-            hdr = tk.Frame(tag_table, bg=BG_DARK)
+            hdr = tk.Frame(tag_table, bg=theme.BG_DARK)
             hdr.pack(fill="x", pady=(0, 2))
             for txt, w in [
                 ("TAG", 6),
@@ -1093,8 +1205,8 @@ def open_settings(app):
                 tk.Label(
                     hdr,
                     text=txt,
-                    bg=BG_DARK,
-                    fg=TEXT_DIM,
+                    bg=theme.BG_DARK,
+                    fg=theme.TEXT_DIM,
                     font=("Courier", 8, "bold"),
                     width=w,
                     anchor="w",
@@ -1103,9 +1215,9 @@ def open_settings(app):
                 name = tags[tag]
                 row = tk.Frame(
                     tag_table,
-                    bg=BG_CARD,
+                    bg=theme.BG_CARD,
                     highlightthickness=1,
-                    highlightbackground=BORDER_G,
+                    highlightbackground=theme.BORDER_G,
                 )
                 row.pack(fill="x", pady=1)
                 # Editable tag
@@ -1114,9 +1226,9 @@ def open_settings(app):
                 te = tk.Entry(
                     row,
                     textvariable=tv,
-                    bg=BG_CARD,
-                    fg=GOLD,
-                    insertbackground=GOLD,
+                    bg=theme.BG_CARD,
+                    fg=theme.GOLD,
+                    insertbackground=theme.GOLD,
                     font=("Courier", 9, "bold"),
                     relief="flat",
                     width=6,
@@ -1124,14 +1236,18 @@ def open_settings(app):
                 )
                 te.pack(side="left", padx=(4, 2), ipady=2)
                 tk.Label(
-                    row, text="→", bg=BG_CARD, fg=TEXT_DIM, font=("Helvetica", 9)
+                    row,
+                    text="→",
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT_DIM,
+                    font=("Helvetica", 9),
                 ).pack(side="left")
                 ne = tk.Entry(
                     row,
                     textvariable=nv,
-                    bg=BG_CARD,
-                    fg=TEXT,
-                    insertbackground=TEXT,
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT,
+                    insertbackground=theme.TEXT,
                     font=("Helvetica", 9),
                     relief="flat",
                     width=24,
@@ -1162,8 +1278,8 @@ def open_settings(app):
                         _save_config(),
                         _refresh_tag_table(),
                     ],
-                    bg=BG_CARD,
-                    fg=RED,
+                    bg=theme.BG_CARD,
+                    fg=theme.RED,
                     relief="flat",
                     font=("Helvetica", 9),
                     cursor="hand2",
@@ -1173,47 +1289,47 @@ def open_settings(app):
     _refresh_tag_table()
 
     # Add new tag row
-    add_tag_row = tk.Frame(frm, bg=BG_PANEL)
+    add_tag_row = tk.Frame(frm, bg=theme.BG_PANEL)
     add_tag_row.pack(fill="x", padx=10, pady=4)
     new_tag_v = tk.StringVar()
     new_name_v = tk.StringVar()
     tk.Label(
         add_tag_row,
         text=tr("settings.tag", "TAG:"),
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 9),
     ).pack(side="left")
     tk.Entry(
         add_tag_row,
         textvariable=new_tag_v,
-        bg=BG_CARD,
-        fg=GOLD,
-        insertbackground=GOLD,
+        bg=theme.BG_CARD,
+        fg=theme.GOLD,
+        insertbackground=theme.GOLD,
         font=("Courier", 9, "bold"),
         relief="flat",
         width=7,
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
     ).pack(side="left", padx=(2, 8), ipady=3)
     tk.Label(
         add_tag_row,
         text=tr("settings.name", "Name:"),
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 9),
     ).pack(side="left")
     tk.Entry(
         add_tag_row,
         textvariable=new_name_v,
-        bg=BG_CARD,
-        fg=TEXT,
-        insertbackground=TEXT,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        insertbackground=theme.TEXT,
         font=("Helvetica", 9),
         relief="flat",
         width=22,
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
     ).pack(side="left", padx=(2, 8), ipady=3)
 
     def _add_tag_entry():
@@ -1236,8 +1352,8 @@ def open_settings(app):
         add_tag_row,
         text=tr("common.add", "+ Add"),
         command=_add_tag_entry,
-        bg=BG_CARD,
-        fg=GREEN,
+        bg=theme.BG_CARD,
+        fg=theme.GREEN,
         relief="flat",
         font=("Helvetica", 9, "bold"),
         padx=10,
@@ -1268,8 +1384,8 @@ def open_settings(app):
         frm,
         text=tr("settings.load_vanilla_tags", "Load Vanilla HOI4 Tags"),
         command=_fill_vanilla,
-        bg="#1a2c1a",
-        fg="#4ade80",
+        bg=theme.GREEN_BG_DIM,
+        fg=theme.GREEN_LIGHT,
         relief="flat",
         font=("Helvetica", 9, "bold"),
         padx=12,
@@ -1284,8 +1400,8 @@ def open_settings(app):
             _save_config(),
             _refresh_tag_table(),
         ],
-        bg="#2d0a0a",
-        fg=RED,
+        bg=theme.RED_BG,
+        fg=theme.RED,
         relief="flat",
         font=("Helvetica", 9),
         padx=12,
@@ -1319,7 +1435,7 @@ def open_settings(app):
         )
     )
 
-    tok_row = tk.Frame(frm, bg=BG_PANEL)
+    tok_row = tk.Frame(frm, bg=theme.BG_PANEL)
     tok_row.pack(fill="x", padx=10, pady=6)
     _tok_var = tk.StringVar(value=app.app_config.loc_token_style)
 
@@ -1353,17 +1469,17 @@ def open_settings(app):
             ),
         ),
     ]:
-        rb_row = tk.Frame(tok_row, bg=BG_PANEL)
+        rb_row = tk.Frame(tok_row, bg=theme.BG_PANEL)
         rb_row.pack(anchor="w", pady=1)
         tk.Radiobutton(
             rb_row,
             variable=_tok_var,
             value=val,
             text=label,
-            bg=BG_PANEL,
-            fg=TEXT,
-            selectcolor=BG_CARD,
-            activebackground=BG_PANEL,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT,
+            selectcolor=theme.BG_CARD,
+            activebackground=theme.BG_PANEL,
             font=("Courier", 9),
             cursor="hand2",
             command=_on_tok_change,
@@ -1371,28 +1487,28 @@ def open_settings(app):
         tk.Label(
             rb_row,
             text=f"  — {hint}",
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8),
         ).pack(side="left")
 
     # Live preview
     tok_prev = tk.Frame(
-        frm, bg=BG_CARD, highlightthickness=1, highlightbackground=BORDER_G
+        frm, bg=theme.BG_CARD, highlightthickness=1, highlightbackground=theme.BORDER_G
     )
     tok_prev.pack(fill="x", padx=10, pady=(0, 8))
     tk.Label(
         tok_prev,
         text=tr("settings.preview_token_parsing", "  Preview token parsing:"),
-        bg=BG_CARD,
-        fg=TEXT_DIM,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 8),
     ).pack(anchor="w", padx=6, pady=(4, 0))
     tok_prev_lbl = tk.Label(
         tok_prev,
         text="",
-        bg=BG_CARD,
-        fg="#7ec8e3",
+        bg=theme.BG_CARD,
+        fg=theme.BLUE_PALE,
         font=("Courier", 9),
         anchor="w",
         padx=12,
@@ -1407,26 +1523,26 @@ def open_settings(app):
     _update_tok_preview()
 
     # ── BOTTOM BAR ────────────────────────────────────────────────
-    tk.Frame(frm, bg=BORDER_G, height=1).pack(fill="x", padx=8, pady=(12, 2))
+    tk.Frame(frm, bg=theme.BORDER_G, height=1).pack(fill="x", padx=8, pady=(12, 2))
     tk.Label(
         frm,
         text=tr("settings.saved_to", "  Settings saved to:  {path}", path=CONFIG_PATH),
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 7, "italic"),
         anchor="w",
         padx=10,
         pady=4,
     ).pack(fill="x")
-    tk.Frame(win, bg=BORDER_G, height=1).pack(fill="x")
-    bot_bar = tk.Frame(win, bg=BG_DARK)
+    tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x")
+    bot_bar = tk.Frame(win, bg=theme.BG_DARK)
     bot_bar.pack(fill="x")
     tk.Button(
         bot_bar,
         text=tr("settings.save_and_close", "Save & Close"),
-        command=lambda: [_save_config(), win.destroy()],
-        bg="#14532d",
-        fg="#4ade80",
+        command=lambda: [_save_config(), _close()],
+        bg=theme.GREEN_BG,
+        fg=theme.GREEN_LIGHT,
         relief="flat",
         font=("Helvetica", 10, "bold"),
         padx=16,
@@ -1436,12 +1552,51 @@ def open_settings(app):
     tk.Button(
         bot_bar,
         text=tr("common.close", "Close"),
-        command=win.destroy,
-        bg=BG_CARD,
-        fg=TEXT_DIM,
+        command=_close,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT_DIM,
         relief="flat",
         font=("Helvetica", 10),
         padx=16,
         pady=6,
         cursor="hand2",
     ).pack(side="right", padx=4, pady=6)
+
+    # ── SECTION LIST AND SCROLLING ────────────────────────────────
+    def _jump(widget):
+        sc.update_idletasks()
+        sc.yview_moveto(widget.winfo_y() / max(frm.winfo_height(), 1))
+
+    tk.Frame(nav, bg=theme.BG_DARK, height=8).pack(fill="x")
+    for nav_label, section in sections:
+        tk.Button(
+            nav,
+            text=nav_label,
+            command=lambda w=section: _jump(w),
+            anchor="w",
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_MUTED,
+            activebackground=theme.BG_HOVER,
+            activeforeground=theme.TEXT,
+            highlightcolor=theme.BLUE,
+            relief="flat",
+            bd=0,
+            padx=18,
+            pady=6,
+            cursor="hand2",
+            font=("Helvetica", 10),
+        ).pack(fill="x")
+
+    def _wheel(event):
+        sc.yview_scroll(-3 if (event.num == 4 or event.delta > 0) else 3, "units")
+        return "break"
+
+    scrolling = [sc, frm]
+    while scrolling:
+        widget = scrolling.pop()
+        scrolling.extend(widget.winfo_children())
+        # Lists and text boxes keep their own wheel scrolling.
+        if not isinstance(widget, (tk.Text, tk.Listbox, ttk.Combobox)):
+            for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+                widget.bind(sequence, _wheel, add="+")
+    return win

@@ -16,7 +16,8 @@ from hoi4cm.models.sidebar_form import (
     parse_focus_cost,
     sidebar_values_match_focus,
 )
-from hoi4cm.ui.theme import BG_CARD, BLUE, TEXT, TEXT_DIM
+from hoi4cm.ui import theme
+from hoi4cm.ui.settings_dialog import close_settings_page, open_settings
 
 log = get_logger("editor_chrome")
 
@@ -209,16 +210,19 @@ def configure_validation_style(app):
     )
     style.configure(
         "Val.Treeview",
-        background="#050810",
-        foreground=TEXT,
-        fieldbackground="#050810",
+        background=theme.BG_DEEP,
+        foreground=theme.TEXT,
+        fieldbackground=theme.BG_DEEP,
         borderwidth=0,
         rowheight=22,
     )
     style.configure(
-        "Val.Treeview.Heading", background="#1e293b", foreground=TEXT, relief="flat"
+        "Val.Treeview.Heading",
+        background=theme.BG_CARD,
+        foreground=theme.TEXT,
+        relief="flat",
     )
-    style.map("Val.Treeview", background=[("selected", "#1e2d4a")])
+    style.map("Val.Treeview", background=[("selected", theme.FC_SEL)])
 
 
 class EditorChrome:
@@ -260,6 +264,13 @@ class EditorChrome:
         app = self.app
         editor = getattr(app, "_focus_editor", None)
         if editor is not None and not editor.close():
+            return
+        # The Settings page lives only while it is the active content.
+        close_settings_page(app)
+        if label == "Settings":
+            self.active_content = label
+            self.refresh()
+            open_settings(app)
             return
         if label == "Focus Trees":
             for window in tuple(self.windows.values()):
@@ -348,7 +359,7 @@ class EditorChrome:
         app._editor_zoom_lbl.config(text=f"{int(app.zoom * 100)}%")
         for label, button in self.navigation_buttons.items():
             active = label == self.active_content
-            button.config(bg=BLUE if active else BG_CARD, fg=TEXT)
+            button.config(bg=theme.BLUE if active else theme.BG_CARD, fg=theme.TEXT)
         sidebar = getattr(app, "_project_sidebar", None)
         if sidebar is not None:
             sidebar.refresh()
@@ -357,7 +368,7 @@ class EditorChrome:
         saved, validation = _state(app).labels(
             validation_signature(app), pending_editor_changes(app)
         )
-        app._editor_save_lbl.config(text=saved, fg=TEXT_DIM)
+        app._editor_save_lbl.config(text=saved, fg=theme.TEXT_DIM)
         app._editor_validation_lbl.config(text=validation)
 
 

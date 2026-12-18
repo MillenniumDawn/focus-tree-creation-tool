@@ -12,7 +12,10 @@ from typing import Any
 from hoi4cm.core import read_file_with_encoding, safe_join, sanitize_component, tr
 from hoi4cm.mod import notifying_workspace_files
 from hoi4cm.script.syntax import match_brace
-from hoi4cm.ui import BG_DARK, BG_PANEL, BLUE, BORDER_G, TEXT, TEXT_DIM, report_error
+from hoi4cm.ui import (
+    report_error,
+    theme,
+)
 from hoi4cm.ui.gfx_browser import open_universal_gfx_browser
 from hoi4cm.wizards.character_codec import new_character_script, parse_character_script
 
@@ -73,7 +76,7 @@ class CharacterWizard:
             return
         self.win = tk.Toplevel(self.app)
         self.win.title(tr("wizard.character.title", "Character Editor"))
-        self.win.configure(bg=BG_DARK)
+        self.win.configure(bg=theme.BG_DARK)
         self.win.geometry("900x680")
         self.win.minsize(720, 520)
         self.win.transient(self.app)
@@ -85,20 +88,26 @@ class CharacterWizard:
         self.id_var = tk.StringVar(master=self.win, value="")
         self.trait_var = tk.StringVar(master=self.win, value="")
         header = tk.Frame(
-            self.win, bg=BG_PANEL, highlightbackground=BORDER_G, highlightthickness=1
+            self.win,
+            bg=theme.BG_PANEL,
+            highlightbackground=theme.BORDER_G,
+            highlightthickness=1,
         )
         header.pack(fill="x", padx=10, pady=(10, 6))
         tk.Label(
             header,
             text=tr("wizard.character.country", "Country tag"),
-            bg=BG_PANEL,
-            fg=TEXT,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT,
         ).grid(row=0, column=0, padx=(10, 4), pady=8, sticky="w")
         tk.Entry(header, textvariable=self.tag_var, width=12).grid(
             row=0, column=1, padx=4, pady=8
         )
         tk.Label(
-            header, text=tr("wizard.character.id", "Character ID"), bg=BG_PANEL, fg=TEXT
+            header,
+            text=tr("wizard.character.id", "Character ID"),
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT,
         ).grid(row=0, column=2, padx=(12, 4), pady=8, sticky="w")
         ttk.Combobox(
             header,
@@ -115,21 +124,21 @@ class CharacterWizard:
                 "for roles or portraits, or a role block for traits. Unknown "
                 "fields and duplicate blocks are retained.",
             ),
-            bg=BG_DARK,
-            fg=TEXT_DIM,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
             anchor="w",
             justify="left",
             wraplength=850,
         ).pack(fill="x", padx=12, pady=(2, 6))
-        editor_frame = tk.Frame(self.win, bg=BG_PANEL)
+        editor_frame = tk.Frame(self.win, bg=theme.BG_PANEL)
         editor_frame.pack(fill="both", expand=True, padx=10, pady=4)
         self.editor = tk.Text(
             editor_frame,
             wrap="none",
             undo=True,
-            bg="#171b22",
-            fg=TEXT,
-            insertbackground=TEXT,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT,
+            insertbackground=theme.TEXT,
             relief="flat",
             font=("TkFixedFont", 10),
         )
@@ -149,7 +158,7 @@ class CharacterWizard:
         self._set_source("characters = {\n}\n")
 
     def _build_controls(self) -> None:
-        controls = tk.Frame(self.win, bg=BG_DARK)
+        controls = tk.Frame(self.win, bg=theme.BG_DARK)
         controls.pack(fill="x", padx=10, pady=(5, 10))
         tk.Button(
             controls,
@@ -189,7 +198,7 @@ class CharacterWizard:
             controls,
             text=tr("wizard.character.save", "Save"),
             command=self._save,
-            bg=BLUE,
+            bg=theme.BLUE,
             fg="white",
         ).pack(side="right", padx=3)
 

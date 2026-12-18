@@ -3,14 +3,14 @@
 import tkinter as tk
 
 from hoi4cm.core.i18n import tr
+from hoi4cm.ui import theme
 from hoi4cm.ui.editor_chrome import EditorChrome
-from hoi4cm.ui.theme import BG_CARD, BLUE, BORDER_G, ORANGE, TEXT, TEXT_DIM
 from hoi4cm.ui.widgets import Tooltip
 
 
 def build_toolbar_row2(app, toolbar):
     """Keep content navigation separate from the active focus-tree tools."""
-    background = "#090d14"
+    background = theme.BG_DEEP
     app._editor_chrome = EditorChrome(app)
 
     def row():
@@ -18,16 +18,18 @@ def build_toolbar_row2(app, toolbar):
         frame.pack(fill="x")
         return frame
 
-    def button(parent, label, command, *, bg=BG_CARD, fg=TEXT, tip=None):
+    def button(parent, label, command, *, bg=theme.BG_CARD, fg=theme.TEXT, tip=None):
         widget = app._mk_btn(parent, label, command, bg=bg, fg=fg, padx=8, pady=3)
-        widget.configure(takefocus=True, highlightcolor=BLUE, highlightthickness=2)
+        widget.configure(
+            takefocus=True, highlightcolor=theme.BLUE, highlightthickness=2
+        )
         widget.pack(side="left", padx=2, pady=3)
         if tip:
             Tooltip(widget, tip)
         return widget
 
     def separator(parent):
-        widget = tk.Frame(parent, bg=BORDER_G, width=1, height=20)
+        widget = tk.Frame(parent, bg=theme.BORDER_G, width=1, height=20)
         widget.pack(side="left", padx=5)
         return widget
 
@@ -36,24 +38,26 @@ def build_toolbar_row2(app, toolbar):
         context,
         text=tr("nav.focus_trees", "Focus Trees"),
         bg=background,
-        fg=TEXT,
+        fg=theme.TEXT,
         padx=8,
         font=("Helvetica", 10, "bold"),
     )
     separator(context)
-    button(context, tr("menu.save_project", "Save Project"), app._save, bg="#163e2b")
+    button(
+        context, tr("menu.save_project", "Save Project"), app._save, bg=theme.GREEN_BG
+    )
     button(
         context,
         tr("toolbar.validate", "Validate"),
         app._validate_tree,
-        bg="#26375a",
+        bg=theme.BLUE_BG,
     )
-    button(context, tr("toolbar.export", "Export"), app._export, bg="#503818")
+    button(context, tr("toolbar.export", "Export"), app._export, bg=theme.ORANGE_BD)
     app._editor_save_lbl = tk.Label(
         context,
         text=tr("editor.saved", "Saved"),
         bg=background,
-        fg=TEXT_DIM,
+        fg=theme.TEXT_DIM,
         padx=8,
     )
     app._editor_save_lbl.pack(side="left")
@@ -61,7 +65,7 @@ def build_toolbar_row2(app, toolbar):
         context,
         text=tr("editor.validation.not_run", "Validation: not run"),
         bg=background,
-        fg=TEXT_DIM,
+        fg=theme.TEXT_DIM,
         padx=4,
     )
     app._editor_validation_lbl.pack(side="left")
@@ -70,7 +74,7 @@ def build_toolbar_row2(app, toolbar):
 
 def build_canvas_toolbar(app, toolbar):
     """Keep canvas tools beside the project sidebar."""
-    background = "#090d14"
+    background = theme.BG_DEEP
     chrome = app._editor_chrome
 
     def row():
@@ -78,16 +82,18 @@ def build_canvas_toolbar(app, toolbar):
         frame.pack(fill="x")
         return frame
 
-    def button(parent, label, command, *, bg=BG_CARD, fg=TEXT, tip=None):
+    def button(parent, label, command, *, bg=theme.BG_CARD, fg=theme.TEXT, tip=None):
         widget = app._mk_btn(parent, label, command, bg=bg, fg=fg, padx=8, pady=3)
-        widget.configure(takefocus=True, highlightcolor=BLUE, highlightthickness=2)
+        widget.configure(
+            takefocus=True, highlightcolor=theme.BLUE, highlightthickness=2
+        )
         widget.pack(side="left", padx=2, pady=3)
         if tip:
             Tooltip(widget, tip)
         return widget
 
     def separator(parent):
-        widget = tk.Frame(parent, bg=BORDER_G, width=1, height=20)
+        widget = tk.Frame(parent, bg=theme.BORDER_G, width=1, height=20)
         widget.pack(side="left", padx=5)
         return widget
 
@@ -105,7 +111,7 @@ def build_canvas_toolbar(app, toolbar):
         tools,
         tr("toolbar.add_focus", "+ Focus"),
         app._add_focus,
-        bg="#1e3a6e",
+        bg=theme.FC_SEL,
         tip=tr(
             "toolbar.add_focus.tip", "Add a new focus.\nAlso: right-click the canvas."
         ),
@@ -122,7 +128,7 @@ def build_canvas_toolbar(app, toolbar):
         tools,
         tr("toolbar.mutex", "Mutex"),
         app._toggle_mutex,
-        fg=ORANGE,
+        fg=theme.ORANGE,
         tip=tr("toolbar.mutex.tip", "Draw a mutually exclusive link."),
     )
     separator(tools)
@@ -154,7 +160,9 @@ def build_canvas_toolbar(app, toolbar):
         lambda: chrome.zoom(1 / 1.2),
         tip=tr("toolbar.zoom_out", "Zoom out"),
     )
-    app._editor_zoom_lbl = tk.Label(view, text="100%", width=5, bg=background, fg=TEXT)
+    app._editor_zoom_lbl = tk.Label(
+        view, text="100%", width=5, bg=background, fg=theme.TEXT
+    )
     app._editor_zoom_lbl.pack(side="left")
     button(view, "+", lambda: chrome.zoom(1.2), tip=tr("toolbar.zoom_in", "Zoom in"))
     separator(view)
@@ -162,7 +170,7 @@ def build_canvas_toolbar(app, toolbar):
         view,
         tr("toolbar.multi", "Multi"),
         app._toggle_multisel,
-        bg="#1a1a2e",
+        bg=theme.BG_CARD,
         tip=tr(
             "toolbar.multi.tip",
             "Toggle multi-select mode.\nCtrl+click focuses, then Delete.",
@@ -172,14 +180,14 @@ def build_canvas_toolbar(app, toolbar):
         view,
         tr("toolbar.delete_selected", "Del Selected"),
         app._delete_selected,
-        bg="#4a1010",
+        bg=theme.RED_BG,
         tip=tr("toolbar.delete_selected.tip", "Delete all selected focuses."),
     )
     button(
         view,
         tr("toolbar.clear_all", "Clear All"),
         app._clear_all,
-        bg="#7f1d1d",
+        bg=theme.RED_DEEP,
         tip=tr(
             "toolbar.clear_all.tip", "Delete ALL focuses from the canvas.\nSave first!"
         ),
@@ -188,7 +196,7 @@ def build_canvas_toolbar(app, toolbar):
         view,
         text="  x=0  y=0  ",
         bg=background,
-        fg=TEXT_DIM,
+        fg=theme.TEXT_DIM,
         font=("Courier", 9),
         padx=4,
     )

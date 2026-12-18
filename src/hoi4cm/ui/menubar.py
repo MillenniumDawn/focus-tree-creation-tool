@@ -6,8 +6,8 @@ from collections.abc import Callable
 
 from hoi4cm.core.desktop import open_external
 from hoi4cm.core.i18n import tr
+from hoi4cm.ui import theme
 from hoi4cm.ui.error_report import report_error
-from hoi4cm.ui.theme import BG_CARD, BG_DARK, BORDER_G, TEXT, TEXT_DIM, YELLOW
 from hoi4cm.ui.widgets import Tooltip
 
 DOCS_URL = "https://millenniumdawn.github.io/focus-tree-creation-tool/"
@@ -87,21 +87,21 @@ class MenuController:
 def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
     """Build the menu bar and return its dropdown controller."""
     # ── MENU BAR ──────────────────────────────────────────────
-    menubar = tk.Frame(toolbar, bg="#080b10", height=30)
+    menubar = tk.Frame(toolbar, bg=theme.BG_DEEP, height=30)
     menubar.pack(fill="x")
     menubar.pack_propagate(False)
-    tk.Frame(menubar, bg=BORDER_G, height=1).place(relx=0, rely=1, relwidth=1)
+    tk.Frame(menubar, bg=theme.BORDER_G, height=1).place(relx=0, rely=1, relwidth=1)
 
     # Branding
     tk.Label(
         menubar,
         text=tr("app.brand", "HOI4 CONTENT MAKER"),
-        bg="#080b10",
-        fg=TEXT_DIM,
+        bg=theme.BG_DEEP,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 9, "bold"),
         padx=12,
     ).pack(side="left")
-    tk.Frame(menubar, bg=BORDER_G, width=1, height=18).pack(side="left", padx=2)
+    tk.Frame(menubar, bg=theme.BORDER_G, width=1, height=18).pack(side="left", padx=2)
 
     # ── Menu helpers ──────────────────────────────────────────
     open_menu_win = None
@@ -121,7 +121,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
         open_menu_btn = None
         if b:
             try:
-                b.config(bg="#080b10", fg=TEXT_DIM)
+                b.config(bg=theme.BG_DEEP, fg=theme.TEXT_DIM)
             except tk.TclError, RuntimeError, AttributeError:
                 pass
 
@@ -131,16 +131,16 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
         btn = tk.Button(
             parent,
             text=label,
-            bg="#080b10",
-            fg=TEXT_DIM,
+            bg=theme.BG_DEEP,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 9, "bold"),
             relief="flat",
             padx=10,
             pady=0,
             cursor="hand2",
             bd=0,
-            activebackground="#1a2030",
-            activeforeground=TEXT,
+            activebackground=theme.BG_HOVER,
+            activeforeground=theme.TEXT,
         )
         btn.pack(side="left")
 
@@ -154,35 +154,35 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                 return
             controller.begin_open(preview=preview)
             _close_menu()
-            b.config(bg="#1a2030", fg=TEXT)
+            b.config(bg=theme.BG_HOVER, fg=theme.TEXT)
             # Build a Toplevel dropdown
             b.update_idletasks()
             rx = b.winfo_rootx()
             ry = b.winfo_rooty() + b.winfo_height()
             drop = tk.Toplevel(app)
             drop.wm_overrideredirect(True)
-            drop.configure(bg="#0d1218")
+            drop.configure(bg=theme.BG_DARK)
             drop.attributes("-topmost", True)
             # build contents
             inner = tk.Frame(
                 drop,
-                bg="#0d1218",
+                bg=theme.BG_DARK,
                 highlightthickness=3 if preview else 1,
-                highlightbackground=YELLOW if preview else BORDER_G,
+                highlightbackground=theme.YELLOW if preview else theme.BORDER_G,
             )
             inner.pack(fill="both", expand=True)
             min_w = 340
             for item in items:
                 if item is None:
-                    tk.Frame(inner, bg=BORDER_G, height=1).pack(
+                    tk.Frame(inner, bg=theme.BORDER_G, height=1).pack(
                         fill="x", padx=0, pady=2
                     )
                 elif isinstance(item, str):
                     tk.Label(
                         inner,
                         text=item.upper(),
-                        bg="#0d1218",
-                        fg=TEXT_DIM,
+                        bg=theme.BG_DARK,
+                        fg=theme.TEXT_DIM,
                         font=("Helvetica", 8, "bold"),
                         anchor="w",
                         padx=16,
@@ -193,8 +193,8 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                     kbd = rest[0] if len(rest) > 0 else ""
                     tip_txt = rest[1] if len(rest) > 1 else ""
                     item_key = rest[2] if len(rest) > 2 else ""
-                    item_bg_n = "#0d1218"
-                    item_bg_h = "#141c2a"
+                    item_bg_n = theme.BG_DARK
+                    item_bg_h = theme.BG_HOVER
                     row_f = tk.Frame(
                         inner,
                         bg=item_bg_n,
@@ -204,7 +204,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                             and controller.is_preview_item(menu_key, item_key)
                             else 0
                         ),
-                        highlightbackground=YELLOW,
+                        highlightbackground=theme.YELLOW,
                     )
                     row_f.pack(fill="x")
 
@@ -229,7 +229,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                         text=lbl_i,
                         command=_make_cmd(),
                         bg=item_bg_n,
-                        fg=TEXT_DIM,
+                        fg=theme.TEXT_DIM,
                         font=("Helvetica", 9, "bold"),
                         relief="flat",
                         anchor="w",
@@ -238,7 +238,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                         cursor="hand2",
                         bd=0,
                         activebackground=item_bg_h,
-                        activeforeground=TEXT,
+                        activeforeground=theme.TEXT,
                     )
                     ib.pack(side="left", fill="x", expand=True)
                     if kbd:
@@ -246,7 +246,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                             top_row,
                             text=kbd,
                             bg=item_bg_n,
-                            fg="#3a4a60",
+                            fg=theme.TEXT_FAINT,
                             font=("Courier", 8),
                             padx=12,
                         ).pack(side="right")
@@ -256,7 +256,7 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                             row_f,
                             text=tip_txt,
                             bg=item_bg_n,
-                            fg="#3d5068",
+                            fg=theme.TEXT_FAINT,
                             font=("Helvetica", 8),
                             anchor="w",
                             padx=26,
@@ -271,16 +271,16 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                     def _enter(e, ws=all_widgets, kl=top_row, tl=tip_lbl, ib_=ib):
                         for w in ws:
                             w.config(bg=item_bg_h)
-                        ib_.config(fg=TEXT)
+                        ib_.config(fg=theme.TEXT)
                         if tl:
-                            tl.config(fg="#6b849a")
+                            tl.config(fg=theme.TEXT_DIM)
 
                     def _leave(e, ws=all_widgets, tl=tip_lbl, ib_=ib):
                         for w in ws:
                             w.config(bg=item_bg_n)
-                        ib_.config(fg=TEXT_DIM)
+                        ib_.config(fg=theme.TEXT_DIM)
                         if tl:
-                            tl.config(fg="#3d5068")
+                            tl.config(fg=theme.TEXT_FAINT)
 
                     for w in all_widgets:
                         w.bind("<Enter>", _enter)
@@ -308,12 +308,16 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
         btn.config(command=_open)
         btn.bind(
             "<Enter>",
-            lambda e, b=btn: b.config(fg=TEXT) if open_menu_btn is not b else None,
+            lambda e, b=btn: (
+                b.config(fg=theme.TEXT) if open_menu_btn is not b else None
+            ),
         )
         btn.bind(
             "<Leave>",
             lambda e, b=btn: (
-                b.config(fg=TEXT_DIM, bg="#080b10") if open_menu_btn is not b else None
+                b.config(fg=theme.TEXT_DIM, bg=theme.BG_DEEP)
+                if open_menu_btn is not b
+                else None
             ),
         )
         controller.register_menu(menu_key, btn, _open)
@@ -652,16 +656,16 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
         menubar,
         text=tr("menu.error_log", "Log"),
         command=app._show_error_log,
-        bg="#080b10",
-        fg="#6e7681",
+        bg=theme.BG_DEEP,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 8, "bold"),
         relief="flat",
         padx=8,
         pady=0,
         cursor="hand2",
         bd=0,
-        activebackground=BG_CARD,
-        activeforeground=TEXT,
+        activebackground=theme.BG_CARD,
+        activeforeground=theme.TEXT,
     )
     app._errlog_btn.pack(side="right", padx=4)
     Tooltip(
@@ -671,12 +675,12 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
             "View in-app error log.\nTurns red if any errors are caught during the session.",
         ),
     )
-    tk.Frame(menubar, bg=BORDER_G, width=1, height=16).pack(side="right", padx=2)
+    tk.Frame(menubar, bg=theme.BORDER_G, width=1, height=16).pack(side="right", padx=2)
     app._mod_lbl = tk.Label(
         menubar,
         text=tr("status.no_mod_loaded", "No mod loaded"),
-        bg="#080b10",
-        fg=TEXT_DIM,
+        bg=theme.BG_DEEP,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 8, "italic"),
         padx=8,
     )
@@ -703,8 +707,8 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
             "hint.canvas_controls",
             "Right-click canvas to place a focus  -  Ctrl+drag to pan  -  Scroll to zoom",
         ),
-        bg=BG_DARK,
-        fg=TEXT_DIM,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 8, "italic"),
         anchor="w",
         padx=10,

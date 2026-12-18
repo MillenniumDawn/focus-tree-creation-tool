@@ -36,12 +36,21 @@ def test_settings_round_trip_keeps_unknown_keys_and_falsy_values(config_path):
         sidebar_refresh_skip=False,
         window_geometry="900x600+10+20",
         recent_mods=["mods/one", "mods/two"],
+        ui_theme="nord",
     )
 
     assert settings.save(last_mod_path="mods/custom")
     assert asdict(AppConfig.load()) == asdict(settings)
     assert config.cfg_load()["unknown_setting"] == {"keep": True}
     assert config.cfg_load()["last_mod_path"] == "mods/custom"
+
+
+@pytest.mark.parametrize("saved", [None, 7, ["nord"]])
+def test_missing_or_malformed_theme_loads_the_default(config_path, saved):
+    payload = {} if saved is None else {"ui_theme": saved}
+    assert config.cfg_save(payload)
+
+    assert AppConfig.load().ui_theme == "dark_professional"
 
 
 def test_settings_save_preserves_geometry_until_explicitly_updated(config_path):

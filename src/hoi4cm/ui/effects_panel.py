@@ -16,20 +16,7 @@ from hoi4cm.core.app_config import AppConfig
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.mod.index import ModIndex
 from hoi4cm.models import Focus, FocusDocument
-from hoi4cm.ui.theme import (
-    BG_CARD,
-    BG_DARK,
-    BG_HOVER,
-    BG_PANEL,
-    BLUE,
-    BORDER,
-    BORDER_G,
-    ORANGE,
-    RED,
-    SEL_BG,
-    TEXT,
-    TEXT_DIM,
-)
+from hoi4cm.ui import theme
 from hoi4cm.ui.widgets import grab_when_visible
 
 
@@ -138,8 +125,8 @@ class _RawFieldRow:
         if self._entry is None:
             return
         self._entry.config(
-            fg=(RED if pending else TEXT_DIM),
-            highlightbackground=(RED if pending else BORDER_G),
+            fg=(theme.RED if pending else theme.TEXT_DIM),
+            highlightbackground=(theme.RED if pending else theme.BORDER_G),
         )
 
     def on_key_text(self, var) -> bool:
@@ -228,28 +215,28 @@ class EffectsMixin:
             eff_frm_outer,
             tr("focus.effects.add", "+ Add Effect"),
             self._open_effect_browser,
-            fg="#4ade80",
-            bg="#14532d",
+            fg=theme.GREEN_LIGHT,
+            bg=theme.GREEN_BG,
             font_size=10,
             pady=8,
         ).pack(fill="x", padx=10, pady=(10, 6))
 
         # ── Added effects ─────────────────────────────────────────────
-        tk.Frame(eff_frm_outer, bg=BORDER_G, height=1).pack(
+        tk.Frame(eff_frm_outer, bg=theme.BORDER_G, height=1).pack(
             fill="x", padx=10, pady=(2, 0)
         )
         tk.Label(
             eff_frm_outer,
             text=tr("focus.effects.added", "  ADDED EFFECTS"),
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8, "bold"),
             anchor="w",
             padx=10,
         ).pack(fill="x", pady=(6, 2))
 
         # Container for effect cards (referenced by _refresh_effects).
-        self._eff_box = tk.Frame(eff_frm_outer, bg=BG_PANEL)
+        self._eff_box = tk.Frame(eff_frm_outer, bg=theme.BG_PANEL)
         self._eff_box.pack(fill="x", padx=10, pady=(0, 8))
 
     def _center_window(self, win, w=None, h=None, over=None):
@@ -283,7 +270,7 @@ class EffectsMixin:
         win = tk.Toplevel(cast(tk.Misc, self))
         self._eb_win = win
         win.title(tr("focus.effects.browser_title", "Add Effect"))
-        win.configure(bg=BG_DARK)
+        win.configure(bg=theme.BG_DARK)
         win.geometry("720x560")
         win.minsize(560, 380)
         win.transient(cast(tk.Wm, self))
@@ -291,38 +278,38 @@ class EffectsMixin:
         cats = ["All"] + list(EFFECT_CATS)
 
         # ── Search row ─────────────────────────────────────────────
-        top = tk.Frame(win, bg=BG_DARK)
+        top = tk.Frame(win, bg=theme.BG_DARK)
         top.pack(fill="x", padx=12, pady=(12, 8))
-        tk.Label(top, text="🔍", bg=BG_DARK, fg=TEXT_DIM, font=("Helvetica", 12)).pack(
-            side="left", padx=(0, 6)
-        )
+        tk.Label(
+            top, text="🔍", bg=theme.BG_DARK, fg=theme.TEXT_DIM, font=("Helvetica", 12)
+        ).pack(side="left", padx=(0, 6))
         search_var = tk.StringVar()
         search = tk.Entry(
             top,
             textvariable=search_var,
-            bg=BG_CARD,
-            fg=TEXT,
-            insertbackground=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            insertbackground=theme.BLUE,
             font=("Helvetica", 11),
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
         )
         search.pack(side="left", fill="x", expand=True, ipady=6)
 
         # ── Body: categories | effect cards ────────────────────────
-        body = tk.Frame(win, bg=BG_DARK)
+        body = tk.Frame(win, bg=theme.BG_DARK)
         body.pack(fill="both", expand=True, padx=12)
 
         cat_lb = tk.Listbox(
             body,
-            bg=BG_CARD,
-            fg=TEXT,
-            selectbackground=SEL_BG,
-            selectforeground="#ffffff",
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            selectbackground=theme.SEL_BG,
+            selectforeground=theme.GOLD_LT,
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
             font=("Helvetica", 10),
             width=18,
             activestyle="none",
@@ -333,11 +320,11 @@ class EffectsMixin:
             cat_lb.insert("end", c)
         cat_lb.selection_set(0)
 
-        card_wrap = tk.Frame(body, bg=BG_DARK)
+        card_wrap = tk.Frame(body, bg=theme.BG_DARK)
         card_wrap.pack(side="left", fill="both", expand=True, padx=(10, 0))
-        card_cv = tk.Canvas(card_wrap, bg=BG_PANEL, highlightthickness=0)
+        card_cv = tk.Canvas(card_wrap, bg=theme.BG_PANEL, highlightthickness=0)
         card_sb = tk.Scrollbar(card_wrap, orient="vertical", command=card_cv.yview)
-        card_holder = tk.Frame(card_cv, bg=BG_PANEL)
+        card_holder = tk.Frame(card_cv, bg=theme.BG_PANEL)
         card_win = card_cv.create_window((0, 0), window=card_holder, anchor="nw")
         card_cv.configure(yscrollcommand=card_sb.set)
         card_holder.bind(
@@ -355,9 +342,11 @@ class EffectsMixin:
         card_cv.pack(side="left", fill="both", expand=True)
 
         # ── Footer ─────────────────────────────────────────────────
-        foot = tk.Frame(win, bg=BG_DARK)
+        foot = tk.Frame(win, bg=theme.BG_DARK)
         foot.pack(fill="x", padx=12, pady=12)
-        status = tk.Label(foot, text="", bg=BG_DARK, fg=TEXT_DIM, font=("Helvetica", 9))
+        status = tk.Label(
+            foot, text="", bg=theme.BG_DARK, fg=theme.TEXT_DIM, font=("Helvetica", 9)
+        )
         status.pack(side="left")
         self._eb_status = status
         self._mk_btn(foot, tr("common.close", "Close"), win.destroy).pack(side="right")
@@ -388,8 +377,8 @@ class EffectsMixin:
                 tk.Label(
                     card_holder,
                     text=tr("focus.effects.none_found", "No effects found"),
-                    bg=BG_PANEL,
-                    fg=TEXT_DIM,
+                    bg=theme.BG_PANEL,
+                    fg=theme.TEXT_DIM,
                     font=("Helvetica", 10, "italic"),
                     anchor="w",
                 ).pack(fill="x", padx=6, pady=8)
@@ -401,8 +390,8 @@ class EffectsMixin:
                         "+{n} more — refine your search",
                         n=total - CAP,
                     ),
-                    bg=BG_PANEL,
-                    fg=TEXT_DIM,
+                    bg=theme.BG_PANEL,
+                    fg=theme.TEXT_DIM,
                     font=("Helvetica", 9, "italic"),
                     anchor="w",
                 ).pack(fill="x", padx=6, pady=(4, 8))
@@ -436,16 +425,19 @@ class EffectsMixin:
     def _eff_browser_card(self, parent, key, defn, on_wheel=None):
         """A clickable effect card that opens the parameter form for `key`."""
         card = tk.Frame(
-            parent, bg=BG_CARD, highlightthickness=1, highlightbackground=BORDER
+            parent,
+            bg=theme.BG_CARD,
+            highlightthickness=1,
+            highlightbackground=theme.BORDER,
         )
         card.pack(fill="x", padx=4, pady=3)
-        head = tk.Frame(card, bg=BG_CARD)
+        head = tk.Frame(card, bg=theme.BG_CARD)
         head.pack(fill="x", padx=8, pady=(6, 0))
         lbl_name = tk.Label(
             head,
             text=defn["label"],
-            bg=BG_CARD,
-            fg=TEXT,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
             font=("Helvetica", 10, "bold"),
             anchor="w",
         )
@@ -453,21 +445,26 @@ class EffectsMixin:
         lbl_cat = tk.Label(
             head,
             text=defn.get("cat", ""),
-            bg=BG_CARD,
-            fg=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.BLUE,
             font=("Helvetica", 7, "bold"),
             anchor="e",
         )
         lbl_cat.pack(side="right")
         lbl_code = tk.Label(
-            card, text=key, bg=BG_CARD, fg=TEXT_DIM, font=("Courier", 8), anchor="w"
+            card,
+            text=key,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT_DIM,
+            font=("Courier", 8),
+            anchor="w",
         )
         lbl_code.pack(fill="x", padx=8)
         lbl_desc = tk.Label(
             card,
             text=self._effect_desc(defn),
-            bg=BG_CARD,
-            fg="#94a3b8",
+            bg=theme.BG_CARD,
+            fg=theme.TEXT_MUTED,
             font=("Helvetica", 8),
             anchor="w",
             justify="left",
@@ -490,8 +487,8 @@ class EffectsMixin:
         for w in cells:
             w.config(cursor="hand2")
             w.bind("<Button-1>", _open)
-            w.bind("<Enter>", lambda e: _set_bg(BG_HOVER))
-            w.bind("<Leave>", lambda e: _set_bg(BG_CARD))
+            w.bind("<Enter>", lambda e: _set_bg(theme.BG_HOVER))
+            w.bind("<Leave>", lambda e: _set_bg(theme.BG_CARD))
             if on_wheel is not None:
                 w.bind("<MouseWheel>", on_wheel)
 
@@ -507,7 +504,7 @@ class EffectsMixin:
 
         pop = tk.Toplevel(cast(tk.Misc, self))
         pop.title(defn.get("label", key))
-        pop.configure(bg=BG_DARK)
+        pop.configure(bg=theme.BG_DARK)
         parent = (
             self._eb_win
             if self._eb_win is not None and self._eb_win.winfo_exists()
@@ -519,39 +516,44 @@ class EffectsMixin:
         tk.Label(
             pop,
             text=defn.get("label", key),
-            bg=BG_DARK,
-            fg=TEXT,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT,
             font=("Helvetica", 12, "bold"),
             anchor="w",
         ).pack(fill="x", padx=14, pady=(12, 0))
         tk.Label(
-            pop, text=key, bg=BG_DARK, fg=TEXT_DIM, font=("Courier", 8), anchor="w"
+            pop,
+            text=key,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
+            font=("Courier", 8),
+            anchor="w",
         ).pack(fill="x", padx=14)
         note = defn.get("_note")
         if note:
             tk.Label(
                 pop,
                 text=note,
-                bg=BG_DARK,
-                fg="#94a3b8",
+                bg=theme.BG_DARK,
+                fg=theme.TEXT_MUTED,
                 font=("Helvetica", 9),
                 anchor="w",
                 justify="left",
                 wraplength=380,
             ).pack(fill="x", padx=14, pady=(4, 0))
-        tk.Frame(pop, bg=BORDER_G, height=1).pack(fill="x", padx=14, pady=(8, 4))
+        tk.Frame(pop, bg=theme.BORDER_G, height=1).pack(fill="x", padx=14, pady=(8, 4))
 
-        form = tk.Frame(pop, bg=BG_DARK)
+        form = tk.Frame(pop, bg=theme.BG_DARK)
         form.pack(fill="both", expand=True, padx=14, pady=4)
         getters = {}
         for fname, wtype, default, hint in fields:
-            row = tk.Frame(form, bg=BG_DARK)
+            row = tk.Frame(form, bg=theme.BG_DARK)
             row.pack(fill="x", pady=4)
             tk.Label(
                 row,
                 text=fname,
-                bg=BG_DARK,
-                fg=TEXT,
+                bg=theme.BG_DARK,
+                fg=theme.TEXT,
                 font=("Helvetica", 9, "bold"),
                 anchor="w",
             ).pack(fill="x")
@@ -560,17 +562,20 @@ class EffectsMixin:
                 var = tk.StringVar(value=default if default in opts else opts[0])
                 om = tk.OptionMenu(row, var, *opts)
                 om.config(
-                    bg=BG_CARD,
-                    fg=TEXT,
-                    activebackground=BG_HOVER,
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT,
+                    activebackground=theme.BG_HOVER,
                     font=("Helvetica", 10),
                     relief="flat",
                     highlightthickness=1,
-                    highlightbackground=BORDER_G,
+                    highlightbackground=theme.BORDER_G,
                     anchor="w",
                 )
                 om["menu"].config(
-                    bg=BG_CARD, fg=TEXT, activebackground=SEL_BG, font=("Helvetica", 10)
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT,
+                    activebackground=theme.SEL_BG,
+                    font=("Helvetica", 10),
                 )
                 om.pack(fill="x", pady=(2, 0))
                 getters[fname] = var.get
@@ -579,13 +584,13 @@ class EffectsMixin:
                 ent = tk.Entry(
                     row,
                     textvariable=var,
-                    bg=BG_CARD,
-                    fg=TEXT,
-                    insertbackground=BLUE,
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT,
+                    insertbackground=theme.BLUE,
                     font=("Helvetica", 10),
                     relief="flat",
                     highlightthickness=1,
-                    highlightbackground=BORDER_G,
+                    highlightbackground=theme.BORDER_G,
                 )
                 ent.pack(fill="x", ipady=3, pady=(2, 0))
                 getters[fname] = var.get
@@ -593,15 +598,15 @@ class EffectsMixin:
                 tk.Label(
                     row,
                     text=hint,
-                    bg=BG_DARK,
-                    fg=TEXT_DIM,
+                    bg=theme.BG_DARK,
+                    fg=theme.TEXT_DIM,
                     font=("Helvetica", 8, "italic"),
                     anchor="w",
                     justify="left",
                     wraplength=380,
                 ).pack(fill="x")
 
-        footer = tk.Frame(pop, bg=BG_DARK)
+        footer = tk.Frame(pop, bg=theme.BG_DARK)
         footer.pack(fill="x", padx=14, pady=(6, 12))
 
         def _confirm(_=None):
@@ -617,8 +622,8 @@ class EffectsMixin:
             footer,
             tr("focus.effects.add_this", "＋  Add Effect"),
             _confirm,
-            fg="#4ade80",
-            bg="#14532d",
+            fg=theme.GREEN_LIGHT,
+            bg=theme.GREEN_BG,
         ).pack(side="right", padx=(0, 8))
         pop.bind("<Return>", _confirm)
         pop.bind("<Escape>", lambda e: pop.destroy())
@@ -668,8 +673,8 @@ class EffectsMixin:
             tk.Label(
                 self._eff_box,
                 text=tr("common.none", "None"),
-                bg=BG_PANEL,
-                fg=TEXT_DIM,
+                bg=theme.BG_PANEL,
+                fg=theme.TEXT_DIM,
                 font=("Helvetica", 9, "italic"),
             ).pack(anchor="w")
             return
@@ -698,26 +703,26 @@ class EffectsMixin:
         known = bool(defn)
         label = defn.get("label", etype) if known else etype
         cat = defn.get("cat", "raw") if known else "raw"
-        hdr_bg = "#0d1117" if known else "#1a1020"
+        hdr_bg = theme.BG_DARK if known else theme.PURPLE_BG
 
         ef = tk.Frame(
             self._eff_box,
-            bg=BG_CARD,
+            bg=theme.BG_CARD,
             highlightthickness=1,
-            highlightbackground=BORDER_G if known else ORANGE,
+            highlightbackground=theme.BORDER_G if known else theme.ORANGE,
         )
         ef.pack(fill="x", pady=3)
         hdr = tk.Frame(ef, bg=hdr_bg)
         hdr.pack(fill="x")
         # Accent strip + order number on the left.
-        tk.Frame(hdr, bg=(BLUE if known else ORANGE), width=3).pack(
+        tk.Frame(hdr, bg=(theme.BLUE if known else theme.ORANGE), width=3).pack(
             side="left", fill="y"
         )
         tk.Label(
             hdr,
             text=str(i + 1),
             bg=hdr_bg,
-            fg=TEXT_DIM,
+            fg=theme.TEXT_DIM,
             font=("Courier", 8, "bold"),
             padx=6,
         ).pack(side="left")
@@ -725,7 +730,7 @@ class EffectsMixin:
             hdr,
             text=label,
             bg=hdr_bg,
-            fg=(TEXT if known else ORANGE),
+            fg=(theme.TEXT if known else theme.ORANGE),
             font=("Helvetica", 9, "bold"),
             anchor="w",
         ).pack(side="left", fill="x", expand=True, pady=4)
@@ -733,7 +738,7 @@ class EffectsMixin:
             hdr,
             text=cat,
             bg=hdr_bg,
-            fg=(BLUE if known else ORANGE),
+            fg=(theme.BLUE if known else theme.ORANGE),
             font=("Helvetica", 7, "bold"),
             padx=6,
         ).pack(side="left")
@@ -742,9 +747,9 @@ class EffectsMixin:
             text="✕",
             command=lambda idx=i: self._rm_effect(idx),
             bg=hdr_bg,
-            fg=RED,
+            fg=theme.RED,
             activebackground=hdr_bg,
-            activeforeground="#ff8888",
+            activeforeground=theme.RED_LIGHT,
             relief="flat",
             font=("Georgia", 10),
             cursor="hand2",
@@ -755,7 +760,7 @@ class EffectsMixin:
 
         def _entry_row(parent, key, val, idx, fkey):
             """Render an editable key=value row."""
-            row = tk.Frame(parent, bg=BG_CARD)
+            row = tk.Frame(parent, bg=theme.BG_CARD)
             row.pack(fill="x", padx=4, pady=1)
             # key label (editable only for raw effects)
             raw_row = None
@@ -765,13 +770,13 @@ class EffectsMixin:
                 ke = tk.Entry(
                     row,
                     textvariable=kvar,
-                    bg=BG_CARD,
-                    fg=TEXT_DIM,
-                    insertbackground=BLUE,
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT_DIM,
+                    insertbackground=theme.BLUE,
                     font=("Courier", 9),
                     relief="flat",
                     highlightthickness=1,
-                    highlightbackground=BORDER_G,
+                    highlightbackground=theme.BORDER_G,
                     width=12,
                 )
                 ke.pack(side="left", ipady=2, padx=(0, 2))
@@ -784,8 +789,8 @@ class EffectsMixin:
                 tk.Label(
                     row,
                     text=f"{key}:",
-                    bg=BG_CARD,
-                    fg=TEXT_DIM,
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT_DIM,
                     font=("Georgia", 8),
                     width=14,
                     anchor="w",
@@ -799,13 +804,13 @@ class EffectsMixin:
             ve = tk.Entry(
                 row,
                 textvariable=vvar,
-                bg=BG_CARD,
-                fg=(TEXT_DIM if structured else TEXT),
-                insertbackground=BLUE,
+                bg=theme.BG_CARD,
+                fg=(theme.TEXT_DIM if structured else theme.TEXT),
+                insertbackground=theme.BLUE,
                 font=("Helvetica", 10),
                 relief="flat",
                 highlightthickness=1,
-                highlightbackground=BORDER_G,
+                highlightbackground=theme.BORDER_G,
                 state=("readonly" if structured else "normal"),
             )
             ve.pack(side="left", fill="x", expand=True, ipady=2, padx=2)
@@ -827,13 +832,13 @@ class EffectsMixin:
             # Render structured fields from EFFECT_DEFS
             for fname, wtype, default, hint in defn.get("fields", []):
                 saved = eff.get("fields", {}).get(fname, default)
-                ff = tk.Frame(ef, bg=BG_CARD)
+                ff = tk.Frame(ef, bg=theme.BG_CARD)
                 ff.pack(fill="x", padx=6, pady=1)
                 tk.Label(
                     ff,
                     text=f"{fname}:",
-                    bg=BG_CARD,
-                    fg=TEXT_DIM,
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT_DIM,
                     font=("Helvetica", 9),
                     width=10,
                     anchor="w",
@@ -841,13 +846,13 @@ class EffectsMixin:
                 if wtype == "multiline":
                     t = tk.Text(
                         ff,
-                        bg=BG_CARD,
-                        fg=TEXT,
-                        insertbackground=BLUE,
+                        bg=theme.BG_CARD,
+                        fg=theme.TEXT,
+                        insertbackground=theme.BLUE,
                         font=("Courier", 10),
                         relief="flat",
                         highlightthickness=1,
-                        highlightbackground=BORDER_G,
+                        highlightbackground=theme.BORDER_G,
                         height=4,
                         wrap="none",
                     )
@@ -864,19 +869,19 @@ class EffectsMixin:
                     var = tk.StringVar(value=saved if saved in opts else opts[0])
                     om = tk.OptionMenu(ff, var, *opts)
                     om.config(
-                        bg=BG_CARD,
-                        fg=TEXT,
-                        activebackground=BORDER_G,
+                        bg=theme.BG_CARD,
+                        fg=theme.TEXT,
+                        activebackground=theme.BORDER_G,
                         font=("Helvetica", 9),
                         relief="flat",
                         highlightthickness=1,
-                        highlightbackground=BORDER_G,
+                        highlightbackground=theme.BORDER_G,
                         anchor="w",
                     )
                     om["menu"].config(
-                        bg=BG_CARD,
-                        fg=TEXT,
-                        activebackground=BORDER_G,
+                        bg=theme.BG_CARD,
+                        fg=theme.TEXT,
+                        activebackground=theme.BORDER_G,
                         font=("Helvetica", 9),
                     )
                     om.pack(side="left", padx=2, fill="x", expand=True)
@@ -892,13 +897,13 @@ class EffectsMixin:
                     ent = tk.Entry(
                         ff,
                         textvariable=var,
-                        bg=BG_CARD,
-                        fg=TEXT,
-                        insertbackground=BLUE,
+                        bg=theme.BG_CARD,
+                        fg=theme.TEXT,
+                        insertbackground=theme.BLUE,
                         font=("Helvetica", 10),
                         relief="flat",
                         highlightthickness=1,
-                        highlightbackground=BORDER_G,
+                        highlightbackground=theme.BORDER_G,
                     )
                     ent.pack(side="left", padx=2, ipady=2, fill="x", expand=True)
                     var.trace_add(
@@ -920,8 +925,8 @@ class EffectsMixin:
                     hl = tk.Label(
                         ff,
                         text="?",
-                        bg=BG_CARD,
-                        fg=TEXT_DIM,
+                        bg=theme.BG_CARD,
+                        fg=theme.TEXT_DIM,
                         font=("Helvetica", 8),
                         cursor="question_arrow",
                     )
@@ -949,19 +954,19 @@ class EffectsMixin:
                         "focus.effects.raw_imported",
                         "  raw HOI4  (imported verbatim - editable):",
                     ),
-                    bg=BG_CARD,
-                    fg=TEXT_DIM,
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT_DIM,
                     font=("Helvetica", 8, "italic"),
                 ).pack(anchor="w", padx=6, pady=(2, 0))
                 raw_txt = tk.Text(
                     ef,
-                    bg="#0d1117",
-                    fg="#a8d8a8",
-                    insertbackground=BLUE,
+                    bg=theme.BG_DARK,
+                    fg=theme.GREEN_PALE,
+                    insertbackground=theme.BLUE,
                     font=("Courier", 9),
                     relief="flat",
                     highlightthickness=1,
-                    highlightbackground=ORANGE,
+                    highlightbackground=theme.ORANGE,
                     height=max(2, min(raw_val.count("\n") + 2, 8)),
                     wrap="none",
                 )
@@ -977,8 +982,8 @@ class EffectsMixin:
                     text=tr(
                         "focus.effects.no_fields", "  (no fields - exported as-is)"
                     ),
-                    bg=BG_CARD,
-                    fg=TEXT_DIM,
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT_DIM,
                     font=("Georgia", 8, "italic"),
                 ).pack(anchor="w", padx=6)
             else:
@@ -992,8 +997,8 @@ class EffectsMixin:
                 ef,
                 text=tr("focus.effects.add_field", "+ add field"),
                 command=lambda idx=i: self._add_raw_effect_field(idx),
-                bg=BG_CARD,
-                fg=TEXT_DIM,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT_DIM,
                 relief="flat",
                 font=("Helvetica", 8),
                 cursor="hand2",

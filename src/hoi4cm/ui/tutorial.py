@@ -9,16 +9,7 @@ from typing import Protocol
 
 from hoi4cm.core.config import CONFIG_PATH, cfg_load, cfg_save
 from hoi4cm.core.i18n import tr
-from hoi4cm.ui.theme import (
-    BG_CARD,
-    BG_DARK,
-    BG_PANEL,
-    BLUE,
-    BORDER_G,
-    TEXT,
-    TEXT_DIM,
-    YELLOW,
-)
+from hoi4cm.ui import theme
 
 TUTORIAL_DISABLED_KEY = "tutorial_disabled"
 
@@ -163,8 +154,8 @@ def save_tutorial_disabled(disabled: bool) -> bool:
 class HighlightOverlay:
     """Draw non-layout-changing borders over widgets in any Tk toplevel."""
 
-    def __init__(self, *, color: str = YELLOW, thickness: int = 3, pad: int = 3):
-        self._color = color
+    def __init__(self, *, color: str | None = None, thickness: int = 3, pad: int = 3):
+        self._color = color  # None follows the theme's YELLOW
         self._thickness = thickness
         self._pad = pad
         self._frames: list[tk.Frame] = []
@@ -203,7 +194,7 @@ class HighlightOverlay:
             (left + width - thickness, top, thickness, height),
         )
         for x_pos, y_pos, frame_width, frame_height in placements:
-            frame = tk.Frame(parent, bg=self._color, bd=0)
+            frame = tk.Frame(parent, bg=self._color or theme.YELLOW, bd=0)
             frame.place(
                 x=x_pos,
                 y=y_pos,
@@ -312,7 +303,7 @@ class TutorialController:
         window = tk.Toplevel(self._app)
         self._window = window
         window.title(tr("tutorial.window.title", "Getting Started"))
-        window.configure(bg=BORDER_G)
+        window.configure(bg=theme.BORDER_G)
         window.resizable(False, False)
         window.transient(self._app.winfo_toplevel())
         window.protocol("WM_DELETE_WINDOW", self.close)
@@ -324,9 +315,9 @@ class TutorialController:
 
         card = tk.Frame(
             window,
-            bg=BG_PANEL,
+            bg=theme.BG_PANEL,
             highlightthickness=1,
-            highlightbackground=BLUE,
+            highlightbackground=theme.BLUE,
         )
         card.pack(fill="both", expand=True, padx=1, pady=1)
 
@@ -336,24 +327,24 @@ class TutorialController:
         tk.Label(
             card,
             textvariable=self._progress_var,
-            bg=BG_PANEL,
-            fg=YELLOW,
+            bg=theme.BG_PANEL,
+            fg=theme.YELLOW,
             font=("Helvetica", 8, "bold"),
             anchor="w",
         ).pack(fill="x", padx=18, pady=(16, 4))
         tk.Label(
             card,
             textvariable=self._title_var,
-            bg=BG_PANEL,
-            fg=TEXT,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT,
             font=("Helvetica", 14, "bold"),
             anchor="w",
         ).pack(fill="x", padx=18)
         tk.Label(
             card,
             textvariable=self._body_var,
-            bg=BG_PANEL,
-            fg=TEXT,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT,
             font=("Helvetica", 10),
             justify="left",
             anchor="nw",
@@ -364,16 +355,16 @@ class TutorialController:
             card,
             text=tr("tutorial.dont_show_again", "Don't show this again"),
             variable=disabled_var,
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
-            activebackground=BG_PANEL,
-            activeforeground=TEXT,
-            selectcolor=BG_CARD,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
+            activebackground=theme.BG_PANEL,
+            activeforeground=theme.TEXT,
+            selectcolor=theme.BG_CARD,
             font=("Helvetica", 9),
             anchor="w",
         ).pack(fill="x", padx=15, pady=(0, 12))
 
-        buttons = tk.Frame(card, bg=BG_DARK)
+        buttons = tk.Frame(card, bg=theme.BG_DARK)
         buttons.pack(fill="x")
 
         def make_button(text: str, command, *, primary: bool = False) -> tk.Button:
@@ -381,10 +372,10 @@ class TutorialController:
                 buttons,
                 text=text,
                 command=command,
-                bg="#1e3a6e" if primary else BG_CARD,
-                fg=TEXT,
-                activebackground=BLUE if primary else BORDER_G,
-                activeforeground=TEXT,
+                bg=theme.FC_SEL if primary else theme.BG_CARD,
+                fg=theme.TEXT,
+                activebackground=theme.BLUE if primary else theme.BORDER_G,
+                activeforeground=theme.TEXT,
                 relief="flat",
                 bd=0,
                 padx=14,

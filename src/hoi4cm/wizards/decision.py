@@ -35,24 +35,11 @@ from hoi4cm.script.syntax import (
     tokenize,
 )
 from hoi4cm.ui import (
-    BG_CARD,
-    BG_DARK,
-    BG_PANEL,
-    BLUE,
-    BORDER,
-    BORDER_G,
-    GOLD,
-    GREEN,
-    ORANGE,
-    PURPLE,
-    RED,
-    TEAL,
-    TEXT,
-    TEXT_DIM,
     open_gfx_placement_editor,
     open_universal_gfx_browser,
     report_error,
     report_write_failure,
+    theme,
 )
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards import _generators
@@ -554,7 +541,7 @@ def open_decision_wizard(app):
     """HOI4 Decision / Decision Category maker — matches mockup layout."""
     win = tk.Toplevel(app)
     win.title(tr("wizard.decision.title", "Decision Maker"))
-    win.configure(bg=BG_DARK)
+    win.configure(bg=theme.BG_DARK)
     win.geometry("1340x820")
     win.resizable(True, True)
 
@@ -624,19 +611,6 @@ def open_decision_wizard(app):
 
     # ── safe blended colours (pre-computed, no alpha appending) ─────────────
     # blend(fg, alpha, bg=#161b27):  used for tag bg, section hr, etc.
-    GOLD_TAG_BG = "#2a2415"  # gold 22% on panel
-    GOLD_TAG_BD = "#3d3420"  # gold 44%
-    BLUE_TAG_BG = "#152038"  # blue 22%
-    BLUE_TAG_BD = "#1e3252"  # blue 44%
-    TEAL_TAG_BG = "#142b29"  # teal 22%
-    TEAL_TAG_BD = "#1d4240"  # teal 44%
-    PURP_TAG_BG = "#251e38"  # purple 22%
-    PURP_TAG_BD = "#342d50"  # purple 44%
-    ORAN_TAG_BG = "#2d1e10"  # orange 22%
-    ORAN_TAG_BD = "#432c18"  # orange 44%
-    RED_TAG_BG = "#2d1315"  # red 11%
-    RED_TAG_BD = "#3d1c1e"  # red 33%
-    SEL_BG_TREE = "#17254a"  # sel 33% on panel
 
     # ── data model ───────────────────────────────────────────────────────────
     dm_cats = []
@@ -662,27 +636,31 @@ def open_decision_wizard(app):
         dm_decs[:] = kept_decs
 
     # ── TITLE BAR ────────────────────────────────────────────────────────────
-    titlebar = tk.Frame(win, bg="#080b10", height=42)
+    titlebar = tk.Frame(win, bg=theme.BG_DEEP, height=42)
     titlebar.pack(fill="x")
     titlebar.pack_propagate(False)
     tk.Label(
         titlebar,
         text=tr("wizard.decision.header", "DECISION MAKER"),
-        bg="#080b10",
-        fg=GOLD,
+        bg=theme.BG_DEEP,
+        fg=theme.GOLD,
         font=("Courier", 13, "bold"),
     ).pack(side="left", padx=14)
     _dm_status = tk.Label(
-        titlebar, text="", bg="#080b10", fg=TEXT_DIM, font=("Helvetica", 9, "italic")
+        titlebar,
+        text="",
+        bg=theme.BG_DEEP,
+        fg=theme.TEXT_DIM,
+        font=("Helvetica", 9, "italic"),
     )
     _dm_status.pack(side="right", padx=10)
 
-    def _tbtn(text, cmd, color=BLUE):
+    def _tbtn(text, cmd, color=theme.BLUE):
         b = tk.Button(
             titlebar,
             text=text,
             command=cmd,
-            bg=BG_CARD,
+            bg=theme.BG_CARD,
             fg=color,
             relief="flat",
             font=("Courier", 9),
@@ -698,27 +676,27 @@ def open_decision_wizard(app):
     _tbtn(
         tr("decision.new_category", "+ New Category"),
         lambda: (_collect(), _snapshot(), _add_cat()),
-        GREEN,
+        theme.GREEN,
     )
     _tbtn(
         tr("decision.new_decision", "+ New Decision"),
         lambda: (_collect(), _snapshot(), _add_dec()),
-        BLUE,
+        theme.BLUE,
     )
     _tbtn(
         tr("common.import_txt", "Import .txt"),
         lambda: (_snapshot(), _import_txt()),
-        TEAL,
+        theme.TEAL,
     )
     _tbtn(
         tr("common.import_yml_loc", "Import .yml loc"),
         lambda: _import_yml_loc(),
-        TEAL,
+        theme.TEAL,
     )
     _tbtn(
         tr("common.import_scripted_loc", "Import scripted_loc"),
         lambda: _import_scripted_loc(),
-        TEAL,
+        theme.TEAL,
     )
     if app.index.loaded:
         # Lazy lambda: _browse_mod_decisions is defined later in this function,
@@ -727,12 +705,12 @@ def open_decision_wizard(app):
         _tbtn(
             tr("common.browse_mod", "Browse Mod"),
             lambda: _browse_mod_decisions(),
-            TEAL,
+            theme.TEAL,
         )
-    _tbtn(tr("common.export_txt", "Export .txt"), lambda: _export_txt(), GOLD)
-    _tbtn(tr("common.copy_yml", "Copy .yml"), lambda: _copy_yml(), GOLD)
-    _tbtn(tr("common.save_to_mod", "Save to Mod"), lambda: _save_to_mod(), GREEN)
-    _tbtn(tr("common.undo", "Undo"), lambda: _do_undo(), TEXT_DIM)
+    _tbtn(tr("common.export_txt", "Export .txt"), lambda: _export_txt(), theme.GOLD)
+    _tbtn(tr("common.copy_yml", "Copy .yml"), lambda: _copy_yml(), theme.GOLD)
+    _tbtn(tr("common.save_to_mod", "Save to Mod"), lambda: _save_to_mod(), theme.GREEN)
+    _tbtn(tr("common.undo", "Undo"), lambda: _do_undo(), theme.TEXT_DIM)
 
     # Bound on the window, not app-wide, so the keys stay inside this wizard and
     # go away with it. Text fields keep their native Delete, Undo and Ctrl+D.
@@ -770,15 +748,15 @@ def open_decision_wizard(app):
 
     win.after(60000, _periodic_autosave)
 
-    tk.Frame(win, bg=BORDER_G, height=1).pack(fill="x")
+    tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x")
 
     # ── BODY (3 panes) ───────────────────────────────────────────────────────
-    body = tk.Frame(win, bg=BG_DARK)
+    body = tk.Frame(win, bg=theme.BG_DARK)
     body.pack(fill="both", expand=True)
     paned = tk.PanedWindow(
         body,
         orient="horizontal",
-        bg=BORDER_G,
+        bg=theme.BORDER_G,
         sashwidth=4,
         sashrelief="flat",
         handlesize=0,
@@ -788,39 +766,43 @@ def open_decision_wizard(app):
     # ════════════════════════════════════════════════════════════════════════
     # LEFT  ─ tree  (220 px)
     # ════════════════════════════════════════════════════════════════════════
-    left_f = tk.Frame(paned, bg=BG_PANEL)
+    left_f = tk.Frame(paned, bg=theme.BG_PANEL)
     paned.add(left_f, minsize=180, width=230, stretch="never")
 
-    hdr_row = tk.Frame(left_f, bg=BG_DARK)
+    hdr_row = tk.Frame(left_f, bg=theme.BG_DARK)
     hdr_row.pack(fill="x")
     tk.Label(
         hdr_row,
         text=tr("decision.tree_header", "  CATEGORIES & DECISIONS"),
-        bg=BG_DARK,
-        fg=TEXT_DIM,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
         font=("Courier", 8),
         anchor="w",
         pady=6,
     ).pack(side="left", fill="x", expand=True)
-    tk.Frame(left_f, bg=BORDER_G, height=1).pack(fill="x")
+    tk.Frame(left_f, bg=theme.BORDER_G, height=1).pack(fill="x")
 
     # ── Search bar ──────────────────────────────────────────────────────────
     _tree_filter = tk.StringVar()
-    search_row = tk.Frame(left_f, bg=BG_PANEL)
+    search_row = tk.Frame(left_f, bg=theme.BG_PANEL)
     search_row.pack(fill="x", padx=4, pady=3)
     tk.Label(
-        search_row, text="🔍", bg=BG_PANEL, fg=TEXT_DIM, font=("Helvetica", 9)
+        search_row,
+        text="🔍",
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
+        font=("Helvetica", 9),
     ).pack(side="left", padx=(2, 0))
     filter_entry = tk.Entry(
         search_row,
         textvariable=_tree_filter,
-        bg=BG_CARD,
-        fg=TEXT,
-        insertbackground=BLUE,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        insertbackground=theme.BLUE,
         relief="flat",
         font=("Helvetica", 9),
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
     )
     filter_entry.pack(side="left", fill="x", expand=True, ipady=3, padx=4)
 
@@ -828,21 +810,21 @@ def open_decision_wizard(app):
         search_row,
         text="✕",
         command=lambda: _tree_filter.set(""),
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         relief="flat",
         font=("Helvetica", 8),
         cursor="hand2",
         padx=2,
     ).pack(side="left")
     # Show All / Hide All quick buttons
-    vis_row = tk.Frame(left_f, bg=BG_PANEL)
+    vis_row = tk.Frame(left_f, bg=theme.BG_PANEL)
     vis_row.pack(fill="x", padx=4, pady=2)
     tk.Label(
         vis_row,
         text=tr("common.preview", "Preview:"),
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 8),
     ).pack(side="left", padx=(2, 4))
 
@@ -872,8 +854,8 @@ def open_decision_wizard(app):
         vis_row,
         text=tr("decision.show_all", "Show All"),
         command=lambda: _set_all_cats_visible(True),
-        bg=BG_CARD,
-        fg=TEAL,
+        bg=theme.BG_CARD,
+        fg=theme.TEAL,
         relief="flat",
         font=("Helvetica", 8),
         cursor="hand2",
@@ -884,8 +866,8 @@ def open_decision_wizard(app):
         vis_row,
         text=tr("decision.hide_all", "Hide All"),
         command=lambda: _set_all_cats_visible(False),
-        bg=BG_CARD,
-        fg=TEXT_DIM,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT_DIM,
         relief="flat",
         font=("Helvetica", 8),
         cursor="hand2",
@@ -896,21 +878,21 @@ def open_decision_wizard(app):
         vis_row,
         text=tr("decision.solo", "Solo"),
         command=_show_only_selected,
-        bg=BG_CARD,
-        fg=GOLD,
+        bg=theme.BG_CARD,
+        fg=theme.GOLD,
         relief="flat",
         font=("Helvetica", 8),
         cursor="hand2",
         padx=6,
         pady=2,
         highlightthickness=1,
-        highlightbackground=GOLD_TAG_BD,
+        highlightbackground=theme.YELLOW_BD,
     ).pack(side="left", padx=1)
-    tk.Frame(left_f, bg=BORDER_G, height=1).pack(fill="x")
+    tk.Frame(left_f, bg=theme.BORDER_G, height=1).pack(fill="x")
 
-    tree_cv = tk.Canvas(left_f, bg=BG_PANEL, highlightthickness=0)
+    tree_cv = tk.Canvas(left_f, bg=theme.BG_PANEL, highlightthickness=0)
     tree_sb = tk.Scrollbar(left_f, orient="vertical", command=tree_cv.yview)
-    tree_inner = tk.Frame(tree_cv, bg=BG_PANEL)
+    tree_inner = tk.Frame(tree_cv, bg=theme.BG_PANEL)
     _tree_win = tree_cv.create_window((0, 0), window=tree_inner, anchor="nw")
     tree_cv.configure(yscrollcommand=tree_sb.set)
     tree_inner.bind(
@@ -931,14 +913,14 @@ def open_decision_wizard(app):
     tree_status = tk.Label(
         left_f,
         text="",
-        bg=BG_DARK,
-        fg=TEXT_DIM,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 8),
         anchor="w",
         pady=3,
     )
     tree_status.pack(fill="x")
-    tk.Frame(left_f, bg=BORDER_G, height=1).pack(fill="x")
+    tk.Frame(left_f, bg=theme.BORDER_G, height=1).pack(fill="x")
 
     cat_expanded = {}
     cat_visible = {}  # uid -> bool; True=shown in preview & code, False=hidden
@@ -955,7 +937,7 @@ def open_decision_wizard(app):
             try:
                 crow.config(bg=bg_sel if is_sel else bg_norm)
                 inn.config(bg=bg_sel if is_sel else bg_norm)
-                lbar.config(bg=GOLD if is_sel else bg_norm)
+                lbar.config(bg=theme.GOLD if is_sel else bg_norm)
             except tk.TclError:
                 pass
 
@@ -989,10 +971,10 @@ def open_decision_wizard(app):
             is_sel = sel["uid"] == cat["uid"] and sel["type"] == "cat"
 
             # category row
-            crow = tk.Frame(tree_inner, bg=BG_PANEL, cursor="hand2")
+            crow = tk.Frame(tree_inner, bg=theme.BG_PANEL, cursor="hand2")
             crow.pack(fill="x")
-            bg_c = SEL_BG_TREE if is_sel else BG_PANEL
-            lbar = tk.Frame(crow, bg=GOLD if is_sel else BG_PANEL, width=2)
+            bg_c = theme.FC_SEL if is_sel else theme.BG_PANEL
+            lbar = tk.Frame(crow, bg=theme.GOLD if is_sel else theme.BG_PANEL, width=2)
             lbar.pack(side="left", fill="y")
             inn = tk.Frame(crow, bg=bg_c)
             inn.pack(fill="x", expand=True)
@@ -1000,7 +982,7 @@ def open_decision_wizard(app):
                 inn,
                 text="▼" if exp else "▶",
                 bg=bg_c,
-                fg=TEXT_DIM,
+                fg=theme.TEXT_DIM,
                 font=("Helvetica", 8),
                 width=2,
             ).pack(side="left", padx=(6, 2), pady=6)
@@ -1017,7 +999,9 @@ def open_decision_wizard(app):
                 )
             info = tk.Frame(inn, bg=bg_c)
             info.pack(side="left", fill="x", expand=True, padx=6, pady=4)
-            _vis_fg = GOLD if cat_visible.get(cat["uid"], True) else TEXT_DIM
+            _vis_fg = (
+                theme.GOLD if cat_visible.get(cat["uid"], True) else theme.TEXT_DIM
+            )
             _cat_disp = _strip_loc_codes(cat["loc_name"] or cat["cat_id"])
             tk.Label(
                 info,
@@ -1032,7 +1016,7 @@ def open_decision_wizard(app):
                 info,
                 text=cat["cat_id"],
                 bg=bg_c,
-                fg=TEXT_DIM,
+                fg=theme.TEXT_DIM,
                 font=("Courier", 8),
                 anchor="w",
             ).pack(fill="x")
@@ -1043,7 +1027,7 @@ def open_decision_wizard(app):
                 inn,
                 text="👁" if vis else "🚫",
                 bg=bg_c,
-                fg=TEAL if vis else RED,
+                fg=theme.TEAL if vis else theme.RED,
                 relief="flat",
                 font=("Helvetica", 10),
                 cursor="hand2",
@@ -1064,23 +1048,23 @@ def open_decision_wizard(app):
             # count tag
             tag_f = tk.Frame(
                 inn,
-                bg=GOLD_TAG_BG if vis else BG_CARD,
+                bg=theme.YELLOW_BG if vis else theme.BG_CARD,
                 highlightthickness=1,
-                highlightbackground=GOLD_TAG_BD if vis else BORDER_G,
+                highlightbackground=theme.YELLOW_BD if vis else theme.BORDER_G,
             )
             tag_f.pack(side="right", padx=2, pady=6)
             tk.Label(
                 tag_f,
                 text=str(len(decs)),
-                bg=GOLD_TAG_BG if vis else BG_CARD,
-                fg=GOLD if vis else TEXT_DIM,
+                bg=theme.YELLOW_BG if vis else theme.BG_CARD,
+                fg=theme.GOLD if vis else theme.TEXT_DIM,
                 font=("Courier", 9),
                 padx=5,
                 pady=1,
             ).pack()
-            tk.Frame(tree_inner, bg=BORDER, height=1).pack(fill="x")
+            tk.Frame(tree_inner, bg=theme.BORDER, height=1).pack(fill="x")
 
-            _tree_rows[cat["uid"]] = (crow, lbar, inn, SEL_BG_TREE, BG_PANEL)
+            _tree_rows[cat["uid"]] = (crow, lbar, inn, theme.FC_SEL, theme.BG_PANEL)
 
             def _on_cat(e, uid=cat["uid"]):
                 cat_expanded[uid] = not cat_expanded.get(uid, True)
@@ -1096,10 +1080,12 @@ def open_decision_wizard(app):
             if exp:
                 for dec in decs:
                     is_dsel = sel["uid"] == dec["uid"] and sel["type"] == "dec"
-                    drow = tk.Frame(tree_inner, bg=BG_PANEL, cursor="hand2")
+                    drow = tk.Frame(tree_inner, bg=theme.BG_PANEL, cursor="hand2")
                     drow.pack(fill="x")
-                    bg_d = SEL_BG_TREE if is_dsel else BG_PANEL
-                    dlbar = tk.Frame(drow, bg=BLUE if is_dsel else BG_PANEL, width=2)
+                    bg_d = theme.FC_SEL if is_dsel else theme.BG_PANEL
+                    dlbar = tk.Frame(
+                        drow, bg=theme.BLUE if is_dsel else theme.BG_PANEL, width=2
+                    )
                     dlbar.pack(side="left", fill="y")
                     dinn = tk.Frame(drow, bg=bg_d)
                     dinn.pack(fill="x", expand=True)
@@ -1121,7 +1107,7 @@ def open_decision_wizard(app):
                         dinfo,
                         text=_dec_disp,
                         bg=bg_d,
-                        fg=TEXT,
+                        fg=theme.TEXT,
                         font=("Helvetica", 10),
                         anchor="w",
                     ).pack(fill="x")
@@ -1129,13 +1115,31 @@ def open_decision_wizard(app):
                     tagrow = tk.Frame(dinfo, bg=bg_d)
                     tagrow.pack(fill="x")
                     if dec["targeted"] != "none":
-                        _tag(tagrow, "T", TEAL, TEAL_TAG_BG, TEAL_TAG_BD)
+                        _tag(tagrow, "T", theme.TEAL, theme.CYAN_BG, theme.CYAN_BD)
                     if dec["cost_type"] == "pp" and dec.get("cost", "").strip():
-                        _tag(tagrow, f"{dec['cost']}PP", GOLD, GOLD_TAG_BG, GOLD_TAG_BD)
+                        _tag(
+                            tagrow,
+                            f"{dec['cost']}PP",
+                            theme.GOLD,
+                            theme.YELLOW_BG,
+                            theme.YELLOW_BD,
+                        )
                     if dec["chain"]:
-                        _tag(tagrow, dec["chain"][:8], PURPLE, PURP_TAG_BG, PURP_TAG_BD)
-                    tk.Frame(tree_inner, bg=BORDER, height=1).pack(fill="x")
-                    _tree_rows[dec["uid"]] = (drow, dlbar, dinn, SEL_BG_TREE, BG_PANEL)
+                        _tag(
+                            tagrow,
+                            dec["chain"][:8],
+                            theme.PURPLE,
+                            theme.PURPLE_BG,
+                            theme.PURPLE_BD,
+                        )
+                    tk.Frame(tree_inner, bg=theme.BORDER, height=1).pack(fill="x")
+                    _tree_rows[dec["uid"]] = (
+                        drow,
+                        dlbar,
+                        dinn,
+                        theme.FC_SEL,
+                        theme.BG_PANEL,
+                    )
 
                     def _on_dec(e, uid=dec["uid"]):
                         sel["uid"] = uid
@@ -1194,24 +1198,24 @@ def open_decision_wizard(app):
     # ════════════════════════════════════════════════════════════════════════
     # MIDDLE  ─ editor  (420 px)
     # ════════════════════════════════════════════════════════════════════════
-    mid_f = tk.Frame(paned, bg=BG_PANEL)
+    mid_f = tk.Frame(paned, bg=theme.BG_PANEL)
     paned.add(mid_f, minsize=340, width=440, stretch="never")
 
     mid_hdr = tk.Label(
         mid_f,
         text=tr("decision.properties_header", "  DECISION PROPERTIES"),
-        bg=BG_DARK,
-        fg=TEXT_DIM,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
         font=("Courier", 8),
         anchor="w",
         pady=6,
     )
     mid_hdr.pack(fill="x")
-    tk.Frame(mid_f, bg=BORDER_G, height=1).pack(fill="x")
+    tk.Frame(mid_f, bg=theme.BORDER_G, height=1).pack(fill="x")
 
-    mid_cv = tk.Canvas(mid_f, bg=BG_PANEL, highlightthickness=0)
+    mid_cv = tk.Canvas(mid_f, bg=theme.BG_PANEL, highlightthickness=0)
     mid_sb = tk.Scrollbar(mid_f, orient="vertical", command=mid_cv.yview)
-    mid_frm = tk.Frame(mid_cv, bg=BG_PANEL)
+    mid_frm = tk.Frame(mid_cv, bg=theme.BG_PANEL)
     _mid_w = mid_cv.create_window((0, 0), window=mid_frm, anchor="nw")
     mid_cv.configure(yscrollcommand=mid_sb.set)
     mid_frm.bind(
@@ -1257,14 +1261,14 @@ def open_decision_wizard(app):
         )
         return widget
 
-    def _sec(label, color=GOLD):
+    def _sec(label, color=theme.GOLD):
         """Section header with coloured underline — matches SectionHeader in mockup."""
-        f = tk.Frame(mid_frm, bg=BG_PANEL)
+        f = tk.Frame(mid_frm, bg=theme.BG_PANEL)
         f.pack(fill="x", padx=14, pady=(12, 4))
         tk.Label(
             f,
             text=label.upper(),
-            bg=BG_PANEL,
+            bg=theme.BG_PANEL,
             fg=color,
             font=("Courier", 9, "bold"),
             anchor="w",
@@ -1273,53 +1277,62 @@ def open_decision_wizard(app):
 
     def _field(label, var, mono=False, hint=""):
         """Labelled entry — matches Field component."""
-        f = tk.Frame(mid_frm, bg=BG_PANEL)
+        f = tk.Frame(mid_frm, bg=theme.BG_PANEL)
         f.pack(fill="x", padx=14, pady=2)
         lbl_text = label.upper()
         tk.Label(
-            f, text=lbl_text, bg=BG_PANEL, fg=TEXT_DIM, font=("Courier", 8), anchor="w"
+            f,
+            text=lbl_text,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
+            font=("Courier", 8),
+            anchor="w",
         ).pack(fill="x")
         ent = tk.Entry(
             f,
             textvariable=var,
-            bg=BG_CARD,
-            fg=TEXT,
-            insertbackground=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            insertbackground=theme.BLUE,
             font=("Courier" if mono else "Helvetica", 10),
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
         )
         ent.pack(fill="x", ipady=4, pady=(2, 0))
         if hint:
             tk.Label(
-                f, text=hint, bg=BG_PANEL, fg=TEXT_DIM, font=("Helvetica", 8, "italic")
+                f,
+                text=hint,
+                bg=theme.BG_PANEL,
+                fg=theme.TEXT_DIM,
+                font=("Helvetica", 8, "italic"),
             ).pack(fill="x")
         return ent
 
     def _toggle(label, var, hint_tag=None):
         """Toggle switch — matches Toggle component."""
-        row = tk.Frame(mid_frm, bg=BG_PANEL)
+        row = tk.Frame(mid_frm, bg=theme.BG_PANEL)
         row.pack(fill="x", padx=14, pady=3)
         # small checkbox styled as toggle
         chk = tk.Checkbutton(
             row,
             variable=var,
-            bg=BG_PANEL,
-            activebackground=BG_PANEL,
-            selectcolor=GREEN,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            activebackground=theme.BG_PANEL,
+            selectcolor=theme.GREEN,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 9),
             cursor="hand2",
             relief="flat",
             bd=0,
         )
         chk.pack(side="left")
-        tk.Label(row, text=label, bg=BG_PANEL, fg=TEXT_DIM, font=("Helvetica", 9)).pack(
-            side="left"
-        )
+        tk.Label(
+            row, text=label, bg=theme.BG_PANEL, fg=theme.TEXT_DIM, font=("Helvetica", 9)
+        ).pack(side="left")
         if hint_tag:
-            _inline_tag(row, hint_tag, ORANGE, ORAN_TAG_BG, ORAN_TAG_BD)
+            _inline_tag(row, hint_tag, theme.ORANGE, theme.ORANGE_BG, theme.ORANGE_BD)
         var.trace_add("write", lambda *_: (_collect(), _rebuild_right()))
 
     def _inline_tag(parent, text, fg, bg, bd):
@@ -1329,29 +1342,29 @@ def open_decision_wizard(app):
 
     def _triggerblock(label, key, initial="", hint=None, rows=2):
         """Trigger / code textarea — matches TriggerBlock."""
-        f = tk.Frame(mid_frm, bg=BG_PANEL)
+        f = tk.Frame(mid_frm, bg=theme.BG_PANEL)
         f.pack(fill="x", padx=14, pady=2)
-        hrow = tk.Frame(f, bg=BG_PANEL)
+        hrow = tk.Frame(f, bg=theme.BG_PANEL)
         hrow.pack(fill="x")
         tk.Label(
             hrow,
             text=label.upper(),
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Courier", 8),
             anchor="w",
         ).pack(side="left")
         if hint:
-            _inline_tag(hrow, hint, TEAL, TEAL_TAG_BG, TEAL_TAG_BD)
+            _inline_tag(hrow, hint, theme.TEAL, theme.CYAN_BG, theme.CYAN_BD)
         t = tk.Text(
             f,
-            bg=BG_CARD,
-            fg=GREEN,
-            insertbackground=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.GREEN,
+            insertbackground=theme.BLUE,
             font=("Courier", 9),
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
             height=rows,
             wrap="none",
             undo=True,
@@ -1363,89 +1376,96 @@ def open_decision_wizard(app):
             command=lambda tw=t: open_trigger_picker(
                 win, tw, on_insert=lambda: (_collect(), _rebuild_right())
             ),
-            bg=BG_CARD,
-            fg=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.BLUE,
             relief="flat",
             font=("Courier", 8),
             cursor="hand2",
             padx=6,
             pady=1,
             highlightthickness=1,
-            highlightbackground=TEAL_TAG_BD,
+            highlightbackground=theme.CYAN_BD,
         ).pack(side="right")
         return _reg_text(key, t, initial)
 
     def _effectblock(label, key, initial="", rows=4):
         """Effect textarea + Effect Picker button - matches TextArea with extra button."""
-        f = tk.Frame(mid_frm, bg=BG_PANEL)
+        f = tk.Frame(mid_frm, bg=theme.BG_PANEL)
         f.pack(fill="x", padx=14, pady=2)
         tk.Label(
             f,
             text=label.upper(),
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Courier", 8),
             anchor="w",
         ).pack(fill="x")
         t = tk.Text(
             f,
-            bg=BG_CARD,
-            fg=GREEN,
-            insertbackground=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.GREEN,
+            insertbackground=theme.BLUE,
             font=("Courier", 9),
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
             height=rows,
             wrap="none",
             undo=True,
         )
         t.pack(fill="x", pady=(2, 0))
-        brow = tk.Frame(f, bg=BG_PANEL)
+        brow = tk.Frame(f, bg=theme.BG_PANEL)
         brow.pack(fill="x", pady=(2, 0))
         tk.Button(
             brow,
             text=tr("effect_picker.button", "+ Effect Picker"),
             command=lambda tw=t: open_effect_picker(win, tw),
-            bg=BG_CARD,
-            fg=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.BLUE,
             relief="flat",
             font=("Courier", 8),
             cursor="hand2",
             padx=8,
             pady=2,
             highlightthickness=1,
-            highlightbackground=BLUE_TAG_BD,
+            highlightbackground=theme.BLUE_BD,
         ).pack(side="right")
         return _reg_text(key, t, initial)
 
     def _gfx_field(label, key, initial="", prefix_note="", warn=""):
         """GFX drop zone - matches GfxDropZone component."""
-        f = tk.Frame(mid_frm, bg=BG_PANEL)
+        f = tk.Frame(mid_frm, bg=theme.BG_PANEL)
         f.pack(fill="x", padx=14, pady=2)
         tk.Label(
             f,
             text=label.upper(),
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Courier", 8),
             anchor="w",
         ).pack(fill="x", pady=(0, 2))
         drop_outer = tk.Frame(
-            f, bg=BG_CARD, highlightthickness=1, highlightbackground=BORDER_G
+            f,
+            bg=theme.BG_CARD,
+            highlightthickness=1,
+            highlightbackground=theme.BORDER_G,
         )
         drop_outer.pack(fill="x")
         icon_lbl = tk.Label(
-            drop_outer, text="🖼", bg=BG_CARD, fg=TEXT_DIM, font=("Helvetica", 14)
+            drop_outer,
+            text="🖼",
+            bg=theme.BG_CARD,
+            fg=theme.TEXT_DIM,
+            font=("Helvetica", 14),
         )
         icon_lbl.pack(side="left", padx=6, pady=5)
         sv = _sv(key, initial)
         ent = tk.Entry(
             drop_outer,
             textvariable=sv,
-            bg=BG_CARD,
-            fg=TEXT,
-            insertbackground=BLUE,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            insertbackground=theme.BLUE,
             font=("Courier", 10),
             relief="flat",
             highlightthickness=0,
@@ -1454,8 +1474,8 @@ def open_decision_wizard(app):
         tk.Label(
             drop_outer,
             text=tr("gfx.drag_drop_hint", "<- drag .dds/.png/.tga"),
-            bg=BG_CARD,
-            fg=TEXT_DIM,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 7),
         ).pack(side="left", padx=3)
 
@@ -1476,15 +1496,15 @@ def open_decision_wizard(app):
             drop_outer,
             text=tr("common.browse", "Browse"),
             command=_browse,
-            bg=BG_CARD,
-            fg=PURPLE,
+            bg=theme.BG_CARD,
+            fg=theme.PURPLE,
             relief="flat",
             font=("Courier", 8),
             cursor="hand2",
             padx=8,
             pady=4,
             highlightthickness=1,
-            highlightbackground=PURP_TAG_BD,
+            highlightbackground=theme.PURPLE_BD,
         ).pack(side="right", padx=4)
 
         def _on_drop(e):
@@ -1493,7 +1513,7 @@ def open_decision_wizard(app):
                 if files:
                     stem = os.path.splitext(os.path.basename(files[0]))[0]
                     sv.set("GFX_decision_" + stem)
-                    drop_outer.configure(highlightbackground=BORDER_G)
+                    drop_outer.configure(highlightbackground=theme.BORDER_G)
             except (OSError, ValueError, tk.TclError) as exc:
                 get_logger("decision").debug("drop handling failed: %s", exc)
 
@@ -1510,8 +1530,8 @@ def open_decision_wizard(app):
             tk.Label(
                 f,
                 text="ℹ  " + prefix_note,
-                bg=BG_PANEL,
-                fg=TEAL,
+                bg=theme.BG_PANEL,
+                fg=theme.TEAL,
                 font=("Helvetica", 8),
                 anchor="w",
                 wraplength=380,
@@ -1520,8 +1540,8 @@ def open_decision_wizard(app):
             tk.Label(
                 f,
                 text="⚠  " + warn,
-                bg=BG_PANEL,
-                fg=ORANGE,
+                bg=theme.BG_PANEL,
+                fg=theme.ORANGE,
                 font=("Helvetica", 8),
                 anchor="w",
                 wraplength=380,
@@ -1771,21 +1791,25 @@ def open_decision_wizard(app):
         mid_hdr.config(
             text=tr("decision.category_properties_header", "  CATEGORY PROPERTIES")
         )
-        tk.Label(mid_frm, text="", bg=BG_PANEL, height=1).pack()
+        tk.Label(mid_frm, text="", bg=theme.BG_PANEL, height=1).pack()
         # type badge + id + action buttons
-        top = tk.Frame(mid_frm, bg=BG_PANEL)
+        top = tk.Frame(mid_frm, bg=theme.BG_PANEL)
         top.pack(fill="x", padx=14, pady=(4, 8))
-        _type_badge(top, "CATEGORY", GOLD, GOLD_TAG_BG, GOLD_TAG_BD)
+        _type_badge(top, "CATEGORY", theme.GOLD, theme.YELLOW_BG, theme.YELLOW_BD)
         tk.Label(
-            top, text=cat["cat_id"], bg=BG_PANEL, fg=TEXT, font=("Courier", 11)
+            top,
+            text=cat["cat_id"],
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT,
+            font=("Courier", 11),
         ).pack(side="left")
         # Delete + Duplicate buttons (right-aligned)
         tk.Button(
             top,
             text=tr("common.duplicate", "Duplicate"),
             command=lambda: _duplicate_cat(cat["uid"]),
-            bg=BG_CARD,
-            fg=TEAL,
+            bg=theme.BG_CARD,
+            fg=theme.TEAL,
             relief="flat",
             font=("Helvetica", 8),
             cursor="hand2",
@@ -1796,8 +1820,8 @@ def open_decision_wizard(app):
             top,
             text=tr("common.delete", "Delete"),
             command=lambda: _delete_cat(cat["uid"]),
-            bg=BG_CARD,
-            fg="#ef4444",
+            bg=theme.BG_CARD,
+            fg=theme.RED,
             relief="flat",
             font=("Helvetica", 8),
             cursor="hand2",
@@ -1805,7 +1829,7 @@ def open_decision_wizard(app):
             pady=2,
         ).pack(side="right", padx=(4, 0))
 
-        _sec(tr("decision.section.identity", "Identity"), GOLD)
+        _sec(tr("decision.section.identity", "Identity"), theme.GOLD)
         _field(
             tr("decision.field.category_id", "Category ID"),
             _sv("cat_id", cat["cat_id"]),
@@ -1832,7 +1856,10 @@ def open_decision_wizard(app):
             ),
         )
 
-        _sec(tr("decision.section.gfx_icon_picture", "GFX - Icon + Picture"), PURPLE)
+        _sec(
+            tr("decision.section.gfx_icon_picture", "GFX - Icon + Picture"),
+            theme.PURPLE,
+        )
         _gfx_field(
             tr("common.icon", "Icon"),
             "icon",
@@ -1856,24 +1883,24 @@ def open_decision_wizard(app):
             ),
         )
         # Visual placement button
-        prow = tk.Frame(mid_frm, bg=BG_PANEL)
+        prow = tk.Frame(mid_frm, bg=theme.BG_PANEL)
         prow.pack(fill="x", padx=14, pady=(4, 2))
         tk.Button(
             prow,
             text=tr("gfx_placement.open_visual_editor", "Visual Placement Editor ->"),
             command=lambda c=cat: _open_placement_cat(c),
-            bg=GOLD_TAG_BG,
-            fg=GOLD,
+            bg=theme.YELLOW_BG,
+            fg=theme.GOLD,
             relief="flat",
             font=("Courier", 9),
             cursor="hand2",
             padx=10,
             pady=5,
             highlightthickness=1,
-            highlightbackground=GOLD_TAG_BD,
+            highlightbackground=theme.YELLOW_BD,
         ).pack(side="left")
 
-        _sec(tr("decision.section.triggers", "Triggers"), TEAL)
+        _sec(tr("decision.section.triggers", "Triggers"), theme.TEAL)
         _triggerblock(
             tr(
                 "decision.field.allowed_category",
@@ -1890,7 +1917,7 @@ def open_decision_wizard(app):
             hint=tr("decision.tag.per_frame", "per-frame"),
         )
 
-        _sec(tr("decision.section.options", "Options"), BLUE)
+        _sec(tr("decision.section.options", "Options"), theme.BLUE)
         _field(
             tr("decision.field.priority", "Priority"),
             _sv("priority", cat["priority"]),
@@ -1923,7 +1950,7 @@ def open_decision_wizard(app):
             _bv("scripted_gui", False),
         )
 
-        map_host = tk.Frame(mid_frm, bg=BG_PANEL)
+        map_host = tk.Frame(mid_frm, bg=theme.BG_PANEL)
         map_host.pack(fill="x")
 
         def _toggle_map(*_):
@@ -1932,14 +1959,17 @@ def open_decision_wizard(app):
             if not on_map_v.get():
                 return
             cf = tk.Frame(
-                map_host, bg=BG_CARD, highlightthickness=1, highlightbackground=BORDER_G
+                map_host,
+                bg=theme.BG_CARD,
+                highlightthickness=1,
+                highlightbackground=theme.BORDER_G,
             )
             cf.pack(fill="x", padx=14, pady=4)
             tk.Label(
                 cf,
                 text=tr("decision.section.on_map_area_config", "  ON MAP AREA CONFIG"),
-                bg=BG_CARD,
-                fg=TEAL,
+                bg=theme.BG_CARD,
+                fg=theme.TEAL,
                 font=("Courier", 9, "bold"),
                 pady=4,
                 anchor="w",
@@ -1954,53 +1984,53 @@ def open_decision_wizard(app):
                     "50–3000  (lower = more zoomed in)",
                 ),
             ]:
-                r2 = tk.Frame(cf, bg=BG_CARD)
+                r2 = tk.Frame(cf, bg=theme.BG_CARD)
                 r2.pack(fill="x", padx=8, pady=1)
                 tk.Label(
                     r2,
                     text=lbl2.upper(),
-                    bg=BG_CARD,
-                    fg=TEXT_DIM,
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT_DIM,
                     font=("Courier", 8),
                     anchor="w",
                 ).pack(fill="x")
                 tk.Entry(
                     r2,
                     textvariable=_sv(k2, dflt2),
-                    bg=BG_DARK,
-                    fg=TEXT,
-                    insertbackground=BLUE,
+                    bg=theme.BG_DARK,
+                    fg=theme.TEXT,
+                    insertbackground=theme.BLUE,
                     font=("Courier", 9),
                     relief="flat",
                     highlightthickness=1,
-                    highlightbackground=BORDER_G,
+                    highlightbackground=theme.BORDER_G,
                 ).pack(fill="x", ipady=3, pady=(2, 4))
                 if ht2:
                     tk.Label(
                         r2,
                         text=ht2,
-                        bg=BG_CARD,
-                        fg=TEXT_DIM,
+                        bg=theme.BG_CARD,
+                        fg=theme.TEXT_DIM,
                         font=("Helvetica", 8, "italic"),
                     ).pack(fill="x")
             tk.Label(
                 cf,
                 text="  TARGET_ROOT_TRIGGER",
-                bg=BG_CARD,
-                fg=TEXT_DIM,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT_DIM,
                 font=("Courier", 8),
                 anchor="w",
                 padx=8,
             ).pack(fill="x")
             mt = tk.Text(
                 cf,
-                bg=BG_DARK,
-                fg=GREEN,
-                insertbackground=BLUE,
+                bg=theme.BG_DARK,
+                fg=theme.GREEN,
+                insertbackground=theme.BLUE,
                 font=("Courier", 9),
                 relief="flat",
                 highlightthickness=1,
-                highlightbackground=BORDER_G,
+                highlightbackground=theme.BORDER_G,
                 height=2,
                 wrap="none",
             )
@@ -2013,26 +2043,30 @@ def open_decision_wizard(app):
     # ── BUILD DECISION EDITOR ────────────────────────────────────────────────
     def _build_dec_editor(dec):
         mid_hdr.config(text=tr("decision.properties_header", "  DECISION PROPERTIES"))
-        tk.Label(mid_frm, text="", bg=BG_PANEL, height=1).pack()
+        tk.Label(mid_frm, text="", bg=theme.BG_PANEL, height=1).pack()
         # type badge row — DECISION + tags
-        top = tk.Frame(mid_frm, bg=BG_PANEL)
+        top = tk.Frame(mid_frm, bg=theme.BG_PANEL)
         top.pack(fill="x", padx=14, pady=(4, 8))
-        _type_badge(top, "DECISION", BLUE, BLUE_TAG_BG, BLUE_TAG_BD)
+        _type_badge(top, "DECISION", theme.BLUE, theme.BLUE_BG, theme.BLUE_BD)
         if dec["targeted"] != "none":
-            _type_badge(top, "TARGETED", TEAL, TEAL_TAG_BG, TEAL_TAG_BD)
+            _type_badge(top, "TARGETED", theme.TEAL, theme.CYAN_BG, theme.CYAN_BD)
         if dec["is_mission"]:
-            _type_badge(top, "MISSION", PURPLE, PURP_TAG_BG, PURP_TAG_BD)
+            _type_badge(top, "MISSION", theme.PURPLE, theme.PURPLE_BG, theme.PURPLE_BD)
         if dec["fire_only_once"]:
-            _type_badge(top, "ONCE", ORANGE, ORAN_TAG_BG, ORAN_TAG_BD)
+            _type_badge(top, "ONCE", theme.ORANGE, theme.ORANGE_BG, theme.ORANGE_BD)
         tk.Label(
-            top, text=dec["dec_id"], bg=BG_PANEL, fg=TEXT, font=("Courier", 11)
+            top,
+            text=dec["dec_id"],
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT,
+            font=("Courier", 11),
         ).pack(side="left")
         tk.Button(
             top,
             text=tr("common.duplicate", "Duplicate"),
             command=lambda: _duplicate_dec(dec["uid"]),
-            bg=BG_CARD,
-            fg=TEAL,
+            bg=theme.BG_CARD,
+            fg=theme.TEAL,
             relief="flat",
             font=("Helvetica", 8),
             cursor="hand2",
@@ -2043,8 +2077,8 @@ def open_decision_wizard(app):
             top,
             text=tr("common.delete", "Delete"),
             command=lambda: _delete_dec(dec["uid"]),
-            bg=BG_CARD,
-            fg="#ef4444",
+            bg=theme.BG_CARD,
+            fg=theme.RED,
             relief="flat",
             font=("Helvetica", 8),
             cursor="hand2",
@@ -2052,7 +2086,7 @@ def open_decision_wizard(app):
             pady=2,
         ).pack(side="right", padx=(4, 0))
 
-        _sec(tr("decision.section.identity", "Identity"), GOLD)
+        _sec(tr("decision.section.identity", "Identity"), theme.GOLD)
         _field(
             tr("decision.field.decision_id", "Decision ID"),
             _sv("dec_id", dec["dec_id"]),
@@ -2090,7 +2124,7 @@ def open_decision_wizard(app):
             mono=True,
         )
 
-        _sec(tr("decision.section.triggers", "Triggers"), TEAL)
+        _sec(tr("decision.section.triggers", "Triggers"), theme.TEAL)
         _triggerblock(
             tr(
                 "decision.field.allowed_decision",
@@ -2119,7 +2153,7 @@ def open_decision_wizard(app):
             hint=tr("decision.tag.per_frame", "per-frame"),
         )
 
-        _sec(tr("decision.section.cost", "Cost"), BLUE)
+        _sec(tr("decision.section.cost", "Cost"), theme.BLUE)
         use_custom_v = tk.BooleanVar(value=(dec["cost_type"] != "pp"))
         _evars["_use_custom"] = use_custom_v
         _toggle(
@@ -2128,7 +2162,7 @@ def open_decision_wizard(app):
             hint_tag=tr("decision.tag.visual_only", "visual only"),
         )
 
-        cost_host = tk.Frame(mid_frm, bg=BG_PANEL)
+        cost_host = tk.Frame(mid_frm, bg=theme.BG_PANEL)
         cost_host.pack(fill="x")
 
         def _rebuild_cost(*_):
@@ -2139,61 +2173,61 @@ def open_decision_wizard(app):
             if not use_custom_v.get():
                 _evars["cost_type"] = tk.StringVar(value="pp")
                 # inline field inside cost_host
-                cf = tk.Frame(cost_host, bg=BG_PANEL)
+                cf = tk.Frame(cost_host, bg=theme.BG_PANEL)
                 cf.pack(fill="x", padx=14, pady=2)
                 tk.Label(
                     cf,
                     text=tr("decision.cost_pp", "COST (POLITICAL POWER)"),
-                    bg=BG_PANEL,
-                    fg=TEXT_DIM,
+                    bg=theme.BG_PANEL,
+                    fg=theme.TEXT_DIM,
                     font=("Courier", 8),
                 ).pack(fill="x")
                 sv2 = _sv("cost", dec["cost"])
                 tk.Entry(
                     cf,
                     textvariable=sv2,
-                    bg=BG_CARD,
-                    fg=TEXT,
-                    insertbackground=BLUE,
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT,
+                    insertbackground=theme.BLUE,
                     font=("Courier", 10),
                     relief="flat",
                     highlightthickness=1,
-                    highlightbackground=BORDER_G,
+                    highlightbackground=theme.BORDER_G,
                 ).pack(fill="x", ipady=4, pady=(2, 0))
                 tk.Label(
                     cf,
                     text=tr("decision.cost_hint", "Can be a variable.  Default = 0"),
-                    bg=BG_PANEL,
-                    fg=TEXT_DIM,
+                    bg=theme.BG_PANEL,
+                    fg=theme.TEXT_DIM,
                     font=("Helvetica", 8, "italic"),
                 ).pack(fill="x")
             else:
                 _evars["cost_type"] = tk.StringVar(value="custom")
                 cf = tk.Frame(
                     cost_host,
-                    bg=BG_CARD,
+                    bg=theme.BG_CARD,
                     highlightthickness=1,
-                    highlightbackground=BORDER_G,
+                    highlightbackground=theme.BORDER_G,
                 )
                 cf.pack(fill="x", padx=14, pady=4)
                 # build trigger block inside card
                 tk.Label(
                     cf,
                     text="CUSTOM_COST_TRIGGER",
-                    bg=BG_CARD,
-                    fg=TEXT_DIM,
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT_DIM,
                     font=("Courier", 8),
                     padx=4,
                 ).pack(fill="x", pady=(4, 0))
                 ct = tk.Text(
                     cf,
-                    bg=BG_DARK,
-                    fg=GREEN,
-                    insertbackground=BLUE,
+                    bg=theme.BG_DARK,
+                    fg=theme.GREEN,
+                    insertbackground=theme.BLUE,
                     font=("Courier", 9),
                     relief="flat",
                     highlightthickness=1,
-                    highlightbackground=BORDER_G,
+                    highlightbackground=theme.BORDER_G,
                     height=2,
                     wrap="none",
                 )
@@ -2219,40 +2253,40 @@ def open_decision_wizard(app):
                         ),
                     ),
                 ]:
-                    r2 = tk.Frame(cf, bg=BG_CARD)
+                    r2 = tk.Frame(cf, bg=theme.BG_CARD)
                     r2.pack(fill="x", padx=4, pady=1)
                     tk.Label(
                         r2,
                         text=lbl2.upper(),
-                        bg=BG_CARD,
-                        fg=TEXT_DIM,
+                        bg=theme.BG_CARD,
+                        fg=theme.TEXT_DIM,
                         font=("Courier", 8),
                     ).pack(fill="x")
                     tk.Entry(
                         r2,
                         textvariable=_sv(k2, dflt2),
-                        bg=BG_DARK,
-                        fg=TEXT,
-                        insertbackground=BLUE,
+                        bg=theme.BG_DARK,
+                        fg=theme.TEXT,
+                        insertbackground=theme.BLUE,
                         font=("Courier", 9),
                         relief="flat",
                         highlightthickness=1,
-                        highlightbackground=BORDER_G,
+                        highlightbackground=theme.BORDER_G,
                     ).pack(fill="x", ipady=3, pady=(2, 4))
                     if ht2:
                         tk.Label(
                             r2,
                             text=ht2,
-                            bg=BG_CARD,
-                            fg=TEXT_DIM,
+                            bg=theme.BG_CARD,
+                            fg=theme.TEXT_DIM,
                             font=("Helvetica", 8, "italic"),
                         ).pack(fill="x")
                 # warning banner inside card
                 wb = tk.Frame(
                     cf,
-                    bg=ORAN_TAG_BG,
+                    bg=theme.ORANGE_BG,
                     highlightthickness=1,
-                    highlightbackground=ORAN_TAG_BD,
+                    highlightbackground=theme.ORANGE_BD,
                 )
                 wb.pack(fill="x", padx=4, pady=(2, 6))
                 tk.Label(
@@ -2262,8 +2296,8 @@ def open_decision_wizard(app):
                         "⚠ Custom cost does NOT deduct anything automatically —\n"
                         "add hidden_effect in complete_effect to subtract manually",
                     ),
-                    bg=ORAN_TAG_BG,
-                    fg=ORANGE,
+                    bg=theme.ORANGE_BG,
+                    fg=theme.ORANGE,
                     font=("Helvetica", 8),
                     justify="left",
                     padx=6,
@@ -2273,7 +2307,7 @@ def open_decision_wizard(app):
         use_custom_v.trace_add("write", _rebuild_cost)
         _rebuild_cost()
 
-        _sec(tr("decision.section.timer", "Timer"), PURPLE)
+        _sec(tr("decision.section.timer", "Timer"), theme.PURPLE)
         _field(
             tr(
                 "decision.field.days_remove",
@@ -2305,7 +2339,7 @@ def open_decision_wizard(app):
             _bv("fixed_random_seed", dec["fixed_random_seed"]),
         )
 
-        _sec(tr("decision.section.mission_mode", "Mission Mode"), PURPLE)
+        _sec(tr("decision.section.mission_mode", "Mission Mode"), theme.PURPLE)
         miss_v = _bv("is_mission", dec["is_mission"])
         _evars["_is_mission"] = miss_v
         _toggle(
@@ -2315,7 +2349,7 @@ def open_decision_wizard(app):
             ),
             miss_v,
         )
-        miss_host = tk.Frame(mid_frm, bg=BG_PANEL)
+        miss_host = tk.Frame(mid_frm, bg=theme.BG_PANEL)
         miss_host.pack(fill="x")
 
         def _rebuild_mission(*_):
@@ -2327,47 +2361,55 @@ def open_decision_wizard(app):
                 return
             cf = tk.Frame(
                 miss_host,
-                bg=BG_CARD,
+                bg=theme.BG_CARD,
                 highlightthickness=1,
-                highlightbackground=BORDER_G,
+                highlightbackground=theme.BORDER_G,
             )
             cf.pack(fill="x", padx=14, pady=4)
             # fields inside card
             for lbl2, k2, dflt2 in [
                 ("days_mission_timeout", "mission_timeout", dec["mission_timeout"]),
             ]:
-                r2 = tk.Frame(cf, bg=BG_CARD)
+                r2 = tk.Frame(cf, bg=theme.BG_CARD)
                 r2.pack(fill="x", padx=6, pady=2)
                 tk.Label(
-                    r2, text=lbl2.upper(), bg=BG_CARD, fg=TEXT_DIM, font=("Courier", 8)
+                    r2,
+                    text=lbl2.upper(),
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT_DIM,
+                    font=("Courier", 8),
                 ).pack(fill="x")
                 tk.Entry(
                     r2,
                     textvariable=_sv(k2, dflt2),
-                    bg=BG_DARK,
-                    fg=TEXT,
-                    insertbackground=BLUE,
+                    bg=theme.BG_DARK,
+                    fg=theme.TEXT,
+                    insertbackground=theme.BLUE,
                     font=("Courier", 9),
                     relief="flat",
                     highlightthickness=1,
-                    highlightbackground=BORDER_G,
+                    highlightbackground=theme.BORDER_G,
                 ).pack(fill="x", ipady=3, pady=(2, 4))
 
             def _mtoggle(lbl3, k3, v3):
-                rr = tk.Frame(cf, bg=BG_CARD)
+                rr = tk.Frame(cf, bg=theme.BG_CARD)
                 rr.pack(fill="x", padx=6, pady=1)
                 bv2 = _bv(k3, v3)
                 tk.Checkbutton(
                     rr,
                     variable=bv2,
-                    bg=BG_CARD,
-                    activebackground=BG_CARD,
-                    selectcolor=GREEN,
+                    bg=theme.BG_CARD,
+                    activebackground=theme.BG_CARD,
+                    selectcolor=theme.GREEN,
                     font=("Helvetica", 9),
                     cursor="hand2",
                 ).pack(side="left")
                 tk.Label(
-                    rr, text=lbl3, bg=BG_CARD, fg=TEXT_DIM, font=("Helvetica", 9)
+                    rr,
+                    text=lbl3,
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT_DIM,
+                    font=("Helvetica", 9),
                 ).pack(side="left")
 
             _mtoggle(
@@ -2393,20 +2435,20 @@ def open_decision_wizard(app):
                     "decision.field.activation",
                     "ACTIVATION  (REPLACES VISIBLE - CHECKED DAILY)",
                 ),
-                bg=BG_CARD,
-                fg=TEXT_DIM,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT_DIM,
                 font=("Courier", 8),
                 padx=6,
             ).pack(fill="x", pady=(4, 0))
             at = tk.Text(
                 cf,
-                bg=BG_DARK,
-                fg=GREEN,
-                insertbackground=BLUE,
+                bg=theme.BG_DARK,
+                fg=theme.GREEN,
+                insertbackground=theme.BLUE,
                 font=("Courier", 9),
                 relief="flat",
                 highlightthickness=1,
-                highlightbackground=BORDER_G,
+                highlightbackground=theme.BORDER_G,
                 height=2,
                 wrap="none",
             )
@@ -2415,9 +2457,9 @@ def open_decision_wizard(app):
             # warning
             wb2 = tk.Frame(
                 cf,
-                bg=ORAN_TAG_BG,
+                bg=theme.ORANGE_BG,
                 highlightthickness=1,
-                highlightbackground=ORAN_TAG_BD,
+                highlightbackground=theme.ORANGE_BD,
             )
             wb2.pack(fill="x", padx=6, pady=(0, 2))
             tk.Label(
@@ -2426,8 +2468,8 @@ def open_decision_wizard(app):
                     "decision.warn.mission_visible",
                     "⚠ visible = {} does NOTHING in missions — use activation instead",
                 ),
-                bg=ORAN_TAG_BG,
-                fg=ORANGE,
+                bg=theme.ORANGE_BG,
+                fg=theme.ORANGE,
                 font=("Helvetica", 8),
                 padx=4,
                 pady=3,
@@ -2439,20 +2481,20 @@ def open_decision_wizard(app):
                     "decision.field.timeout_effect",
                     "TIMEOUT_EFFECT  (FIRES IF TIMER RUNS OUT)",
                 ),
-                bg=BG_CARD,
-                fg=TEXT_DIM,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT_DIM,
                 font=("Courier", 8),
                 padx=6,
             ).pack(fill="x", pady=(4, 0))
             te = tk.Text(
                 cf,
-                bg=BG_DARK,
-                fg=GREEN,
-                insertbackground=BLUE,
+                bg=theme.BG_DARK,
+                fg=theme.GREEN,
+                insertbackground=theme.BLUE,
                 font=("Courier", 9),
                 relief="flat",
                 highlightthickness=1,
-                highlightbackground=BORDER_G,
+                highlightbackground=theme.BORDER_G,
                 height=2,
                 wrap="none",
             )
@@ -2462,7 +2504,7 @@ def open_decision_wizard(app):
         miss_v.trace_add("write", _rebuild_mission)
         _rebuild_mission()
 
-        _sec(tr("decision.section.targeting", "Targeting"), TEAL)
+        _sec(tr("decision.section.targeting", "Targeting"), theme.TEAL)
         tgt_country_v = tk.BooleanVar(value=(dec["targeted"] == "country"))
         tgt_state_v = tk.BooleanVar(value=(dec["targeted"] == "state"))
         _evars["_tgt_country"] = tgt_country_v
@@ -2487,14 +2529,14 @@ def open_decision_wizard(app):
                 _evars["targeted"] = tk.StringVar(value="none")
             _rebuild_tgt()
 
-        row_tgt = tk.Frame(mid_frm, bg=BG_PANEL)
+        row_tgt = tk.Frame(mid_frm, bg=theme.BG_PANEL)
         row_tgt.pack(fill="x", padx=14, pady=3)
         tk.Checkbutton(
             row_tgt,
             variable=tgt_country_v,
-            bg=BG_PANEL,
-            activebackground=BG_PANEL,
-            selectcolor=GREEN,
+            bg=theme.BG_PANEL,
+            activebackground=theme.BG_PANEL,
+            selectcolor=theme.GREEN,
             font=("Helvetica", 9),
             cursor="hand2",
         ).pack(side="left")
@@ -2503,32 +2545,32 @@ def open_decision_wizard(app):
             text=tr(
                 "decision.targeted_country", "Targeted decision (FROM = target country)"
             ),
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 9),
         ).pack(side="left")
         tgt_country_v.trace_add("write", _on_tgt_country)
-        row_tst = tk.Frame(mid_frm, bg=BG_PANEL)
+        row_tst = tk.Frame(mid_frm, bg=theme.BG_PANEL)
         row_tst.pack(fill="x", padx=14, pady=3)
         tk.Checkbutton(
             row_tst,
             variable=tgt_state_v,
-            bg=BG_PANEL,
-            activebackground=BG_PANEL,
-            selectcolor=GREEN,
+            bg=theme.BG_PANEL,
+            activebackground=theme.BG_PANEL,
+            selectcolor=theme.GREEN,
             font=("Helvetica", 9),
             cursor="hand2",
         ).pack(side="left")
         tk.Label(
             row_tst,
             text=tr("decision.targeted_state", "State targeted (FROM = target state)"),
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 9),
         ).pack(side="left")
         tgt_state_v.trace_add("write", _on_tgt_state)
 
-        tgt_host = tk.Frame(mid_frm, bg=BG_PANEL)
+        tgt_host = tk.Frame(mid_frm, bg=theme.BG_PANEL)
         tgt_host.pack(fill="x")
         tgt_sub_tab = tk.StringVar(value="countries")
 
@@ -2547,33 +2589,37 @@ def open_decision_wizard(app):
                 # standard war warnings card
                 cf = tk.Frame(
                     tgt_host,
-                    bg=BG_CARD,
+                    bg=theme.BG_CARD,
                     highlightthickness=1,
-                    highlightbackground=BORDER_G,
+                    highlightbackground=theme.BORDER_G,
                 )
                 cf.pack(fill="x", padx=14, pady=4)
                 war_c_v = _bv("war_target_complete", dec["war_complete_tag"] != "")
                 war_r_v = _bv("war_target_remove", dec["war_remove_tag"] != "")
 
                 def _mtog2(lbl3, bv2, parent=cf):
-                    rr = tk.Frame(parent, bg=BG_CARD)
+                    rr = tk.Frame(parent, bg=theme.BG_CARD)
                     rr.pack(fill="x", padx=6, pady=1)
                     tk.Checkbutton(
                         rr,
                         variable=bv2,
-                        bg=BG_CARD,
-                        activebackground=BG_CARD,
-                        selectcolor=GREEN,
+                        bg=theme.BG_CARD,
+                        activebackground=theme.BG_CARD,
+                        selectcolor=theme.GREEN,
                         font=("Helvetica", 9),
                         cursor="hand2",
                     ).pack(side="left")
                     tk.Label(
-                        rr, text=lbl3, bg=BG_CARD, fg=TEXT_DIM, font=("Helvetica", 9)
+                        rr,
+                        text=lbl3,
+                        bg=theme.BG_CARD,
+                        fg=theme.TEXT_DIM,
+                        font=("Helvetica", 9),
                     ).pack(side="left")
 
                 _mtog2("war_with_on_complete = TAG", war_c_v)
                 _mtog2("war_with_on_remove = TAG", war_r_v)
-                war_host = tk.Frame(cf, bg=BG_CARD)
+                war_host = tk.Frame(cf, bg=theme.BG_CARD)
                 war_host.pack(fill="x", padx=6, pady=(0, 4))
 
                 def _rebuild_war_tag(*_):
@@ -2582,13 +2628,13 @@ def open_decision_wizard(app):
                     for w in war_host.winfo_children():
                         w.destroy()
                     if war_c_v.get() or war_r_v.get():
-                        rr2 = tk.Frame(war_host, bg=BG_CARD)
+                        rr2 = tk.Frame(war_host, bg=theme.BG_CARD)
                         rr2.pack(fill="x", pady=1)
                         tk.Label(
                             rr2,
                             text=tr("decision.field.target_tag", "TARGET TAG"),
-                            bg=BG_CARD,
-                            fg=TEXT_DIM,
+                            bg=theme.BG_CARD,
+                            fg=theme.TEXT_DIM,
                             font=("Courier", 8),
                         ).pack(fill="x")
                         tk.Entry(
@@ -2596,13 +2642,13 @@ def open_decision_wizard(app):
                             textvariable=_sv(
                                 "war_complete_tag", dec["war_complete_tag"]
                             ),
-                            bg=BG_DARK,
-                            fg=TEXT,
-                            insertbackground=BLUE,
+                            bg=theme.BG_DARK,
+                            fg=theme.TEXT,
+                            insertbackground=theme.BLUE,
                             font=("Courier", 9),
                             relief="flat",
                             highlightthickness=1,
-                            highlightbackground=BORDER_G,
+                            highlightbackground=theme.BORDER_G,
                         ).pack(fill="x", ipady=3, pady=(2, 4))
 
                 war_c_v.trace_add("write", _rebuild_war_tag)
@@ -2611,11 +2657,14 @@ def open_decision_wizard(app):
                 return
             # targeted card
             cf = tk.Frame(
-                tgt_host, bg=BG_CARD, highlightthickness=1, highlightbackground=BORDER_G
+                tgt_host,
+                bg=theme.BG_CARD,
+                highlightthickness=1,
+                highlightbackground=theme.BORDER_G,
             )
             cf.pack(fill="x", padx=14, pady=4)
             # sub-tab row: targets={} | target_array | target_trigger
-            tab_row = tk.Frame(cf, bg=BG_CARD)
+            tab_row = tk.Frame(cf, bg=theme.BG_CARD)
             tab_row.pack(fill="x", padx=6, pady=6)
             TABS = [
                 ("countries", "targets = {}"),
@@ -2626,9 +2675,9 @@ def open_decision_wizard(app):
                 is_active = tgt_sub_tab.get() == tid2
                 fb = tk.Frame(
                     tab_row,
-                    bg=BLUE_TAG_BG if is_active else BG_CARD,
+                    bg=theme.BLUE_BG if is_active else theme.BG_CARD,
                     highlightthickness=1,
-                    highlightbackground=BLUE_TAG_BD if is_active else BORDER_G,
+                    highlightbackground=theme.BLUE_BD if is_active else theme.BORDER_G,
                 )
                 fb.pack(side="left", padx=(0, 4))
 
@@ -2640,8 +2689,8 @@ def open_decision_wizard(app):
                     fb,
                     text=tlbl2,
                     command=_mktab2,
-                    bg=BLUE_TAG_BG if is_active else BG_CARD,
-                    fg=BLUE if is_active else TEXT_DIM,
+                    bg=theme.BLUE_BG if is_active else theme.BG_CARD,
+                    fg=theme.BLUE if is_active else theme.TEXT_DIM,
                     relief="flat",
                     font=("Courier", 9),
                     cursor="hand2",
@@ -2651,42 +2700,46 @@ def open_decision_wizard(app):
             # sub-tab content
             sub = tgt_sub_tab.get()
             if sub == "countries":
-                r2 = tk.Frame(cf, bg=BG_CARD)
+                r2 = tk.Frame(cf, bg=theme.BG_CARD)
                 r2.pack(fill="x", padx=6, pady=2)
                 tk.Label(
                     r2,
                     text="TARGETS = { TAG TAG TAG ... }",
-                    bg=BG_CARD,
-                    fg=TEXT_DIM,
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT_DIM,
                     font=("Courier", 8),
                 ).pack(fill="x")
                 tk.Entry(
                     r2,
                     textvariable=_sv("targets", dec["targets"]),
-                    bg=BG_DARK,
-                    fg=TEXT,
-                    insertbackground=BLUE,
+                    bg=theme.BG_DARK,
+                    fg=theme.TEXT,
+                    insertbackground=theme.BLUE,
                     font=("Courier", 9),
                     relief="flat",
                     highlightthickness=1,
-                    highlightbackground=BORDER_G,
+                    highlightbackground=theme.BORDER_G,
                 ).pack(fill="x", ipady=3, pady=(2, 4))
 
                 def _mtog3(lbl3, k3, v3):
-                    rr = tk.Frame(cf, bg=BG_CARD)
+                    rr = tk.Frame(cf, bg=theme.BG_CARD)
                     rr.pack(fill="x", padx=6, pady=1)
                     bv2 = _bv(k3, v3)
                     tk.Checkbutton(
                         rr,
                         variable=bv2,
-                        bg=BG_CARD,
-                        activebackground=BG_CARD,
-                        selectcolor=GREEN,
+                        bg=theme.BG_CARD,
+                        activebackground=theme.BG_CARD,
+                        selectcolor=theme.GREEN,
                         font=("Helvetica", 9),
                         cursor="hand2",
                     ).pack(side="left")
                     tk.Label(
-                        rr, text=lbl3, bg=BG_CARD, fg=TEXT_DIM, font=("Helvetica", 9)
+                        rr,
+                        text=lbl3,
+                        bg=theme.BG_CARD,
+                        fg=theme.TEXT_DIM,
+                        font=("Helvetica", 9),
                     ).pack(side="left")
 
                 _mtog3(
@@ -2706,27 +2759,27 @@ def open_decision_wizard(app):
                     dec["target_non_existing"],
                 )
             elif sub == "array":
-                r2 = tk.Frame(cf, bg=BG_CARD)
+                r2 = tk.Frame(cf, bg=theme.BG_CARD)
                 r2.pack(fill="x", padx=6, pady=2)
                 tk.Label(
                     r2,
                     text=tr(
                         "decision.field.target_array", "TARGET_ARRAY (GAME ARRAY NAME)"
                     ),
-                    bg=BG_CARD,
-                    fg=TEXT_DIM,
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT_DIM,
                     font=("Courier", 8),
                 ).pack(fill="x")
                 tk.Entry(
                     r2,
                     textvariable=_sv("target_array", dec["target_array"]),
-                    bg=BG_DARK,
-                    fg=TEXT,
-                    insertbackground=BLUE,
+                    bg=theme.BG_DARK,
+                    fg=theme.TEXT,
+                    insertbackground=theme.BLUE,
                     font=("Courier", 9),
                     relief="flat",
                     highlightthickness=1,
-                    highlightbackground=BORDER_G,
+                    highlightbackground=theme.BORDER_G,
                 ).pack(fill="x", ipady=3, pady=(2, 4))
                 tk.Label(
                     r2,
@@ -2734,8 +2787,8 @@ def open_decision_wizard(app):
                         "decision.hint.target_array",
                         "e.g. enemies, allies, controlled_states",
                     ),
-                    bg=BG_CARD,
-                    fg=TEXT_DIM,
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT_DIM,
                     font=("Helvetica", 8, "italic"),
                 ).pack(fill="x")
             else:  # trigger
@@ -2745,20 +2798,20 @@ def open_decision_wizard(app):
                         "decision.field.target_trigger",
                         "TARGET_TRIGGER  (ROOT = DECIDER, FROM = TARGET)",
                     ),
-                    bg=BG_CARD,
-                    fg=TEXT_DIM,
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT_DIM,
                     font=("Courier", 8),
                     padx=6,
                 ).pack(fill="x", pady=(4, 0))
                 tt = tk.Text(
                     cf,
-                    bg=BG_DARK,
-                    fg=GREEN,
-                    insertbackground=BLUE,
+                    bg=theme.BG_DARK,
+                    fg=theme.GREEN,
+                    insertbackground=theme.BLUE,
                     font=("Courier", 9),
                     relief="flat",
                     highlightthickness=1,
-                    highlightbackground=BORDER_G,
+                    highlightbackground=theme.BORDER_G,
                     height=3,
                     wrap="none",
                 )
@@ -2772,34 +2825,34 @@ def open_decision_wizard(app):
                     "TARGET_ROOT_TRIGGER  "
                     "(ROOT ONLY — RUNS BEFORE TARGET_TRIGGER FOR PERFORMANCE)",
                 ),
-                bg=BG_CARD,
-                fg=TEXT_DIM,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT_DIM,
                 font=("Courier", 7),
                 padx=6,
                 wraplength=380,
             ).pack(fill="x", pady=(6, 0))
             rt = tk.Text(
                 cf,
-                bg=BG_DARK,
-                fg=GREEN,
-                insertbackground=BLUE,
+                bg=theme.BG_DARK,
+                fg=theme.GREEN,
+                insertbackground=theme.BLUE,
                 font=("Courier", 9),
                 relief="flat",
                 highlightthickness=1,
-                highlightbackground=BORDER_G,
+                highlightbackground=theme.BORDER_G,
                 height=2,
                 wrap="none",
             )
             rt.pack(fill="x", padx=6, pady=(2, 4))
             _reg_text("target_root_trigger", rt, dec["target_root_trigger"])
             if targeted == "state":
-                r3 = tk.Frame(cf, bg=BG_CARD)
+                r3 = tk.Frame(cf, bg=theme.BG_CARD)
                 r3.pack(fill="x", padx=6, pady=2)
                 tk.Label(
                     r3,
                     text=tr("decision.field.state_target_scope", "STATE_TARGET SCOPE"),
-                    bg=BG_CARD,
-                    fg=TEXT_DIM,
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT_DIM,
                     font=("Courier", 8),
                 ).pack(fill="x")
                 scope_opts = [
@@ -2818,41 +2871,45 @@ def open_decision_wizard(app):
                 sv_scope = _sv("state_target_scope", dec["state_target_scope"])
                 om = tk.OptionMenu(r3, sv_scope, *scope_opts)
                 om.config(
-                    bg=BG_DARK,
-                    fg=TEXT,
-                    activebackground=BORDER_G,
+                    bg=theme.BG_DARK,
+                    fg=theme.TEXT,
+                    activebackground=theme.BORDER_G,
                     relief="flat",
                     highlightthickness=1,
-                    highlightbackground=BORDER_G,
+                    highlightbackground=theme.BORDER_G,
                     font=("Courier", 9),
                 )
-                om["menu"].config(bg=BG_DARK, fg=TEXT)
+                om["menu"].config(bg=theme.BG_DARK, fg=theme.TEXT)
                 om.pack(fill="x", pady=2)
                 tk.Label(
                     r3,
                     text="any / any_owned_state / any_controlled_state / europe / africa ...",
-                    bg=BG_CARD,
-                    fg=TEXT_DIM,
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT_DIM,
                     font=("Helvetica", 8, "italic"),
                 ).pack(fill="x")
-                r4 = tk.Frame(cf, bg=BG_CARD)
+                r4 = tk.Frame(cf, bg=theme.BG_CARD)
                 r4.pack(fill="x", padx=6, pady=2)
                 tk.Label(
-                    r4, text="ON_MAP_MODE", bg=BG_CARD, fg=TEXT_DIM, font=("Courier", 8)
+                    r4,
+                    text="ON_MAP_MODE",
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT_DIM,
+                    font=("Courier", 8),
                 ).pack(fill="x")
                 mode_opts = ["map_only", "decision_view_only", "map_and_decisions_view"]
                 sv_mode = _sv("on_map_mode", dec["on_map_mode"])
                 om2 = tk.OptionMenu(r4, sv_mode, *mode_opts)
                 om2.config(
-                    bg=BG_DARK,
-                    fg=TEXT,
-                    activebackground=BORDER_G,
+                    bg=theme.BG_DARK,
+                    fg=theme.TEXT,
+                    activebackground=theme.BORDER_G,
                     relief="flat",
                     highlightthickness=1,
-                    highlightbackground=BORDER_G,
+                    highlightbackground=theme.BORDER_G,
                     font=("Courier", 9),
                 )
-                om2["menu"].config(bg=BG_DARK, fg=TEXT)
+                om2["menu"].config(bg=theme.BG_DARK, fg=theme.TEXT)
                 om2.pack(fill="x", pady=2)
             # war warnings (targeted)
             tk.Label(
@@ -2860,28 +2917,32 @@ def open_decision_wizard(app):
                 text=tr(
                     "decision.field.war_warnings_targeted", "WAR WARNINGS (TARGETED)"
                 ),
-                bg=BG_CARD,
-                fg=RED,
+                bg=theme.BG_CARD,
+                fg=theme.RED,
                 font=("Courier", 9, "bold"),
                 padx=6,
                 pady="8 2",
             ).pack(fill="x")
 
             def _wt(lbl3, k3, v3):
-                rr = tk.Frame(cf, bg=BG_CARD)
+                rr = tk.Frame(cf, bg=theme.BG_CARD)
                 rr.pack(fill="x", padx=6, pady=1)
                 bv2 = _bv(k3, v3)
                 tk.Checkbutton(
                     rr,
                     variable=bv2,
-                    bg=BG_CARD,
-                    activebackground=BG_CARD,
-                    selectcolor=GREEN,
+                    bg=theme.BG_CARD,
+                    activebackground=theme.BG_CARD,
+                    selectcolor=theme.GREEN,
                     font=("Helvetica", 9),
                     cursor="hand2",
                 ).pack(side="left")
                 tk.Label(
-                    rr, text=lbl3, bg=BG_CARD, fg=TEXT_DIM, font=("Helvetica", 9)
+                    rr,
+                    text=lbl3,
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT_DIM,
+                    font=("Helvetica", 9),
                 ).pack(side="left")
 
             _wt(
@@ -2901,19 +2962,22 @@ def open_decision_wizard(app):
                 dec["war_target_remove"],
             )
             # small bottom pad
-            tk.Label(cf, text="", bg=BG_CARD, pady=3).pack()
+            tk.Label(cf, text="", bg=theme.BG_CARD, pady=3).pack()
 
         _rebuild_tgt()
 
-        _sec(tr("decision.section.highlight_map", "Highlight States & Map Mode"), TEAL)
+        _sec(
+            tr("decision.section.highlight_map", "Highlight States & Map Mode"),
+            theme.TEAL,
+        )
         tk.Label(
             mid_frm,
             text=tr(
                 "decision.hint.highlight_map",
                 "  Paste raw highlight_states block. For non-targeted decisions that show on map, also set on_map_mode.",
             ),
-            bg=BG_PANEL,
-            fg=TEXT_DIM,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8, "italic"),
             wraplength=380,
         ).pack(fill="x", padx=14)
@@ -2936,7 +3000,7 @@ def open_decision_wizard(app):
             mono=True,
         )
 
-        _sec(tr("decision.section.effects", "Effects"), GREEN)
+        _sec(tr("decision.section.effects", "Effects"), theme.GREEN)
         _effectblock(
             tr(
                 "decision.field.complete_effect",
@@ -2948,7 +3012,7 @@ def open_decision_wizard(app):
         )
 
         # timer effects — shown only when days_remove is set
-        timer_host = tk.Frame(mid_frm, bg=BG_PANEL)
+        timer_host = tk.Frame(mid_frm, bg=theme.BG_PANEL)
         timer_host.pack(fill="x")
 
         def _rebuild_timer_fx(*_):
@@ -2964,58 +3028,66 @@ def open_decision_wizard(app):
             # these are rendered directly into mid_frm via helpers but we need a
             # sub-frame approach — inline build:
             def _sub_effectblock(lbl3, k3, v3, rows2=3):
-                sf = tk.Frame(timer_host, bg=BG_PANEL)
+                sf = tk.Frame(timer_host, bg=theme.BG_PANEL)
                 sf.pack(fill="x", padx=14, pady=2)
                 tk.Label(
-                    sf, text=lbl3.upper(), bg=BG_PANEL, fg=TEXT_DIM, font=("Courier", 8)
+                    sf,
+                    text=lbl3.upper(),
+                    bg=theme.BG_PANEL,
+                    fg=theme.TEXT_DIM,
+                    font=("Courier", 8),
                 ).pack(fill="x")
                 t2 = tk.Text(
                     sf,
-                    bg=BG_CARD,
-                    fg=GREEN,
-                    insertbackground=BLUE,
+                    bg=theme.BG_CARD,
+                    fg=theme.GREEN,
+                    insertbackground=theme.BLUE,
                     font=("Courier", 9),
                     relief="flat",
                     highlightthickness=1,
-                    highlightbackground=BORDER_G,
+                    highlightbackground=theme.BORDER_G,
                     height=rows2,
                     wrap="none",
                     undo=True,
                 )
                 t2.pack(fill="x", pady=(2, 0))
-                br2 = tk.Frame(sf, bg=BG_PANEL)
+                br2 = tk.Frame(sf, bg=theme.BG_PANEL)
                 br2.pack(fill="x", pady=(2, 0))
                 tk.Button(
                     br2,
                     text=tr("effect_picker.button", "+ Effect Picker"),
                     command=lambda tw=t2: open_effect_picker(win, tw),
-                    bg=BG_CARD,
-                    fg=BLUE,
+                    bg=theme.BG_CARD,
+                    fg=theme.BLUE,
                     relief="flat",
                     font=("Courier", 8),
                     cursor="hand2",
                     padx=8,
                     pady=2,
                     highlightthickness=1,
-                    highlightbackground=BLUE_TAG_BD,
+                    highlightbackground=theme.BLUE_BD,
                 ).pack(side="right")
                 _reg_text(k3, t2, v3)
 
             def _sub_trigblock(lbl3, k3, v3):
-                sf = tk.Frame(timer_host, bg=BG_PANEL)
+                sf = tk.Frame(timer_host, bg=theme.BG_PANEL)
                 sf.pack(fill="x", padx=14, pady=2)
                 tk.Label(
-                    sf, text=lbl3.upper(), bg=BG_PANEL, fg=TEXT_DIM, font=("Courier", 8)
+                    sf,
+                    text=lbl3.upper(),
+                    bg=theme.BG_PANEL,
+                    fg=theme.TEXT_DIM,
+                    font=("Courier", 8),
                 ).pack(fill="x")
                 t2 = tk.Text(
                     sf,
-                    bg=BG_CARD,
-                    fg=GREEN,
-                    insertbackground=BLUE,
+                    bg=theme.BG_CARD,
+                    fg=theme.GREEN,
+                    insertbackground=theme.BLUE,
                     font=("Courier", 9),
                     relief="flat",
                     highlightthickness=1,
-                    highlightbackground=BORDER_G,
+                    highlightbackground=theme.BORDER_G,
                     height=2,
                     wrap="none",
                     undo=True,
@@ -3024,20 +3096,24 @@ def open_decision_wizard(app):
                 _reg_text(k3, t2, v3)
 
             def _sub_toggle2(lbl3, k3, v3):
-                rr = tk.Frame(timer_host, bg=BG_PANEL)
+                rr = tk.Frame(timer_host, bg=theme.BG_PANEL)
                 rr.pack(fill="x", padx=14, pady=3)
                 bv2 = _bv(k3, v3)
                 tk.Checkbutton(
                     rr,
                     variable=bv2,
-                    bg=BG_PANEL,
-                    activebackground=BG_PANEL,
-                    selectcolor=GREEN,
+                    bg=theme.BG_PANEL,
+                    activebackground=theme.BG_PANEL,
+                    selectcolor=theme.GREEN,
                     font=("Helvetica", 9),
                     cursor="hand2",
                 ).pack(side="left")
                 tk.Label(
-                    rr, text=lbl3, bg=BG_PANEL, fg=TEXT_DIM, font=("Helvetica", 9)
+                    rr,
+                    text=lbl3,
+                    bg=theme.BG_PANEL,
+                    fg=theme.TEXT_DIM,
+                    font=("Helvetica", 9),
                 ).pack(side="left")
 
             _sub_effectblock(
@@ -3092,10 +3168,13 @@ def open_decision_wizard(app):
             _evars["days_remove"].trace_add("write", _rebuild_timer_fx)
         _rebuild_timer_fx()
 
-        _sec(tr("decision.section.ai", "AI"), ORANGE)
+        _sec(tr("decision.section.ai", "AI"), theme.ORANGE)
         # red warning banner
         rb = tk.Frame(
-            mid_frm, bg=RED_TAG_BG, highlightthickness=1, highlightbackground=RED_TAG_BD
+            mid_frm,
+            bg=theme.RED_BG,
+            highlightthickness=1,
+            highlightbackground=theme.RED_BD,
         )
         rb.pack(fill="x", padx=14, pady=(0, 4))
         tk.Label(
@@ -3104,8 +3183,8 @@ def open_decision_wizard(app):
                 "decision.warning.ai_will_do_required",
                 "AI will NEVER take this decision by default - ai_will_do is required",
             ),
-            bg=RED_TAG_BG,
-            fg=RED,
+            bg=theme.RED_BG,
+            fg=theme.RED,
             font=("Helvetica", 9),
             padx=6,
             pady=4,
@@ -3160,8 +3239,8 @@ def open_decision_wizard(app):
                     "decision.empty_selection",
                     "\n  Select a category or decision\n  from the tree on the left.",
                 ),
-                bg=BG_PANEL,
-                fg=TEXT_DIM,
+                bg=theme.BG_PANEL,
+                fg=theme.TEXT_DIM,
                 font=("Helvetica", 10),
                 justify="center",
             ).pack(pady=40)
@@ -3176,11 +3255,11 @@ def open_decision_wizard(app):
     # ════════════════════════════════════════════════════════════════════════
     # RIGHT  ─ Preview / Chain / Code
     # ════════════════════════════════════════════════════════════════════════
-    right_f = tk.Frame(paned, bg=BG_DARK)
+    right_f = tk.Frame(paned, bg=theme.BG_DARK)
     paned.add(right_f, minsize=280, width=420, stretch="always")
 
     # tab bar
-    tab_bar = tk.Frame(right_f, bg=BG_PANEL)
+    tab_bar = tk.Frame(right_f, bg=theme.BG_PANEL)
     tab_bar.pack(fill="x")
     _rtab = tk.StringVar(value="preview")
     _tab_btns = {}
@@ -3199,8 +3278,8 @@ def open_decision_wizard(app):
             tab_bar,
             text=tlbl,
             command=_mktab,
-            bg=BG_DARK,
-            fg=TEXT,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT,
             relief="flat",
             font=("Courier", 10),
             cursor="hand2",
@@ -3214,33 +3293,34 @@ def open_decision_wizard(app):
         tab_bar,
         text=tr("common.refresh", "Refresh"),
         command=lambda: _rebuild_right(),
-        bg=BG_CARD,
-        fg=TEAL,
+        bg=theme.BG_CARD,
+        fg=theme.TEAL,
         relief="flat",
         font=("Courier", 8),
         cursor="hand2",
         padx=8,
         pady=2,
         highlightthickness=1,
-        highlightbackground=TEAL,
+        highlightbackground=theme.TEAL,
     ).pack(side="right", padx=(0, 6), pady=4)
     tk.Label(
         tab_bar,
         text=tr("decision.preview.approximate_hint", "approximate in-game appearance"),
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 8, "italic"),
     ).pack(side="right", padx=10)
-    tk.Frame(tab_bar, bg=BORDER_G, height=1).pack(side="bottom", fill="x")
+    tk.Frame(tab_bar, bg=theme.BORDER_G, height=1).pack(side="bottom", fill="x")
 
     def _update_tab_styles():
         for tid2, b2 in _tab_btns.items():
             active = _rtab.get() == tid2
             b2.config(
-                fg=TEXT if active else TEXT_DIM, bg=BG_DARK if active else BG_PANEL
+                fg=theme.TEXT if active else theme.TEXT_DIM,
+                bg=theme.BG_DARK if active else theme.BG_PANEL,
             )
 
-    right_body = tk.Frame(right_f, bg=BG_DARK)
+    right_body = tk.Frame(right_f, bg=theme.BG_DARK)
     right_body.pack(fill="both", expand=True)
 
     _rr_job: list[str | None] = [None]
@@ -3439,16 +3519,16 @@ def open_decision_wizard(app):
 
     # ── HOI4 loc renderer ────────────────────────────────────────────────────
     _HOI4_CLR = {
-        "Y": "#e0c060",  # gold
-        "R": "#e05050",  # red
-        "G": "#50c878",  # green
-        "B": "#5090e0",  # blue
-        "W": "#e8e8e8",  # white/near-white
-        "b": "#8ab4d4",  # light blue
-        "g": "#80c080",  # light green
-        "T": "#c060c0",  # teal/purple
-        "H": "#e0a030",  # orange
-        "L": "#aaaaaa",  # grey
+        "Y": theme.GAME_CODE_Y,  # gold
+        "R": theme.GAME_CODE_R,  # red
+        "G": theme.GAME_CODE_G,  # green
+        "B": theme.GAME_CODE_B,  # blue
+        "W": theme.GAME_CODE_W,  # white/near-white
+        "b": theme.GAME_CODE_LB,  # light blue
+        "g": theme.GAME_CODE_LG,  # light green
+        "T": theme.GAME_CODE_T,  # teal/purple
+        "H": theme.GAME_CODE_H,  # orange
+        "L": theme.GAME_CODE_L,  # grey
     }
 
     def _strip_loc_codes(text):
@@ -3473,7 +3553,7 @@ def open_decision_wizard(app):
         parent,
         text,
         bg,
-        base_fg="#c8d4e0",
+        base_fg=theme.GAME_TEXT,
         font=("Palatino Linotype", 9),
         wraplength=300,
     ):
@@ -3512,9 +3592,13 @@ def open_decision_wizard(app):
         for code, colour in _HOI4_CLR.items():
             txt.tag_config(f"clr_{code}", foreground=colour)
         txt.tag_config(
-            "scrloc", foreground="#7ec8e3", font=(font[0], font[1], "italic")
+            "scrloc",
+            foreground=theme.GAME_SCRIPTED_LOC,
+            font=(font[0], font[1], "italic"),
         )
-        txt.tag_config("var", foreground="#a78bfa", font=(font[0], font[1], "italic"))
+        txt.tag_config(
+            "var", foreground=theme.PURPLE, font=(font[0], font[1], "italic")
+        )
         txt.tag_config("bold", font=(font[0], font[1], "bold"))
 
         # ── Tokenise and insert ──────────────────────────────────────────────
@@ -3615,7 +3699,7 @@ def open_decision_wizard(app):
             )
             if has_dds:
                 _dds_warned[0] = True
-                warn_f = tk.Frame(right_body, bg="#3a1a00")
+                warn_f = tk.Frame(right_body, bg=theme.ORANGE_BG)
                 warn_f.pack(fill="x")
                 tk.Label(
                     warn_f,
@@ -3623,17 +3707,17 @@ def open_decision_wizard(app):
                         "decision.warning.dds_support",
                         "Icons are .dds files - install 'pillow-dds' for full GFX support: pip install pillow-dds",
                     ),
-                    bg="#3a1a00",
-                    fg="#f59e0b",
+                    bg=theme.ORANGE_BG,
+                    fg=theme.AMBER,
                     font=("Helvetica", 8),
                     pady=4,
                     padx=8,
                 ).pack(anchor="w")
 
         # ── scrollable container ──────────────────────────────────────────────
-        cv = tk.Canvas(right_body, bg=BG_DARK, highlightthickness=0)
+        cv = tk.Canvas(right_body, bg=theme.BG_DARK, highlightthickness=0)
         sb = tk.Scrollbar(right_body, orient="vertical", command=cv.yview)
-        frm = tk.Frame(cv, bg=BG_DARK)
+        frm = tk.Frame(cv, bg=theme.BG_DARK)
         wid = cv.create_window((0, 0), window=frm, anchor="nw")
         cv.configure(yscrollcommand=sb.set)
         frm.bind("<Configure>", lambda e: cv.configure(scrollregion=cv.bbox("all")))
@@ -3661,21 +3745,26 @@ def open_decision_wizard(app):
 
             # ── Category panel ────────────────────────────────────────────────
             panel = tk.Frame(
-                frm, bg="#1a1f2e", highlightthickness=1, highlightbackground="#3a4a6a"
+                frm,
+                bg=theme.GAME_PANEL_BG,
+                highlightthickness=1,
+                highlightbackground=theme.GAME_TILE_BORDER,
             )
             panel.pack(fill="x", padx=10, pady=8)
 
             # ── Header: icon + name ───────────────────────────────────────────
-            hdr = tk.Frame(panel, bg="#141929")
+            hdr = tk.Frame(panel, bg=theme.GAME_HEADER_BG)
             hdr.pack(fill="x")
             # category icon (32x32)
             icon_key = cat.get("icon", "").strip()
             cat_img = _load_dec_icon(icon_key, 32) if icon_key else None
             if cat_img:
                 _preview_img_refs.append(cat_img)
-                ic_lbl = tk.Label(hdr, image=cat_img, bg="#141929", width=32, height=32)
+                ic_lbl = tk.Label(
+                    hdr, image=cat_img, bg=theme.GAME_HEADER_BG, width=32, height=32
+                )
             else:
-                ic_lbl = tk.Frame(hdr, bg="#2a3550", width=32, height=32)
+                ic_lbl = tk.Frame(hdr, bg=theme.GAME_TILE, width=32, height=32)
                 ic_lbl.pack_propagate(False)
             ic_lbl.pack(side="left", padx=8, pady=6)
             # Right-click to copy GFX key
@@ -3685,9 +3774,9 @@ def open_decision_wizard(app):
                     m = tk.Menu(
                         win,
                         tearoff=0,
-                        bg=BG_CARD,
-                        fg=TEXT,
-                        activebackground=BLUE,
+                        bg=theme.BG_CARD,
+                        fg=theme.TEXT,
+                        activebackground=theme.BLUE,
                         font=("Helvetica", 9),
                     )
                     m.add_command(
@@ -3708,25 +3797,25 @@ def open_decision_wizard(app):
             _hoi4_loc_widget(
                 hdr,
                 cat_display_name,
-                bg="#141929",
-                base_fg="#c8d4e0",
+                bg=theme.GAME_HEADER_BG,
+                base_fg=theme.GAME_TEXT,
                 font=("Palatino Linotype", 12, "bold"),
                 wraplength=320,
             )
-            tk.Frame(panel, bg="#2a3550", height=1).pack(fill="x")
+            tk.Frame(panel, bg=theme.GAME_TILE, height=1).pack(fill="x")
 
             # ── Desc row: picture + description ──────────────────────────────
             pic_key = cat.get("picture", "").strip()
             desc_txt = cat.get("loc_desc", "").strip()
             if pic_key or desc_txt:
-                pic_row = tk.Frame(panel, bg="#1a1f2e")
+                pic_row = tk.Frame(panel, bg=theme.GAME_PANEL_BG)
                 pic_row.pack(fill="x", padx=10, pady=8)
                 if pic_key:
                     pic_box = tk.Frame(
                         pic_row,
-                        bg="#2a3550",
+                        bg=theme.GAME_TILE,
                         highlightthickness=1,
-                        highlightbackground="#3a4a6a",
+                        highlightbackground=theme.GAME_TILE_BORDER,
                         width=64,
                         height=64,
                     )
@@ -3735,11 +3824,16 @@ def open_decision_wizard(app):
                     cat_pic = _load_cat_picture(pic_key, 64, 64)
                     if cat_pic:
                         _preview_img_refs.append(cat_pic)
-                        tk.Label(pic_box, image=cat_pic, bg="#2a3550").pack(expand=True)
+                        tk.Label(pic_box, image=cat_pic, bg=theme.GAME_TILE).pack(
+                            expand=True
+                        )
                     else:
                         # Show placeholder, try async load
                         ph = tk.Label(
-                            pic_box, text="🎖", bg="#2a3550", font=("Helvetica", 24)
+                            pic_box,
+                            text="🎖",
+                            bg=theme.GAME_TILE,
+                            font=("Helvetica", 24),
                         )
                         ph.pack(expand=True)
 
@@ -3756,7 +3850,7 @@ def open_decision_wizard(app):
                                 if img:
                                     _dec_prev_img_cache[(key, 64, 64)] = img
                                     ph_lbl.destroy()
-                                    lbl = tk.Label(box, image=img, bg="#2a3550")
+                                    lbl = tk.Label(box, image=img, bg=theme.GAME_TILE)
                                     lbl.pack(expand=True)
                                     refs.append(img)
 
@@ -3772,16 +3866,16 @@ def open_decision_wizard(app):
                     _hoi4_loc_widget(
                         pic_row,
                         desc_txt,
-                        bg="#1a1f2e",
-                        base_fg="#8a9ab0",
+                        bg=theme.GAME_PANEL_BG,
+                        base_fg=theme.GAME_TEXT_DIM,
                         font=("Palatino Linotype", 9),
                         wraplength=300,
                     )
-            tk.Frame(panel, bg="#2a3550", height=1).pack(fill="x")
+            tk.Frame(panel, bg=theme.GAME_TILE, height=1).pack(fill="x")
 
             # ── Decision rows (lightweight: use tk.Canvas per row for speed) ─
             for i, dec in enumerate(decs):
-                bg_d = "#161c2e" if i % 2 == 0 else "#131828"
+                bg_d = theme.GAME_ROW_A if i % 2 == 0 else theme.GAME_ROW_B
                 drow = tk.Frame(panel, bg=bg_d, cursor="hand2")
                 drow.pack(fill="x")
 
@@ -3794,9 +3888,9 @@ def open_decision_wizard(app):
 
                 icon_box = tk.Frame(
                     drow,
-                    bg="#2a3550",
+                    bg=theme.GAME_TILE,
                     highlightthickness=1,
-                    highlightbackground="#3a4a6a",
+                    highlightbackground=theme.GAME_TILE_BORDER,
                     width=26,
                     height=26,
                 )
@@ -3808,9 +3902,9 @@ def open_decision_wizard(app):
                         m = tk.Menu(
                             win,
                             tearoff=0,
-                            bg=BG_CARD,
-                            fg=TEXT,
-                            activebackground=BLUE,
+                            bg=theme.BG_CARD,
+                            fg=theme.TEXT,
+                            activebackground=theme.BLUE,
                             font=("Helvetica", 9),
                         )
                         m.add_command(
@@ -3829,11 +3923,13 @@ def open_decision_wizard(app):
                     icon_box.bind("<Button-3>", _ctx_dec_icon)
                 if dec_img:
                     _preview_img_refs.append(dec_img)
-                    tk.Label(icon_box, image=dec_img, bg="#2a3550").pack(expand=True)
+                    tk.Label(icon_box, image=dec_img, bg=theme.GAME_TILE).pack(
+                        expand=True
+                    )
                 else:
                     ic = CHAIN_ICONS.get(dec.get("chain", "").lower(), "⚖")
                     fallback = tk.Label(
-                        icon_box, text=ic, bg="#2a3550", font=("Helvetica", 9)
+                        icon_box, text=ic, bg=theme.GAME_TILE, font=("Helvetica", 9)
                     )
                     fallback.pack(expand=True)
                     if dec_icon_key:
@@ -3854,7 +3950,7 @@ def open_decision_wizard(app):
                                 if img:
                                     _dec_prev_img_cache[(key, 24)] = img
                                     fb.destroy()
-                                    lbl = tk.Label(box, image=img, bg="#2a3550")
+                                    lbl = tk.Label(box, image=img, bg=theme.GAME_TILE)
                                     lbl.pack(expand=True)
                                     refs.append(img)
 
@@ -3876,7 +3972,7 @@ def open_decision_wizard(app):
                     drow,
                     name_txt,
                     bg=bg_d,
-                    base_fg="#c8d4e0",
+                    base_fg=theme.GAME_TEXT,
                     font=("Palatino Linotype", 10),
                     wraplength=240,
                 )
@@ -3890,14 +3986,14 @@ def open_decision_wizard(app):
                         drow,
                         text=dec["cost"],
                         bg=bg_d,
-                        fg="#e0c060",
+                        fg=theme.GAME_CODE_Y,
                         font=("Courier", 9),
                     )
                     lco.pack(side="left", padx=(0, 6))
                     cost_widgets = [lpp, lco]
 
                 # availability indicator (green = available, grey = unknown)
-                ind = tk.Frame(drow, bg="#22c55e", width=12, height=12)
+                ind = tk.Frame(drow, bg=theme.GREEN, width=12, height=12)
                 ind.pack(side="right", padx=(2, 8), pady=8)
 
                 # ── click → select in editor ──
@@ -3918,14 +4014,14 @@ def open_decision_wizard(app):
                     pass
 
                 if i < len(decs) - 1:
-                    tk.Frame(panel, bg="#1e2840", height=1).pack(fill="x")
+                    tk.Frame(panel, bg=theme.GAME_DIVIDER, height=1).pack(fill="x")
 
     # ── CHAIN VIEW ────────────────────────────────────────────────────────────
     def _build_chain():
         _collect()
-        cv = tk.Canvas(right_body, bg=BG_DARK, highlightthickness=0)
+        cv = tk.Canvas(right_body, bg=theme.BG_DARK, highlightthickness=0)
         sb = tk.Scrollbar(right_body, orient="vertical", command=cv.yview)
-        frm = tk.Frame(cv, bg=BG_DARK)
+        frm = tk.Frame(cv, bg=theme.BG_DARK)
         wid = cv.create_window((0, 0), window=frm, anchor="nw")
         cv.configure(yscrollcommand=sb.set)
         frm.bind("<Configure>", lambda e: cv.configure(scrollregion=cv.bbox("all")))
@@ -3947,8 +4043,8 @@ def open_decision_wizard(app):
                 "decision.chain.description",
                 "  Decision chains - decisions sharing a chain tag are visualised as a group",
             ),
-            bg=BG_DARK,
-            fg=TEXT_DIM,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8, "italic"),
             pady=8,
         ).pack(fill="x")
@@ -3962,14 +4058,19 @@ def open_decision_wizard(app):
             chains[c].append(d)
 
         CCOLORS = {
-            "hacking": BLUE,
-            "drugs": ORANGE,
-            "currency": GOLD,
-            "misc": TEXT_DIM,
+            "hacking": theme.BLUE,
+            "drugs": theme.ORANGE,
+            "currency": theme.GOLD,
+            "misc": theme.TEXT_DIM,
         }
         clist = list(chains.items())
         for ci, (chain, decs) in enumerate(clist):
-            cc = CCOLORS.get(chain, [BLUE, TEAL, ORANGE, PURPLE, GREEN][ci % 5])
+            cc = CCOLORS.get(
+                chain,
+                [theme.BLUE, theme.TEAL, theme.ORANGE, theme.PURPLE, theme.GREEN][
+                    ci % 5
+                ],
+            )
             tk.Label(
                 frm,
                 text=tr(
@@ -3978,60 +4079,75 @@ def open_decision_wizard(app):
                     chain=chain.upper(),
                     count=len(decs),
                 ),
-                bg=BG_DARK,
+                bg=theme.BG_DARK,
                 fg=cc,
                 font=("Courier", 9, "bold"),
                 anchor="w",
             ).pack(fill="x", padx=10, pady=(10, 4))
 
             for _i, dec in enumerate(decs):
-                row = tk.Frame(frm, bg=BG_DARK)
+                row = tk.Frame(frm, bg=theme.BG_DARK)
                 row.pack(fill="x", padx=16, pady=1)
                 # connector dot
-                dot_f = tk.Frame(row, bg=BG_DARK, width=20)
+                dot_f = tk.Frame(row, bg=theme.BG_DARK, width=20)
                 dot_f.pack(side="left", fill="y")
                 dot_f.pack_propagate(False)
                 tk.Canvas(
-                    dot_f, bg=BG_DARK, highlightthickness=0, width=20, height=30
+                    dot_f, bg=theme.BG_DARK, highlightthickness=0, width=20, height=30
                 ).pack(fill="y", expand=True)
                 # card
                 card = tk.Frame(
-                    row, bg=BG_CARD, highlightthickness=1, highlightbackground=cc
+                    row, bg=theme.BG_CARD, highlightthickness=1, highlightbackground=cc
                 )
                 card.pack(side="left", fill="x", expand=True, pady=1)
                 tk.Label(
                     card,
                     text=dec["loc_name"] or dec["dec_id"],
-                    bg=BG_CARD,
-                    fg=TEXT,
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT,
                     font=("Courier", 10),
                     anchor="w",
                     padx=10,
                     pady=5,
                 ).pack(fill="x")
-                tag_row = tk.Frame(card, bg=BG_CARD)
+                tag_row = tk.Frame(card, bg=theme.BG_CARD)
                 tag_row.pack(fill="x", padx=10, pady=(0, 5))
                 _tag(
                     tag_row,
                     "targeted" if dec["targeted"] != "none" else "standard",
-                    TEAL if dec["targeted"] != "none" else TEXT_DIM,
-                    TEAL_TAG_BG if dec["targeted"] != "none" else BG_CARD,
-                    TEAL_TAG_BD if dec["targeted"] != "none" else BORDER_G,
+                    theme.TEAL if dec["targeted"] != "none" else theme.TEXT_DIM,
+                    theme.CYAN_BG if dec["targeted"] != "none" else theme.BG_CARD,
+                    theme.CYAN_BD if dec["targeted"] != "none" else theme.BORDER_G,
                 )
                 if dec["cost_type"] == "pp" and dec.get("cost", "").strip():
-                    _tag(tag_row, f"PP {dec['cost']}", GOLD, GOLD_TAG_BG, GOLD_TAG_BD)
-                _tag(tag_row, dec["dec_id"], TEXT_DIM, BG_DARK, BORDER_G)
+                    _tag(
+                        tag_row,
+                        f"PP {dec['cost']}",
+                        theme.GOLD,
+                        theme.YELLOW_BG,
+                        theme.YELLOW_BD,
+                    )
+                _tag(
+                    tag_row,
+                    dec["dec_id"],
+                    theme.TEXT_DIM,
+                    theme.BG_DARK,
+                    theme.BORDER_G,
+                )
 
         # Chain assignment card
         asgn = tk.Frame(
-            frm, bg=BG_CARD, highlightthickness=1, highlightbackground=BORDER_G
+            frm,
+            bg=theme.BG_CARD,
+            highlightthickness=1,
+            highlightbackground=theme.BORDER_G,
         )
         asgn.pack(fill="x", padx=10, pady=14)
         tk.Label(
             asgn,
             text=tr("decision.chain.assignment", "  CHAIN ASSIGNMENT"),
-            bg=BG_CARD,
-            fg=GOLD,
+            bg=theme.BG_CARD,
+            fg=theme.GOLD,
             font=("Courier", 9, "bold"),
             pady=4,
         ).pack(anchor="w")
@@ -4041,55 +4157,55 @@ def open_decision_wizard(app):
                 "decision.chain.assignment_hint",
                 "  Assign decisions to chains to track sequences. Chains are stored as comments - no engine impact.",
             ),
-            bg=BG_CARD,
-            fg=TEXT_DIM,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 9),
             wraplength=360,
             justify="left",
         ).pack(fill="x", padx=6)
-        inp_row = tk.Frame(asgn, bg=BG_CARD)
+        inp_row = tk.Frame(asgn, bg=theme.BG_CARD)
         inp_row.pack(fill="x", padx=6, pady=8)
         chain_inp = tk.Entry(
             inp_row,
-            bg=BG_DARK,
-            fg=TEXT,
-            insertbackground=BLUE,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT,
+            insertbackground=theme.BLUE,
             font=("Courier", 10),
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
         )
         chain_inp.insert(0, "chain name...")
         chain_inp.pack(side="left", fill="x", expand=True, ipady=4)
         tk.Button(
             inp_row,
             text=tr("decision.chain.new", "+ New Chain"),
-            bg=TEAL_TAG_BG,
-            fg=TEAL,
+            bg=theme.CYAN_BG,
+            fg=theme.TEAL,
             relief="flat",
             font=("Courier", 9),
             cursor="hand2",
             padx=10,
             pady=4,
             highlightthickness=1,
-            highlightbackground=TEAL_TAG_BD,
+            highlightbackground=theme.CYAN_BD,
         ).pack(side="right", padx=4)
 
     # ── CODE VIEW ────────────────────────────────────────────────────────────
     def _build_code():
         _collect()
         # sub-tabs
-        sub_f = tk.Frame(right_body, bg=BG_PANEL)
+        sub_f = tk.Frame(right_body, bg=theme.BG_PANEL)
         sub_f.pack(fill="x")
         ctab_v = tk.StringVar(value="decisions")
-        cv = tk.Canvas(right_body, bg=BG_DARK, highlightthickness=0)
+        cv = tk.Canvas(right_body, bg=theme.BG_DARK, highlightthickness=0)
         sb = tk.Scrollbar(right_body, orient="vertical", command=cv.yview)
         sb_h = tk.Scrollbar(right_body, orient="horizontal")
         code_t = tk.Text(
             cv,
-            bg="#080b10",
-            fg="#a8b4c0",
-            insertbackground=BLUE,
+            bg=theme.BG_DEEP,
+            fg=theme.TEXT_MUTED,
+            insertbackground=theme.BLUE,
             font=("Courier", 9),
             relief="flat",
             wrap="none",
@@ -4108,13 +4224,13 @@ def open_decision_wizard(app):
         cv.bind("<Configure>", lambda e: cv.itemconfig(cwin, width=e.width))
 
         # ── Syntax highlighting config ────────────────────────────────────────
-        code_t.tag_config("kw_block", foreground="#569cd6")  # block keywords
-        code_t.tag_config("kw_value", foreground="#4ec9b0")  # yes/no values
-        code_t.tag_config("kw_number", foreground="#b5cea8")  # numbers
-        code_t.tag_config("kw_comment", foreground="#6a9955")  # # comments
-        code_t.tag_config("kw_string", foreground="#ce9178")  # "strings"
-        code_t.tag_config("kw_gfx", foreground="#dcdcaa")  # GFX_ references
-        code_t.tag_config("kw_scope", foreground="#c586c0")  # scope keywords
+        code_t.tag_config("kw_block", foreground=theme.SYN_KEYWORD)  # block keywords
+        code_t.tag_config("kw_value", foreground=theme.SYN_VALUE)  # yes/no values
+        code_t.tag_config("kw_number", foreground=theme.SYN_NUMBER)  # numbers
+        code_t.tag_config("kw_comment", foreground=theme.SYN_COMMENT)  # # comments
+        code_t.tag_config("kw_string", foreground=theme.SYN_STRING)  # "strings"
+        code_t.tag_config("kw_gfx", foreground=theme.SYN_GFX)  # GFX_ references
+        code_t.tag_config("kw_scope", foreground=theme.SYN_SCOPE)  # scope keywords
         _HL_BLOCKS = re.compile(
             r"\b(allowed|visible|available|trigger|effect|"
             r"modifier|complete_effect|remove_effect|cancel_effect|"
@@ -4209,14 +4325,20 @@ def open_decision_wizard(app):
                 _load(t)
                 for b2 in sub_f.winfo_children():
                     if isinstance(b2, tk.Button):
-                        b2.config(fg=TEXT if b2.cget("text") == tlbl2 else TEXT_DIM)
+                        b2.config(
+                            fg=(
+                                theme.TEXT
+                                if b2.cget("text") == tlbl2
+                                else theme.TEXT_DIM
+                            )
+                        )
 
             b3 = tk.Button(
                 sub_f,
                 text=tlbl2,
                 command=_mksub,
-                bg=BG_PANEL,
-                fg=TEXT_DIM,
+                bg=theme.BG_PANEL,
+                fg=theme.TEXT_DIM,
                 relief="flat",
                 font=("Courier", 9),
                 cursor="hand2",
@@ -4224,7 +4346,7 @@ def open_decision_wizard(app):
                 pady=5,
             )
             b3.pack(side="left")
-        bot = tk.Frame(right_body, bg=BG_DARK)
+        bot = tk.Frame(right_body, bg=theme.BG_DARK)
         bot.pack(fill="x", before=cv)
 
         def _apply_code_edits():
@@ -4327,15 +4449,15 @@ def open_decision_wizard(app):
             bot,
             text=tr("decision.code.apply_edits", "Apply edits"),
             command=_apply_code_edits,
-            bg=BG_CARD,
-            fg=GREEN,
+            bg=theme.BG_CARD,
+            fg=theme.GREEN,
             relief="flat",
             font=("Courier", 9, "bold"),
             cursor="hand2",
             padx=10,
             pady=3,
             highlightthickness=1,
-            highlightbackground=GREEN,
+            highlightbackground=theme.GREEN,
         ).pack(side="left", padx=6, pady=3)
         tk.Label(
             bot,
@@ -4343,8 +4465,8 @@ def open_decision_wizard(app):
                 "decision.code.edit_hint",
                 "Edit code directly then click Apply to save changes",
             ),
-            bg=BG_DARK,
-            fg=TEXT_DIM,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 8, "italic"),
         ).pack(side="left")
         tk.Button(
@@ -4355,8 +4477,8 @@ def open_decision_wizard(app):
                 win.clipboard_append(code_t.get("1.0", "end-1c")),
                 _dm_status.config(text=tr("common.status.copied", "  ok  Copied")),
             ],
-            bg=BG_CARD,
-            fg=TEXT_DIM,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT_DIM,
             relief="flat",
             font=("Courier", 9),
             cursor="hand2",
@@ -4367,8 +4489,8 @@ def open_decision_wizard(app):
             bot,
             text=tr("common.wrap", "Wrap"),
             command=_toggle_wrap,
-            bg=BG_CARD,
-            fg=TEXT_DIM,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT_DIM,
             relief="flat",
             font=("Courier", 9),
             cursor="hand2",
@@ -4378,7 +4500,12 @@ def open_decision_wizard(app):
         wrap_btn.pack(side="right", padx=2, pady=3)
         # Line/char count label
         _line_lbl = tk.Label(
-            bot, text="", bg=BG_DARK, fg=TEXT_DIM, font=("Helvetica", 8), anchor="e"
+            bot,
+            text="",
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
+            font=("Helvetica", 8),
+            anchor="e",
         )
         _line_lbl.pack(side="right", padx=8)
 
@@ -4513,15 +4640,15 @@ def open_decision_wizard(app):
 
         dlg = tk.Toplevel(win)
         dlg.title(tr("decision.browse_mod_decisions.title", "Browse Mod Decisions"))
-        dlg.configure(bg=BG_DARK)
+        dlg.configure(bg=theme.BG_DARK)
         dlg.geometry("520x440")
         dlg.resizable(True, True)
         grab_when_visible(dlg)
         tk.Label(
             dlg,
             text=tr("decision.browse_mod_decisions.header", "BROWSE MOD DECISIONS"),
-            bg=BG_DARK,
-            fg=TEXT,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT,
             font=("Helvetica", 11, "bold"),
             pady=8,
         ).pack(fill="x", padx=12)
@@ -4531,13 +4658,13 @@ def open_decision_wizard(app):
                 "decision.browse_mod_decisions.hint",
                 "Select a file to import. Already-loaded decisions are preserved.",
             ),
-            bg=BG_DARK,
-            fg=TEXT_DIM,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
             font=("Helvetica", 9),
         ).pack(fill="x", padx=12)
-        tk.Frame(dlg, bg=BORDER_G, height=1).pack(fill="x", pady=(4, 0))
+        tk.Frame(dlg, bg=theme.BORDER_G, height=1).pack(fill="x", pady=(4, 0))
 
-        frm = tk.Frame(dlg, bg=BG_DARK)
+        frm = tk.Frame(dlg, bg=theme.BG_DARK)
         frm.pack(fill="both", expand=True, padx=10, pady=6)
         lb = make_scrolled_listbox(frm, selectmode="extended")
         for fp in files:

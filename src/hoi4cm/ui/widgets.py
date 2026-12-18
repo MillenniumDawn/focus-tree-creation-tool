@@ -10,7 +10,7 @@ import tkinter.font as tkfont
 from collections.abc import Callable
 from typing import Any
 
-from hoi4cm.ui.theme import BG_CARD, BORDER_G, SEL_BG, TEXT
+from hoi4cm.ui import theme
 
 
 class UnderlinedTabButton(tk.Button):
@@ -193,15 +193,16 @@ class ScrollableDropdown(tk.Frame):
         variable=None,
         items=None,
         width=26,
-        bg=BG_CARD,
-        fg=TEXT,
-        activebg=SEL_BG,
+        bg=None,
+        fg=None,
+        activebg=None,
         font=("Helvetica", 9),
     ):
         super().__init__(master)
         self._items = list(items or [])
         self._var = variable if variable is not None else tk.StringVar(master=self)
         self._width = width
+        # None means "follow the theme", resolved each time a popup opens.
         self._bg = bg
         self._fg = fg
         self._activebg = activebg
@@ -214,13 +215,13 @@ class ScrollableDropdown(tk.Frame):
             self,
             text=self._display(self._var.get()),
             command=self._toggle,
-            bg=bg,
-            fg=fg,
-            activebackground=activebg,
+            bg=bg or theme.BG_CARD,
+            fg=fg or theme.TEXT,
+            activebackground=activebg or theme.SEL_BG,
             font=font,
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER_G,
+            highlightbackground=theme.BORDER_G,
             anchor="w",
             width=width,
             cursor="hand2",
@@ -272,13 +273,13 @@ class ScrollableDropdown(tk.Frame):
         self._popup = pop
         pop.overrideredirect(True)
         pop.attributes("-topmost", True)
-        pop.configure(bg=BORDER_G)
+        pop.configure(bg=theme.BORDER_G)
         lb = tk.Listbox(
             pop,
-            bg=self._bg,
-            fg=self._fg,
-            selectbackground=self._activebg,
-            selectforeground=TEXT,
+            bg=self._bg or theme.BG_CARD,
+            fg=self._fg or theme.TEXT,
+            selectbackground=self._activebg or theme.SEL_BG,
+            selectforeground=theme.TEXT,
             font=self._font,
             relief="flat",
             highlightthickness=0,
@@ -397,9 +398,6 @@ class Tooltip:
     """Show a dark tooltip after a short hover delay (1.2s by default)."""
 
     DELAY = 1200  # ms before showing
-    BG = "#161b22"
-    FG = "#c9d1d9"
-    BORDER = "#3b82f6"
 
     def __init__(self, widget, text):
         self.widget = widget
@@ -430,13 +428,13 @@ class Tooltip:
         self._tip = tw = tk.Toplevel(self.widget)
         tw.wm_overrideredirect(True)
         tw.wm_attributes("-topmost", True)
-        outer = tk.Frame(tw, bg=self.BORDER, bd=1)
+        outer = tk.Frame(tw, bg=theme.BLUE, bd=1)
         outer.pack()
         tk.Label(
             outer,
             text=self.text,
-            bg=self.BG,
-            fg=self.FG,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_SOFT,
             font=("Helvetica", 9),
             padx=10,
             pady=5,

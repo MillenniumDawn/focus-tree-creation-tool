@@ -49,7 +49,7 @@ def test_ci_measures_both_sources_and_applies_independent_floors():
     assert "xvfb-run -a pytest -m tk" in workflow
 
 
-TK_MEASURED = ("project_sidebar", "focus_editor", "editor_chrome")
+TK_MEASURED = ("project_sidebar", "focus_editor", "editor_chrome", "theming")
 
 
 def test_ci_collects_tk_coverage_before_the_package_gate():

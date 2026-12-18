@@ -31,20 +31,8 @@ from hoi4cm.core.image import PIL_OK as _PIL_OK
 from hoi4cm.core.image import PILImage as _PILImage
 from hoi4cm.core.image import PILImageTk as _PILImageTk
 from hoi4cm.mod.discovery import flat_image_paths, walk_image_paths
+from hoi4cm.ui import theme
 from hoi4cm.ui.error_report import report_error
-from hoi4cm.ui.theme import (
-    BG_CARD,
-    BG_DARK,
-    BG_PANEL,
-    BLUE,
-    BORDER_G,
-    GOLD,
-    GREEN,
-    RED,
-    TEAL,
-    TEXT,
-    TEXT_DIM,
-)
 from hoi4cm.ui.thumbnail_grid import ThumbnailItem, VirtualThumbnailGrid
 from hoi4cm.ui.widgets import Debouncer, grab_when_visible
 
@@ -217,34 +205,34 @@ def open_universal_gfx_browser(
 
     bwin = tk.Toplevel(win)
     bwin.title(title)
-    bwin.configure(bg=BG_DARK)
+    bwin.configure(bg=theme.BG_DARK)
     bwin.geometry("1000x640")
     bwin.resizable(True, True)
     grab_when_visible(bwin)
 
-    top_bar = tk.Frame(bwin, bg=BG_DARK)
+    top_bar = tk.Frame(bwin, bg=theme.BG_DARK)
     top_bar.pack(fill="x", padx=8, pady=(6, 0))
-    tk.Label(top_bar, text="🔍", bg=BG_DARK, fg=TEXT_DIM, font=("Helvetica", 11)).pack(
-        side="left", padx=(0, 4)
-    )
+    tk.Label(
+        top_bar, text="🔍", bg=theme.BG_DARK, fg=theme.TEXT_DIM, font=("Helvetica", 11)
+    ).pack(side="left", padx=(0, 4))
     search_var = tk.StringVar()
     search_ent = tk.Entry(
         top_bar,
         textvariable=search_var,
-        bg=BG_CARD,
-        fg=TEXT,
-        insertbackground=BLUE,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        insertbackground=theme.BLUE,
         font=("Helvetica", 10),
         relief="flat",
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
     )
     search_ent.pack(side="left", fill="x", expand=True, ipady=4)
     status_lbl = tk.Label(
         top_bar,
         text=tr("gfx.select_folder", "select a folder"),
-        bg=BG_DARK,
-        fg=TEXT_DIM,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 9),
     )
     status_lbl.pack(side="right", padx=8)
@@ -282,8 +270,8 @@ def open_universal_gfx_browser(
         top_bar,
         text=tr("gfx.add_folder", "+ Add Folder"),
         command=_add_custom,
-        bg=BG_CARD,
-        fg=TEAL,
+        bg=theme.BG_CARD,
+        fg=theme.TEAL,
         relief="flat",
         font=("Helvetica", 9),
         cursor="hand2",
@@ -291,29 +279,29 @@ def open_universal_gfx_browser(
         pady=3,
     ).pack(side="right", padx=4)
 
-    tk.Frame(bwin, bg=BORDER_G, height=1).pack(fill="x", padx=4, pady=(4, 0))
+    tk.Frame(bwin, bg=theme.BORDER_G, height=1).pack(fill="x", padx=4, pady=(4, 0))
 
-    body_f = tk.Frame(bwin, bg=BG_DARK)
+    body_f = tk.Frame(bwin, bg=theme.BG_DARK)
     body_f.pack(fill="both", expand=True, padx=6, pady=6)
-    lf = tk.Frame(body_f, bg=BG_PANEL, width=210)
+    lf = tk.Frame(body_f, bg=theme.BG_PANEL, width=210)
     lf.pack(side="left", fill="y", padx=(0, 5))
     lf.pack_propagate(False)
     tk.Label(
         lf,
         text=tr("gfx.folders", "  FOLDERS"),
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 9, "bold"),
         anchor="w",
         pady=5,
     ).pack(fill="x")
-    tk.Frame(lf, bg=BORDER_G, height=1).pack(fill="x")
+    tk.Frame(lf, bg=theme.BORDER_G, height=1).pack(fill="x")
     folder_lb = tk.Listbox(
         lf,
-        bg=BG_CARD,
-        fg=TEXT,
-        selectbackground=BLUE,
-        selectforeground=TEXT,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        selectbackground=theme.BLUE,
+        selectforeground=theme.TEXT,
         font=("Courier", 9),
         relief="flat",
         bd=0,
@@ -327,23 +315,27 @@ def open_universal_gfx_browser(
     for lbl2, _, _, _ in folder_groups:
         folder_lb.insert("end", lbl2)
 
-    rf = tk.Frame(body_f, bg=BG_DARK)
+    rf = tk.Frame(body_f, bg=theme.BG_DARK)
     rf.pack(side="left", fill="both", expand=True)
-    cv_f = tk.Frame(rf, bg=BG_PANEL)
+    cv_f = tk.Frame(rf, bg=theme.BG_PANEL)
     cv_f.pack(fill="both", expand=True)
 
-    bot_f = tk.Frame(bwin, bg=BG_DARK)
+    bot_f = tk.Frame(bwin, bg=theme.BG_DARK)
     bot_f.pack(fill="x", padx=10, pady=6)
     sel_var = tk.StringVar(value="")
     tk.Label(
-        bot_f, textvariable=sel_var, bg=BG_DARK, fg=BLUE, font=("Helvetica", 9)
+        bot_f,
+        textvariable=sel_var,
+        bg=theme.BG_DARK,
+        fg=theme.BLUE,
+        font=("Helvetica", 9),
     ).pack(side="left", padx=4)
     tk.Button(
         bot_f,
         text=tr("common.cancel", "Cancel"),
         command=bwin.destroy,
-        bg=BG_CARD,
-        fg=TEXT,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
         relief="flat",
         font=("Helvetica", 9),
         padx=10,
@@ -353,8 +345,8 @@ def open_universal_gfx_browser(
     sel_btn = tk.Button(
         bot_f,
         text=tr("common.select", "Select"),
-        bg="#1a3322",
-        fg="#4b7a5e",
+        bg=theme.GREEN_BG_DIM,
+        fg=theme.GREEN_DIM,
         relief="flat",
         font=("Helvetica", 10, "bold"),
         padx=14,
@@ -375,9 +367,16 @@ def open_universal_gfx_browser(
     def _on_sel_change(*_):
         v = sel_var.get()
         if v:
-            sel_btn.config(bg="#14532d", fg="#0a0a0a", cursor="hand2", state="normal")
+            sel_btn.config(
+                bg=theme.GREEN_BG, fg=theme.ON_ACCENT, cursor="hand2", state="normal"
+            )
         else:
-            sel_btn.config(bg="#1a3322", fg="#4b7a5e", cursor="arrow", state="disabled")
+            sel_btn.config(
+                bg=theme.GREEN_BG_DIM,
+                fg=theme.GREEN_DIM,
+                cursor="arrow",
+                state="disabled",
+            )
 
     sel_var.trace_add("write", _on_sel_change)
 
@@ -455,13 +454,10 @@ def open_gfx_placement_editor(
     """
     CANVAS_W = 460
     CANVAS_H = 320
-    PANEL_BG = "#1a1f2e"
-    PANEL_HDR = "#141929"
-    PANEL_BORD = "#3a4a6a"
 
     pwin = tk.Toplevel(win)
     pwin.title(tr("gfx_placement.title", "GFX Placement Editor"))
-    pwin.configure(bg=BG_DARK)
+    pwin.configure(bg=theme.BG_DARK)
     pwin.geometry("900x620")
     pwin.resizable(True, True)
     grab_when_visible(pwin)
@@ -469,8 +465,8 @@ def open_gfx_placement_editor(
     tk.Label(
         pwin,
         text=tr("gfx_placement.header", "GFX PLACEMENT EDITOR"),
-        bg=BG_DARK,
-        fg=TEXT,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT,
         font=("Helvetica", 10, "bold"),
         pady=6,
     ).pack(fill="x", padx=12)
@@ -481,16 +477,16 @@ def open_gfx_placement_editor(
             "Drag images to position them. "
             "The tool writes the GFX code matching your layout.",
         ),
-        bg=BG_DARK,
-        fg=TEXT_DIM,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 8, "italic"),
     ).pack(fill="x", padx=12)
-    tk.Frame(pwin, bg=BORDER_G, height=1).pack(fill="x", pady=(4, 0))
+    tk.Frame(pwin, bg=theme.BORDER_G, height=1).pack(fill="x", pady=(4, 0))
 
-    body = tk.Frame(pwin, bg=BG_DARK)
+    body = tk.Frame(pwin, bg=theme.BG_DARK)
     body.pack(fill="both", expand=True)
 
-    left_f = tk.Frame(body, bg=BG_DARK)
+    left_f = tk.Frame(body, bg=theme.BG_DARK)
     left_f.pack(side="left", fill="both", expand=True, padx=8, pady=8)
     tk.Label(
         left_f,
@@ -498,32 +494,32 @@ def open_gfx_placement_editor(
             "gfx_placement.preview_header",
             "  Decision panel preview  (drag GFX items to position)",
         ),
-        bg=BG_DARK,
-        fg=TEAL,
+        bg=theme.BG_DARK,
+        fg=theme.TEAL,
         font=("Helvetica", 8, "bold"),
         anchor="w",
     ).pack(fill="x")
     cv_place = tk.Canvas(
         left_f,
-        bg=PANEL_BG,
+        bg=theme.BG_CARD,
         width=CANVAS_W,
         height=CANVAS_H,
         highlightthickness=2,
-        highlightbackground=PANEL_BORD,
+        highlightbackground=theme.BORDER_G,
         relief="flat",
     )
     cv_place.pack(padx=4, pady=4)
 
-    cv_place.create_rectangle(0, 0, CANVAS_W, 36, fill=PANEL_HDR, outline="")
+    cv_place.create_rectangle(0, 0, CANVAS_W, 36, fill=theme.BG_PANEL, outline="")
     cv_place.create_text(
         30,
         18,
         text=tr("gfx_placement.category_name", "📁  Category Name"),
-        fill="#c8d4e0",
+        fill=theme.TEXT_SOFT,
         font=("Palatino Linotype", 11, "bold"),
         anchor="w",
     )
-    cv_place.create_line(0, 36, CANVAS_W, 36, fill=PANEL_BORD)
+    cv_place.create_line(0, 36, CANVAS_W, 36, fill=theme.BORDER_G)
     cv_place.create_text(
         12,
         55,
@@ -531,29 +527,34 @@ def open_gfx_placement_editor(
             "gfx_placement.category_description",
             "Category description text goes here...",
         ),
-        fill="#6a7a8a",
+        fill=theme.TEXT_DIM,
         font=("Palatino Linotype", 9),
         anchor="w",
     )
-    cv_place.create_line(0, 120, CANVAS_W, 120, fill=PANEL_BORD)
+    cv_place.create_line(0, 120, CANVAS_W, 120, fill=theme.BORDER_G)
     for i, lbl in enumerate(["Decision Name 1", "Decision Name 2", "Decision Name 3"]):
         y = 130 + i * 32
         cv_place.create_rectangle(
-            0, y, CANVAS_W, y + 30, fill="#131828" if i % 2 else "#161c2e", outline=""
+            0,
+            y,
+            CANVAS_W,
+            y + 30,
+            fill=theme.BG_PANEL if i % 2 else theme.BG_PANEL,
+            outline="",
         )
         cv_place.create_rectangle(
-            8, y + 4, 30, y + 26, fill="#2a3550", outline="#3a4a6a"
+            8, y + 4, 30, y + 26, fill=theme.BORDER, outline=theme.BORDER_G
         )
         cv_place.create_text(
             38,
             y + 15,
             text=lbl,
-            fill="#c8d4e0",
+            fill=theme.TEXT_SOFT,
             font=("Palatino Linotype", 10),
             anchor="w",
         )
         cv_place.create_oval(
-            CANVAS_W - 20, y + 9, CANVAS_W - 8, y + 21, fill="#22c55e", outline=""
+            CANVAS_W - 20, y + 9, CANVAS_W - 8, y + 21, fill=theme.GREEN, outline=""
         )
 
     grid_on = tk.BooleanVar(value=True)
@@ -566,9 +567,13 @@ def open_gfx_placement_editor(
         if not grid_on.get():
             return
         for x in range(0, CANVAS_W, 20):
-            _grid_ids.append(cv_place.create_line(x, 0, x, CANVAS_H, fill="#1d222d"))
+            _grid_ids.append(
+                cv_place.create_line(x, 0, x, CANVAS_H, fill=theme.BG_CARD)
+            )
         for y in range(0, CANVAS_H, 20):
-            _grid_ids.append(cv_place.create_line(0, y, CANVAS_W, y, fill="#1d222d"))
+            _grid_ids.append(
+                cv_place.create_line(0, y, CANVAS_W, y, fill=theme.BG_CARD)
+            )
 
     _draw_grid()
     grid_on.trace_add("write", lambda *_: _draw_grid())
@@ -640,7 +645,7 @@ def open_gfx_placement_editor(
             y,
             x + w,
             y + h,
-            outline=GOLD if item["role"] == "picture" else BLUE,
+            outline=theme.GOLD if item["role"] == "picture" else theme.BLUE,
             width=2,
             dash=(4, 2),
             fill="",
@@ -658,14 +663,14 @@ def open_gfx_placement_editor(
                 y + 2,
                 x + w - 2,
                 y + h - 2,
-                fill="#2a3550",
+                fill=theme.BORDER,
                 outline="",
             )
             cv_place.create_text(
                 x + w // 2,
                 y + h // 2,
                 text="?",
-                fill=TEXT_DIM,
+                fill=theme.TEXT_DIM,
                 font=("Helvetica", 16),
             )
         short = item["gfx_key"][-18:] if len(item["gfx_key"]) > 18 else item["gfx_key"]
@@ -673,7 +678,7 @@ def open_gfx_placement_editor(
             x + w // 2,
             y + h + 10,
             text=short,
-            fill=TEXT_DIM,
+            fill=theme.TEXT_DIM,
             font=("Helvetica", 7),
             width=w + 20,
         )
@@ -754,22 +759,22 @@ def open_gfx_placement_editor(
             )
         _render_item(it)
 
-    right_f = tk.Frame(body, bg=BG_PANEL, width=360)
+    right_f = tk.Frame(body, bg=theme.BG_PANEL, width=360)
     right_f.pack(side="left", fill="y", padx=(0, 8), pady=8)
     right_f.pack_propagate(False)
 
     tk.Label(
         right_f,
         text=tr("gfx_placement.add_items", "  ADD GFX ITEMS"),
-        bg=BG_PANEL,
-        fg=GOLD,
+        bg=theme.BG_PANEL,
+        fg=theme.GOLD,
         font=("Helvetica", 9, "bold"),
         anchor="w",
         pady=4,
     ).pack(fill="x")
-    tk.Frame(right_f, bg=BORDER_G, height=1).pack(fill="x")
+    tk.Frame(right_f, bg=theme.BORDER_G, height=1).pack(fill="x")
 
-    btn_row = tk.Frame(right_f, bg=BG_PANEL)
+    btn_row = tk.Frame(right_f, bg=theme.BG_PANEL)
     btn_row.pack(fill="x", padx=8, pady=6)
 
     def _browse_and_add(role):
@@ -794,8 +799,8 @@ def open_gfx_placement_editor(
         btn_row,
         text=tr("gfx_placement.add_icon", "+ Add Icon"),
         command=lambda: _browse_and_add("icon"),
-        bg="#1a2842",
-        fg=BLUE,
+        bg=theme.BLUE_BG,
+        fg=theme.BLUE,
         relief="flat",
         font=("Helvetica", 9),
         cursor="hand2",
@@ -806,8 +811,8 @@ def open_gfx_placement_editor(
         btn_row,
         text=tr("gfx_placement.add_picture", "+ Add Picture"),
         command=lambda: _browse_and_add("picture"),
-        bg="#32302a",
-        fg=GOLD,
+        bg=theme.YELLOW_BG,
+        fg=theme.GOLD,
         relief="flat",
         font=("Helvetica", 9),
         cursor="hand2",
@@ -815,16 +820,16 @@ def open_gfx_placement_editor(
         pady=4,
     ).pack(side="left")
 
-    opt_row = tk.Frame(right_f, bg=BG_PANEL)
+    opt_row = tk.Frame(right_f, bg=theme.BG_PANEL)
     opt_row.pack(fill="x", padx=8)
     tk.Checkbutton(
         opt_row,
         text=tr("common.grid", "Grid"),
         variable=grid_on,
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
-        activebackground=BG_PANEL,
-        selectcolor=BG_CARD,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
+        activebackground=theme.BG_PANEL,
+        selectcolor=theme.BG_CARD,
         font=("Helvetica", 9),
         cursor="hand2",
     ).pack(side="left")
@@ -832,25 +837,25 @@ def open_gfx_placement_editor(
         opt_row,
         text=tr("common.snap_to_grid", "Snap to grid"),
         variable=snap_on,
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
-        activebackground=BG_PANEL,
-        selectcolor=BG_CARD,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
+        activebackground=theme.BG_PANEL,
+        selectcolor=theme.BG_CARD,
         font=("Helvetica", 9),
         cursor="hand2",
     ).pack(side="left", padx=8)
 
-    tk.Frame(right_f, bg=BORDER_G, height=1).pack(fill="x", padx=4, pady=4)
+    tk.Frame(right_f, bg=theme.BORDER_G, height=1).pack(fill="x", padx=4, pady=4)
 
     tk.Label(
         right_f,
         text=tr("gfx_placement.placed_items", "  PLACED ITEMS"),
-        bg=BG_PANEL,
-        fg=TEAL,
+        bg=theme.BG_PANEL,
+        fg=theme.TEAL,
         font=("Helvetica", 8, "bold"),
         anchor="w",
     ).pack(fill="x")
-    props_frame = tk.Frame(right_f, bg=BG_PANEL)
+    props_frame = tk.Frame(right_f, bg=theme.BG_PANEL)
     props_frame.pack(fill="x", padx=6)
 
     def _update_props_list():
@@ -860,16 +865,16 @@ def open_gfx_placement_editor(
         for i, it in enumerate(items):
             row2 = tk.Frame(
                 props_frame,
-                bg=BG_CARD,
+                bg=theme.BG_CARD,
                 highlightthickness=1,
-                highlightbackground=BORDER_G,
+                highlightbackground=theme.BORDER_G,
             )
             row2.pack(fill="x", pady=2)
-            role_color = BLUE if it["role"] == "icon" else GOLD
+            role_color = theme.BLUE if it["role"] == "icon" else theme.GOLD
             tk.Label(
                 row2,
                 text=it["role"].upper(),
-                bg=BG_CARD,
+                bg=theme.BG_CARD,
                 fg=role_color,
                 font=("Helvetica", 7),
                 padx=4,
@@ -877,8 +882,8 @@ def open_gfx_placement_editor(
             tk.Label(
                 row2,
                 text=it["gfx_key"][-22:],
-                bg=BG_CARD,
-                fg=TEXT,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT,
                 font=("Courier", 8),
                 anchor="w",
             ).pack(side="left", fill="x", expand=True)
@@ -902,19 +907,19 @@ def open_gfx_placement_editor(
                 tk.Label(
                     row2,
                     text=lbl2,
-                    bg=BG_CARD,
-                    fg=TEXT_DIM,
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT_DIM,
                     font=("Helvetica", 7),
                 ).pack(side="left", padx=(4, 0))
                 tk.Entry(
                     row2,
                     textvariable=sv,
-                    bg=BG_DARK,
-                    fg=TEXT,
+                    bg=theme.BG_DARK,
+                    fg=theme.TEXT,
                     font=("Courier", 8),
                     width=4,
                     relief="flat",
-                    insertbackground=BLUE,
+                    insertbackground=theme.BLUE,
                 ).pack(side="left")
 
             def _rm(i2=i):
@@ -930,8 +935,8 @@ def open_gfx_placement_editor(
                 row2,
                 text="✕",
                 command=_rm,
-                bg=BG_CARD,
-                fg=RED,
+                bg=theme.BG_CARD,
+                fg=theme.RED,
                 relief="flat",
                 font=("Helvetica", 8),
                 cursor="hand2",
@@ -940,27 +945,27 @@ def open_gfx_placement_editor(
 
     _update_props_list()
 
-    tk.Frame(right_f, bg=BORDER_G, height=1).pack(fill="x", padx=4, pady=4)
+    tk.Frame(right_f, bg=theme.BORDER_G, height=1).pack(fill="x", padx=4, pady=4)
 
     tk.Label(
         right_f,
         text=tr("gfx_placement.generated_code", "  GENERATED GFX CODE"),
-        bg=BG_PANEL,
-        fg=GREEN,
+        bg=theme.BG_PANEL,
+        fg=theme.GREEN,
         font=("Helvetica", 8, "bold"),
         anchor="w",
     ).pack(fill="x")
     code_text = tk.Text(
         right_f,
-        bg="#080b10",
-        fg=GREEN,
-        insertbackground=BLUE,
+        bg=theme.BG_DEEP,
+        fg=theme.GREEN,
+        insertbackground=theme.BLUE,
         font=("Courier", 8),
         relief="flat",
         height=10,
         wrap="none",
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
     )
     code_text.pack(fill="both", expand=True, padx=6, pady=4)
 
@@ -1011,15 +1016,15 @@ def open_gfx_placement_editor(
 
     _update_code()
 
-    tk.Frame(pwin, bg=BORDER_G, height=1).pack(fill="x")
-    bot2 = tk.Frame(pwin, bg=BG_DARK)
+    tk.Frame(pwin, bg=theme.BORDER_G, height=1).pack(fill="x")
+    bot2 = tk.Frame(pwin, bg=theme.BG_DARK)
     bot2.pack(fill="x", padx=10, pady=6)
     tk.Button(
         bot2,
         text=tr("common.cancel", "Cancel"),
         command=pwin.destroy,
-        bg=BG_CARD,
-        fg=TEXT,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
         relief="flat",
         font=("Helvetica", 9),
         padx=10,
@@ -1037,8 +1042,8 @@ def open_gfx_placement_editor(
         bot2,
         text=tr("gfx_placement.confirm", "Confirm Placement"),
         command=_confirm,
-        bg="#14532d",
-        fg=GREEN,
+        bg=theme.GREEN_BG,
+        fg=theme.GREEN,
         relief="flat",
         font=("Helvetica", 10, "bold"),
         padx=14,
@@ -1051,8 +1056,8 @@ def open_gfx_placement_editor(
             "gfx_placement.positions_hint",
             "Positions are written to the GFX code panel",
         ),
-        bg=BG_DARK,
-        fg=TEXT_DIM,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 8, "italic"),
     ).pack(side="left", padx=4)
 
@@ -1080,22 +1085,26 @@ def _browse_flat_folder(win, folder, on_select, current_gfx):
     ]
     fwin = tk.Toplevel(win)
     fwin.title(tr("gfx.browser.title", "GFX Browser"))
-    fwin.configure(bg=BG_DARK)
+    fwin.configure(bg=theme.BG_DARK)
     fwin.geometry("700x480")
-    cvf = tk.Frame(fwin, bg=BG_PANEL)
+    cvf = tk.Frame(fwin, bg=theme.BG_PANEL)
     cvf.pack(fill="both", expand=True, padx=8, pady=8)
     selected_var = tk.StringVar(value=current_gfx)
-    bot = tk.Frame(fwin, bg=BG_DARK)
+    bot = tk.Frame(fwin, bg=theme.BG_DARK)
     bot.pack(fill="x", padx=8, pady=6)
     tk.Label(
-        bot, textvariable=selected_var, bg=BG_DARK, fg=BLUE, font=("Helvetica", 9)
+        bot,
+        textvariable=selected_var,
+        bg=theme.BG_DARK,
+        fg=theme.BLUE,
+        font=("Helvetica", 9),
     ).pack(side="left")
     tk.Button(
         bot,
         text=tr("common.cancel", "Cancel"),
         command=fwin.destroy,
-        bg=BG_CARD,
-        fg=TEXT,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
         relief="flat",
         font=("Helvetica", 9),
         padx=10,
@@ -1111,8 +1120,8 @@ def _browse_flat_folder(win, folder, on_select, current_gfx):
         bot,
         text=tr("common.select", "Select"),
         command=_apply,
-        bg="#14532d",
-        fg="#0a0a0a",
+        bg=theme.GREEN_BG,
+        fg=theme.ON_ACCENT,
         relief="flat",
         font=("Helvetica", 10, "bold"),
         padx=14,
@@ -1219,32 +1228,32 @@ def open_focus_icon_browser(win, on_select, current_gfx="", *, index=None, confi
 
     gwin = tk.Toplevel(win)
     gwin.title(tr("gfx.browser.title", "GFX Browser"))
-    gwin.configure(bg=BG_DARK)
+    gwin.configure(bg=theme.BG_DARK)
     gwin.geometry("900x580")
     gwin.resizable(True, True)
 
-    panes = tk.Frame(gwin, bg=BG_DARK)
+    panes = tk.Frame(gwin, bg=theme.BG_DARK)
     panes.pack(fill="both", expand=True, padx=8, pady=8)
 
-    lf = tk.Frame(panes, bg=BG_PANEL, width=200)
+    lf = tk.Frame(panes, bg=theme.BG_PANEL, width=200)
     lf.pack(side="left", fill="y", padx=(0, 6))
     lf.pack_propagate(False)
     tk.Label(
         lf,
         text=tr("gfx.folders", "  FOLDERS"),
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 9, "bold"),
         anchor="w",
         pady=6,
     ).pack(fill="x")
-    tk.Frame(lf, bg=BORDER_G, height=1).pack(fill="x")
+    tk.Frame(lf, bg=theme.BORDER_G, height=1).pack(fill="x")
     folder_lb = tk.Listbox(
         lf,
-        bg=BG_CARD,
-        fg=TEXT,
-        selectbackground=BLUE,
-        selectforeground=TEXT,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        selectbackground=theme.BLUE,
+        selectforeground=theme.TEXT,
         font=("Courier", 9),
         relief="flat",
         bd=0,
@@ -1258,55 +1267,59 @@ def open_focus_icon_browser(win, on_select, current_gfx="", *, index=None, confi
     for display, _ in folders:
         folder_lb.insert("end", "  " + display)
 
-    rf = tk.Frame(panes, bg=BG_DARK)
+    rf = tk.Frame(panes, bg=theme.BG_DARK)
     rf.pack(side="left", fill="both", expand=True)
 
-    top_r = tk.Frame(rf, bg=BG_DARK)
+    top_r = tk.Frame(rf, bg=theme.BG_DARK)
     top_r.pack(fill="x", pady=(0, 6))
     tk.Label(
         top_r,
         text=tr("gfx.filter", "Filter:"),
-        bg=BG_DARK,
-        fg=TEXT_DIM,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 9),
     ).pack(side="left")
     search_var = tk.StringVar()
     tk.Entry(
         top_r,
         textvariable=search_var,
-        bg=BG_CARD,
-        fg=TEXT,
-        insertbackground=BLUE,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        insertbackground=theme.BLUE,
         font=("Helvetica", 10),
         relief="flat",
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
     ).pack(side="left", padx=6, fill="x", expand=True, ipady=3)
     status_lbl = tk.Label(
         top_r,
         text=tr("gfx.select_folder", "select a folder"),
-        bg=BG_DARK,
-        fg=TEXT_DIM,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 9),
     )
     status_lbl.pack(side="right", padx=6)
 
-    cv_frame = tk.Frame(rf, bg=BG_PANEL)
+    cv_frame = tk.Frame(rf, bg=theme.BG_PANEL)
     cv_frame.pack(fill="both", expand=True)
 
-    bot = tk.Frame(gwin, bg=BG_DARK)
+    bot = tk.Frame(gwin, bg=theme.BG_DARK)
     bot.pack(fill="x", padx=10, pady=6)
     selected_var = tk.StringVar(value="")
     _initial_gfx = current_gfx
     tk.Label(
-        bot, textvariable=selected_var, bg=BG_DARK, fg=BLUE, font=("Helvetica", 9)
+        bot,
+        textvariable=selected_var,
+        bg=theme.BG_DARK,
+        fg=theme.BLUE,
+        font=("Helvetica", 9),
     ).pack(side="left", padx=4)
     tk.Button(
         bot,
         text=tr("common.cancel", "Cancel"),
         command=gwin.destroy,
-        bg=BG_CARD,
-        fg=TEXT,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
         relief="flat",
         font=("Helvetica", 9),
         padx=10,
@@ -1322,8 +1335,8 @@ def open_focus_icon_browser(win, on_select, current_gfx="", *, index=None, confi
         bot,
         text=tr("common.select", "Select"),
         command=_apply,
-        bg="#1a3322",
-        fg="#4b7a5e",
+        bg=theme.GREEN_BG_DIM,
+        fg=theme.GREEN_DIM,
         relief="flat",
         font=("Helvetica", 10, "bold"),
         padx=14,
@@ -1336,12 +1349,19 @@ def open_focus_icon_browser(win, on_select, current_gfx="", *, index=None, confi
     def _on_sel_change(*_):
         v = selected_var.get()
         if v and v != _initial_gfx:
-            _sel_btn.config(bg="#14532d", fg="#0a0a0a", cursor="hand2", state="normal")
+            _sel_btn.config(
+                bg=theme.GREEN_BG, fg=theme.ON_ACCENT, cursor="hand2", state="normal"
+            )
         elif v:
-            _sel_btn.config(bg="#1e6b3a", fg="#c8f0d8", cursor="hand2", state="normal")
+            _sel_btn.config(
+                bg=theme.GREEN_BG, fg=theme.GREEN_PALE, cursor="hand2", state="normal"
+            )
         else:
             _sel_btn.config(
-                bg="#1a3322", fg="#4b7a5e", cursor="arrow", state="disabled"
+                bg=theme.GREEN_BG_DIM,
+                fg=theme.GREEN_DIM,
+                cursor="arrow",
+                state="disabled",
             )
 
     selected_var.trace_add("write", _on_sel_change)
@@ -1415,33 +1435,33 @@ def open_folder_gfx_browser(
     """
     bwin = tk.Toplevel(win)
     bwin.title(title)
-    bwin.configure(bg=BG_DARK)
+    bwin.configure(bg=theme.BG_DARK)
     bwin.geometry("900x580")
     bwin.resizable(True, True)
     grab_when_visible(bwin)
 
-    panes = tk.Frame(bwin, bg=BG_DARK)
+    panes = tk.Frame(bwin, bg=theme.BG_DARK)
     panes.pack(fill="both", expand=True, padx=8, pady=8)
 
-    lf = tk.Frame(panes, bg=BG_PANEL, width=200)
+    lf = tk.Frame(panes, bg=theme.BG_PANEL, width=200)
     lf.pack(side="left", fill="y", padx=(0, 6))
     lf.pack_propagate(False)
     tk.Label(
         lf,
         text=tr("gfx.folders", "  FOLDERS"),
-        bg=BG_PANEL,
-        fg=TEXT_DIM,
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 9, "bold"),
         anchor="w",
         pady=6,
     ).pack(fill="x")
-    tk.Frame(lf, bg=BORDER_G, height=1).pack(fill="x")
+    tk.Frame(lf, bg=theme.BORDER_G, height=1).pack(fill="x")
     folder_lb = tk.Listbox(
         lf,
-        bg=BG_CARD,
-        fg=TEXT,
-        selectbackground=BLUE,
-        selectforeground=TEXT,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        selectbackground=theme.BLUE,
+        selectforeground=theme.TEXT,
         font=("Courier", 9),
         relief="flat",
         bd=0,
@@ -1455,51 +1475,55 @@ def open_folder_gfx_browser(
     for display, _ in folders:
         folder_lb.insert("end", "  " + display)
 
-    rf = tk.Frame(panes, bg=BG_DARK)
+    rf = tk.Frame(panes, bg=theme.BG_DARK)
     rf.pack(side="left", fill="both", expand=True)
 
-    top_r = tk.Frame(rf, bg=BG_DARK)
+    top_r = tk.Frame(rf, bg=theme.BG_DARK)
     top_r.pack(fill="x", pady=(0, 6))
     tk.Label(
         top_r,
         text=tr("common.filter", "Filter:"),
-        bg=BG_DARK,
-        fg=TEXT_DIM,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 9),
     ).pack(side="left")
     search_var = tk.StringVar()
     tk.Entry(
         top_r,
         textvariable=search_var,
-        bg=BG_CARD,
-        fg=TEXT,
-        insertbackground=BLUE,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        insertbackground=theme.BLUE,
         font=("Helvetica", 10),
         relief="flat",
         highlightthickness=1,
-        highlightbackground=BORDER_G,
+        highlightbackground=theme.BORDER_G,
     ).pack(side="left", padx=6, fill="x", expand=True, ipady=3)
     status_lbl = tk.Label(
         top_r,
         text=tr("gfx.select_folder_status", "select a folder"),
-        bg=BG_DARK,
-        fg=TEXT_DIM,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
         font=("Helvetica", 9),
     )
     status_lbl.pack(side="right", padx=6)
 
-    bot = tk.Frame(bwin, bg=BG_DARK)
+    bot = tk.Frame(bwin, bg=theme.BG_DARK)
     bot.pack(fill="x", padx=10, pady=6)
     selected_var = tk.StringVar(value="")
     tk.Label(
-        bot, textvariable=selected_var, bg=BG_DARK, fg=BLUE, font=("Helvetica", 9)
+        bot,
+        textvariable=selected_var,
+        bg=theme.BG_DARK,
+        fg=theme.BLUE,
+        font=("Helvetica", 9),
     ).pack(side="left", padx=4)
     tk.Button(
         bot,
         text=tr("common.cancel", "Cancel"),
         command=bwin.destroy,
-        bg=BG_CARD,
-        fg=TEXT,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
         relief="flat",
         font=("Helvetica", 9),
         padx=10,
@@ -1515,8 +1539,8 @@ def open_folder_gfx_browser(
         bot,
         text=tr("common.select_arrow", "Select ->"),
         command=_apply,
-        bg="#1a3322",
-        fg="#4b7a5e",
+        bg=theme.GREEN_BG_DIM,
+        fg=theme.GREEN_DIM,
         relief="flat",
         font=("Helvetica", 10, "bold"),
         padx=14,
@@ -1528,9 +1552,16 @@ def open_folder_gfx_browser(
 
     def _on_sel_change(*_):
         if selected_var.get():
-            sel_btn.config(bg="#14532d", fg="#0a0a0a", cursor="hand2", state="normal")
+            sel_btn.config(
+                bg=theme.GREEN_BG, fg=theme.ON_ACCENT, cursor="hand2", state="normal"
+            )
         else:
-            sel_btn.config(bg="#1a3322", fg="#4b7a5e", cursor="arrow", state="disabled")
+            sel_btn.config(
+                bg=theme.GREEN_BG_DIM,
+                fg=theme.GREEN_DIM,
+                cursor="arrow",
+                state="disabled",
+            )
 
     selected_var.trace_add("write", _on_sel_change)
 

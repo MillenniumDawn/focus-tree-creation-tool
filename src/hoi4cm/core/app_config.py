@@ -38,6 +38,8 @@ class AppConfig:
     sidebar_refresh_skip: bool = True
     window_geometry: str = ""
     recent_mods: list[str] = field(default_factory=list)
+    # A theme id from hoi4cm.ui.theme; an unknown id falls back when applied.
+    ui_theme: str = "dark_professional"
 
     @classmethod
     def load(cls) -> AppConfig:
@@ -55,6 +57,7 @@ class AppConfig:
             "event_dim_active_profile",
             "custom_mod_path",
             "loc_token_style",
+            "ui_theme",
         ):
             if isinstance(cfg.get(key), str):
                 setattr(config, key, cfg[key])
@@ -106,6 +109,7 @@ class AppConfig:
             "window_geometry": self.window_geometry,
             "last_mod_path": last_mod_path,
             "recent_mods": list(self.recent_mods),
+            "ui_theme": self.ui_theme,
         }
         return cfg_save(payload)
 
