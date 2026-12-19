@@ -642,7 +642,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 self._grid_img = None
                 self._install_workspace(autosaved)
                 self._update_title()
-                self._detect_and_apply_tag()
                 self._refresh_tree_meta_panel()
                 self._refresh_loaded_trees_panel()
                 self._hide_form()
@@ -5994,6 +5993,10 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._canvas_min = list(workspace.canvas_min)
         self._canvas_max = list(workspace.canvas_max)
         self._default_focus_prefix = workspace.default_focus_prefix
+        if workspace.infer_focus_prefix:
+            self._detect_and_apply_tag()
+            workspace.default_focus_prefix = self._default_focus_prefix
+            workspace.infer_focus_prefix = False
         if workspace.__dict__.pop("_loaded_from_recovery", False):
             self._saved_revision = -1
             self._saved_fingerprint = None
@@ -6139,7 +6142,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 clear_workspace_autosave()
             except Exception:
                 pass
-            self._detect_and_apply_tag()
             self._refresh_tree_meta_panel()
             self._refresh_loaded_trees_panel()
             self._hide_form()
