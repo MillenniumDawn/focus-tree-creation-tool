@@ -5957,8 +5957,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._tree_extras = workspace.main_tree.extras.get("tree_extras", {})
         self._tree_focus_prefix = meta.focus_prefix
         self._tree_had_wrapper = workspace.main_tree.had_wrapper
-        # Legacy projects decode with an empty file_path; keep the user's
-        # existing export target rather than wiping it.
+        # Only a legacy project with no destination field inherits an edit
+        # target. Explicitly blank or rejected destinations never do.
         mod_root = self.index.root or ""
         mod_root = mod_root if os.path.isdir(mod_root) else None
         focus_path = (
@@ -5974,9 +5974,11 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             else project_relative_path(workspace.main_tree.file_path, None)
         )
         self._navigation_source = focus_path or workspace.main_tree.file_path
-        if self._deferred_focus_destination:
-            self.edit_focus_file = ""
-        elif focus_path:
+        if (
+            focus_path
+            or self._deferred_focus_destination
+            or workspace.main_tree.destination_specified
+        ):
             self.edit_focus_file = focus_path
         self._cfp_x = meta.cfp_x
         self._cfp_y = meta.cfp_y
