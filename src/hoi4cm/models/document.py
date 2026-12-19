@@ -172,9 +172,10 @@ class FocusDocument(MutableMapping[int, Focus]):
                 raise KeyError(f"focus id already exists: {min(existing)}")
         if not additions:
             return
+        previous_count = len(self._focuses)
         for focus in additions:
             self.reserve_id(focus.id)
-        if len(additions) >= len(self._focuses) or any(
+        if len(additions) >= previous_count or any(
             focus.id in self._focuses and self._focuses[focus.id].name != focus.name
             for focus in additions
         ):
@@ -185,7 +186,8 @@ class FocusDocument(MutableMapping[int, Focus]):
         else:
             for focus in additions:
                 self._put(focus)
-        self._id_set_cache = None
+        if len(self._focuses) != previous_count:
+            self._id_set_cache = None
         self._changed()
 
     def position_free(self, x: int, y: int, *, except_id: int | None = None) -> bool:
