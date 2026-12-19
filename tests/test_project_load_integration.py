@@ -3,6 +3,7 @@
 import json
 import threading
 from collections.abc import Callable
+from functools import partial
 from types import SimpleNamespace
 from typing import cast
 from unittest.mock import Mock
@@ -200,8 +201,8 @@ def test_project_prefix_applies_before_clean_and_to_new_focus(
 
     shell = cast(app_module.App, app)
     app._tree_id.get = lambda: app._tree_id.value
-    app._detect_and_apply_tag.side_effect = lambda: app_module.App._detect_and_apply_tag(
-        shell
+    app._detect_and_apply_tag.side_effect = partial(
+        app_module.App._detect_and_apply_tag, shell
     )
     app._workspace_fingerprint = lambda: app_module.App._workspace_fingerprint(shell)
     app._mark_clean.side_effect = lambda: app_module.App._mark_clean(shell)
@@ -326,8 +327,8 @@ def test_manual_recovery_load_requires_an_ordinary_save(project_case, monkeypatc
     second = Focus(id=4)
     second.name = "NEW_second"
     source.focuses.add(second)
-    app._detect_and_apply_tag.side_effect = lambda: app_module.App._detect_and_apply_tag(
-        cast(app_module.App, app)
+    app._detect_and_apply_tag.side_effect = partial(
+        app_module.App._detect_and_apply_tag, cast(app_module.App, app)
     )
     gate = writer.RecoveryCommitGate()
     paths = (str(path),)
