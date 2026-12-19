@@ -355,6 +355,7 @@ class ModIndex:
                 finally:
                     cache.close()
             contributions = self._script_contributions.setdefault(domain, {})
+            malformed_event = False
             if deleted:
                 for filename in filenames:
                     contributions.pop(filename, None)
@@ -366,9 +367,20 @@ class ModIndex:
                     contribution = getattr(self, extractor)(source)
                 except (ValueError, TypeError, RuntimeError, OSError) as exc:
                     _log.warning("could not parse %s: %s", target, exc)
-                    continue
+                    if domain != _EVENTS_DOMAIN or not isinstance(exc, ValueError):
+                        continue
+                    # A readable but incomplete event file contributes no IDs,
+                    # exactly like a cold scan. An unreadable file is different.
+                    contribution = []
+                    malformed_event = True
                 for filename in filenames:
                     contributions[filename] = contribution
+            if malformed_event:
+                self.unparsable_files = sorted(set(self.unparsable_files) | filenames)
+            elif domain == _EVENTS_DOMAIN and self.unparsable_files:
+                self.unparsable_files = [
+                    name for name in self.unparsable_files if name not in filenames
+                ]
             self._rebuild_script_ids(root, domain, attr)
 
     def _rebuild_script_ids(self, root: Path, domain: str, attr: str) -> None:

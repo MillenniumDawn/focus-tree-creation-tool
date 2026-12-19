@@ -352,6 +352,34 @@ def test_event_index_reads_only_top_level_definitions_across_scan_and_write(tmp_
         assert scanned.event_ids == index.event_ids == {"sample": ["updated.6", "18"]}
 
 
+def test_incomplete_event_write_and_repair_match_cold_and_warm_scans(tmp_path):
+    root = tmp_path / "mod"
+    directory = root / "events"
+    directory.mkdir(parents=True)
+    target = directory / "edited.txt"
+    target.write_text("country_event={id=old.1}", encoding="utf-8")
+    (directory / "stable.txt").write_text("news_event={id=stable.1}", encoding="utf-8")
+    index = ModIndex()
+    index.scan(str(root))
+    writer = notifying_workspace_files(index, root)
+
+    for text, expected, malformed in (
+        ("country_event={id=new.2} broken={", {"stable": ["stable.1"]}, True),
+        (
+            "country_event={id=new.2}",
+            {"stable": ["stable.1"], "edited": ["new.2"]},
+            False,
+        ),
+    ):
+        writer.write_text(target, text, encoding="utf-8")
+        assert index.event_ids == expected
+        assert (str(target) in index.unparsable_files) == malformed
+        for cached in (True, False):
+            fresh = ModIndex()
+            fresh.scan(str(root), ScanSettings(use_cache=cached))
+            assert fresh.event_ids == index.event_ids
+
+
 def test_replacing_file_symlink_detaches_its_former_target(tmp_path):
     root = tmp_path / "mod"
     directory = root / "events"
