@@ -103,7 +103,7 @@ def test_capture_without_a_mod_root_saves_no_absolute_destinations(tmp_path):
     assert [tree.file_path for tree in workspace.extra_trees] == ["", _EXTRA]
 
 
-def test_reopen_without_a_mod_keeps_the_relative_extra_destination(tmp_path):
+def test_offline_resave_preserves_destinations_until_the_mod_reopens(tmp_path):
     mod = tmp_path / "mod"
     _make_mod(mod)
     saver = _app(mod)
@@ -112,9 +112,24 @@ def test_reopen_without_a_mod_keeps_the_relative_extra_destination(tmp_path):
     project = tmp_path / "project.json"
     write_project(project, _capture(saver))
     opener = _app(None)
+    opener.edit_focus_file = str(tmp_path / "stale.txt")
 
     opener._install_workspace(read_project(project))
 
     assert opener.edit_focus_file == ""
     assert vars(opener)["_navigation_source"] == _MAIN
     assert opener._extra_trees[0]["file_path"] == _EXTRA
+
+    offline_copy = tmp_path / "offline.json"
+    write_project(offline_copy, _capture(opener))
+    assert _saved_paths(offline_copy) == (_MAIN, _EXTRA)
+    assert str(tmp_path) not in offline_copy.read_text(encoding="utf-8")
+
+    restored = _app(mod)
+    restored._install_workspace(read_project(offline_copy))
+    assert restored.edit_focus_file == str((mod / _MAIN).resolve())
+    assert restored._extra_trees[0]["file_path"] == str((mod / _EXTRA).resolve())
+
+    # Opening a different, destination-less project does not inherit the first.
+    opener._install_workspace(_capture(_app(None)))
+    assert _capture(opener).main_tree.file_path == ""
