@@ -83,6 +83,27 @@ def test_undo_fixture_pushes_share_the_document_id_set():
     assert stack._stack[1][3] is cached
 
 
+def test_sparse_undo_redo_keeps_membership_cache_until_insertion():
+    document = _focus_document(30)
+    first, second = list(document)[:2]
+    cached = document.id_set
+    stack = UndoStack()
+    stack.push("edit", document, touched_ids=(first, second))
+    document[first].cost += 1
+    document[second].cost += 1
+    document.mark_content_changed()
+
+    assert stack.undo(document, Focus.from_dict) is not None
+    assert document.id_set is cached
+    assert stack.redo(document, Focus.from_dict) is not None
+    assert document.id_set is cached
+
+    added = document.new_focus()
+    document.extend((added,), replace=True)
+    assert document.id_set is not cached
+    assert document.id_set == cached | {added.id}
+
+
 def test_undo_cycle_restores_values_through_the_document():
     document = _focus_document(30)
     first, second = list(document)[:2]
