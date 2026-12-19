@@ -209,12 +209,15 @@ def render_decision_extras(extras, indent=2):
 _EVENT_TEXT_FIELDS = (("title", "t"), ("desc", "d"))
 
 
+def _event_loc_key(ev, field, suffix, eid):
+    return getattr(ev, f"{field}_key", "") or f"{eid}.{suffix}"
+
+
 def _event_text_lines(ev):
     """The ``title`` and ``desc`` lines, quoting a custom key that needs it."""
     lines = []
     for field, suffix in _EVENT_TEXT_FIELDS:
-        custom = getattr(ev, f"{field}_key", "")
-        key = emit_scalar(custom) if custom else f"{ev.eid}.{suffix}"
+        key = emit_scalar(_event_loc_key(ev, field, suffix, ev.eid))
         lines.append(f"\t{field} = {key}")
     return lines
 
@@ -338,7 +341,7 @@ def generate_event_loc_yml(events, *, loc_language="english"):
 
     for ev in events:
         for field, suffix in _EVENT_TEXT_FIELDS:
-            key = getattr(ev, f"{field}_key", "") or f"{ev.eid}.{suffix}"
+            key = _event_loc_key(ev, field, suffix, ev.eid)
             add(key, getattr(ev, f"{field}_text"))
         for opt in ev.options:
             add(opt["name"], opt.get("text", opt["name"]))
@@ -346,21 +349,21 @@ def generate_event_loc_yml(events, *, loc_language="english"):
     return "\n".join(lines)
 
 
-def build_event_scripted_loc_blocks(event_ids):
-    """GET_<id>_title / GET_<id>_desc scripted-loc block pairs, one pair per id.
-
-    `event_ids` is any iterable of event id strings (blank/whitespace-only
-    ones are skipped). Blocks are shaped for `hoi4cm.script.append_scripted_loc`
-    — mirrors the national spirit wizard's single-id GET_<id>_name pattern,
-    generalized to the event wizard's multi-event save.
-    """
+def build_event_scripted_loc_blocks(events):
+    """GET_<id>_title / GET_<id>_desc blocks using the exported loc keys."""
     blocks = []
-    for eid in event_ids:
-        eid = (eid or "").strip()
+    for event in events:
+        eid = (event.eid or "").strip()
         if not eid:
             continue
-        blocks.append({"name": f"GET_{eid}_title", "texts": [], "default": f"{eid}.t"})
-        blocks.append({"name": f"GET_{eid}_desc", "texts": [], "default": f"{eid}.d"})
+        for field, suffix in _EVENT_TEXT_FIELDS:
+            blocks.append(
+                {
+                    "name": f"GET_{eid}_{field}",
+                    "texts": [],
+                    "default": emit_scalar(_event_loc_key(event, field, suffix, eid)),
+                }
+            )
     return blocks
 
 

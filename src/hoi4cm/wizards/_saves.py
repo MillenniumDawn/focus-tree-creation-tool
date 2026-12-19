@@ -470,15 +470,19 @@ def save_events(
 
     # ── SCRIPTED LOC ─────────────────────────────────────────────────
     if edits.edit_scripted_loc_file:
-        sloc_blocks = build_event_scripted_loc_blocks(ev.eid for ev in events)
-        append_scripted_loc(
-            edits.edit_scripted_loc_file,
-            sloc_blocks,
-            saved,
-            errs,
-            mod_root,
-            require_existing=True,
-        )
+        try:
+            sloc_blocks = build_event_scripted_loc_blocks(events)
+        except ValueError as exc:
+            errs.append(f"Scripted Loc: {exc}")
+        else:
+            append_scripted_loc(
+                edits.edit_scripted_loc_file,
+                sloc_blocks,
+                saved,
+                errs,
+                mod_root,
+                require_existing=True,
+            )
 
     return saved, warnings, errs
 

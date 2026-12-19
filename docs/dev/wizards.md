@@ -137,7 +137,8 @@ knobs (StringVar/Text reads) and delegates to a module-level pure function
 there, so the rendering logic is testable headlessly (see `testing.md`):
 
 - event: `render_event_txt`, `generate_events_txt`, `generate_event_loc_yml`,
-  `build_event_scripted_loc_blocks`
+  `build_event_scripted_loc_blocks` (takes event records so emitted stubs use
+  the same custom or default keys as script and YAML output)
 - decision: `generate_decision_block`, `generate_decisions_file`,
   `generate_decision_categories_file`, `generate_decision_scripted_loc`,
   `generate_decision_loc_yml`
