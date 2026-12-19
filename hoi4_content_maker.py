@@ -333,6 +333,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self.edit_events_file = ""
         self.edit_events_ns = ""
         self.edit_focus_file = ""
+        self._deferred_focus_destination = ""
         self.edit_decisions_file = ""
         self.edit_decisions_cat_file = ""
         self.edit_loc_file = ""
@@ -493,6 +494,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             getattr(self, "_tree_focus_prefix", ""),
             getattr(self, "_tree_extras", {}),
             self.edit_focus_file or "",
+            self.__dict__.get("_deferred_focus_destination", ""),
             getattr(self, "_tree_had_wrapper", True),
             cfp_x,
             cfp_y,
@@ -4664,6 +4666,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             # Capture the old export targets before assigning the new ones.
             self._push_undo("import tree", document_state=True)
             self.edit_focus_file = path
+            self._deferred_focus_destination = ""
             self._navigation_started = True
             self._navigation_source = path
             # An unmatched tree must not inherit the previous tree's loc file.
@@ -5888,7 +5891,11 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         )
         self.workspace.main_tree = TreeDocument(
             metadata=meta,
-            file_path=project_relative_path(self.edit_focus_file, self.index.root),
+            file_path=project_relative_path(
+                self.edit_focus_file
+                or self.__dict__.get("_deferred_focus_destination", ""),
+                self.index.root,
+            ),
             had_wrapper=getattr(self, "_tree_had_wrapper", True),
             focus_ids=set(self.focuses.tree_membership.get(0, ())),
             extras=main_extras,
@@ -5950,8 +5957,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._tree_extras = workspace.main_tree.extras.get("tree_extras", {})
         self._tree_focus_prefix = meta.focus_prefix
         self._tree_had_wrapper = workspace.main_tree.had_wrapper
-        # Legacy projects decode with an empty file_path; keep the user's
-        # existing export target rather than wiping it.
+        # Only a legacy project with no destination field inherits an edit
+        # target. Explicitly blank or rejected destinations never do.
         mod_root = self.index.root or ""
         mod_root = mod_root if os.path.isdir(mod_root) else None
         focus_path = (
@@ -5959,8 +5966,19 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             if mod_root
             else ""
         )
+        # An offline project can remember a relative destination without
+        # making it a live export target on the current machine.
+        self._deferred_focus_destination = (
+            ""
+            if mod_root
+            else project_relative_path(workspace.main_tree.file_path, None)
+        )
         self._navigation_source = focus_path or workspace.main_tree.file_path
-        if focus_path:
+        if (
+            focus_path
+            or self._deferred_focus_destination
+            or workspace.main_tree.destination_specified
+        ):
             self.edit_focus_file = focus_path
         self._cfp_x = meta.cfp_x
         self._cfp_y = meta.cfp_y
@@ -6903,6 +6921,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             if to_mod and not failures:
                 # The next Export to Mod writes back here instead of asking.
                 self.edit_focus_file = plan.focus_path
+                self._deferred_focus_destination = ""
             if failures or not show_dialog:
                 return
             result = results[0]

@@ -4,11 +4,19 @@ import json
 import shutil
 from pathlib import Path
 from typing import cast
+from unittest.mock import Mock
 
+import pytest
 from test_document_reset_undo import _DocumentApp, _Var
 
 import hoi4_content_maker as app_module
-from hoi4cm.editor.project_codec import read_project, write_project
+from hoi4cm.editor.project_codec import (
+    decode_project,
+    encode_project,
+    read_project,
+    write_project,
+)
+from hoi4cm.models import Focus
 
 _MAIN = "common/national_focus/05_TST.txt"
 _EXTRA = "common/national_focus/shared_tst.txt"
@@ -103,7 +111,7 @@ def test_capture_without_a_mod_root_saves_no_absolute_destinations(tmp_path):
     assert [tree.file_path for tree in workspace.extra_trees] == ["", _EXTRA]
 
 
-def test_reopen_without_a_mod_keeps_the_relative_extra_destination(tmp_path):
+def test_offline_resave_preserves_destinations_until_the_mod_reopens(tmp_path):
     mod = tmp_path / "mod"
     _make_mod(mod)
     saver = _app(mod)
@@ -112,9 +120,57 @@ def test_reopen_without_a_mod_keeps_the_relative_extra_destination(tmp_path):
     project = tmp_path / "project.json"
     write_project(project, _capture(saver))
     opener = _app(None)
+    opener.edit_focus_file = str(tmp_path / "stale.txt")
 
     opener._install_workspace(read_project(project))
 
     assert opener.edit_focus_file == ""
     assert vars(opener)["_navigation_source"] == _MAIN
     assert opener._extra_trees[0]["file_path"] == _EXTRA
+
+    offline_copy = tmp_path / "offline.json"
+    write_project(offline_copy, _capture(opener))
+    assert _saved_paths(offline_copy) == (_MAIN, _EXTRA)
+    assert str(tmp_path) not in offline_copy.read_text(encoding="utf-8")
+
+    restored = _app(mod)
+    restored._install_workspace(read_project(offline_copy))
+    assert restored.edit_focus_file == str((mod / _MAIN).resolve())
+    assert restored._extra_trees[0]["file_path"] == str((mod / _EXTRA).resolve())
+
+    # Opening a different, destination-less project does not inherit the first.
+    opener._install_workspace(_capture(_app(None)))
+    assert _capture(opener).main_tree.file_path == ""
+
+
+@pytest.mark.parametrize("destination", ["", "../outside.txt"])
+def test_explicit_empty_or_rejected_project_never_inherits_a_write_target(
+    tmp_path, monkeypatch, destination
+):
+    mod = tmp_path / "mod"
+    _make_mod(mod)
+    app = _app(mod)
+    app.edit_focus_file = str(mod / _EXTRA)
+    data = encode_project(_capture(_app(None)))
+    data["workspace"]["main_tree"]["file_path"] = destination
+
+    app._install_workspace(decode_project(data))
+    assert app.edit_focus_file == ""
+    assert _capture(app).main_tree.file_path == ""
+    choose = Mock(return_value="")
+    monkeypatch.setattr(app_module.filedialog, "asksaveasfilename", choose)
+    focus = Focus(id=1)
+    plan = app_module.App._make_main_export_plan(
+        cast(app_module.App, app), [focus], {1: focus}, {}, show_dialog=False
+    )
+    assert plan is None
+    choose.assert_called_once()
+
+
+def test_legacy_project_without_destination_field_keeps_the_edit_target(tmp_path):
+    mod = tmp_path / "mod"
+    _make_mod(mod)
+    app = _app(mod)
+    app.edit_focus_file = str(mod / _EXTRA)
+    app._install_workspace(decode_project({"tree_name": "legacy", "focuses": []}))
+    assert app.edit_focus_file == str(mod / _EXTRA)

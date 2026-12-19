@@ -232,6 +232,7 @@ def _decode_tree(
         metadata=metadata,
         tree_type=data.get("tree_type", default_type),
         file_path=file_path,
+        destination_specified="file_path" in data,
         had_wrapper=bool(data.get("had_wrapper", True)),
         focus_ids=set(data.get("focus_ids", [])),
         metadata_extras={

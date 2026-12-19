@@ -62,6 +62,7 @@ class DocumentState:
     had_wrapper: bool
     tree_extras: dict[str, Any]
     edit_focus_file: str
+    deferred_focus_destination: str
     edit_loc_file: str
     last_project_path: str | None
     navigation_started: bool
@@ -94,6 +95,9 @@ class DocumentState:
             had_wrapper=getattr(app, "_tree_had_wrapper", True),
             tree_extras=dict(getattr(app, "_tree_extras", {})),
             edit_focus_file=app.edit_focus_file or "",
+            deferred_focus_destination=app.__dict__.get(
+                "_deferred_focus_destination", ""
+            ),
             edit_loc_file=app.edit_loc_file or "",
             last_project_path=getattr(app, "_last_project_path", None),
             navigation_started=getattr(app, "_navigation_started", False),
@@ -116,6 +120,7 @@ class DocumentState:
         app._tree_had_wrapper = self.had_wrapper
         app._tree_extras = dict(self.tree_extras)
         app.edit_focus_file = self.edit_focus_file
+        app._deferred_focus_destination = self.deferred_focus_destination
         app.edit_loc_file = self.edit_loc_file
         app._last_project_path = self.last_project_path
         app._navigation_started = self.navigation_started
@@ -146,6 +151,7 @@ def fresh_document_state(
         had_wrapper=True,
         tree_extras={},
         edit_focus_file="",
+        deferred_focus_destination="",
         edit_loc_file="",
         last_project_path=None,
         navigation_started=True,

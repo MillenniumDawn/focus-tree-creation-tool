@@ -1579,6 +1579,24 @@ def test_edit_targets_prompt_opens_with_a_loaded_mod(
     _assert_built(opened())
 
 
+@pytest.mark.parametrize(("action", "keep"), [("Skip", True), ("Confirm", False)])
+def test_edit_targets_retains_offline_destination_only_on_skip(
+    app, opened, tmp_path, monkeypatch, action, keep
+):
+    relative = "common/national_focus/TST.txt"
+    monkeypatch.setattr(app.index, "loaded", True)
+    monkeypatch.setattr(app.index, "root", str(tmp_path))
+    monkeypatch.setattr(app, "edit_focus_file", "")
+    monkeypatch.setattr(app, "_deferred_focus_destination", relative)
+
+    app._show_post_load_prompt()
+    (win,) = opened()
+    _wizard_button(win, tr(f"common.{action.lower()}", action)).invoke()
+
+    assert app.edit_focus_file == ""
+    assert app._capture_workspace().main_tree.file_path == (relative if keep else "")
+
+
 @pytest.mark.parametrize("picker", [open_effect_picker, open_trigger_picker])
 def test_script_picker_opens(app, opened, picker):
     target = tk.Text(app)

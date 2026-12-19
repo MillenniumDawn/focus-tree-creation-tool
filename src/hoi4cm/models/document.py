@@ -58,6 +58,7 @@ class TreeDocument:
     focus_ids: set[int] = field(default_factory=set)
     metadata_extras: dict[str, Any] = field(default_factory=dict)
     extras: dict[str, Any] = field(default_factory=dict)
+    destination_specified: bool = field(default=False, compare=False, repr=False)
 
 
 class FocusDocument(MutableMapping[int, Focus]):
