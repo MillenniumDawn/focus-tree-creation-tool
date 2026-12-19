@@ -342,7 +342,10 @@ class GraphicsCatalog:
         root = os.path.abspath(root)
         source_roots = self._source_roots_for(root, config)
         root_identity = _root_identity(root)
-        config_fingerprint = _config_fingerprint(config)
+        goals_root = _configured_path(root, config.path_goals)
+        if not os.path.isdir(goals_root):
+            goals_root = os.path.join(root, "gfx", "interface")
+        config_fingerprint = _config_fingerprint(config, goals_root)
         cached_data = None
         if use_cache:
             cached_data = WorkspaceCache(scan_cache.database_path(root)).load_graphics(
@@ -357,7 +360,12 @@ class GraphicsCatalog:
             )
             if snapshot is None:
                 snapshot = self._scan_snapshot(
-                    root, config, source_roots, read_text, cancelled=cancelled
+                    root,
+                    config,
+                    source_roots,
+                    read_text,
+                    goals_root=goals_root,
+                    cancelled=cancelled,
                 )
                 self._cache_dirty = True
             else:
@@ -371,13 +379,11 @@ class GraphicsCatalog:
         self.generation += 1
         self._install_snapshot(snapshot)
         self._source_roots = source_roots
-        self._scan_roots = self._extra_scan_roots(root, config)
+        self._scan_roots = self._extra_scan_roots(root, config, goals_root)
         self._root = root
         self._use_cache = use_cache
         self._config = config
-        self._goals_root = _configured_path(root, config.path_goals)
-        if not os.path.isdir(self._goals_root):
-            self._goals_root = os.path.join(root, "gfx", "interface")
+        self._goals_root = goals_root
         self._ideas_root = _configured_path(root, config.path_ideas_gfx)
         self._gfx_root = os.path.join(root, "gfx")
         self._custom_roots = tuple(
@@ -1039,6 +1045,7 @@ class GraphicsCatalog:
         source_roots: Mapping[str, str],
         read_text: Callable[[str], str | None],
         *,
+        goals_root: str,
         cancelled: threading.Event | None = None,
     ) -> GraphicsSnapshot:
         directories: list[DirectoryRecord] = []
@@ -1079,9 +1086,6 @@ class GraphicsCatalog:
         )
         scanned_roots.append(gfx_root)
 
-        goals_root = _configured_path(root, config.path_goals)
-        if not os.path.isdir(goals_root):
-            goals_root = os.path.join(root, "gfx", "interface")
         ideas_root = _configured_path(root, config.path_ideas_gfx)
         extra_roots = [("goals", goals_root), ("ideas", ideas_root)]
         if config.path_event_pictures:
@@ -1306,12 +1310,11 @@ class GraphicsCatalog:
         return source_roots
 
     @staticmethod
-    def _extra_scan_roots(root: str, config: GraphicsScanConfig) -> dict[str, str]:
+    def _extra_scan_roots(
+        root: str, config: GraphicsScanConfig, goals_root: str
+    ) -> dict[str, str]:
         interface_root = os.path.join(root, "interface")
         gfx_root = os.path.join(root, "gfx")
-        goals_root = _configured_path(root, config.path_goals)
-        if not os.path.isdir(goals_root):
-            goals_root = os.path.join(root, "gfx", "interface")
         candidates = [
             ("goals", goals_root),
             ("ideas", _configured_path(root, config.path_ideas_gfx)),
@@ -1485,10 +1488,11 @@ def _root_identity(root: str) -> str:
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
-def _config_fingerprint(config: GraphicsScanConfig) -> str:
+def _config_fingerprint(config: GraphicsScanConfig, goals_root: str) -> str:
     payload = json.dumps(
         {
             "path_goals": config.path_goals,
+            "effective_goals": os.path.normcase(goals_root),
             "path_ideas_gfx": config.path_ideas_gfx,
             "path_event_pictures": config.path_event_pictures,
             "custom_gfx_dirs": [
