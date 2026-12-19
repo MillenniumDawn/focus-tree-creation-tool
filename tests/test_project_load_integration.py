@@ -1,5 +1,6 @@
 """Real project files through the load task, installer, and undo engine."""
 
+import json
 import threading
 from collections.abc import Callable
 from types import SimpleNamespace
@@ -180,6 +181,45 @@ def test_real_file_load_installs_document_and_resets_history(project_case, histo
     assert set(app.focuses) == {focus_id}
 
 
+@pytest.mark.parametrize(
+    ("saved", "expected"), [("CUSTOM_", "CUSTOM_"), ("", ""), (None, "NEW_")]
+)
+def test_project_prefix_applies_before_clean_and_to_new_focus(
+    project_case, saved, expected
+):
+    app, executor, path, _focus_id, _modal, errors, _cleared = project_case
+    data = json.loads(path.read_text(encoding="utf-8"))
+    workspace = data["workspace"]
+    existing = workspace["focuses"][0]
+    workspace["focuses"].append(dict(existing, id=4, name="NEW_second"))
+    if saved is None:
+        del workspace["default_focus_prefix"]
+    else:
+        workspace["default_focus_prefix"] = saved
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    shell = cast(app_module.App, app)
+    app._tree_id.get = lambda: app._tree_id.value
+    app._detect_and_apply_tag.side_effect = lambda: app_module.App._detect_and_apply_tag(
+        shell
+    )
+    app._workspace_fingerprint = lambda: app_module.App._workspace_fingerprint(shell)
+    app._mark_clean.side_effect = lambda: app_module.App._mark_clean(shell)
+    app._select = Mock()
+
+    app_module.App._load(shell)
+    executor.start()
+    executor.shutdown()
+    app.drain()
+
+    errors.assert_not_called()
+    assert app._default_focus_prefix == expected
+    assert not app_module.App._is_dirty(shell)
+    app_module.App._new_focus_at(shell, 8, 9)
+    created = app.focuses[max(app.focuses)]
+    assert created.name == f"{expected}focus_{created.id}"
+
+
 @pytest.mark.parametrize("failure", ["missing", "corrupt"])
 def test_real_file_load_failure_preserves_document_and_history(
     project_case, monkeypatch, failure
@@ -283,6 +323,12 @@ def test_real_file_load_cancellation_preserves_document_and_history(
 def test_manual_recovery_load_requires_an_ordinary_save(project_case, monkeypatch):
     app, executor, path, focus_id, _modal, errors, _cleared = project_case
     source = read_project(path)
+    second = Focus(id=4)
+    second.name = "NEW_second"
+    source.focuses.add(second)
+    app._detect_and_apply_tag.side_effect = lambda: app_module.App._detect_and_apply_tag(
+        cast(app_module.App, app)
+    )
     gate = writer.RecoveryCommitGate()
     paths = (str(path),)
     snapshot = writer.capture_recovery_snapshot(
@@ -299,6 +345,7 @@ def test_manual_recovery_load_requires_an_ordinary_save(project_case, monkeypatc
     assert app._last_project_path is None
     assert app_module.App._is_dirty(cast(app_module.App, app))
     assert "_loaded_from_recovery" not in vars(app.workspace)
+    assert app._default_focus_prefix == "FILE_"
     gate.invalidate()
     with pytest.raises(RevokedRecoveryError):
         read_project(path)

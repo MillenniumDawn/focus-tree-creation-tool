@@ -178,6 +178,7 @@ def _decode_v2(data: Mapping[str, Any], rejected_paths: list[str]) -> EditorWork
             key: value for key, value in raw_canvas.items() if key not in {"min", "max"}
         },
         default_focus_prefix=raw_workspace.get("default_focus_prefix", ""),
+        infer_focus_prefix="default_focus_prefix" not in raw_workspace,
         workspace_extras={
             key: value
             for key, value in raw_workspace.items()
@@ -203,6 +204,7 @@ def _decode_legacy(data: Mapping[str, Any]) -> EditorWorkspace:
             Focus.from_dict(focus, legacy=True) for focus in data.get("focuses", [])
         ),
         main_tree=TreeDocument(metadata=metadata),
+        infer_focus_prefix=True,
         extras={
             key: value
             for key, value in data.items()

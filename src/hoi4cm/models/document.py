@@ -563,6 +563,8 @@ class EditorWorkspace:
     default_focus_prefix: str = ""
     workspace_extras: dict[str, Any] = field(default_factory=dict)
     extras: dict[str, Any] = field(default_factory=dict)
+    # Decoder-only: a stored empty prefix is an explicit preference, not missing.
+    infer_focus_prefix: bool = field(default=False, repr=False, compare=False)
 
 
 __all__ = ["EditorWorkspace", "FocusDocument", "TreeDocument", "TreeMetadata"]
