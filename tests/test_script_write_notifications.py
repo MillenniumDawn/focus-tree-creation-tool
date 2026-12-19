@@ -326,6 +326,32 @@ def test_change_refreshes_file_symlink_contributions(tmp_path, deleted, warm_sca
         assert current.event_ids == expected
 
 
+def test_event_index_reads_only_top_level_definitions_across_scan_and_write(tmp_path):
+    root = tmp_path / "mod"
+    directory = root / "events"
+    directory.mkdir(parents=True)
+    target = directory / "sample.txt"
+    source = (
+        "# country_event = { id = comment.1 }\n"
+        'label = "country_event = { id = string.2 }"\n'
+        'country_event={id="named.3" option={country_event={id=nested.4}}}\n'
+        "news_event={id=18} country_event={id=named.8suffix}\n"
+        "country_event={id=19tail} wrapper={country_event={id=wrapped.7}}\n"
+    )
+    target.write_text(source, encoding="utf-8")
+    index = ModIndex()
+    index.scan(str(root))
+    assert index.event_ids == {"sample": ["named.3", "18"]}
+
+    notifying_workspace_files(index, root).write_text(
+        target, source.replace("named.3", "updated.6"), encoding="utf-8"
+    )
+    for cached in (True, False):
+        scanned = ModIndex()
+        scanned.scan(str(root), ScanSettings(use_cache=cached))
+        assert scanned.event_ids == index.event_ids == {"sample": ["updated.6", "18"]}
+
+
 def test_replacing_file_symlink_detaches_its_former_target(tmp_path):
     root = tmp_path / "mod"
     directory = root / "events"

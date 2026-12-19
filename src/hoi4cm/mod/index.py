@@ -25,14 +25,14 @@ from hoi4cm.mod.graphics_catalog import (
     ScanCancelled,
 )
 from hoi4cm.mod.scan_cache import ScanCache, database_path
+from hoi4cm.script.events import event_definition_ids
 from hoi4cm.script.ideas import iter_idea_blocks
 from hoi4cm.script.syntax import parse_script
 
 _log = get_logger("mod")
 
 _ID_RE = re.compile(r"\bid\s*=\s*(\S+)")
-_EVENT_ID_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\.\d+")
-_NUM_ID_RE = re.compile(r"\d+")
+_EVENT_ID_RE = re.compile(r"(?:[A-Za-z_][A-Za-z0-9_]*\.)?[0-9]+")
 _BLOCK_RE = re.compile(r"^([A-Za-z][A-Za-z0-9_]+)\s*=\s*\{", re.MULTILINE)
 _TAG_RE = re.compile(r"^([A-Z]{2,3})\s*=", re.MULTILINE)
 _VARIABLE_RE = re.compile(
@@ -66,6 +66,7 @@ _DECISION_BLOCK_FIELDS = frozenset(
 # Renamed when the extractor changed, so cached flat-scan results are not reused.
 _DECISIONS_DOMAIN = "decisions_v2"
 _IDEAS_DOMAIN = "ideas_v2"
+_EVENTS_DOMAIN = "events_v2"
 
 
 def _is_str_list(value):
@@ -115,7 +116,7 @@ _SCAN_CONTAINERS = (
 
 _SCRIPT_DIRECTORIES = {
     "common/national_focus": ("focus", "focus_ids", "_extract_national_focus"),
-    "events": ("events", "event_ids", "_extract_events"),
+    "events": (_EVENTS_DOMAIN, "event_ids", "_extract_events"),
     "common/ideas": (_IDEAS_DOMAIN, "idea_ids", "_extract_ideas"),
     "common/characters": ("characters", "character_ids", "_extract_characters"),
     "decisions": (_DECISIONS_DOMAIN, "decision_ids", "_extract_decision_ids"),
@@ -396,7 +397,7 @@ class ModIndex:
                 for filename in paths
                 for item in contributions[filename]["variables"]
             }
-        elif domain == "events":
+        elif domain == _EVENTS_DOMAIN:
             self.event_ids = {
                 Path(filename).stem: contributions[filename]
                 for filename in paths
@@ -441,12 +442,11 @@ class ModIndex:
 
     @staticmethod
     def _extract_events(src):
-        ids = []
-        for match in _ID_RE.finditer(src):
-            event_id = match.group(1).strip()
-            if _EVENT_ID_RE.match(event_id) or _NUM_ID_RE.match(event_id):
-                ids.append(event_id)
-        return ids
+        return [
+            event_id
+            for event_id in event_definition_ids(src)
+            if _EVENT_ID_RE.fullmatch(event_id)
+        ]
 
     @staticmethod
     def _extract_ideas(src):
@@ -553,7 +553,7 @@ class ModIndex:
         if not os.path.isdir(directory):
             return
         paths = script_paths(os.path.realpath(directory))
-        results = self._scan_files_cached("events", paths, self._extract_events)
+        results = self._scan_files_cached(_EVENTS_DOMAIN, paths, self._extract_events)
         for path in paths:
             ids = results[path]
             if ids:

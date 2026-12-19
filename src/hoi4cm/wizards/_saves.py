@@ -20,6 +20,7 @@ from hoi4cm.core import (
 )
 from hoi4cm.core.paths import separate_line_append
 from hoi4cm.mod import append_sprite_types, find_loc_files, notifying_workspace_files
+from hoi4cm.script.events import event_definition_ids, event_tokens
 from hoi4cm.script.syntax import match_brace
 from hoi4cm.wizards._generators import (
     build_event_scripted_loc_blocks,
@@ -32,58 +33,6 @@ _LOC_KEY = re.compile(r'\s+(\S+?)(?::\d+)?\s*[=:]?\s*"')
 _READ_MISSING = "missing"
 _READ_FAILED = "read-failed"
 _READ_CONTENT = "content"
-
-_EVENT_TYPES = (
-    "country_event",
-    "news_event",
-    "state_event",
-    "unit_leader_event",
-    "character_event",
-    "operative_leader_event",
-)
-_EVENT_TOKEN = re.compile(r'#[^\r\n]*|"[^"]*"?|[{}=]|[^\s{}="#]+')
-
-
-def _event_tokens(source):
-    """Tokenize and reject incomplete script before allowing an append."""
-    tokens = [
-        m.group()
-        for m in _EVENT_TOKEN.finditer(source)
-        if not m.group().startswith("#")
-    ]
-    depth = 0
-    for token in tokens:
-        if token.startswith('"') and not token.endswith('"', 1):
-            raise ValueError("events file contains an unterminated quoted string")
-        if token == "{":
-            depth += 1
-        elif token == "}":
-            depth -= 1
-            if depth < 0:
-                raise ValueError("events file contains unbalanced braces")
-    if depth:
-        raise ValueError("events file contains unbalanced braces")
-    return tokens
-
-
-def _event_definition_ids(source):
-    """Collect direct IDs of top-level event definitions, preserving quotes."""
-    tokens = _event_tokens(source)
-    ids = set()
-    depth = 0
-    in_event = False
-    for i, token in enumerate(tokens):
-        if token == "{":
-            if depth == 0 and i >= 2 and tokens[i - 1] == "=":
-                in_event = tokens[i - 2] in _EVENT_TYPES
-            depth += 1
-        elif token == "}":
-            depth -= 1
-        elif in_event and depth == 1 and token == "id" and i + 2 < len(tokens):
-            value = tokens[i + 2]
-            if tokens[i + 1] == "=" and value not in ("{", "}", "="):
-                ids.add(value[1:-1] if value.startswith('"') else value)
-    return ids
 
 
 def _duplicate_ids(ids):
@@ -109,7 +58,7 @@ def _append_banner(encoding):
 
 def _declared_namespaces(source):
     """Collect namespaces declared by top-level ``add_namespace`` lines."""
-    tokens = _event_tokens(source)
+    tokens = event_tokens(source)
     declared = set()
     depth = 0
     for i, token in enumerate(tokens):
@@ -373,7 +322,7 @@ def save_events(
             raw, event_encoding = read_file_with_encoding(ev_file)
             if raw is None or event_encoding is None:
                 raise OSError("events file could not be read")
-            existing_ids = _event_definition_ids(raw)
+            existing_ids = set(event_definition_ids(raw))
             declared = _declared_namespaces(raw)
 
         to_append = [ev for ev in events if ev.eid not in existing_ids]
