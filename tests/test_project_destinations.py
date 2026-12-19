@@ -7,7 +7,6 @@ from typing import cast
 from unittest.mock import Mock
 
 import pytest
-
 from test_document_reset_undo import _DocumentApp, _Var
 
 import hoi4_content_maker as app_module
