@@ -12,7 +12,11 @@ from hoi4cm.core.app_config import AppConfig
 from hoi4cm.mod.index import ModIndex, ScanSettings
 from hoi4cm.script.ideas import find_idea_block, iter_idea_blocks
 from hoi4cm.script.syntax import parse_script
-from hoi4cm.wizards._generators import event_namespaces
+from hoi4cm.wizards._generators import (
+    event_namespaces,
+    generate_event_loc_yml,
+    render_event_txt,
+)
 
 BOM = bytes((0xEF, 0xBB, 0xBF))
 SID = "TAG_my_spirit"
@@ -374,6 +378,64 @@ def _save_event(mod, root, event_path, eid="my_namespace.1"):
             f'l_english:\n {eid}.t: "Title"\n {eid}.d: "Description"\n {eid}.a: "OK"\n'
         ),
     )
+
+
+def test_event_save_uses_custom_scripted_loc_keys(tmp_path, mod):
+    root, event_path, loc_path = _event_files(
+        tmp_path, mod, b"add_namespace = my_namespace\n", b"l_english:\n"
+    )
+    sloc_path = root / "common" / "scripted_localisation" / "events.txt"
+    sloc_path.parent.mkdir(parents=True)
+    sloc_path.write_text("", encoding="utf-8")
+    mod.edit_scripted_loc_file = str(sloc_path)
+    events = [
+        SimpleNamespace(
+            eid=f"my_namespace.{i}",
+            etype="country_event",
+            title_key=title_key,
+            desc_key=desc_key,
+            title_text="Event title",
+            desc_text="Event description",
+            picture="GFX_event",
+            major=False,
+            fire_once=False,
+            triggered=True,
+            hidden=False,
+            trigger_code="",
+            mtth_days="",
+            mtth_months="",
+            immediate="",
+            options=[],
+        )
+        for i, title_key, desc_key in ((1, "custom_title", "custom desc"), (2, "", ""))
+    ]
+
+    _saved, _warnings, errors = saves.save_events(
+        mod.index,
+        mod.config,
+        mod,
+        str(root),
+        str(event_path),
+        ns="my_namespace",
+        events=events,
+        render_event=render_event_txt,
+        render_yml=lambda: generate_event_loc_yml(events),
+    )
+
+    assert not errors
+    script = event_path.read_text(encoding="utf-8")
+    loc = loc_path.read_text(encoding="utf-8-sig")
+    sloc = sloc_path.read_text(encoding="utf-8")
+    assert "title = custom_title" in script
+    assert 'desc = "custom desc"' in script
+    assert "title = my_namespace.2.t" in script
+    assert "desc = my_namespace.2.d" in script
+    for key in ("custom_title", "custom desc", "my_namespace.2.t", "my_namespace.2.d"):
+        assert f" {key}:" in loc
+    assert 'localization_key = "custom desc"' in sloc
+    for key in ("custom_title", "my_namespace.2.t", "my_namespace.2.d"):
+        assert f"localization_key = {key}" in sloc
+    assert "localization_key = my_namespace.1." not in sloc
 
 
 def test_existing_event_id_is_skipped_without_changing_files(tmp_path, mod):

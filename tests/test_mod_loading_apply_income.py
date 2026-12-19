@@ -438,3 +438,28 @@ def test_wizard_tooltip_custom_text_round_trips(tmp_path):
     assert not any(line.startswith("❌") for line in result)
     values = parse_loc_values(path.read_text(encoding="utf-8-sig"))
     assert values == {"OLD": "Keep", "TAG_tt": entered.strip()}
+
+
+@pytest.mark.parametrize("version", ["", "0"])
+def test_apply_income_targets_exact_tooltip_key(tmp_path, version):
+    root = str(tmp_path)
+    app = _md_app(root)
+    app.index.md_money_system_file = _money_system_with_block(root)
+    sloc = os.path.join(root, "common", "scripted_localisation", "money.txt")
+    _write(sloc, "")
+    app.index.md_money_scripted_loc_file = sloc
+    yml = os.path.join(root, "localisation", "english", "MD_money_l_english.yml")
+    app.index.md_money_yml_file = yml
+    suffix_key = ' X_ADDITIONAL_INCOME_REVENUES_TOOLTIP: "Do not edit"\n'
+    target = f'\tADDITIONAL_INCOME_REVENUES_TOOLTIP:{version} "Keep \\"quotes\\""'
+    _write(yml, f"l_english:\n{suffix_key}{target}\n")
+
+    _saved, errs = app._apply_md_additional_income(
+        "TAG_spirit", "var_test", "0.5", "TAG_spirit_tt"
+    )
+
+    assert not errs
+    assert _read(yml) == (
+        f"l_english:\n{suffix_key}{target[:-1]}"
+        '\\n[additional_income_summary_TAG_spirit]"\n'
+    )

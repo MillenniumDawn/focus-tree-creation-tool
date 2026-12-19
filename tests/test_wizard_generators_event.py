@@ -380,7 +380,7 @@ def test_generate_events_txt_keeps_first_seen_namespace_order():
 
 
 def test_build_event_scripted_loc_blocks_emits_title_and_desc_per_id():
-    blocks = build_event_scripted_loc_blocks(["my_namespace.1"])
+    blocks = build_event_scripted_loc_blocks([_make_event()])
     assert blocks == [
         {
             "name": "GET_my_namespace.1_title",
@@ -392,7 +392,8 @@ def test_build_event_scripted_loc_blocks_emits_title_and_desc_per_id():
 
 
 def test_build_event_scripted_loc_blocks_covers_every_id():
-    blocks = build_event_scripted_loc_blocks(["ns.1", "ns.2"])
+    events = [_make_event(eid=eid) for eid in ("ns.1", "ns.2")]
+    blocks = build_event_scripted_loc_blocks(events)
     names = [b["name"] for b in blocks]
     assert names == [
         "GET_ns.1_title",
@@ -403,7 +404,8 @@ def test_build_event_scripted_loc_blocks_covers_every_id():
 
 
 def test_build_event_scripted_loc_blocks_skips_blank_ids():
-    blocks = build_event_scripted_loc_blocks(["", "  ", "ns.1"])
+    events = [_make_event(eid=eid) for eid in ("", "  ", "ns.1")]
+    blocks = build_event_scripted_loc_blocks(events)
     assert len(blocks) == 2
     assert blocks[0]["name"] == "GET_ns.1_title"
 
@@ -413,6 +415,5 @@ def test_build_event_scripted_loc_blocks_empty_input_returns_empty_list():
 
 
 def test_build_event_scripted_loc_blocks_accepts_any_iterable():
-    """The call site passes a generator expression over `events`, not a list."""
-    blocks = build_event_scripted_loc_blocks(ev.eid for ev in [_make_event()])
+    blocks = build_event_scripted_loc_blocks(iter([_make_event()]))
     assert len(blocks) == 2
