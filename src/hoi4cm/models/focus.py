@@ -39,9 +39,9 @@ def parse_focus_cost(raw: str, current: object = None) -> FocusCost:
     try:
         number = float(raw)
     except ValueError:
-        if _SYMBOLIC_COST.fullmatch(raw) or (
-            raw == current and _IMPORTED_SCALAR.fullmatch(raw)
-        ):
+        if _SYMBOLIC_COST.fullmatch(raw):
+            return raw
+        if raw == current and _IMPORTED_SCALAR.fullmatch(raw):
             return raw
         raise
     if not math.isfinite(number):
@@ -54,7 +54,7 @@ def imported_focus_cost(value: object) -> FocusCost:
         return 10
     try:
         return parse_focus_cost(str(value), current=value)
-    except (ValueError, OverflowError):
+    except ValueError, OverflowError:
         return 10
 
 
