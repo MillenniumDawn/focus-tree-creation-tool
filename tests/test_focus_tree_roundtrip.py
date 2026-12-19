@@ -1320,7 +1320,8 @@ def test_symbolic_costs_and_file_definitions_survive_project_and_export(kind):
         return renderer([restored], info, focus_lookup=lookup)
 
     result = render()
-    assert result.startswith('# tier note\n@tier = 15\n@label = "text with # { brace"\n')
+    header = '# tier note\n@tier = 15\n@label = "text with # { brace"\n'
+    assert result.startswith(header)
     assert result.count("@alias = @tier") == 1
     assert "@nested =" not in result
     assert "#file_constants" not in result
