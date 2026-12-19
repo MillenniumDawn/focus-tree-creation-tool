@@ -289,3 +289,13 @@ def test_editor_dirty_tracks_pending_committed_and_saved_form():
     assert not editor_is_dirty(app)
     app._fv_cost.value = "invalid"
     assert editor_is_dirty(app)
+
+
+def test_clearing_a_remembered_offline_destination_marks_the_live_editor_dirty():
+    app = app_state()
+    app.edit_focus_file = ""
+    app._deferred_focus_destination = "common/national_focus/offline.txt"
+    mark_editor_saved(app)
+    assert not editor_is_dirty(app)
+    app._deferred_focus_destination = ""
+    assert editor_is_dirty(app)

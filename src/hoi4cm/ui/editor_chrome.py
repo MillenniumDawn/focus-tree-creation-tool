@@ -63,6 +63,7 @@ def validation_signature(app):
             "_tree_focus_prefix",
             "_tree_extras",
             "edit_focus_file",
+            "_deferred_focus_destination",
             "_tree_had_wrapper",
             "_shared_focuses",
             "_joint_focuses",
