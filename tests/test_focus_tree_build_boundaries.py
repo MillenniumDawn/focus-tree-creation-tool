@@ -21,12 +21,12 @@ def _parsed_with_focus(fields: dict) -> ParsedFocusTree:
     )
 
 
-def test_build_with_bad_cost_uses_fallback_10():
+def test_build_preserves_an_unrecognized_imported_cost_token():
     parsed = _parsed_with_focus(
         {"id": "BAD_cost", "x": "0", "y": "0", "cost": "not_a_number"}
     )
     focuses = build_focuses(parsed, tree_idx=1)
-    assert focuses[0].cost == 10
+    assert focuses[0].cost == "not_a_number"
 
 
 def test_build_with_bad_x_uses_0():

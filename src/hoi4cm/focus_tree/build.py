@@ -15,6 +15,7 @@ from copy import deepcopy
 from textwrap import dedent
 
 from hoi4cm.models import Focus, FocusDocument
+from hoi4cm.models.focus import imported_focus_cost
 from hoi4cm.script import dict_to_raw
 
 from .parse import TREE_COMMENTS_KEY, ParsedFocusTree, block_to_str
@@ -286,11 +287,7 @@ def build_focuses(
             f._rel_dx = gx
             f._rel_dy = gy
         f.gfx = rf.get("icon", "GFX_goal_generic_political_pressure")
-        try:
-            cost = float(rf.get("cost", "10"))
-            f.cost = cost if cost != int(cost) else int(cost)
-        except ValueError, TypeError, OverflowError:
-            f.cost = 10
+        f.cost = imported_focus_cost(rf.get("cost", 10))
         aiblock = rf.get("ai_will_do", {})
         if isinstance(aiblock, dict):
             try:

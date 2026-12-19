@@ -257,8 +257,11 @@ def _undo_cycle(
     marks = [time.perf_counter()]
     stack.push("perf", document, touched_ids=(first, second))
     marks.append(time.perf_counter())
-    document[first].cost += 1
-    document[second].cost += 1
+    for focus_id in (first, second):
+        focus = document[focus_id]
+        if isinstance(focus.cost, str):
+            raise ValueError("undo benchmark needs numeric fixture costs")
+        focus.cost += 1
     document.mark_content_changed()
     marks.append(time.perf_counter())
     stack.undo(document, Focus.from_dict)

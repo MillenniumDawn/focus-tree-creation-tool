@@ -83,7 +83,7 @@ def test_pending_form_invalidates_saved_and_validated_status():
     state = EditorStatus(saved=(1,), validated=(1,))
     assert state.labels((1,), pending=True) == ("Unsaved", "Validation: outdated")
     app = app_state()
-    app.selected = object()
+    app.selected = app.focuses.new_focus(0, 0)
     app._fv_name = Value()
     app._fv_ai_raw = SimpleNamespace(get=lambda *_: "base = 1")
     app._fv_icon = Value()
@@ -165,6 +165,17 @@ def selected_form(app):
     app._read_offsets_from_form = lambda: []
     app._code_edit_mode = [False]
     return focus
+
+
+def test_symbolic_sidebar_cost_is_clean_until_changed_to_a_number():
+    app = app_state()
+    focus = selected_form(app)
+    focus.cost = "@tree_duration"
+    app._fv_cost.value = "@tree_duration"
+    assert not pending_editor_changes(app)
+    app._fv_cost.value = "10"
+    assert pending_editor_changes(app)
+    assert focus.cost == "@tree_duration"
 
 
 def test_selected_form_and_code_edits_are_detected_without_mutating_document():
