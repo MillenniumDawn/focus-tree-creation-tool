@@ -10,6 +10,7 @@ from hoi4cm.script.effects import render_effect
 from hoi4cm.script.syntax import emit_scalar, serialize_block
 
 from .codec import place_focus_comments, render_focus_body, render_focus_icon
+from .constants import FILE_CONSTANTS_KEY, stored_constants
 from .identifiers import checked_focus_names, focus_identifier
 from .operations import build_focus_name_lookup
 from .parse import TREE_COMMENTS_KEY
@@ -79,6 +80,18 @@ class _Comments:
                 self.put(out, anchor, indent)
 
 
+def _file_preamble(info, comments):
+    out = []
+    for name, literal in stored_constants(
+        (info.get("tree_extras") or {}).get(FILE_CONSTANTS_KEY)
+    ):
+        comments.put(out, f"key:{name}", "")
+        out.append(f"{name} = {literal}")
+    if out:
+        out.append("")
+    return out
+
+
 def _emit_tree_extras(out, info, comments=None):
     """Re-emit unrecognized focus_tree wrapper keys captured at parse time.
 
@@ -88,7 +101,7 @@ def _emit_tree_extras(out, info, comments=None):
     tree_extras = {
         key: value
         for key, value in (info.get("tree_extras") or {}).items()
-        if key != TREE_COMMENTS_KEY
+        if key not in (TREE_COMMENTS_KEY, FILE_CONSTANTS_KEY)
     }
     if not tree_extras:
         return
@@ -154,7 +167,7 @@ def export_focus_tree(
         )
 
     comments = _Comments(info)
-    out = []
+    out = _file_preamble(info, comments)
     had_wrapper = info.get("had_wrapper", False)
     if is_joint or not had_wrapper:
         # Bare blocks without a focus_tree wrapper:
@@ -266,7 +279,7 @@ def export_main_tree(
     )
 
     comments = _Comments(info)
-    out = []
+    out = _file_preamble(info, comments)
     comments.put(out, "head", "")
     out.append("focus_tree = {")
     comments.put(out, "key:id", "\t")

@@ -21,6 +21,8 @@ from hoi4cm.script.syntax import (
     tokenize,
 )
 
+from .constants import FILE_CONSTANTS_KEY, file_constants
+
 # Keep malformed nested files from repeatedly rescanning the same suffix.
 MAX_RAW_BLOCK_RESCANS = 4_096
 MAX_RAW_BLOCK_RESCAN_CHARS = 8_000_000
@@ -677,6 +679,10 @@ def parse_focus_tree(raw, path, cancelled=None):
             f"No focus data found in {os.path.basename(path)}\n\n{detail}"
         )
 
+    if "@" in comment_mask:
+        constants = file_constants(comment_mask, _mask_quoted(comment_mask))
+        if constants:
+            tree_extras[FILE_CONSTANTS_KEY] = constants
     comments = _outer_comments(raw, comment_mask)
     if comments:
         tree_extras = {**tree_extras, TREE_COMMENTS_KEY: comments}

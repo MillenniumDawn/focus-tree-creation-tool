@@ -136,6 +136,12 @@ def test_parse_focus_cost_keeps_fractions_and_normalizes_whole_numbers(raw, expe
     assert type(parse_focus_cost(raw)) is type(expected)
 
 
+def test_parse_focus_cost_accepts_constant_or_unchanged_imported_symbol():
+    assert parse_focus_cost(" @HOL_duration ") == "@HOL_duration"
+    assert parse_focus_cost("old_scalar", current="old_scalar") == "old_scalar"
+    assert parse_focus_cost("10", current="@HOL_duration") == 10
+
+
 def test_parse_focus_cost_rejects_non_numeric():
     with pytest.raises(ValueError):
         parse_focus_cost("not-a-number")
