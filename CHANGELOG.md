@@ -114,6 +114,8 @@ the version by hand. See `AGENTS.md`.
   Undo, Delete and the arrow keys do nothing while the page is open. The
   German, Spanish, French and Chinese text is machine translated.
 
+- Sparse undo and redo keep the cached focus ID set when membership is unchanged.
+
 ---
 
 ## [0.4.8] — 2026-12-18

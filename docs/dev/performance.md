@@ -213,6 +213,8 @@ in-place patches, so each costs O(the focus and its links), not O(F+E).
   name (its place in the new name's tuple follows dict order). An `extend`
   that renames any replaced focus takes one build for the whole batch, so
   undoing a bulk rename does not rebuild per focus.
+- Sparse undo and redo reuse the cached focus ID set when a replacement batch
+  does not add any IDs. Inserting a focus still invalidates the cache.
 - `validate_indexes(rebuild=True)` is a repair tool, not a step on any hot
   path. Direct edits to a focus's name, tree, prerequisites or mutex still
   need `touch()` (position goes through `move()`). Patches tolerate a stale
