@@ -26,8 +26,8 @@ from hoi4cm.wizards._generators import (
     event_namespaces,
 )
 
-# Accepts both the modern `key: "value"` form and the legacy `key:0 "value"` form.
-_LOC_KEY = re.compile(r'\s+(\S+?)(?::\d+)?\s*[=:]?\s*"')
+# Imported event keys can contain spaces, with or without a version suffix.
+_LOC_KEY = re.compile(r'\s+([^\s"#][^"]*?)(?::\d+)?\s*[=:]?\s*"')
 
 _READ_MISSING = "missing"
 _READ_FAILED = "read-failed"
@@ -470,17 +470,20 @@ def save_events(
 
     # ── SCRIPTED LOC ─────────────────────────────────────────────────
     if edits.edit_scripted_loc_file:
-        sloc_blocks = build_event_scripted_loc_blocks(ev.eid for ev in events)
-        append_scripted_loc(
-            edits.edit_scripted_loc_file,
-            sloc_blocks,
-            saved,
-            errs,
-            mod_root,
-            require_existing=True,
+        _save_event_scripted_loc(
+            edits.edit_scripted_loc_file, events, saved, errs, mod_root
         )
 
     return saved, warnings, errs
+
+
+def _save_event_scripted_loc(path, events, saved, errs, mod_root):
+    try:
+        blocks = build_event_scripted_loc_blocks(events)
+    except ValueError as exc:
+        errs.append(f"Scripted Loc: {exc}")
+        return
+    append_scripted_loc(path, blocks, saved, errs, mod_root, require_existing=True)
 
 
 def _replace_or_append_block(src, block_id, new_block):

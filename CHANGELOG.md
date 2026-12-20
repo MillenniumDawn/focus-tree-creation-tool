@@ -11,6 +11,9 @@ the version by hand. See `AGENTS.md`.
 - All six wizards now have a scrolling form on the left, a live preview on
   the right and one bottom bar. **Save** writes files, **Generate** copies the
   script and **Close** exits the wizard. Events no longer need an Apply step.
+- Additional Income now edits only the exact revenue tooltip key. Event
+  scripted localisation uses the title and description keys chosen in
+  the event wizard. Issues #514 and #515.
 - Comments written inside a focus block or the `country` block now survive
   importing and exporting a tree, and show in the focus's Code tab. Issue #546.
 - Exporting an imported tree you haven't changed leaves its file exactly as it
