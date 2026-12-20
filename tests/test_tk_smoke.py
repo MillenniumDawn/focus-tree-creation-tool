@@ -1162,6 +1162,14 @@ def test_language_switch_relabels_the_open_app_and_keeps_edits(app, opened):
             app._fv_loc_name.get(),
             len(app._undo_stack),
         )
+        # The shared app can still be flashing the previous test's parse error.
+        count = len(app._error_entries)
+        if app._errlog_btn.cget("text") == tr(
+            "error_log.badge_errors", "! Errors ({count})", count=count
+        ):
+            settled = tr("error_log.badge_log_count", "! Log ({count})", count=count)
+            _pump(app, 4, until=lambda: app._errlog_btn.cget("text") == settled)
+            assert app._errlog_btn.cget("text") == settled
         english = _labels(app)
         english_tips = {tip.widget: tip.text for tip in Tooltip.live}
         combo = next(
@@ -1493,31 +1501,37 @@ def test_wizard_layout_and_output(app, opened, command, tmp_path, monkeypatch):
             _set_entry(fields[1], marker)
         fields[0].event_generate("<MouseWheel>", delta=-120)
         assert form.yview()[0] > 0
-    _pump(win, 0.15)
-    assert not errors
     if command == "_event_wizard":
         canvas = next(
             w
             for w in _descendants(right)
             if isinstance(w, tk.Canvas) and w.winfo_ismapped()
         )
-        assert marker.upper() in [
-            canvas.itemcget(i, "text")
-            for i in canvas.find_all()
-            if canvas.type(i) == "text"
-        ]
+
+        def preview_text():
+            return [
+                canvas.itemcget(i, "text")
+                for i in canvas.find_all()
+                if canvas.type(i) == "text"
+            ]
+
+        _pump(win, 2, until=lambda: marker.upper() in preview_text())
+        assert not errors
+        assert marker.upper() in preview_text()
         description, trigger, *_ = (
             w for w in _descendants(form) if isinstance(w, tk.Text)
         )
         description.insert("1.0", "Pasted description")
-        _pump(win, 0.15)
-        assert any(
-            "Pasted description" in canvas.itemcget(i, "text")
-            for i in canvas.find_all()
-            if canvas.type(i) == "text"
-        )
+
+        def pasted():
+            return any("Pasted description" in text for text in preview_text())
+
+        _pump(win, 2, until=pasted)
+        assert pasted()
         trigger.insert("1.0", "has_country_flag = just_inserted")
     else:
+        _pump(win, 0.15)
+        assert not errors
         assert any(
             marker in w.get("1.0", "end")
             for w in _descendants(right)
@@ -1700,10 +1714,12 @@ def _descendants(widget: tk.Misc) -> list[tk.Misc]:
     return found
 
 
-def _pump(window: tk.Misc, seconds: float) -> None:
+def _pump(window: tk.Misc, seconds: float, *, until=None) -> None:
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         window.update()
+        if until is not None and until():
+            return
         time.sleep(0.01)
 
 
