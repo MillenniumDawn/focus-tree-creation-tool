@@ -25,7 +25,7 @@ def flush_pending_editor(
     if focus is None:
         return True
     try:
-        parse_focus_cost(app._fv_cost.get())
+        parse_focus_cost(app._fv_cost.get(), focus.cost)
         int(app._fv_x.get())
         int(app._fv_y.get())
     except ValueError, OverflowError:

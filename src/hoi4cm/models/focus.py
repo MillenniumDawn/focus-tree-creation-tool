@@ -2,6 +2,7 @@
 
 import copy
 import math
+import re
 from collections.abc import Callable, Mapping
 
 from .focus_icon import split_focus_icon
@@ -27,21 +28,34 @@ def _as_optional_int(value: object) -> int | None:
     return _as_int(value)
 
 
-def _as_number(value: object, default: int | float = 10) -> int | float:
-    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
-        return default
+FocusCost = int | float | str
+_SYMBOLIC_COST = re.compile(r"@[A-Za-z0-9_.:-]+")
+_IMPORTED_SCALAR = re.compile(r"[A-Za-z_][A-Za-z0-9_:.-]*")
+
+
+def parse_focus_cost(raw: str, current: object = None) -> FocusCost:
+    """Read a finite numeric cost, an @constant, or an unchanged imported token."""
+    raw = raw.strip()
     try:
-        number = float(value)
-    except TypeError, ValueError, OverflowError:
-        return default
+        number = float(raw)
+    except ValueError:
+        if _SYMBOLIC_COST.fullmatch(raw):
+            return raw
+        if raw == current and _IMPORTED_SCALAR.fullmatch(raw):
+            return raw
+        raise
     if not math.isfinite(number):
-        return default
-    if number.is_integer():
-        try:
-            return int(number)
-        except TypeError, ValueError, OverflowError:
-            return default
-    return number
+        raise ValueError("focus cost must be finite")
+    return int(number) if number.is_integer() else number
+
+
+def imported_focus_cost(value: object) -> FocusCost:
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return 10
+    try:
+        return parse_focus_cost(str(value), current=value)
+    except ValueError, OverflowError:
+        return 10
 
 
 def _as_bool(value: object, default: bool = False) -> bool:
@@ -153,7 +167,7 @@ _FIELD_COERCERS: dict[str, Callable[[object], object]] = {
     ),
     "x": _as_int,
     "y": _as_int,
-    "cost": _as_number,
+    "cost": imported_focus_cost,
     "desc": _as_string,
     "effects": _as_effects,
     "prereqs": _as_prereqs,
@@ -217,7 +231,7 @@ class Focus:
         self.gfx = "GFX_goal_generic_political_pressure"
         self.x = x
         self.y = y
-        self.cost: int | float = 10
+        self.cost: FocusCost = 10
         self.desc = ""
         self.effects: list[dict[str, object]] = []  # type + effect-specific fields
         self.prereqs: list[list[int]] = []  # AND of OR-groups

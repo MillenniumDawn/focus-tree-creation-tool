@@ -1294,3 +1294,53 @@ def test_focus_comments_show_in_the_code_tab_and_survive_applying_it():
     apply_focus_code(focus, code, focus_lookup=lookup)
     again = render_focus_block(focus, focus_lookup=lookup, focus_name_lookup=names)
     assert again == code
+
+
+def test_comment_between_constant_name_and_equals_stays_with_the_definition():
+    source = (
+        "@tier\n# tier note\n= 15\n"
+        "focus_tree = { id = HOL_tree focus = { id = HOL_first cost = @tier } }"
+    )
+    _, text = _load_and_export_default(source)
+    assert text.startswith("# tier note\n@tier = 15\n")
+    assert "cost = @tier" in text
+    _, again = _load_and_export_default(text)
+    assert again == text
+
+
+@pytest.mark.parametrize("kind", ["main", "shared", "joint"])
+def test_symbolic_costs_and_file_definitions_survive_project_and_export(kind):
+    source = (
+        '# tier note\n@tier = 15\n@label = "text with # { brace"\n@alias = @tier\n'
+        "other = { @nested = 123 }\n"
+    )
+    inner = "id = HOL_first cost = @tier x = 1 y = 2"
+    if kind == "joint":
+        source += f"joint_focus = {{ {inner} }}"
+    else:
+        source += f"focus_tree = {{ id = HOL_tree focus = {{ {inner} }} }}"
+    parsed = parse_focus_tree(source, "HOL.txt")
+    (imported,) = build_focuses(parsed, tree_idx=0)
+    restored = Focus.from_dict(imported.to_dict())
+    assert restored.cost == "@tier"
+    restored.x += 1
+    renderer = export_main_tree if kind == "main" else export_focus_tree
+    info = _info(parsed, kind)
+    lookup = {restored.id: restored}
+
+    def render():
+        return renderer([restored], info, focus_lookup=lookup)
+
+    result = render()
+    header = '# tier note\n@tier = 15\n@label = "text with # { brace"\n'
+    assert result.startswith(header)
+    assert result.count("@alias = @tier") == 1
+    assert "@nested =" not in result
+    assert "#file_constants" not in result
+    assert "cost = @tier" in result
+    (reparsed,) = build_focuses(parse_focus_tree(result, "copy.txt"), tree_idx=0)
+    assert reparsed.cost == "@tier"
+
+    restored.cost = 10
+    assert "cost = 10" in render()
+    assert "cost = @tier" not in render()

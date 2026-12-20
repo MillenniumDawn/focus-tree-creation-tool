@@ -306,7 +306,11 @@ class FocusSpotlight:
         )
         self.duration_label = tk.Label(
             self.preview,
-            text=tr("focus_action.days", "{days} days", days=f"{focus.cost * 7:g}"),
+            text=(
+                focus.cost
+                if isinstance(focus.cost, str)
+                else tr("focus_action.days", "{days} days", days=f"{focus.cost * 7:g}")
+            ),
             bg=theme.TRANSPARENT_KEY,
             fg=theme.CYAN,
             font=(theme.UI_FONT, 11),

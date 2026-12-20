@@ -21,6 +21,8 @@ from hoi4cm.script.syntax import (
     tokenize,
 )
 
+from .constants import FILE_CONSTANTS_KEY, file_constants
+
 # Keep malformed nested files from repeatedly rescanning the same suffix.
 MAX_RAW_BLOCK_RESCANS = 4_096
 MAX_RAW_BLOCK_RESCAN_CHARS = 8_000_000
@@ -476,9 +478,20 @@ def _block_comments(raw, comment_mask):
 
 def _anchor_at(scan, comment_mask, position, depth):
     """Name the element that starts at ``position`` for :func:`_outer_comments`."""
-    if scan[position] == "}":
+    if scan[position] == "=":
+        # A comment can split a declaration between its name and the equals sign.
+        while position and scan[position - 1].isspace():
+            position -= 1
+        while (
+            position
+            and scan[position - 1] not in "{}="
+            and not scan[position - 1].isspace()
+        ):
+            position -= 1
+    token = _OUTER_TOKEN_RE.match(scan, position)
+    if token is None or token.group() == "}":
         return "end" if depth else "tail"
-    name = _OUTER_TOKEN_RE.match(scan, position).group()
+    name = token.group()
     if name == "focus_tree":
         return "head"
     opens = _OPENS_BLOCK_RE.match(scan, position + len(name))
@@ -677,6 +690,10 @@ def parse_focus_tree(raw, path, cancelled=None):
             f"No focus data found in {os.path.basename(path)}\n\n{detail}"
         )
 
+    if "@" in comment_mask:
+        constants = file_constants(comment_mask, _mask_quoted(comment_mask))
+        if constants:
+            tree_extras[FILE_CONSTANTS_KEY] = constants
     comments = _outer_comments(raw, comment_mask)
     if comments:
         tree_extras = {**tree_extras, TREE_COMMENTS_KEY: comments}

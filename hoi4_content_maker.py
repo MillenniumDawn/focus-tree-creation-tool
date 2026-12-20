@@ -2591,7 +2591,10 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         # current focus value so other edits are not silently dropped.
         f = self.selected
         cost, cost_err = self._coerce_numeric(
-            self._fv_cost, parse_focus_cost, f.cost if f else 0, "cost"
+            self._fv_cost,
+            lambda text: parse_focus_cost(text, f.cost if f else None),
+            f.cost if f else 0,
+            "cost",
         )
         x, x_err = self._coerce_numeric(self._fv_x, int, f.x if f else 0, "x")
         y, y_err = self._coerce_numeric(self._fv_y, int, f.y if f else 0, "y")

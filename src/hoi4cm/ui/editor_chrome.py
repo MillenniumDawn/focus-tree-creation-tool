@@ -142,7 +142,7 @@ def pending_editor_changes(app):
             name=re.sub(r"[^A-Za-z0-9_]", "_", app._fv_name.get().strip()),
             icon=app._fv_icon.get(),
             gfx=app._fv_gfx.get().strip() or "GFX_goal_generic_political_pressure",
-            cost=parse_focus_cost(app._fv_cost.get()),
+            cost=parse_focus_cost(app._fv_cost.get(), focus.cost),
             ai_will_do=parse_ai_will_do(raw_ai),
             ai_will_do_raw=raw_ai,
             x=int(app._fv_x.get()),
