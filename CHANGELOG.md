@@ -18,6 +18,8 @@ the version by hand. See `AGENTS.md`.
   importing and exporting a tree, and show in the focus's Code tab. Issue #546.
 - Exporting an imported tree you haven't changed leaves its file exactly as it
   was, instead of rewriting it in the tool's layout. Issue #547.
+- Saving a project without a loaded mod keeps the main focus tree's relative
+  export path. Issue #513.
 - Loading a mod and importing a tree no longer stop you with an OK dialog. A
   short note shows in the status bar, and a dialog appears only when something
   went wrong. Hover the mod name for what the mod contains. Issues #536 and

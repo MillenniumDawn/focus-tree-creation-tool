@@ -128,6 +128,7 @@ class ModLoadingMixin:
     edit_events_file: str
     edit_events_ns: str
     edit_focus_file: str
+    _deferred_focus_destination: str
     edit_decisions_file: str
     edit_decisions_cat_file: str
     edit_loc_file: str
@@ -804,6 +805,7 @@ class ModLoadingMixin:
             self.edit_ideas_file = ideas_path_var.get().strip()
             self.edit_events_file = events_path_var.get().strip()
             self.edit_focus_file = focus_path_var.get().strip()
+            self._deferred_focus_destination = ""
             self.edit_loc_file = loc_path_var.get().strip()
             self.edit_scripted_loc_file = scripted_loc_path_var.get().strip()
             # Auto-detect namespace from events file
