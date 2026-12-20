@@ -545,6 +545,32 @@ def test_changed_graphics_path_uses_a_new_cache_entry(graphics_tree):
     assert "GFX_idea_disk_idea" not in maps.idea_sprites
 
 
+def test_external_goals_creation_and_removal(graphics_tree, tmp_path_factory):
+    external = tmp_path_factory.mktemp("external-goals") / "icons"
+    config = _config(path_goals=str(external))
+
+    def refresh(*, cached=True):
+        return GraphicsCatalog().refresh(
+            str(graphics_tree), config, read_text=read_file, use_cache=cached
+        )
+
+    fallback = refresh()
+    assert "GFX_focus_disk_focus" in fallback.sprites
+
+    external.mkdir()
+    icon = external / "external.dds"
+    icon.write_bytes(b"icon")
+    active = refresh()
+    assert active.sprites["GFX_focus_external"] == str(icon)
+    assert "GFX_focus_disk_focus" not in active.sprites
+    assert active == refresh(cached=False)
+
+    icon.unlink()
+    external.rmdir()
+
+    assert refresh() == refresh(cached=False) == fallback
+
+
 def test_configured_goals_path_controls_focus_images(graphics_tree):
     alternate = graphics_tree / "gfx" / "alternate_goals"
     alternate.mkdir()
