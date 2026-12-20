@@ -8,7 +8,6 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
-- Opening or recovering a project preserves its saved focus ID prefix, including an intentionally blank one.
 - All six wizards now have a scrolling form on the left, a live preview on
   the right and one bottom bar. **Save** writes files, **Generate** copies the
   script and **Close** exits the wizard. Events no longer need an Apply step.
@@ -28,6 +27,8 @@ the version by hand. See `AGENTS.md`.
   #542.
 - **Bulk Rename** refuses an empty, unchanged or colliding prefix and says why,
   and its button shows how many IDs it will rename. Issue #543.
+- Opening or recovering a project preserves its saved focus ID prefix,
+  including an intentionally blank one. Issue #431.
 - The New Focus Tree preview reads as a hint until you enter a tag. Issue #544.
 - In a window narrower than 1000 pixels the sidebar hides itself, and comes
   back when the window is widened. Issue #545.
