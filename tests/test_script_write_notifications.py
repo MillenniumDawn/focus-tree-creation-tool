@@ -326,6 +326,65 @@ def test_change_refreshes_file_symlink_contributions(tmp_path, deleted, warm_sca
         assert current.event_ids == expected
 
 
+def test_event_index_reads_only_top_level_definitions_across_scan_and_write(tmp_path):
+    root = tmp_path / "mod"
+    directory = root / "events"
+    directory.mkdir(parents=True)
+    target = directory / "sample.txt"
+    source = (
+        "# country_event = { id = comment.1 }\n"
+        'label = "country_event = { id = string.2 }"\n'
+        'country_event={id="named.3" option={country_event={id=nested.4}}}\n'
+        "news_event={id=18} country_event={id=named.8suffix}\n"
+        "country_event={id=israel.coalition.0} news_event={id=bad..3}\n"
+        "country_event={id=19tail} wrapper={country_event={id=wrapped.7}}\n"
+    )
+    target.write_text(source, encoding="utf-8")
+    index = ModIndex()
+    index.scan(str(root))
+    assert index.event_ids == {"sample": ["named.3", "18", "israel.coalition.0"]}
+
+    notifying_workspace_files(index, root).write_text(
+        target, source.replace("named.3", "israel.knesset.6"), encoding="utf-8"
+    )
+    for cached in (True, False):
+        scanned = ModIndex()
+        scanned.scan(str(root), ScanSettings(use_cache=cached))
+        assert (
+            scanned.event_ids
+            == index.event_ids
+            == {"sample": ["israel.knesset.6", "18", "israel.coalition.0"]}
+        )
+
+
+def test_incomplete_event_write_and_repair_match_cold_and_warm_scans(tmp_path):
+    root = tmp_path / "mod"
+    directory = root / "events"
+    directory.mkdir(parents=True)
+    target = directory / "edited.txt"
+    target.write_text("country_event={id=old.1}", encoding="utf-8")
+    (directory / "stable.txt").write_text("news_event={id=stable.1}", encoding="utf-8")
+    index = ModIndex()
+    index.scan(str(root))
+    writer = notifying_workspace_files(index, root)
+
+    for text, expected, malformed in (
+        ("country_event={id=new.2} broken={", {"stable": ["stable.1"]}, True),
+        (
+            "country_event={id=new.2}",
+            {"stable": ["stable.1"], "edited": ["new.2"]},
+            False,
+        ),
+    ):
+        writer.write_text(target, text, encoding="utf-8")
+        assert index.event_ids == expected
+        assert (str(target) in index.unparsable_files) == malformed
+        for cached in (True, False):
+            fresh = ModIndex()
+            fresh.scan(str(root), ScanSettings(use_cache=cached))
+            assert fresh.event_ids == index.event_ids
+
+
 def test_replacing_file_symlink_detaches_its_former_target(tmp_path):
     root = tmp_path / "mod"
     directory = root / "events"

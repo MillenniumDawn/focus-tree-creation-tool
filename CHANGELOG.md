@@ -22,6 +22,8 @@ the version by hand. See `AGENTS.md`.
   short note shows in the status bar, and a dialog appears only when something
   went wrong. Hover the mod name for what the mod contains. Issues #536 and
   #540.
+- Event suggestions include IDs with dotted namespaces and skip references
+  and comments. Issue #448.
 - The Edit Focus header keeps **Apply & Close** whole, and the Dynamic
   Modifier and Additional Income wizards open wide enough to read. Additional
   Income scrolls when the screen is short. Issues #537 and #538.
