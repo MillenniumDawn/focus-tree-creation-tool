@@ -8,7 +8,6 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
-- Refreshing a mod now picks up a newly created external goals directory.
 - All six wizards now have a scrolling form on the left, a live preview on
   the right and one bottom bar. **Save** writes files, **Generate** copies the
   script and **Close** exits the wizard. Events no longer need an Apply step.
@@ -24,6 +23,8 @@ the version by hand. See `AGENTS.md`.
   Modifier and Additional Income wizards open wide enough to read. Additional
   Income scrolls when the screen is short. Issues #537 and #538.
 - The missing-icon check says that base-game icons are not checked. Issue #541.
+- Refreshing a mod now picks up a newly created external goals directory.
+  Issue #454.
 - The project explorer switches language with the rest of the window. Issue
   #542.
 - **Bulk Rename** refuses an empty, unchanged or colliding prefix and says why,
