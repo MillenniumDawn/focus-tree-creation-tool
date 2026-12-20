@@ -410,19 +410,21 @@ def test_event_save_uses_custom_scripted_loc_keys(tmp_path, mod):
         for i, title_key, desc_key in ((1, "custom_title", "custom desc"), (2, "", ""))
     ]
 
-    _saved, _warnings, errors = saves.save_events(
-        mod.index,
-        mod.config,
-        mod,
-        str(root),
-        str(event_path),
-        ns="my_namespace",
-        events=events,
-        render_event=render_event_txt,
-        render_yml=lambda: generate_event_loc_yml(events),
-    )
+    def save():
+        _saved, _warnings, errors = saves.save_events(
+            mod.index,
+            mod.config,
+            mod,
+            str(root),
+            str(event_path),
+            ns="my_namespace",
+            events=events,
+            render_event=render_event_txt,
+            render_yml=lambda: generate_event_loc_yml(events),
+        )
+        assert not errors
 
-    assert not errors
+    save()
     script = event_path.read_text(encoding="utf-8")
     loc = loc_path.read_text(encoding="utf-8-sig")
     sloc = sloc_path.read_text(encoding="utf-8")
@@ -436,6 +438,11 @@ def test_event_save_uses_custom_scripted_loc_keys(tmp_path, mod):
     for key in ("custom_title", "my_namespace.2.t", "my_namespace.2.d"):
         assert f"localization_key = {key}" in sloc
     assert "localization_key = my_namespace.1." not in sloc
+
+    save()
+    assert event_path.read_text(encoding="utf-8") == script
+    assert loc_path.read_text(encoding="utf-8-sig") == loc
+    assert sloc_path.read_text(encoding="utf-8") == sloc
 
 
 def test_existing_event_id_is_skipped_without_changing_files(tmp_path, mod):

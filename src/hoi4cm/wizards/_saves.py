@@ -26,8 +26,8 @@ from hoi4cm.wizards._generators import (
     event_namespaces,
 )
 
-# Accepts both the modern `key: "value"` form and the legacy `key:0 "value"` form.
-_LOC_KEY = re.compile(r'\s+(\S+?)(?::\d+)?\s*[=:]?\s*"')
+# Imported event keys can contain spaces, with or without a version suffix.
+_LOC_KEY = re.compile(r'\s+([^\s"#][^"]*?)(?::\d+)?\s*[=:]?\s*"')
 
 _READ_MISSING = "missing"
 _READ_FAILED = "read-failed"
