@@ -336,20 +336,25 @@ def test_event_index_reads_only_top_level_definitions_across_scan_and_write(tmp_
         'label = "country_event = { id = string.2 }"\n'
         'country_event={id="named.3" option={country_event={id=nested.4}}}\n'
         "news_event={id=18} country_event={id=named.8suffix}\n"
+        "country_event={id=israel.coalition.0} news_event={id=bad..3}\n"
         "country_event={id=19tail} wrapper={country_event={id=wrapped.7}}\n"
     )
     target.write_text(source, encoding="utf-8")
     index = ModIndex()
     index.scan(str(root))
-    assert index.event_ids == {"sample": ["named.3", "18"]}
+    assert index.event_ids == {"sample": ["named.3", "18", "israel.coalition.0"]}
 
     notifying_workspace_files(index, root).write_text(
-        target, source.replace("named.3", "updated.6"), encoding="utf-8"
+        target, source.replace("named.3", "israel.knesset.6"), encoding="utf-8"
     )
     for cached in (True, False):
         scanned = ModIndex()
         scanned.scan(str(root), ScanSettings(use_cache=cached))
-        assert scanned.event_ids == index.event_ids == {"sample": ["updated.6", "18"]}
+        assert (
+            scanned.event_ids
+            == index.event_ids
+            == {"sample": ["israel.knesset.6", "18", "israel.coalition.0"]}
+        )
 
 
 def test_incomplete_event_write_and_repair_match_cold_and_warm_scans(tmp_path):

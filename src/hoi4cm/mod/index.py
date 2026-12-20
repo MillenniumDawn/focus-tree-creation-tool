@@ -32,7 +32,7 @@ from hoi4cm.script.syntax import parse_script
 _log = get_logger("mod")
 
 _ID_RE = re.compile(r"\bid\s*=\s*(\S+)")
-_EVENT_ID_RE = re.compile(r"(?:[A-Za-z_][A-Za-z0-9_]*\.)?[0-9]+")
+_EVENT_ID_RE = re.compile(r"(?:[A-Za-z_][A-Za-z0-9_]*\.)*[0-9]+")
 _BLOCK_RE = re.compile(r"^([A-Za-z][A-Za-z0-9_]+)\s*=\s*\{", re.MULTILINE)
 _TAG_RE = re.compile(r"^([A-Z]{2,3})\s*=", re.MULTILINE)
 _VARIABLE_RE = re.compile(
