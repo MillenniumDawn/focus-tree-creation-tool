@@ -67,6 +67,11 @@ def test_undo_fixture_is_a_populated_focus_document():
     assert document.id_set == frozenset(document)
 
 
+def _fixture_cost(focus: Focus) -> int | float:
+    assert isinstance(focus.cost, int | float)
+    return focus.cost
+
+
 def test_undo_fixture_pushes_share_the_document_id_set():
     document = _focus_document(30)
     first, second = list(document)[:2]
@@ -74,7 +79,7 @@ def test_undo_fixture_pushes_share_the_document_id_set():
     stack = UndoStack()
 
     stack.push("one", document, touched_ids=(first,))
-    document[second].cost += 1
+    document[second].cost = _fixture_cost(document[second]) + 1
     document.mark_content_changed()
     stack.push("two", document, touched_ids=(second,))
 
@@ -89,8 +94,9 @@ def test_sparse_undo_redo_keeps_membership_cache_until_insertion():
     cached = document.id_set
     stack = UndoStack()
     stack.push("edit", document, touched_ids=(first, second))
-    document[first].cost += 1
-    document[second].cost += 1
+    for focus_id in (first, second):
+        focus = document[focus_id]
+        focus.cost = _fixture_cost(focus) + 1
     document.mark_content_changed()
 
     assert stack.undo(document, Focus.from_dict) is not None
@@ -107,7 +113,7 @@ def test_sparse_undo_redo_keeps_membership_cache_until_insertion():
 def test_undo_cycle_restores_values_through_the_document():
     document = _focus_document(30)
     first, second = list(document)[:2]
-    before = (document[first].cost, document[second].cost)
+    before = (_fixture_cost(document[first]), _fixture_cost(document[second]))
     stack = UndoStack()
 
     steps = _undo_cycle(stack, document, first, second)
