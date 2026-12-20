@@ -12,8 +12,17 @@ from typing import Any
 
 from hoi4cm.script.syntax import parse_script
 
-from .focus import Focus, FocusCost
-from .focus import parse_focus_cost as parse_focus_cost
+from .focus import Focus, FocusCost, parse_focus_cost
+
+__all__ = [
+    "FocusSidebarValues",
+    "apply_sidebar_values",
+    "form_focus_id",
+    "parse_ai_will_do",
+    "parse_ai_will_do_status",
+    "parse_focus_cost",
+    "sidebar_values_match_focus",
+]
 
 _DEFAULT_GFX = "GFX_goal_generic_political_pressure"
 _DEFAULT_SEARCH = "FOCUS_FILTER_POLITICAL"

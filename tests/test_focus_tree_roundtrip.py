@@ -1296,6 +1296,18 @@ def test_focus_comments_show_in_the_code_tab_and_survive_applying_it():
     assert again == code
 
 
+def test_comment_between_constant_name_and_equals_stays_with_the_definition():
+    source = (
+        "@tier\n# tier note\n= 15\n"
+        "focus_tree = { id = HOL_tree focus = { id = HOL_first cost = @tier } }"
+    )
+    _, text = _load_and_export_default(source)
+    assert text.startswith("# tier note\n@tier = 15\n")
+    assert "cost = @tier" in text
+    _, again = _load_and_export_default(text)
+    assert again == text
+
+
 @pytest.mark.parametrize("kind", ["main", "shared", "joint"])
 def test_symbolic_costs_and_file_definitions_survive_project_and_export(kind):
     source = (

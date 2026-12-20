@@ -478,9 +478,20 @@ def _block_comments(raw, comment_mask):
 
 def _anchor_at(scan, comment_mask, position, depth):
     """Name the element that starts at ``position`` for :func:`_outer_comments`."""
-    if scan[position] == "}":
+    if scan[position] == "=":
+        # A comment can split a declaration between its name and the equals sign.
+        while position and scan[position - 1].isspace():
+            position -= 1
+        while (
+            position
+            and scan[position - 1] not in "{}="
+            and not scan[position - 1].isspace()
+        ):
+            position -= 1
+    token = _OUTER_TOKEN_RE.match(scan, position)
+    if token is None or token.group() == "}":
         return "end" if depth else "tail"
-    name = _OUTER_TOKEN_RE.match(scan, position).group()
+    name = token.group()
     if name == "focus_tree":
         return "head"
     opens = _OPENS_BLOCK_RE.match(scan, position + len(name))
