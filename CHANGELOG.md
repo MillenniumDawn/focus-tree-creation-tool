@@ -50,6 +50,11 @@ the version by hand. See `AGENTS.md`.
 - The New Focus Tree preview reads as a hint until you enter a tag. Issue #544.
 - In a window narrower than 1000 pixels the sidebar hides itself, and comes
   back when the window is widened. Issue #545.
+- Importing a large decisions file freezes the Decision Maker for less time,
+  because files are now parsed in the background. A file that cannot be parsed
+  no longer stops the others picked with it. Issue #564.
+- Scrolling and filtering the Decision Maker list no longer runs the window's
+  close handler for every row it removes. Issue #565.
 
 - Large mods stay responsive. Loading a mod, importing a tree, undo, redo and
   saving no longer freeze the window while the project explorer refills, and

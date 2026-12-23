@@ -127,7 +127,7 @@ still runs clean on the file without a style pass first.
 ## Wizard complexity ratchet
 
 `tests/test_wizard_complexity.py` runs Ruff C901 over only `src/hoi4cm/wizards/`.
-The fixed function-level budgets record the 41 findings at the 10-point
+The fixed function-level budgets record the 40 findings at the 10-point
 threshold (45 when the ratchet was added); lowering a score is allowed, but growth
 past a recorded score or a newly complex function fails. Do not regenerate the
 budget to make a failure green. When an extraction lowers a score, lower its
