@@ -311,10 +311,66 @@ def test_detect_loc_file_finds_configured_language_recursively(tmp_path):
     )
     loc_file.parent.mkdir(parents=True)
     loc_file.write_text("l_french:\n")
-    raw = "focus_tree = { focus = { id = FRA_example } }"
+    names = ["FRA_example"]
 
-    assert detect_loc_file(str(tmp_path), raw, language="french") == str(loc_file)
-    assert detect_loc_file(str(tmp_path), raw) == ""
+    assert detect_loc_file(str(tmp_path), names, language="french") == str(loc_file)
+    assert detect_loc_file(str(tmp_path), names) == ""
+
+
+def _english_loc(root, **files):
+    folder = root / "localisation" / "english"
+    folder.mkdir(parents=True)
+    paths = {}
+    for stem, keys in files.items():
+        path = folder / f"{stem}_l_english.yml"
+        path.write_text(
+            "l_english:\n" + "".join(f' {key}:0 "Text"\n' for key in keys.split())
+        )
+        paths[stem] = str(path)
+    return paths
+
+
+def test_detect_loc_file_uses_the_trees_most_common_tag(tmp_path):
+    paths = _english_loc(tmp_path, MD_focus_CHI="CHI_a", MD_focus_SOV="SOV_a SOV_b")
+
+    names = ["CHI_SOV_treaty", "SOV_a", "SOV_b"]
+
+    assert detect_loc_file(str(tmp_path), names) == paths["MD_focus_SOV"]
+
+
+@pytest.mark.parametrize(
+    "named_file",
+    [
+        {},
+        # A shared tree's own file beats the country file named after its tag.
+        {"MD_focus_KOR": "KOR_other"},
+        {"MD_focus_KOR": "KOR_a"},
+    ],
+)
+def test_detect_loc_file_finds_the_file_with_the_trees_focuses(tmp_path, named_file):
+    paths = _english_loc(
+        tmp_path, KOR_unified="KOR_a KOR_b KOR_c", misc="KOR_a", **named_file
+    )
+
+    names = ["KOR_a", "KOR_b", "KOR_c", "KOR_d"]
+
+    assert detect_loc_file(str(tmp_path), names) == paths["KOR_unified"]
+
+
+def test_detect_loc_file_keeps_the_named_file_for_a_tree_without_loc(tmp_path):
+    paths = _english_loc(tmp_path, MD_focus_TST="TST_old", other="GER_a")
+
+    assert detect_loc_file(str(tmp_path), ["TST_new"]) == paths["MD_focus_TST"]
+    assert detect_loc_file(str(tmp_path), ["ABC_new"]) == ""
+    assert detect_loc_file(None, ["TST_new"]) == ""
+
+
+def test_detect_loc_file_prefers_the_named_file_on_a_tie(tmp_path):
+    paths = _english_loc(tmp_path, A_misc="TST_a", MD_focus_TST="TST_a", Z="TST_a")
+
+    names = ["TST_a", "TST_b", "TST_c"]
+
+    assert detect_loc_file(str(tmp_path), names) == paths["MD_focus_TST"]
 
 
 def test_scan_discovers_configured_language_md_money_file(tmp_path):

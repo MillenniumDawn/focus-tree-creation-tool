@@ -159,6 +159,29 @@ def test_import_success_assigns_targets_after_build(tmp_path, monkeypatch):
     app._hint.assert_called_once()
 
 
+def test_import_links_the_trees_own_localisation_file(tmp_path, monkeypatch):
+    """#584: another country's shared focus, listed first, does not pick the file."""
+    detect = m.detect_loc_file
+    app, _old_model_focus = _shell()
+    focus_path, own_loc = _configure_mod(monkeypatch, tmp_path, app, "", "")
+    monkeypatch.setattr(m, "detect_loc_file", detect)
+    focus_path.write_text(
+        "focus_tree = { id = new_tree shared_focus = CHI_treaty "
+        "focus = { id = TST_new_focus } }",
+        encoding="utf-8",
+    )
+    own_loc.write_text('l_english:\n TST_new_focus: "Own"\n', encoding="utf-8")
+    other_loc = own_loc.with_name("MD_focus_CHI_l_english.yml")
+    other_loc.write_text('l_english:\n CHI_treaty: "Other"\n', encoding="utf-8")
+    _patch_import_ui(monkeypatch, [], [])
+
+    m.App._import_txt(cast(m.App, app), path=str(focus_path))
+
+    [focus] = app.focuses.values()
+    assert focus.loc_name == "Own"
+    assert app.edit_loc_file == str(own_loc)
+
+
 @pytest.mark.parametrize(
     "ai_clause",
     [

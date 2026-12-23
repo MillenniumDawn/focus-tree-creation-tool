@@ -4624,11 +4624,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._begin_document_generation()
 
         # If mod is loaded, also try to auto-detect the matching localisation file
-        detected_loc_path = ""
-        if self.index.loaded and self.index.root:
-            detected_loc_path = detect_loc_file(
-                self.index.root, raw, language=self.app_config.loc_language
-            )
+        mod_root = self.index.root if self.index.loaded else None
+        loc_language = self.app_config.loc_language if mod_root else ""
 
         import_generation = getattr(self, "_import_generation", 0) + 1
         self._import_generation = import_generation
@@ -4651,8 +4648,11 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             # focus_tree/export.py, which does use _raw_gx/_raw_gy, so offsets
             # stay safe there.
             new_focuses = build_focuses(parsed, 0)
-            if detected_loc_path:
-                loc_text, loc_encoding = read_file_with_encoding(detected_loc_path)
+            loc_path = detect_loc_file(
+                mod_root, [f.name for f in new_focuses], language=loc_language
+            )
+            if loc_path:
+                loc_text, loc_encoding = read_file_with_encoding(loc_path)
                 if loc_text is None or loc_encoding is None:
                     raise OSError("localisation file could not be read")
                 hydrate_focus_localization(loc_text, new_focuses)
@@ -4664,13 +4664,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 (t2 - t1) * 1000,
                 len(new_focuses),
             )
-            return parsed, new_focuses
+            return parsed, new_focuses, loc_path
 
         def on_done(result):
             modal.close()
             if import_generation != self._import_generation:
                 return
-            parsed, new_focuses = result
+            parsed, new_focuses, detected_loc_path = result
             # Capture the old export targets before assigning the new ones.
             self._push_undo("import tree", document_state=True)
             self.edit_focus_file = path

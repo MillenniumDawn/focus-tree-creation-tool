@@ -321,11 +321,11 @@ def test_find_loc_files_discovers_french_directory_first(tmp_path):
 
 def test_detect_loc_file_matches_configured_french_suffix(tmp_path):
     french, english, _stray = _french_mod_tree(tmp_path)
-    raw = "focus_tree = {\n\tid = TST_focus_tree\n\tcountry = {\n\t\tfactor = 1\n\t}\n}"
+    names = ["TST_root"]
 
-    assert detect_loc_file(str(tmp_path), raw, language="french") == str(french)
+    assert detect_loc_file(str(tmp_path), names, language="french") == str(french)
     # With the English default the French-named files are not candidates.
-    assert detect_loc_file(str(tmp_path), raw) == str(english)
+    assert detect_loc_file(str(tmp_path), names) == str(english)
 
 
 def test_main_export_plan_writes_french_localisation(tmp_path):
