@@ -186,6 +186,7 @@ from hoi4cm.ui.loaded_trees import (  # noqa: E402
 )
 from hoi4cm.ui.menubar import build_menubar  # noqa: E402
 from hoi4cm.ui.mod_loading import ModLoadingMixin  # noqa: E402
+from hoi4cm.ui.rename_everywhere import open_rename_everywhere  # noqa: E402
 from hoi4cm.ui.retranslate import switch_language  # noqa: E402
 from hoi4cm.ui.shortcuts import bind_shortcuts, open_shortcuts_dialog  # noqa: E402
 from hoi4cm.ui.sprite_images import SpriteImageCache  # noqa: E402
@@ -6396,6 +6397,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._redraw_now()  # force immediate, bypass throttle
         self._select(nf)
         self._invalidate_focus_list_structure()
+
+    def _rename_focus_everywhere(self):
+        open_rename_everywhere(self)
 
     # ─────────────────── BULK RENAME ─────────────────────────────
     def _bulk_rename_dialog(self):

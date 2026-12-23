@@ -653,6 +653,15 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                     "Replace a prefix across all focus IDs, prerequisites and mutex links at once.",
                 ),
             ),
+            (
+                tr("menu.rename_everywhere", "Rename Focus Everywhere"),
+                app._rename_focus_everywhere,
+                "",
+                tr(
+                    "menu.rename_everywhere.tip",
+                    "Rename the selected focus id here and in every mod file that names it, after a preview.",
+                ),
+            ),
             None,
             (
                 tr("menu.select_all", "Select All"),

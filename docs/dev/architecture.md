@@ -64,7 +64,10 @@
   catalog keeps its own cancellable inventory walk. `localisation.py` shares
   the spirit and dynamic-modifier browsers' raw title/description lookup,
   preserving discovery order and their existing versioned-key matching rather
-  than substituting the focus localisation decoder.
+  than substituting the focus localisation decoder. `focus_references.py`
+  plans a focus rename across the mod's files (#590). `focus_tree/rename.py`
+  decides, by the key or block an ID sits in, whether it names the focus or an
+  idea, flag or event with the same ID.
 - **`wizards/`**: the `open_*_wizard(app)` entry points (decision,
   event, national spirit, dynamic modifier, additional income, character).
   `_layout.py` builds the scrolling form, preview pane and bottom action bar.

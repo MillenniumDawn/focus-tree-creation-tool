@@ -2903,3 +2903,108 @@ def test_wizard_record_list_gets_half_the_column_and_keeps_its_sash(app):
     finally:
         win.destroy()
         _layout._RECORD_SHARE.pop(title, None)
+
+
+def _run_loop_until(app: tk.Tk, done, seconds: float = 5) -> None:
+    """Run Tk's main loop, which background work posts through, until ``done``."""
+    timeout = app.after(int(seconds * 1000), app.quit)
+
+    def check():
+        if done():
+            app.quit()
+        else:
+            app.after(20, check)
+
+    app.after(0, check)
+    app.mainloop()
+    app.after_cancel(timeout)
+    assert done()
+
+
+@pytest.fixture
+def rename_dialog(app, opened, monkeypatch, tmp_path):
+    """The rename dialog for TAG_old, once Find Uses has listed an event file."""
+    event = tmp_path / "events" / "TAG.txt"
+    event.parent.mkdir()
+    event.write_text("e = { has_completed_focus = TAG_old }\n", encoding="utf-8")
+    old = Focus(id=app.focuses.allocate_id(), x=0, y=0)
+    old.name = "TAG_old"
+    app.focuses.add(old)
+    child = Focus(id=app.focuses.allocate_id(), x=0, y=1)
+    child.name = "TAG_child"
+    child.available_cond = "has_completed_focus = TAG_old"
+    app.focuses.add(child)
+    monkeypatch.setattr(app.index, "loaded", True)
+    monkeypatch.setattr(app.index, "root", str(tmp_path))
+    header = {"initial_show_position": {"focus": "TAG_old"}}
+    monkeypatch.setattr(app, "_tree_extras", header, raising=False)
+    app._select(old)
+
+    app._rename_focus_everywhere()
+    (win,) = opened()
+    (entry,) = [w for w in win.winfo_children() if isinstance(w, tk.Entry)]
+    entry.delete(0, "end")
+    entry.insert(0, "TAG_new")
+    buttons = {button.cget("text"): button for button in _buttons(win)}
+    buttons["Find Uses"].invoke()
+    _run_loop_until(app, lambda: buttons["Rename"].cget("state") == "normal")
+    yield SimpleNamespace(win=win, buttons=buttons, event=event, old=old, child=child)
+    app.focuses.delete_many({old.id, child.id})
+
+
+def test_rename_everywhere_renames_the_tree_and_mod_files_and_undoes(
+    app, rename_dialog
+):
+    dialog = rename_dialog
+
+    dialog.buttons["Rename"].invoke()
+    _run_loop_until(app, lambda: not dialog.win.winfo_exists())
+
+    assert "= TAG_new }" in dialog.event.read_text(encoding="utf-8")
+    assert dialog.old.name == "TAG_new"
+    assert dialog.child.available_cond == "has_completed_focus = TAG_new"
+    assert app._tree_extras == {"initial_show_position": {"focus": "TAG_new"}}
+    app._undo()
+    assert app.focuses[dialog.old.id].name == "TAG_old"
+    assert "TAG_old" in app.focuses[dialog.child.id].available_cond
+    assert app._tree_extras == {"initial_show_position": {"focus": "TAG_old"}}
+
+
+def test_rename_everywhere_does_not_overwrite_a_file_edited_since_the_search(
+    app, rename_dialog
+):
+    dialog = rename_dialog
+    edited = "# note\ne = { has_completed_focus = TAG_old }\n"
+    dialog.event.write_text(edited, encoding="utf-8")
+
+    dialog.buttons["Rename"].invoke()
+    _run_loop_until(app, lambda: dialog.buttons["Rename"].cget("state") == "normal")
+
+    assert dialog.event.read_text(encoding="utf-8") == edited
+    assert dialog.old.name == "TAG_old"
+    dialog.buttons["Rename"].invoke()
+    _run_loop_until(app, lambda: not dialog.win.winfo_exists())
+    renamed = edited.replace("TAG_old", "TAG_new")
+    assert dialog.event.read_text(encoding="utf-8") == renamed
+
+
+def test_rename_everywhere_changes_nothing_when_a_file_cannot_be_written(
+    app, rename_dialog, monkeypatch
+):
+    from hoi4cm.ui import rename_everywhere
+
+    dialog, reported = rename_dialog, []
+
+    def refuse(_files, _entries):
+        raise PermissionError("read-only")
+
+    monkeypatch.setattr(rename_everywhere.WorkspaceFiles, "write_texts", refuse)
+    monkeypatch.setattr(
+        rename_everywhere, "report_write_failure", lambda *args: reported.append(args)
+    )
+
+    dialog.buttons["Rename"].invoke()
+    _run_loop_until(app, lambda: reported)
+
+    assert dialog.old.name == "TAG_old"
+    assert dialog.buttons["Cancel"].cget("state") == "normal"

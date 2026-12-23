@@ -144,6 +144,16 @@ The project explorer in the sidebar also lists unopened tree files from
 - **Edit > Bulk Rename Prefix** swaps a prefix across every focus ID,
   prerequisite and mutex link. It refuses an empty new prefix and a rename that
   would give two focuses the same ID.
+- **Edit > Rename Focus Everywhere** renames the selected focus in the loaded
+  trees and in the `common`, `events`, `history` and localisation files of the
+  loaded mod. **Find Uses** lists each line that changes before you press
+  **Rename**. An idea, flag or event with the same ID keeps it, and the focus
+  then gets its own copy of the title and description. It refuses an ID the mod
+  already uses.
+
+  **Rename** writes the mod files at once, so export the loaded trees right
+  after. Undo only puts the loaded trees back. Use version control to undo the
+  other files.
 - `Ctrl+F` jumps to the sidebar search, which finds a focus by ID or name.
   **Reveal Selected** centers the canvas on the selected focus.
 - **Edit > Delete Selected** and **Edit > Clear All** remove the selection or

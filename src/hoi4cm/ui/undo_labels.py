@@ -44,6 +44,7 @@ UNDO_LABEL_KEYS: Mapping[str, str] = {
     "remove offset": "undo.remove_offset",
     "remove prerequisite group": "undo.remove_prerequisite_group",
     "rename effect field": "undo.rename_effect_field",
+    "rename everywhere": "undo.rename_everywhere",
     "unload extra tree": "undo.unload_extra_tree",
 }
 
