@@ -144,3 +144,38 @@ def test_every_shipped_locale_round_trips_every_string(lang):
             continue
         shown = there(text, key, memory) or text
         assert (back(shown, key, memory) or shown) == text, key
+
+
+def test_an_exact_label_beats_a_pattern_on_its_padding():
+    french = {"title": "Nouvel arbre de focus", "count": "{count} focus"}
+    german = {"title": "Neuer Fokusbaum", "count": "{count} Fokusse"}
+    translate = build_translation(french, german, french)
+    assert translate("  Nouvel arbre de focus") == "  Neuer Fokusbaum"
+    assert translate("  12 focus") == "  12 Fokusse"
+
+
+def _locale(name):
+    return json.loads((LOCALES / f"{name}.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("source", ["en", "fr", "de", "es", "zh_CN"])
+@pytest.mark.parametrize("target", ["en", "fr", "de", "es", "zh_CN"])
+def test_padded_labels_switch_to_their_own_key(source, target):
+    english = _locale("en")
+    old = {**english, **_locale(source)}
+    new = {**english, **_locale(target)}
+    translate = build_translation(old, new, english)
+    wrong = []
+    for key, text in old.items():
+        if not isinstance(text, str) or "{" in text or not text.strip():
+            continue
+        # A label with padding of its own is shown as is; others get padding.
+        probe = text if text != text.strip() else "  " + text
+        # Any key that shows this text is a fair answer (Chinese uses one
+        # text for a padded header and its title).
+        keys = translate.exact[text] + translate.exact.get(probe, [])
+        allowed = {new[k].strip() for k in keys}
+        got = translate(probe, ("probe", key), {})
+        if got is None or got.strip() not in allowed:
+            wrong.append((key, got))
+    assert not wrong
