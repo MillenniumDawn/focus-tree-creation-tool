@@ -25,6 +25,9 @@ the version by hand. See `AGENTS.md`.
   short note shows in the status bar, and a dialog appears only when something
   went wrong. Hover the mod name for what the mod contains. Issues #536 and
   #540.
+- Importing a tree links it to the localisation file that holds its focuses.
+  Before, a shared focus from another country could link it to that country's
+  file, and a file with an unusual name was never found. Issue #584.
 - Event suggestions include IDs with dotted namespaces and skip references
   and comments. Issue #448.
 - The Edit Focus header keeps **Apply & Close** whole, and the Dynamic
