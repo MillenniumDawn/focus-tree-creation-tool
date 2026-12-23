@@ -56,8 +56,6 @@ Tk-handling block, plus the picker popups shared across wizards:
   open windows' registrations. The monolith owns one instance as
   `App.wiz_img_caches`; `ui/mod_loading.py` and the lifecycle-clear path
   call `wiz_img_caches.clear()` instead of reaching into wizard modules.
-- `_LOC_KEY_RE`: a pre-compiled regex the additional-income wizard uses to
-  pull a localisation key out of a quoted HOI4 string.
 - `open_effect_picker(parent, target_text, on_insert=None)`: the popup
   effect selector, extracted verbatim from the event wizard's own
   `_open_effect_picker` (issue #45) and parameterized so the decision
@@ -202,6 +200,9 @@ and code-apply rollback, and overwrite prompts.
 
 Two behaviors the removed dialog tests used to pin, kept here as design notes.
 The wizard and focus hydration share `focus_tree.loc.parse_loc_values` instead
-of separate decoding rules. Preview text uses Tk's normal packing and word
+of separate decoding rules. Code that only needs to know which keys a file
+defines uses `loc_keys` from `script/loc_lines.py`. Both match a key with
+`LOC_KEY`, with or without indentation, because HOI4 reads both (#583). Don't
+write another key regex. Preview text uses Tk's normal packing and word
 wrapping; deriving its requested character width from the parent's pixel width
 caused a growth loop in withdrawn windows.

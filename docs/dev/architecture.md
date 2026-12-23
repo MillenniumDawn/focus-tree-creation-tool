@@ -28,6 +28,7 @@
   autosave dirty check runs through.
 - **`script/`**: low-level HOI4 script marshalling: `dict_to_raw`,
   `normalize_effect_fields`, `append_scripted_loc`. Pure string/dict work.
+  `loc_lines.py` holds the one pattern that finds a localisation key.
 - **`focus_tree/`**: the parse/build/export pipeline for focus-tree script
   text. Pure, no tkinter: `parse.py` tokenizes and parses, `build.py` turns
   a `ParsedFocusTree` into `Focus` objects, `export.py` renders focuses back

@@ -21,14 +21,12 @@ from hoi4cm.core import (
 from hoi4cm.core.paths import separate_line_append
 from hoi4cm.mod import append_sprite_types, find_loc_files, notifying_workspace_files
 from hoi4cm.script.events import event_definition_ids, event_tokens
+from hoi4cm.script.loc_lines import loc_key, loc_keys
 from hoi4cm.script.syntax import match_brace
 from hoi4cm.wizards._generators import (
     build_event_scripted_loc_blocks,
     event_namespaces,
 )
-
-# Imported event keys can contain spaces, with or without a version suffix.
-_LOC_KEY = re.compile(r'\s+([^\s"#][^"]*?)(?::\d+)?\s*[=:]?\s*"')
 
 _READ_MISSING = "missing"
 _READ_FAILED = "read-failed"
@@ -214,10 +212,7 @@ def save_spirit(
             loc_text, loc_encoding = read_file_with_encoding(loc_path)
             if loc_text is None or loc_encoding is None:
                 raise OSError("localisation file could not be read")
-            for line in loc_text.splitlines():
-                m = _LOC_KEY.match(line)
-                if m:
-                    existing_keys.add(m.group(1))
+            existing_keys = loc_keys(loc_text)
 
         to_add = {k: v for k, v in new_entries.items() if k not in existing_keys}
         if to_add:
@@ -381,19 +376,10 @@ def save_events(
             existing_yml_text, yml_encoding = read_file_with_encoding(loc_file)
             if existing_yml_text is None or yml_encoding is None:
                 raise OSError("localisation file could not be read")
-            for line in existing_yml_text.splitlines():
-                m = _LOC_KEY.match(line)
-                if m:
-                    existing_yml_keys.add(m.group(1))
+            existing_yml_keys = loc_keys(existing_yml_text)
 
-        to_add = []
-        for ln in yml_new_lines:
-            m = _LOC_KEY.match(ln)
-            # If the line doesn't look like a loc key, keep it as-is (header/comment).
-            if not m:
-                to_add.append(ln)
-            elif m.group(1) not in existing_yml_keys:
-                to_add.append(ln)
+        # A line that defines no key (header or comment) is kept as it is.
+        to_add = [ln for ln in yml_new_lines if loc_key(ln) not in existing_yml_keys]
 
         if to_add:
             if not yml_exists:
@@ -565,8 +551,7 @@ def save_dyn_mod(
             continue
         if not content:
             continue
-        for m in re.finditer(r'^\s+(\S+?)(?::\d+)?\s*[=:]?\s*"', content, re.MULTILINE):
-            existing_keys.add(m.group(1))
+        existing_keys |= loc_keys(content)
 
     # Build only the missing entries
     selected_loc = bool(edits.edit_loc_file)
@@ -782,10 +767,7 @@ def save_decisions(
             existing_yml, yml_encoding = read_file_with_encoding(yml_path)
             if existing_yml is None or yml_encoding is None:
                 raise OSError("localisation file could not be read")
-            for line in existing_yml.splitlines():
-                m = _LOC_KEY.match(line)
-                if m:
-                    existing_loc_keys.add(m.group(1))
+            existing_loc_keys = loc_keys(existing_yml)
         else:
             wf.write_text(yml_path, loc_target.header() + "\n", encoding=yml_encoding)
         new_lines = [
@@ -794,12 +776,7 @@ def save_decisions(
             if line.strip() and line.strip() != loc_target.header()
         ]
         # Only add lines whose key isn't already in the file
-        to_write = []
-        for ln in new_lines:
-            m = _LOC_KEY.match(ln)
-            if m and m.group(1) in existing_loc_keys:
-                continue
-            to_write.append(ln)
+        to_write = [ln for ln in new_lines if loc_key(ln) not in existing_loc_keys]
         if to_write:
             wf.append_text(
                 yml_path,

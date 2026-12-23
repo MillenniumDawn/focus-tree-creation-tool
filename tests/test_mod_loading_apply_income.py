@@ -320,30 +320,14 @@ def test_wizard_tooltip_existing_key_is_unchanged(tmp_path):
     assert path.read_bytes() == original
 
 
-@pytest.mark.parametrize(
-    ("line", "key"),
-    [
-        (' TAG_tt: "v"', "TAG_tt"),
-        (' TAG_tt:0 "v"', "TAG_tt"),
-        (' TAG_tt:12 "v"', "TAG_tt"),
-        (' TAG_tt "v"', "TAG_tt"),
-    ],
-)
-def test_loc_key_regex_never_captures_the_colon(line, key):
-    from hoi4cm.wizards._shared import _LOC_KEY_RE
-
-    match = _LOC_KEY_RE.match(line)
-    assert match
-    assert match.group(1) == key
-
-
+@pytest.mark.parametrize("indent", ["", " "])
 @pytest.mark.parametrize("version", ["", "0"])
-def test_wizard_tooltip_unversioned_keys_keep_one_definition(tmp_path, version):
+def test_wizard_tooltip_existing_keys_keep_one_definition(tmp_path, version, indent):
     from hoi4cm.wizards.additional_income import _save_tooltip_localisation
 
     app = _md_app(str(tmp_path))
     path = tmp_path / "existing.yml"
-    original = f'l_english:\n TAG_a:{version} "Keep A"\n'.encode()
+    original = f'l_english:\n{indent}TAG_a:{version} "Keep A"\n'.encode()
     path.write_bytes(original)
     app.edit_loc_file = str(path)
 
@@ -355,7 +339,7 @@ def test_wizard_tooltip_unversioned_keys_keep_one_definition(tmp_path, version):
     raw = path.read_bytes().decode("utf-8")
     assert raw == original.decode() + ' TAG_b: "Tip TAG_b"\n TAG_c: "Tip TAG_c"\n'
     for key in ("TAG_a", "TAG_b", "TAG_c"):
-        assert len(re.findall(rf"^ {key}:", raw, re.MULTILINE)) == 1
+        assert len(re.findall(rf"^ ?{key}:", raw, re.MULTILINE)) == 1
 
 
 @pytest.mark.parametrize("version", ["", "0"])

@@ -13,6 +13,7 @@ from tkinter import messagebox
 
 from hoi4cm.core import read_file_with_encoding, sanitize_component, tr
 from hoi4cm.core.paths import separate_line_append
+from hoi4cm.script.loc_lines import loc_keys
 from hoi4cm.ui import (
     theme,
 )
@@ -21,7 +22,6 @@ from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards import _generators
 from hoi4cm.wizards._layout import WizardLayout, preview_header, script_preview
 from hoi4cm.wizards._shared import (
-    _LOC_KEY_RE,
     notifying_workspace_files,
     svar_get,
 )
@@ -79,10 +79,7 @@ def _save_tooltip_localisation(app, idea_id, tooltip_key, tooltip_text):
             loc_text, loc_encoding = read_file_with_encoding(loc_path)
             if loc_text is None or loc_encoding is None:
                 raise OSError("localisation file could not be read")
-            for line in loc_text.splitlines():
-                m = _LOC_KEY_RE.match(line)
-                if m:
-                    existing_keys.add(m.group(1))
+            existing_keys = loc_keys(loc_text)
         os.makedirs(os.path.dirname(loc_path), exist_ok=True)
         wf = notifying_workspace_files(
             app.index, app.index.root, app.note_mod_file_written

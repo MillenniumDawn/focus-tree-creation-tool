@@ -19,6 +19,7 @@ from hoi4cm.core import (
     autosave_path,
     convert_newlines,
     newline_style,
+    parse_loc_values,
     read_file_with_encoding,
     sanitize_component,
     tr,
@@ -4892,10 +4893,7 @@ def open_decision_wizard(app):
                 raw, encoding = read_file_with_encoding(path)
                 if raw is None or encoding is None:
                     raise OSError("localisation file could not be read")
-                for line in raw.splitlines():
-                    lm = re.match(r'\s+([\w]+):(?:\d+)?\s+"(.*?)"', line)
-                    if lm:
-                        loc2[lm.group(1)] = lm.group(2)
+                loc2.update(parse_loc_values(raw))
             except OSError as e:
                 report_error(
                     str(e),

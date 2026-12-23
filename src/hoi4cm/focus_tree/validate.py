@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass
@@ -11,11 +10,11 @@ from typing import Literal, NamedTuple
 from hoi4cm.core.i18n import tr
 from hoi4cm.core.paths import read_file_with_encoding
 from hoi4cm.models import Focus
+from hoi4cm.script.loc_lines import loc_keys
 
 Severity = Literal["error", "warning", "info"]
 DEFAULT_GFX = "GFX_goal_generic_political_pressure"
 MAX_ISSUES = 300
-_KEY_RE = re.compile(r"\s+(\S+?)(?::\d+)?\s*[=:]?\s*\"")
 
 SEVERITY_RANK = {"error": 0, "warning": 1, "info": 2}
 
@@ -157,19 +156,8 @@ def _msg_prereq_cycle(names: str) -> str:
     )
 
 
-def _extract_loc_keys(text: str) -> set[str]:
-    keys: set[str] = set()
-    for line in text.splitlines():
-        m = _KEY_RE.match(line)
-        if m:
-            keys.add(m.group(1))
-    return keys
-
-
 def collect_loc_keys_from_text(text: str | None) -> set[str] | None:
-    if text is None:
-        return None
-    return _extract_loc_keys(text)
+    return None if text is None else loc_keys(text)
 
 
 def collect_loc_keys_from_file(path: str | None) -> set[str] | None:

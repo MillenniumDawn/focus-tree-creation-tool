@@ -16,6 +16,7 @@ from hoi4cm.core import (
     add_error,
     autosave_path,
     get_logger,
+    parse_loc_values,
     read_file_with_encoding,
     sanitize_component,
     tr,
@@ -556,30 +557,28 @@ def open_dyn_mod_wizard(app):
             (i for i, l in enumerate(txt.splitlines()) if "# LOCALISATION" in l), None
         )
         if loc_idx:
-            for ln in txt.splitlines()[loc_idx:]:
-                m = re.match(r'^\s+(\S+?)(?::\d+)?\s*[=:]?\s*"(.*)"', ln)
-                if m:
-                    key, val = m.group(1), m.group(2)
-                    if key.endswith("_desc"):
-                        if val != v_loc_desc.get():
-                            v_loc_desc.set(val)
-                            changes.append(
-                                tr(
-                                    "dynamic_modifier.change.description",
-                                    "Description → {value}",
-                                    value=repr(val),
-                                )
+            loc_text = "\n".join(txt.splitlines()[loc_idx:])
+            for key, val in parse_loc_values(loc_text).items():
+                if key.endswith("_desc"):
+                    if val != v_loc_desc.get():
+                        v_loc_desc.set(val)
+                        changes.append(
+                            tr(
+                                "dynamic_modifier.change.description",
+                                "Description → {value}",
+                                value=repr(val),
                             )
-                    elif "_tt" not in key:
-                        if val != v_loc_name.get():
-                            v_loc_name.set(val)
-                            changes.append(
-                                tr(
-                                    "dynamic_modifier.change.display_name",
-                                    "Display name → {value}",
-                                    value=repr(val),
-                                )
+                        )
+                elif "_tt" not in key:
+                    if val != v_loc_name.get():
+                        v_loc_name.set(val)
+                        changes.append(
+                            tr(
+                                "dynamic_modifier.change.display_name",
+                                "Display name → {value}",
+                                value=repr(val),
                             )
+                        )
 
         _dm_lock_lbl.config(
             text=tr("common.raw_override_active", "raw override active"),

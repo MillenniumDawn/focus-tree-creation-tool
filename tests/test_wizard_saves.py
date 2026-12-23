@@ -2,6 +2,7 @@
 
 import json
 import os
+from functools import partial
 from types import SimpleNamespace
 
 import pytest
@@ -964,6 +965,34 @@ def test_localisation_append_separates_lines_and_preserves_format(
         "\n" not in text.replace("\r\n", "") if newline == "\r\n" else "\r" not in text
     )
     assert parse_loc_values(text).items() >= expected.items()
+
+
+@pytest.mark.parametrize("kind", ["spirit", "decision", "event", "dyn_mod"])
+def test_saving_again_does_not_duplicate_unindented_keys(tmp_path, mod, kind):
+    """#583: HOI4 reads a key at the start of a line, so a save must see it too."""
+    root = tmp_path / "mod"
+    loc_path = root / "localisation" / "english" / "existing_l_english.yml"
+    if kind == "spirit":
+        root, path, loc_path = _spirit_files(tmp_path, mod, b"", b"l_english:\n")
+        save = partial(_save_spirit, mod, root, path)
+    elif kind == "event":
+        root, path, loc_path = _event_files(tmp_path, mod, b"", b"l_english:\n")
+        save = partial(_save_event, mod, root, path)
+    elif kind == "decision":
+        path = root / "common" / "decisions" / "new.txt"
+        save = partial(_save_decisions, mod, root, path, path.with_name("cats.txt"))
+        loc_path = root / _dm_loc_rel(mod).replace(MID, "TAG_decisions")
+    else:
+        save = partial(_save_dyn_mod, mod, root)
+        loc_path = root / _dm_loc_rel(mod)
+    save()
+    unindented = loc_path.read_bytes().replace(b"\n ", b"\n")
+    assert b"\nTAG_" in unindented or b"\nmy_namespace" in unindented
+    loc_path.write_bytes(unindented)
+
+    save()
+
+    assert loc_path.read_bytes() == unindented
 
 
 @pytest.mark.parametrize("loc", [b"", BOM, b'l_english:\n OLD: "Previous"'])
