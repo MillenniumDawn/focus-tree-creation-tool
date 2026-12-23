@@ -322,6 +322,27 @@ def test_hydrate_focus_localization_leaves_missing_values_untouched():
     assert focus.desc == "existing"
 
 
+@pytest.mark.parametrize("version", ["", "0"])
+def test_unindented_keys_hydrate_and_are_not_exported_again(version):
+    """#583: HOI4 reads a key at the start of a line, and so must the tool."""
+    text = (
+        "l_english:\n"
+        f'TST_alpha:{version} "A Bastion for Commerce"\n'
+        f'TST_alpha_desc:{version} "We trade."\n'
+    )
+    focus = _focus("TST_alpha")
+
+    hydrate_focus_localization(text, [focus])
+
+    assert (focus.loc_name, focus.desc) == ("A Bastion for Commerce", "We trade.")
+    assert build_loc_yml(text, [focus], "TST") == (None, 0)
+
+    focus.loc_name = "New Title"
+    rewritten, count = build_loc_yml(text, [focus], "TST")
+    assert count == 1
+    assert rewritten == text.replace("A Bastion for Commerce", "New Title")
+
+
 def test_existing_content_without_newline_gets_separator():
     text, _count = build_loc_yml("l_english:", [_focus("TST_alpha")], "TST")
     assert text is not None

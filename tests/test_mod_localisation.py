@@ -45,8 +45,8 @@ def test_lookup_localisation_preserves_raw_values_and_versioned_keys(tmp_path):
     folder = tmp_path / "localisation" / "english"
     folder.mkdir(parents=True)
     (folder / "raw.yml").write_text(
-        'l_english:\nTST: "No indentation"\n TST = "Not a matched key"\n'
-        ' TST:2 "A \\"quoted\\" title"\n TST_desc:0 "Line\\nnext"\n',
+        'l_english:\n TST = "Not a matched key"\n'
+        ' TST:2 "A \\"quoted\\" title"\nTST_desc:0 "Line\\nnext"\n',
         encoding="utf-8",
     )
 

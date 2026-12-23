@@ -8,12 +8,12 @@ import json
 import re
 from dataclasses import dataclass
 
+from hoi4cm.script.loc_lines import LOC_KEY
+
 from .identifiers import checked_focus_names
 
 _KEY_RE = re.compile(
-    r'^(?P<prefix>\s+(?P<key>\S+?)(?::\d+)?\s*[=:]?\s*")'
-    r'(?P<value>(?:[^"\\]|\\.)*)'
-    r'(?P<suffix>".*)$',
+    rf"^(?P<prefix>{LOC_KEY})" r'(?P<value>(?:[^"\\]|\\.)*)' r'(?P<suffix>".*)$',
     re.MULTILINE,
 )
 
@@ -164,7 +164,7 @@ def build_loc_yml(existing_text, focuses, country_tag, *, language="english"):
 
     needs_header = f"##########Focuses - {country_tag}##########" not in base
     addition = []
-    if needs_header:
+    if to_add and needs_header:
         addition.append(f"\n ##########Focuses - {country_tag}##########\n")
     for k, v in to_add.items():
         addition.append(f" {k}: {json.dumps(v, ensure_ascii=False)}\n")

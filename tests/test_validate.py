@@ -399,7 +399,7 @@ def test_collect_loc_keys_handles_version_suffix():
     text = ' my_key:1 "value"\n other:2: "v2"\n'
     keys = collect_loc_keys_from_text(text)
     assert keys is not None and "my_key" in keys
-    # version suffix stripped by _KEY_RE
+    # The version suffix is not part of the key.
     assert keys is not None and "other" in keys
 
 

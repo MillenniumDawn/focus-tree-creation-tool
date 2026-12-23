@@ -6,8 +6,9 @@ from collections.abc import Iterable, Sequence
 
 from hoi4cm.core.paths import read_file_with_encoding
 from hoi4cm.mod.context import find_loc_files
+from hoi4cm.script.loc_lines import LOC_KEY
 
-_VALUE_RE = re.compile(r'^\s+(\S+?)(?::\d*)?\s+"(.*)"', re.MULTILINE)
+_VALUE_RE = re.compile(rf'^{LOC_KEY}(?P<value>.*)"', re.MULTILINE)
 
 
 def lookup_localisation(
@@ -21,7 +22,7 @@ def lookup_localisation(
             if source is None:
                 continue
             for match in _VALUE_RE.finditer(source):
-                key, value = match.group(1), match.group(2)
+                key, value = match["key"], match["value"]
                 if key == identifier and not name:
                     name = value
                 elif key == f"{identifier}_desc" and not description:

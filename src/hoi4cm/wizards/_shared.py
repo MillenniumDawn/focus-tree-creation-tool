@@ -5,7 +5,6 @@ Pulling them into one module keeps the wizard code free of cross-wizard
 coupling and gives the App a single place to clear caches on mod reload.
 """
 
-import re
 import tkinter as tk
 
 from hoi4cm.core import (
@@ -171,12 +170,6 @@ class WizardImageCaches:
         self.event_imgsize.clear()
         for cache in self.window_caches:
             cache.clear()
-
-
-# ── Pre-compiled regex used by the additional-income wizard ────────
-# Pulls the localisation-key token out of a quoted HOI4 string. The version
-# digits are optional so `KEY: "v"` does not capture the colon as part of KEY.
-_LOC_KEY_RE = re.compile(r'\s+(\S+?)(?::\d*)?\s*"')
 
 
 def render_script_snippet(key, definition, values, *, is_trigger=False):
@@ -721,7 +714,6 @@ def open_trigger_picker(parent, target_text, on_insert=None):
 
 
 __all__ = [
-    "_LOC_KEY_RE",
     "WizardImageCaches",
     "format_save_summary",
     "make_scrolled_listbox",
