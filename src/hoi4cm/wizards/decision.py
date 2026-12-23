@@ -42,12 +42,13 @@ from hoi4cm.ui import (
     run_bg,
     theme,
 )
+from hoi4cm.ui.block_list import Block, VirtualBlockList
 from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards import _generators
 from hoi4cm.wizards._graphics import find_catalog_image
 from hoi4cm.wizards._image_loader import TkImageLoader
-from hoi4cm.wizards._layout import WizardLayout, button, on_text_change, scrolling_form
+from hoi4cm.wizards._layout import WizardLayout, button, on_text_change
 from hoi4cm.wizards._saves import save_decisions
 from hoi4cm.wizards._shared import (
     format_save_summary,
@@ -56,6 +57,103 @@ from hoi4cm.wizards._shared import (
     open_trigger_picker,
     pack_action_footer,
 )
+
+
+def _loc_text(text):
+    """Localisation text as the preview shows it, with real line breaks."""
+    text = text.replace("\\n", "\n").replace("\\\\n", "\n")
+    return text.rstrip("\\").strip()
+
+
+class RecordRows:
+    """The record list rows that exist now, by record uid.
+
+    The list builds and destroys rows as it scrolls, so each row leaves this
+    registry when its widget is destroyed.
+    """
+
+    def __init__(self) -> None:
+        self.live: dict[str, tuple[tk.Frame, tk.Frame, tk.Frame]] = {}
+
+    def add(self, uid: str, row: tk.Frame, bar: tk.Frame, body: tk.Frame) -> None:
+        widgets = (row, bar, body)
+        self.live[uid] = widgets
+
+        def forget(_event) -> None:
+            # A newer row may already stand for the same record.
+            if self.live.get(uid) is widgets:
+                del self.live[uid]
+
+        row.bind("<Destroy>", forget)
+
+    def highlight(self, selected_uid: object) -> None:
+        """Recolor the rows without rebuilding them."""
+        for uid, (row, bar, body) in self.live.items():
+            background = theme.FC_SEL if uid == selected_uid else theme.BG_PANEL
+            row.config(bg=background)
+            body.config(bg=background)
+            bar.config(bg=theme.GOLD if uid == selected_uid else background)
+
+
+def filter_record_list(cats, decs_for, query):
+    """Categories to list with their decisions, narrowed by a search query.
+
+    A category that matches keeps all its decisions. Otherwise it shows only
+    the ones that match, and disappears when none do.
+    """
+    query = query.strip().lower()
+
+    def matches(record, id_key):
+        return (
+            query in record[id_key].lower()
+            or query in (record["loc_name"] or "").lower()
+        )
+
+    listed = []
+    for cat in cats:
+        decs = decs_for(cat["uid"])
+        if query and not matches(cat, "cat_id"):
+            decs = [dec for dec in decs if matches(dec, "dec_id")]
+            if not decs:
+                continue
+        listed.append((cat, decs))
+    return listed
+
+
+def loc_text_height(text, wraplength):
+    """Lines the preview reserves for a localisation string, from 2 to 12."""
+    text = _loc_text(text)
+    lines = text.count("\n") + len(text) // max(1, wraplength // 7 * 6)
+    return min(max(2, lines), 12)
+
+
+def _decision_icon_key(dec):
+    key = dec.get("icon", "").strip()
+    return key if not key or key.startswith("GFX_") else "GFX_decision_" + key
+
+
+def _decision_pp_cost(dec):
+    """The political power cost to show, or an empty string."""
+    return dec.get("cost", "").strip() if dec["cost_type"] == "pp" else ""
+
+
+def _decision_has_tags(dec):
+    """Whether the record list shows a tag line under the decision's name."""
+    return bool(dec["targeted"] != "none" or _decision_pp_cost(dec) or dec["chain"])
+
+
+def _preview_decision_name(dec):
+    prefix = "↗ " if dec.get("targeted", "none") != "none" else ""
+    return prefix + (dec["loc_name"] or dec["dec_id"])
+
+
+def _preview_category_text(cat):
+    """Name, picture key and description of a category's preview header."""
+    return (
+        cat["loc_name"] or cat["cat_id"],
+        cat.get("picture", "").strip(),
+        cat.get("loc_desc", "").strip(),
+    )
 
 
 def _decision_targets(value):
@@ -902,236 +1000,40 @@ def open_decision_wizard(app):
         pady=3,
     )
     tree_status.pack(side="bottom", fill="x")
-    _, tree_inner = scrolling_form(left_f)
+    tree_list = VirtualBlockList(left_f, background=theme.BG_PANEL)
+    tree_list.pack(fill="both", expand=True)
 
     cat_expanded = {}
     cat_visible = {}  # uid -> bool; True=shown in preview & code, False=hidden
     _tree_filter.trace_add("write", lambda *_: _rebuild_tree())
 
-    _tree_rows = {}  # uid -> (crow, lbar) for fast highlight updates
-    _tree_icon_refs = []
-    _preview_img_refs = []
-
-    def _update_tree_highlight():
-        """Update tree row highlight colors without rebuilding."""
-        for uid, (crow, lbar, inn, bg_sel, bg_norm) in _tree_rows.items():
-            is_sel = sel["uid"] == uid
-            try:
-                crow.config(bg=bg_sel if is_sel else bg_norm)
-                inn.config(bg=bg_sel if is_sel else bg_norm)
-                lbar.config(bg=theme.GOLD if is_sel else bg_norm)
-            except tk.TclError:
-                pass
+    _tree_rows = RecordRows()
+    _tree_icon_refs = set()
+    _preview_img_refs = {}  # cache key -> image shown in the preview
 
     def _rebuild_tree():
-        _tree_rows.clear()
         _tree_icon_refs.clear()
-        for w in tree_inner.winfo_children():
-            w.destroy()
-        # Apply search filter
-        filt = _tree_filter.get().strip().lower()
-        for cat in dm_cats:
-            decs = _decs_for(cat["uid"])
-            # Filter: show cat if name matches OR any child dec matches
-            if filt:
-                cat_match = (
-                    filt in cat["cat_id"].lower()
-                    or filt in (cat["loc_name"] or "").lower()
+        filt = _tree_filter.get()
+        blocks = []
+        for cat, decs in filter_record_list(dm_cats, _decs_for, filt):
+            exp = bool(filt.strip()) or cat_expanded.get(cat["uid"], True)
+            blocks.append(
+                Block(
+                    lambda parent, cat=cat, count=len(decs), exp=exp: _tree_cat_row(
+                        parent, cat, count, exp
+                    ),
+                    "category",
                 )
-                dec_matches = [
-                    d
-                    for d in decs
-                    if filt in d["dec_id"].lower()
-                    or filt in (d["loc_name"] or "").lower()
-                ]
-                if not cat_match and not dec_matches:
-                    continue  # hide this category entirely
-                # If filtering, show only matching decs (or all if cat itself matches)
-                if not cat_match:
-                    decs = dec_matches
-            exp = True if filt else cat_expanded.get(cat["uid"], True)
-            is_sel = sel["uid"] == cat["uid"] and sel["type"] == "cat"
-
-            # category row
-            crow = tk.Frame(tree_inner, bg=theme.BG_PANEL, cursor="hand2")
-            crow.pack(fill="x")
-            bg_c = theme.FC_SEL if is_sel else theme.BG_PANEL
-            lbar = tk.Frame(crow, bg=theme.GOLD if is_sel else theme.BG_PANEL, width=2)
-            lbar.pack(side="left", fill="y")
-            inn = tk.Frame(crow, bg=bg_c)
-            inn.pack(fill="x", expand=True)
-            tk.Label(
-                inn,
-                text="▼" if exp else "▶",
-                bg=bg_c,
-                fg=theme.TEXT_DIM,
-                font=(theme.UI_FONT, 8),
-                width=2,
-            ).pack(side="left", padx=(6, 2), pady=6)
-            # Try to show category icon GFX, fall back to folder emoji
-            _cicon_key = cat.get("icon", "").strip()
-            _cicon_img = _load_dec_icon(_cicon_key, 24) if _cicon_key else None
-            if _cicon_img:
-                _cicon_lbl = tk.Label(inn, image=_cicon_img, bg=bg_c)
-                _tree_icon_refs.append(_cicon_img)
-                _cicon_lbl.pack(side="left", padx=(0, 2))
-            else:
-                tk.Label(inn, text="📁", bg=bg_c, font=(theme.UI_FONT, 12)).pack(
-                    side="left"
-                )
-            info = tk.Frame(inn, bg=bg_c)
-            info.pack(side="left", fill="x", expand=True, padx=6, pady=4)
-            _vis_fg = (
-                theme.GOLD if cat_visible.get(cat["uid"], True) else theme.TEXT_DIM
             )
-            _cat_disp = _strip_loc_codes(cat["loc_name"] or cat["cat_id"])
-            tk.Label(
-                info,
-                text=("🚫 " if not cat_visible.get(cat["uid"], True) else "")
-                + _cat_disp,
-                bg=bg_c,
-                fg=_vis_fg,
-                font=(theme.UI_FONT, 10),
-                anchor="w",
-            ).pack(fill="x")
-            tk.Label(
-                info,
-                text=cat["cat_id"],
-                bg=bg_c,
-                fg=theme.TEXT_DIM,
-                font=(theme.UI_FONT, 8),
-                anchor="w",
-            ).pack(fill="x")
-            # visibility + count tag area
-            vis = cat_visible.get(cat["uid"], True)
-            # eye toggle button
-            eye_btn = tk.Button(
-                inn,
-                text="👁" if vis else "🚫",
-                bg=bg_c,
-                fg=theme.TEAL if vis else theme.RED,
-                relief="flat",
-                font=(theme.UI_FONT, 10),
-                cursor="hand2",
-                padx=4,
-                pady=0,
-                highlightthickness=0,
-                bd=0,
-            )
-            eye_btn.pack(side="right", padx=(0, 2), pady=4)
-
-            def _toggle_vis(uid=cat["uid"]):
-                cat_visible[uid] = not cat_visible.get(uid, True)
-                _rebuild_tree()
-                _rebuild_editor()
-                _rebuild_right()
-
-            eye_btn.config(command=_toggle_vis)
-            # count tag
-            tag_f = tk.Frame(
-                inn,
-                bg=theme.YELLOW_BG if vis else theme.BG_CARD,
-                highlightthickness=1,
-                highlightbackground=theme.YELLOW_BD if vis else theme.BORDER_G,
-            )
-            tag_f.pack(side="right", padx=2, pady=6)
-            tk.Label(
-                tag_f,
-                text=str(len(decs)),
-                bg=theme.YELLOW_BG if vis else theme.BG_CARD,
-                fg=theme.GOLD if vis else theme.TEXT_DIM,
-                font=(theme.UI_FONT, 9),
-                padx=5,
-                pady=1,
-            ).pack()
-            tk.Frame(tree_inner, bg=theme.BORDER, height=1).pack(fill="x")
-
-            _tree_rows[cat["uid"]] = (crow, lbar, inn, theme.FC_SEL, theme.BG_PANEL)
-
-            def _on_cat(e, uid=cat["uid"]):
-                cat_expanded[uid] = not cat_expanded.get(uid, True)
-                sel["uid"] = uid
-                sel["type"] = "cat"
-                _rebuild_tree()
-                _rebuild_editor()
-
-            for w in (crow, inn, info, tag_f):
-                w.bind("<Button-1>", _on_cat)
-            lbar.bind("<Button-1>", _on_cat)
-
             if exp:
-                for dec in decs:
-                    is_dsel = sel["uid"] == dec["uid"] and sel["type"] == "dec"
-                    drow = tk.Frame(tree_inner, bg=theme.BG_PANEL, cursor="hand2")
-                    drow.pack(fill="x")
-                    bg_d = theme.FC_SEL if is_dsel else theme.BG_PANEL
-                    dlbar = tk.Frame(
-                        drow, bg=theme.BLUE if is_dsel else theme.BG_PANEL, width=2
+                blocks.extend(
+                    Block(
+                        lambda parent, dec=dec: _tree_dec_row(parent, dec),
+                        ("decision", _decision_has_tags(dec)),
                     )
-                    dlbar.pack(side="left", fill="y")
-                    dinn = tk.Frame(drow, bg=bg_d)
-                    dinn.pack(fill="x", expand=True)
-                    # Try to show decision icon GFX, fall back to clipboard emoji
-                    _dicon_key = dec.get("icon", "").strip()
-                    _dicon_img = _load_dec_icon(_dicon_key, 20) if _dicon_key else None
-                    if _dicon_img:
-                        _dicon_lbl = tk.Label(dinn, image=_dicon_img, bg=bg_d)
-                        _tree_icon_refs.append(_dicon_img)
-                        _dicon_lbl.pack(side="left", padx=(28, 2), pady=5)
-                    else:
-                        tk.Label(
-                            dinn, text="📋", bg=bg_d, font=(theme.UI_FONT, 10)
-                        ).pack(side="left", padx=(28, 4), pady=5)
-                    dinfo = tk.Frame(dinn, bg=bg_d)
-                    dinfo.pack(side="left", fill="x", expand=True, pady=4)
-                    _dec_disp = _strip_loc_codes(dec["loc_name"] or dec["dec_id"])
-                    tk.Label(
-                        dinfo,
-                        text=_dec_disp,
-                        bg=bg_d,
-                        fg=theme.TEXT,
-                        font=(theme.UI_FONT, 10),
-                        anchor="w",
-                    ).pack(fill="x")
-                    # tag row
-                    tagrow = tk.Frame(dinfo, bg=bg_d)
-                    tagrow.pack(fill="x")
-                    if dec["targeted"] != "none":
-                        _tag(tagrow, "T", theme.TEAL, theme.CYAN_BG, theme.CYAN_BD)
-                    if dec["cost_type"] == "pp" and dec.get("cost", "").strip():
-                        _tag(
-                            tagrow,
-                            f"{dec['cost']}PP",
-                            theme.GOLD,
-                            theme.YELLOW_BG,
-                            theme.YELLOW_BD,
-                        )
-                    if dec["chain"]:
-                        _tag(
-                            tagrow,
-                            dec["chain"][:8],
-                            theme.PURPLE,
-                            theme.PURPLE_BG,
-                            theme.PURPLE_BD,
-                        )
-                    tk.Frame(tree_inner, bg=theme.BORDER, height=1).pack(fill="x")
-                    _tree_rows[dec["uid"]] = (
-                        drow,
-                        dlbar,
-                        dinn,
-                        theme.FC_SEL,
-                        theme.BG_PANEL,
-                    )
-
-                    def _on_dec(e, uid=dec["uid"]):
-                        sel["uid"] = uid
-                        sel["type"] = "dec"
-                        _update_tree_highlight()  # fast highlight, no rebuild
-                        _rebuild_editor()
-
-                    for w in (drow, dinn, dinfo, tagrow):
-                        w.bind("<Button-1>", _on_dec)
-                    dlbar.bind("<Button-1>", _on_dec)
+                    for dec in decs
+                )
+        tree_list.set_blocks(blocks)
 
         total_d = sum(len(_decs_for(c["uid"])) for c in dm_cats)
         tree_status.config(
@@ -1142,6 +1044,184 @@ def open_decision_wizard(app):
                 categories=len(dm_cats),
             )
         )
+
+    def _tree_cat_row(parent, cat, count, exp):
+        row = tk.Frame(parent, bg=theme.BG_PANEL)
+        is_sel = sel["uid"] == cat["uid"] and sel["type"] == "cat"
+
+        # category row
+        crow = tk.Frame(row, bg=theme.BG_PANEL, cursor="hand2")
+        crow.pack(fill="x")
+        bg_c = theme.FC_SEL if is_sel else theme.BG_PANEL
+        lbar = tk.Frame(crow, bg=theme.GOLD if is_sel else theme.BG_PANEL, width=2)
+        lbar.pack(side="left", fill="y")
+        inn = tk.Frame(crow, bg=bg_c)
+        inn.pack(fill="x", expand=True)
+        tk.Label(
+            inn,
+            text="▼" if exp else "▶",
+            bg=bg_c,
+            fg=theme.TEXT_DIM,
+            font=(theme.UI_FONT, 8),
+            width=2,
+        ).pack(side="left", padx=(6, 2), pady=6)
+        # Try to show category icon GFX, fall back to folder emoji
+        _cicon_key = cat.get("icon", "").strip()
+        _cicon_img = _load_dec_icon(_cicon_key, 24) if _cicon_key else None
+        if _cicon_img:
+            _cicon_lbl = tk.Label(inn, image=_cicon_img, bg=bg_c)
+            _tree_icon_refs.add(_cicon_img)
+            _cicon_lbl.pack(side="left", padx=(0, 2))
+        else:
+            tk.Label(inn, text="📁", bg=bg_c, font=(theme.UI_FONT, 12)).pack(
+                side="left"
+            )
+        info = tk.Frame(inn, bg=bg_c)
+        info.pack(side="left", fill="x", expand=True, padx=6, pady=4)
+        _vis_fg = theme.GOLD if cat_visible.get(cat["uid"], True) else theme.TEXT_DIM
+        _cat_disp = _strip_loc_codes(cat["loc_name"] or cat["cat_id"])
+        tk.Label(
+            info,
+            text=("🚫 " if not cat_visible.get(cat["uid"], True) else "") + _cat_disp,
+            bg=bg_c,
+            fg=_vis_fg,
+            font=(theme.UI_FONT, 10),
+            anchor="w",
+        ).pack(fill="x")
+        tk.Label(
+            info,
+            text=cat["cat_id"],
+            bg=bg_c,
+            fg=theme.TEXT_DIM,
+            font=(theme.UI_FONT, 8),
+            anchor="w",
+        ).pack(fill="x")
+        # visibility + count tag area
+        vis = cat_visible.get(cat["uid"], True)
+        # eye toggle button
+        eye_btn = tk.Button(
+            inn,
+            text="👁" if vis else "🚫",
+            bg=bg_c,
+            fg=theme.TEAL if vis else theme.RED,
+            relief="flat",
+            font=(theme.UI_FONT, 10),
+            cursor="hand2",
+            padx=4,
+            pady=0,
+            highlightthickness=0,
+            bd=0,
+        )
+        eye_btn.pack(side="right", padx=(0, 2), pady=4)
+
+        def _toggle_vis(uid=cat["uid"]):
+            cat_visible[uid] = not cat_visible.get(uid, True)
+            _rebuild_tree()
+            _rebuild_editor()
+            _rebuild_right()
+
+        eye_btn.config(command=_toggle_vis)
+        # count tag
+        tag_f = tk.Frame(
+            inn,
+            bg=theme.YELLOW_BG if vis else theme.BG_CARD,
+            highlightthickness=1,
+            highlightbackground=theme.YELLOW_BD if vis else theme.BORDER_G,
+        )
+        tag_f.pack(side="right", padx=2, pady=6)
+        tk.Label(
+            tag_f,
+            text=str(count),
+            bg=theme.YELLOW_BG if vis else theme.BG_CARD,
+            fg=theme.GOLD if vis else theme.TEXT_DIM,
+            font=(theme.UI_FONT, 9),
+            padx=5,
+            pady=1,
+        ).pack()
+        tk.Frame(row, bg=theme.BORDER, height=1).pack(fill="x")
+
+        _tree_rows.add(cat["uid"], crow, lbar, inn)
+
+        def _on_cat(e, uid=cat["uid"]):
+            cat_expanded[uid] = not cat_expanded.get(uid, True)
+            sel["uid"] = uid
+            sel["type"] = "cat"
+            _rebuild_tree()
+            _rebuild_editor()
+
+        for w in (crow, inn, info, tag_f):
+            w.bind("<Button-1>", _on_cat)
+        lbar.bind("<Button-1>", _on_cat)
+        return row
+
+    def _tree_dec_row(parent, dec):
+        row = tk.Frame(parent, bg=theme.BG_PANEL)
+        is_dsel = sel["uid"] == dec["uid"] and sel["type"] == "dec"
+        drow = tk.Frame(row, bg=theme.BG_PANEL, cursor="hand2")
+        drow.pack(fill="x")
+        bg_d = theme.FC_SEL if is_dsel else theme.BG_PANEL
+        dlbar = tk.Frame(drow, bg=theme.BLUE if is_dsel else theme.BG_PANEL, width=2)
+        dlbar.pack(side="left", fill="y")
+        dinn = tk.Frame(drow, bg=bg_d)
+        dinn.pack(fill="x", expand=True)
+        # Keeps rows one height whether or not the icon is found.
+        tk.Frame(dinn, bg=bg_d, width=1, height=22).pack(side="left", pady=5)
+        # Try to show decision icon GFX, fall back to clipboard emoji
+        _dicon_key = dec.get("icon", "").strip()
+        _dicon_img = _load_dec_icon(_dicon_key, 20) if _dicon_key else None
+        if _dicon_img:
+            _dicon_lbl = tk.Label(dinn, image=_dicon_img, bg=bg_d)
+            _tree_icon_refs.add(_dicon_img)
+            _dicon_lbl.pack(side="left", padx=(28, 2), pady=5)
+        else:
+            tk.Label(dinn, text="📋", bg=bg_d, font=(theme.UI_FONT, 10)).pack(
+                side="left", padx=(28, 4), pady=5
+            )
+        dinfo = tk.Frame(dinn, bg=bg_d)
+        dinfo.pack(side="left", fill="x", expand=True, pady=4)
+        _dec_disp = _strip_loc_codes(dec["loc_name"] or dec["dec_id"])
+        tk.Label(
+            dinfo,
+            text=_dec_disp,
+            bg=bg_d,
+            fg=theme.TEXT,
+            font=(theme.UI_FONT, 10),
+            anchor="w",
+        ).pack(fill="x")
+        # tag row
+        tagrow = tk.Frame(dinfo, bg=bg_d)
+        tagrow.pack(fill="x")
+        if dec["targeted"] != "none":
+            _tag(tagrow, "T", theme.TEAL, theme.CYAN_BG, theme.CYAN_BD)
+        if dec["cost_type"] == "pp" and dec.get("cost", "").strip():
+            _tag(
+                tagrow,
+                f"{dec['cost']}PP",
+                theme.GOLD,
+                theme.YELLOW_BG,
+                theme.YELLOW_BD,
+            )
+        if dec["chain"]:
+            _tag(
+                tagrow,
+                dec["chain"][:8],
+                theme.PURPLE,
+                theme.PURPLE_BG,
+                theme.PURPLE_BD,
+            )
+        tk.Frame(row, bg=theme.BORDER, height=1).pack(fill="x")
+        _tree_rows.add(dec["uid"], drow, dlbar, dinn)
+
+        def _on_dec(e, uid=dec["uid"]):
+            sel["uid"] = uid
+            sel["type"] = "dec"
+            _tree_rows.highlight(sel["uid"])  # fast highlight, no rebuild
+            _rebuild_editor()
+
+        for w in (drow, dinn, dinfo, tagrow):
+            w.bind("<Button-1>", _on_dec)
+        dlbar.bind("<Button-1>", _on_dec)
+        return row
 
     def _tag(parent, text, fg, bg, bd):
         f = tk.Frame(parent, bg=bg, highlightthickness=1, highlightbackground=bd)
@@ -3512,13 +3592,8 @@ def open_decision_wizard(app):
     ):
         """Render a HOI4 localisation string with colour codes and scripted loc
         tokens into a read-only tk.Text widget that matches the parent bg."""
-        # Convert literal \n escape sequences to real newlines
-        text = text.replace("\\n", "\n").replace("\\\\n", "\n")
-        text = text.rstrip("\\").strip()
-
-        est_lines = max(2, text.count("\n") + len(text) // max(1, wraplength // 7 * 6))
-        height = min(max(2, est_lines), 12)
-
+        height = loc_text_height(text, wraplength)
+        text = _loc_text(text)
         w = int(wraplength / 7)  # approx chars per line for Text width
         txt = tk.Text(
             parent,
@@ -3634,6 +3709,8 @@ def open_decision_wizard(app):
 
     _dds_warned = [False]
 
+    CHAIN_ICONS = {"hacking": "💻", "drugs": "🧪", "currency": "💵"}
+
     def _build_preview():
         _preview_img_refs.clear()
         _collect()
@@ -3667,341 +3744,259 @@ def open_decision_wizard(app):
                     padx=8,
                 ).pack(anchor="w")
 
-        # ── scrollable container ──────────────────────────────────────────────
-        cv = tk.Canvas(right_body, bg=theme.BG_DARK, highlightthickness=0)
-        sb = ThemedScrollbar(right_body, orient="vertical", command=cv.yview)
-        frm = tk.Frame(cv, bg=theme.BG_DARK)
-        wid = cv.create_window((0, 0), window=frm, anchor="nw")
-        cv.configure(yscrollcommand=sb.set)
-        frm.bind("<Configure>", lambda e: cv.configure(scrollregion=cv.bbox("all")))
-        cv.bind("<Configure>", lambda e: cv.itemconfig(wid, width=e.width))
-        for ev in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-            cv.bind(
-                ev,
-                lambda e: cv.yview_scroll(
-                    -1 if (e.delta > 0 if e.num not in (4, 5) else e.num == 4) else 1,
-                    "units",
-                ),
-            )
-        sb.pack(side="right", fill="y")
-        cv.pack(fill="both", expand=True)
-
-        # Keep image refs alive (prevent GC)
-        _img_refs = []
-
-        CHAIN_ICONS = {"hacking": "💻", "drugs": "🧪", "currency": "💵", "default": "⚖"}
-
+        blocks = []
         for cat in dm_cats:
-            if not cat_visible.get(cat["uid"], True):
-                continue
-            decs = _decs_for(cat["uid"])
+            if cat_visible.get(cat["uid"], True):
+                gap = 16 if blocks else 8
+                blocks.extend(_preview_category_blocks(cat, gap))
+        rows = VirtualBlockList(right_body, padx=10)
+        rows.pack(fill="both", expand=True)
+        rows.set_blocks(blocks, bottom_padding=8)
 
-            # ── Category panel ────────────────────────────────────────────────
-            panel = tk.Frame(
-                frm,
-                bg=theme.GAME_PANEL_BG,
-                highlightthickness=1,
-                highlightbackground=theme.GAME_TILE_BORDER,
+    def _preview_category_blocks(cat, gap):
+        """The header block of one category, then one block per decision."""
+        decs = _decs_for(cat["uid"])
+        name, picture, desc = _preview_category_text(cat)
+        blocks = [
+            Block(
+                lambda parent: _preview_header(parent, cat, last=not decs),
+                (
+                    "header",
+                    loc_text_height(name, 320),
+                    bool(picture),
+                    loc_text_height(desc, 300) if desc else 0,
+                    not decs,
+                ),
+                gap_before=gap,
             )
-            panel.pack(fill="x", padx=10, pady=8)
-
-            # ── Header: icon + name ───────────────────────────────────────────
-            hdr = tk.Frame(panel, bg=theme.GAME_HEADER_BG)
-            hdr.pack(fill="x")
-            # category icon (32x32)
-            icon_key = cat.get("icon", "").strip()
-            cat_img = _load_dec_icon(icon_key, 32) if icon_key else None
-            if cat_img:
-                _preview_img_refs.append(cat_img)
-                ic_lbl = tk.Label(
-                    hdr, image=cat_img, bg=theme.GAME_HEADER_BG, width=32, height=32
+        ]
+        for i, dec in enumerate(decs):
+            last = i == len(decs) - 1
+            blocks.append(
+                Block(
+                    lambda parent, dec=dec, i=i, last=last: _preview_row(
+                        parent, dec, i, last=last
+                    ),
+                    ("row", loc_text_height(_preview_decision_name(dec), 240), last),
                 )
-            else:
-                ic_lbl = tk.Frame(hdr, bg=theme.GAME_TILE, width=32, height=32)
-                ic_lbl.pack_propagate(False)
-            ic_lbl.pack(side="left", padx=8, pady=6)
-            # Right-click to copy GFX key
-            if icon_key:
-
-                def _ctx_cat_icon(e, k=icon_key):
-                    m = tk.Menu(
-                        win,
-                        tearoff=0,
-                        bg=theme.BG_CARD,
-                        fg=theme.TEXT,
-                        activebackground=theme.BLUE,
-                        font=(theme.UI_FONT, 9),
-                    )
-                    m.add_command(
-                        label=tr(
-                            "decision.menu.copy_gfx_key",
-                            "Copy GFX key: {gfx_key}",
-                            gfx_key=k,
-                        ),
-                        command=lambda: [
-                            win.clipboard_clear(),
-                            win.clipboard_append(k),
-                        ],
-                    )
-                    m.post(e.x_root, e.y_root)
-
-                ic_lbl.bind("<Button-3>", _ctx_cat_icon)
-            cat_display_name = cat["loc_name"] or cat["cat_id"]
-            _hoi4_loc_widget(
-                hdr,
-                cat_display_name,
-                bg=theme.GAME_HEADER_BG,
-                base_fg=theme.GAME_TEXT,
-                font=("Palatino Linotype", 12, "bold"),
-                wraplength=320,
             )
-            tk.Frame(panel, bg=theme.GAME_TILE, height=1).pack(fill="x")
+        return blocks
 
-            # ── Desc row: picture + description ──────────────────────────────
-            pic_key = cat.get("picture", "").strip()
-            desc_txt = cat.get("loc_desc", "").strip()
-            if pic_key or desc_txt:
-                pic_row = tk.Frame(panel, bg=theme.GAME_PANEL_BG)
-                pic_row.pack(fill="x", padx=10, pady=8)
-                if pic_key:
-                    pic_box = tk.Frame(
-                        pic_row,
-                        bg=theme.GAME_TILE,
-                        highlightthickness=1,
-                        highlightbackground=theme.GAME_TILE_BORDER,
-                        width=64,
-                        height=64,
-                    )
-                    pic_box.pack(side="left", padx=(0, 10))
-                    pic_box.pack_propagate(False)
-                    cat_pic = _load_cat_picture(pic_key, 64, 64)
-                    if cat_pic:
-                        _preview_img_refs.append(cat_pic)
-                        tk.Label(pic_box, image=cat_pic, bg=theme.GAME_TILE).pack(
-                            expand=True
-                        )
-                    else:
-                        # Show placeholder, try async load
-                        ph = tk.Label(
-                            pic_box,
-                            text="🎖",
-                            bg=theme.GAME_TILE,
-                            font=(theme.UI_FONT, 24),
-                        )
-                        ph.pack(expand=True)
+    def _preview_panel(parent, *, first=False, last=False):
+        """A slice of the category panel; slices stack into one bordered box."""
+        border = tk.Frame(parent, bg=theme.GAME_TILE_BORDER)
+        panel = tk.Frame(border, bg=theme.GAME_PANEL_BG)
+        panel.pack(fill="both", expand=True, padx=1, pady=(int(first), int(last)))
+        return border, panel
 
-                        def _async_cat_pic(
-                            key=pic_key, box=pic_box, ph_lbl=ph, refs=_preview_img_refs
-                        ):
-                            try:
-                                if not box.winfo_exists():
-                                    return
-                            except tk.TclError:
-                                return
+    def _bind_gfx_menu(widget, gfx_key):
+        """Right-click to copy the GFX key."""
 
-                            def _paint(item, img):
-                                if img:
-                                    _dec_prev_img_cache[(key, 64, 64)] = img
-                                    ph_lbl.destroy()
-                                    lbl = tk.Label(box, image=img, bg=theme.GAME_TILE)
-                                    lbl.pack(expand=True)
-                                    refs.append(img)
+        def _copy():
+            win.clipboard_clear()
+            win.clipboard_append(gfx_key)
 
-                            TkImageLoader(box).submit(
-                                (key, 64, 64),
-                                lambda item: _decode_cat_picture(*item),
-                                realizer=_to_photo,
-                                apply=_paint,
-                            )
+        def _show(e):
+            m = tk.Menu(
+                win,
+                tearoff=0,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT,
+                activebackground=theme.BLUE,
+                font=(theme.UI_FONT, 9),
+            )
+            m.add_command(
+                label=tr(
+                    "decision.menu.copy_gfx_key",
+                    "Copy GFX key: {gfx_key}",
+                    gfx_key=gfx_key,
+                ),
+                command=_copy,
+            )
+            m.post(e.x_root, e.y_root)
 
-                        win.after(10, _async_cat_pic)
-                if desc_txt:
-                    _hoi4_loc_widget(
-                        pic_row,
-                        desc_txt,
-                        bg=theme.GAME_PANEL_BG,
-                        base_fg=theme.GAME_TEXT_DIM,
-                        font=("Palatino Linotype", 9),
-                        wraplength=300,
-                    )
-            tk.Frame(panel, bg=theme.GAME_TILE, height=1).pack(fill="x")
+        widget.bind("<Button-3>", _show)
 
-            # ── Decision rows (lightweight: use tk.Canvas per row for speed) ─
-            for i, dec in enumerate(decs):
-                bg_d = theme.GAME_ROW_A if i % 2 == 0 else theme.GAME_ROW_B
-                drow = tk.Frame(panel, bg=bg_d, cursor="hand2")
-                drow.pack(fill="x")
+    def _preview_image(box, image, key, decode, *, text, font_size):
+        """Show image in box, or a placeholder while a worker looks for it."""
+        if image:
+            _preview_img_refs[key] = image
+            tk.Label(box, image=image, bg=theme.GAME_TILE).pack(expand=True)
+            return
+        placeholder = tk.Label(
+            box, text=text, bg=theme.GAME_TILE, font=(theme.UI_FONT, font_size)
+        )
+        placeholder.pack(expand=True)
+        if not key[0]:
+            return
 
-                # icon (24x24 image or emoji fallback)
-                dec_icon_key = dec.get("icon", "").strip()
-                # auto-expand short icon names
-                if dec_icon_key and not dec_icon_key.startswith("GFX_"):
-                    dec_icon_key = "GFX_decision_" + dec_icon_key
-                dec_img = _load_dec_icon(dec_icon_key, 24) if dec_icon_key else None
+        def _paint(_item, img):
+            if img:
+                _dec_prev_img_cache[key] = img
+                _preview_img_refs[key] = img
+                placeholder.config(image=img)
 
-                icon_box = tk.Frame(
-                    drow,
+        def _load():
+            try:
+                if not box.winfo_exists():
+                    return
+            except tk.TclError:
+                return
+            TkImageLoader(box).submit(
+                key,
+                lambda item: decode(*item),
+                realizer=_to_photo,
+                apply=_paint,
+            )
+
+        win.after(10, _load)
+
+    def _preview_header(parent, cat, *, last):
+        border, panel = _preview_panel(parent, first=True, last=last)
+        name, pic_key, desc_txt = _preview_category_text(cat)
+        hdr = tk.Frame(panel, bg=theme.GAME_HEADER_BG)
+        hdr.pack(fill="x")
+        # category icon (32x32)
+        icon_key = cat.get("icon", "").strip()
+        cat_img = _load_dec_icon(icon_key, 32) if icon_key else None
+        if cat_img:
+            _preview_img_refs[(icon_key, 32)] = cat_img
+            ic_lbl = tk.Label(
+                hdr,
+                image=cat_img,
+                bg=theme.GAME_HEADER_BG,
+                width=32,
+                height=32,
+                bd=0,  # same height as the fallback frame
+            )
+        else:
+            ic_lbl = tk.Frame(hdr, bg=theme.GAME_TILE, width=32, height=32)
+            ic_lbl.pack_propagate(False)
+        ic_lbl.pack(side="left", padx=8, pady=6)
+        if icon_key:
+            _bind_gfx_menu(ic_lbl, icon_key)
+        _hoi4_loc_widget(
+            hdr,
+            name,
+            bg=theme.GAME_HEADER_BG,
+            base_fg=theme.GAME_TEXT,
+            font=("Palatino Linotype", 12, "bold"),
+            wraplength=320,
+        )
+        tk.Frame(panel, bg=theme.GAME_TILE, height=1).pack(fill="x")
+
+        # ── Desc row: picture + description ──────────────────────────────
+        if pic_key or desc_txt:
+            pic_row = tk.Frame(panel, bg=theme.GAME_PANEL_BG)
+            pic_row.pack(fill="x", padx=10, pady=8)
+            if pic_key:
+                pic_box = tk.Frame(
+                    pic_row,
                     bg=theme.GAME_TILE,
                     highlightthickness=1,
                     highlightbackground=theme.GAME_TILE_BORDER,
-                    width=26,
-                    height=26,
+                    width=64,
+                    height=64,
                 )
-                icon_box.pack(side="left", padx=(10, 6), pady=4)
-                icon_box.pack_propagate(False)
-                if dec_icon_key:
-
-                    def _ctx_dec_icon(e, k=dec_icon_key):
-                        m = tk.Menu(
-                            win,
-                            tearoff=0,
-                            bg=theme.BG_CARD,
-                            fg=theme.TEXT,
-                            activebackground=theme.BLUE,
-                            font=(theme.UI_FONT, 9),
-                        )
-                        m.add_command(
-                            label=tr(
-                                "decision.menu.copy_gfx_key",
-                                "Copy GFX key: {gfx_key}",
-                                gfx_key=k,
-                            ),
-                            command=lambda: [
-                                win.clipboard_clear(),
-                                win.clipboard_append(k),
-                            ],
-                        )
-                        m.post(e.x_root, e.y_root)
-
-                    icon_box.bind("<Button-3>", _ctx_dec_icon)
-                if dec_img:
-                    _preview_img_refs.append(dec_img)
-                    tk.Label(icon_box, image=dec_img, bg=theme.GAME_TILE).pack(
-                        expand=True
-                    )
-                else:
-                    ic = CHAIN_ICONS.get(dec.get("chain", "").lower(), "⚖")
-                    fallback = tk.Label(
-                        icon_box, text=ic, bg=theme.GAME_TILE, font=(theme.UI_FONT, 9)
-                    )
-                    fallback.pack(expand=True)
-                    if dec_icon_key:
-
-                        def _async_dec_icon(
-                            key=dec_icon_key,
-                            box=icon_box,
-                            fb=fallback,
-                            refs=_preview_img_refs,
-                        ):
-                            try:
-                                if not box.winfo_exists():
-                                    return
-                            except tk.TclError:
-                                return
-
-                            def _paint(item, img):
-                                if img:
-                                    _dec_prev_img_cache[(key, 24)] = img
-                                    fb.destroy()
-                                    lbl = tk.Label(box, image=img, bg=theme.GAME_TILE)
-                                    lbl.pack(expand=True)
-                                    refs.append(img)
-
-                            TkImageLoader(box).submit(
-                                (key, 24),
-                                lambda item: _decode_dec_icon(*item),
-                                realizer=_to_photo,
-                                apply=_paint,
-                            )
-
-                        win.after(10, _async_dec_icon)
-
-                # decision name — render with HOI4 loc codes
-                targeted = dec.get("targeted", "none")
-                prefix = "↗ " if targeted != "none" else ""
-                raw_name = dec["loc_name"] or dec["dec_id"]
-                name_txt = prefix + raw_name
-                name_lbl = _hoi4_loc_widget(
-                    drow,
-                    name_txt,
-                    bg=bg_d,
-                    base_fg=theme.GAME_TEXT,
-                    font=("Palatino Linotype", 10),
-                    wraplength=240,
+                pic_box.pack(side="left", padx=(0, 10))
+                pic_box.pack_propagate(False)
+                _preview_image(
+                    pic_box,
+                    _load_cat_picture(pic_key, 64, 64),
+                    (pic_key, 64, 64),
+                    _decode_cat_picture,
+                    text="🎖",
+                    font_size=24,
                 )
+            if desc_txt:
+                _hoi4_loc_widget(
+                    pic_row,
+                    desc_txt,
+                    bg=theme.GAME_PANEL_BG,
+                    base_fg=theme.GAME_TEXT_DIM,
+                    font=("Palatino Linotype", 9),
+                    wraplength=300,
+                )
+        tk.Frame(panel, bg=theme.GAME_TILE, height=1).pack(fill="x")
+        return border
 
-                # cost
-                cost_widgets = []
-                if dec["cost_type"] == "pp" and dec.get("cost", "").strip():
-                    lpp = tk.Label(drow, text="🏛", bg=bg_d, font=(theme.UI_FONT, 9))
-                    lpp.pack(side="left", padx=(0, 1))
-                    lco = tk.Label(
-                        drow,
-                        text=dec["cost"],
-                        bg=bg_d,
-                        fg=theme.GAME_CODE_Y,
-                        font=(theme.UI_FONT, 9),
-                    )
-                    lco.pack(side="left", padx=(0, 6))
-                    cost_widgets = [lpp, lco]
+    def _preview_row(parent, dec, i, *, last):
+        border, panel = _preview_panel(parent, last=last)
+        bg_d = theme.GAME_ROW_A if i % 2 == 0 else theme.GAME_ROW_B
+        drow = tk.Frame(panel, bg=bg_d, cursor="hand2")
+        drow.pack(fill="x")
 
-                # availability indicator (green = available, grey = unknown)
-                ind = tk.Frame(drow, bg=theme.GREEN, width=12, height=12)
-                ind.pack(side="right", padx=(2, 8), pady=8)
+        # icon (24x24 image or emoji fallback)
+        icon_box = tk.Frame(
+            drow,
+            bg=theme.GAME_TILE,
+            highlightthickness=1,
+            highlightbackground=theme.GAME_TILE_BORDER,
+            width=26,
+            height=26,
+        )
+        icon_box.pack(side="left", padx=(10, 6), pady=4)
+        icon_box.pack_propagate(False)
+        icon_key = _decision_icon_key(dec)
+        if icon_key:
+            _bind_gfx_menu(icon_box, icon_key)
+        _preview_image(
+            icon_box,
+            _load_dec_icon(icon_key, 24),
+            (icon_key, 24),
+            _decode_dec_icon,
+            text=CHAIN_ICONS.get(dec.get("chain", "").lower(), "⚖"),
+            font_size=9,
+        )
 
-                # ── click → select in editor ──
-                def _on_prev_click(e, uid=dec["uid"]):
-                    sel["uid"] = uid
-                    sel["type"] = "dec"
-                    _update_tree_highlight()
-                    _rebuild_editor()
-                    return "break"  # prevent Text widget from getting focus
+        # decision name — render with HOI4 loc codes
+        name_lbl = _hoi4_loc_widget(
+            drow,
+            _preview_decision_name(dec),
+            bg=bg_d,
+            base_fg=theme.GAME_TEXT,
+            font=("Palatino Linotype", 10),
+            wraplength=240,
+        )
+        name_lbl.config(cursor="hand2")
+        clickable = [drow, icon_box, name_lbl]
 
-                for w in [drow, icon_box, ind] + cost_widgets:
-                    w.bind("<Button-1>", _on_prev_click)
-                # tk.Text needs special binding to prevent caret/selection
-                try:
-                    name_lbl.bind("<Button-1>", _on_prev_click)
-                    name_lbl.config(cursor="hand2")
-                except tk.TclError:
-                    pass
+        cost = _decision_pp_cost(dec)
+        if cost:
+            lpp = tk.Label(drow, text="🏛", bg=bg_d, font=(theme.UI_FONT, 9))
+            lpp.pack(side="left", padx=(0, 1))
+            lco = tk.Label(
+                drow,
+                text=cost,
+                bg=bg_d,
+                fg=theme.GAME_CODE_Y,
+                font=(theme.UI_FONT, 9),
+            )
+            lco.pack(side="left", padx=(0, 6))
+            clickable += [lpp, lco]
 
-                if i < len(decs) - 1:
-                    tk.Frame(panel, bg=theme.GAME_DIVIDER, height=1).pack(fill="x")
+        # availability indicator (green = available, grey = unknown)
+        ind = tk.Frame(drow, bg=theme.GREEN, width=12, height=12)
+        ind.pack(side="right", padx=(2, 8), pady=8)
+        clickable.append(ind)
+
+        # ── click → select in editor ──
+        def _on_prev_click(e, uid=dec["uid"]):
+            sel["uid"] = uid
+            sel["type"] = "dec"
+            _tree_rows.highlight(sel["uid"])
+            _rebuild_editor()
+            return "break"  # prevent Text widget from getting focus
+
+        for w in clickable:
+            w.bind("<Button-1>", _on_prev_click)
+        if not last:
+            tk.Frame(panel, bg=theme.GAME_DIVIDER, height=1).pack(fill="x")
+        return border
 
     # ── CHAIN VIEW ────────────────────────────────────────────────────────────
     def _build_chain():
         _collect()
-        cv = tk.Canvas(right_body, bg=theme.BG_DARK, highlightthickness=0)
-        sb = ThemedScrollbar(right_body, orient="vertical", command=cv.yview)
-        frm = tk.Frame(cv, bg=theme.BG_DARK)
-        wid = cv.create_window((0, 0), window=frm, anchor="nw")
-        cv.configure(yscrollcommand=sb.set)
-        frm.bind("<Configure>", lambda e: cv.configure(scrollregion=cv.bbox("all")))
-        cv.bind("<Configure>", lambda e: cv.itemconfig(wid, width=e.width))
-        for ev in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-            cv.bind(
-                ev,
-                lambda e: cv.yview_scroll(
-                    -1 if (e.delta > 0 if e.num not in (4, 5) else e.num == 4) else 1,
-                    "units",
-                ),
-            )
-        sb.pack(side="right", fill="y")
-        cv.pack(fill="both", expand=True)
-
-        tk.Label(
-            frm,
-            text=tr(
-                "decision.chain.description",
-                "  Decision chains - decisions sharing a chain tag are visualised as a group",
-            ),
-            bg=theme.BG_DARK,
-            fg=theme.TEXT_DIM,
-            font=(theme.UI_FONT, 8, "italic"),
-            pady=8,
-        ).pack(fill="x")
-
         all_decs = [d for cat in dm_cats for d in _decs_for(cat["uid"])]
         chains = {}
         for d in all_decs:
@@ -4016,86 +4011,122 @@ def open_decision_wizard(app):
             "currency": theme.GOLD,
             "misc": theme.TEXT_DIM,
         }
-        clist = list(chains.items())
-        for ci, (chain, decs) in enumerate(clist):
+        blocks = [Block(_chain_intro, "intro")]
+        for ci, (chain, decs) in enumerate(chains.items()):
             cc = CCOLORS.get(
                 chain,
                 [theme.BLUE, theme.TEAL, theme.ORANGE, theme.PURPLE, theme.GREEN][
                     ci % 5
                 ],
             )
-            tk.Label(
-                frm,
-                text=tr(
-                    "decision.chain.header",
-                    "  ── {chain} CHAIN  ({count} decisions)",
-                    chain=chain.upper(),
-                    count=len(decs),
-                ),
-                bg=theme.BG_DARK,
-                fg=cc,
-                font=(theme.UI_FONT, 9, "bold"),
-                anchor="w",
-            ).pack(fill="x", padx=10, pady=(10, 4))
+            blocks.append(
+                Block(
+                    lambda parent, chain=chain, count=len(decs), cc=cc: _chain_header(
+                        parent, chain, count, cc
+                    ),
+                    "header",
+                    gap_before=10,
+                )
+            )
+            blocks.extend(
+                Block(
+                    lambda parent, dec=dec, cc=cc: _chain_card(parent, dec, cc),
+                    ("card", (dec["loc_name"] or "").count("\n")),
+                    gap_before=2,
+                )
+                for dec in decs
+            )
+        blocks.append(Block(_chain_assignment, "assignment", gap_before=14))
+        rows = VirtualBlockList(right_body, padx=10)
+        rows.pack(fill="both", expand=True)
+        rows.set_blocks(blocks, bottom_padding=14)
 
-            for _i, dec in enumerate(decs):
-                row = tk.Frame(frm, bg=theme.BG_DARK)
-                row.pack(fill="x", padx=16, pady=1)
-                # connector dot
-                dot_f = tk.Frame(row, bg=theme.BG_DARK, width=20)
-                dot_f.pack(side="left", fill="y")
-                dot_f.pack_propagate(False)
-                tk.Canvas(
-                    dot_f, bg=theme.BG_DARK, highlightthickness=0, width=20, height=30
-                ).pack(fill="y", expand=True)
-                # card
-                card = tk.Frame(
-                    row, bg=theme.BG_CARD, highlightthickness=1, highlightbackground=cc
-                )
-                card.pack(side="left", fill="x", expand=True, pady=1)
-                tk.Label(
-                    card,
-                    text=dec["loc_name"] or dec["dec_id"],
-                    bg=theme.BG_CARD,
-                    fg=theme.TEXT,
-                    font=(theme.UI_FONT, 10),
-                    anchor="w",
-                    padx=10,
-                    pady=5,
-                ).pack(fill="x")
-                tag_row = tk.Frame(card, bg=theme.BG_CARD)
-                tag_row.pack(fill="x", padx=10, pady=(0, 5))
-                _tag(
-                    tag_row,
-                    "targeted" if dec["targeted"] != "none" else "standard",
-                    theme.TEAL if dec["targeted"] != "none" else theme.TEXT_DIM,
-                    theme.CYAN_BG if dec["targeted"] != "none" else theme.BG_CARD,
-                    theme.CYAN_BD if dec["targeted"] != "none" else theme.BORDER_G,
-                )
-                if dec["cost_type"] == "pp" and dec.get("cost", "").strip():
-                    _tag(
-                        tag_row,
-                        f"PP {dec['cost']}",
-                        theme.GOLD,
-                        theme.YELLOW_BG,
-                        theme.YELLOW_BD,
-                    )
-                _tag(
-                    tag_row,
-                    dec["dec_id"],
-                    theme.TEXT_DIM,
-                    theme.BG_DARK,
-                    theme.BORDER_G,
-                )
+    def _chain_intro(parent):
+        return tk.Label(
+            parent,
+            text=tr(
+                "decision.chain.description",
+                "  Decision chains - decisions sharing a chain tag are visualised as a group",
+            ),
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
+            font=(theme.UI_FONT, 8, "italic"),
+            pady=8,
+        )
 
-        # Chain assignment card
+    def _chain_header(parent, chain, count, color):
+        return tk.Label(
+            parent,
+            text=tr(
+                "decision.chain.header",
+                "  ── {chain} CHAIN  ({count} decisions)",
+                chain=chain.upper(),
+                count=count,
+            ),
+            bg=theme.BG_DARK,
+            fg=color,
+            font=(theme.UI_FONT, 9, "bold"),
+            anchor="w",
+            pady=3,
+        )
+
+    def _chain_card(parent, dec, cc):
+        row = tk.Frame(parent, bg=theme.BG_DARK)
+        # connector dot
+        dot_f = tk.Frame(row, bg=theme.BG_DARK, width=20)
+        dot_f.pack(side="left", fill="y", padx=(6, 0))
+        dot_f.pack_propagate(False)
+        tk.Canvas(
+            dot_f, bg=theme.BG_DARK, highlightthickness=0, width=20, height=30
+        ).pack(fill="y", expand=True)
+        # card
+        card = tk.Frame(
+            row, bg=theme.BG_CARD, highlightthickness=1, highlightbackground=cc
+        )
+        card.pack(side="left", fill="x", expand=True, padx=(0, 6), pady=1)
+        tk.Label(
+            card,
+            text=dec["loc_name"] or dec["dec_id"],
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            font=(theme.UI_FONT, 10),
+            anchor="w",
+            padx=10,
+            pady=5,
+        ).pack(fill="x")
+        tag_row = tk.Frame(card, bg=theme.BG_CARD)
+        tag_row.pack(fill="x", padx=10, pady=(0, 5))
+        _tag(
+            tag_row,
+            "targeted" if dec["targeted"] != "none" else "standard",
+            theme.TEAL if dec["targeted"] != "none" else theme.TEXT_DIM,
+            theme.CYAN_BG if dec["targeted"] != "none" else theme.BG_CARD,
+            theme.CYAN_BD if dec["targeted"] != "none" else theme.BORDER_G,
+        )
+        if dec["cost_type"] == "pp" and dec.get("cost", "").strip():
+            _tag(
+                tag_row,
+                f"PP {dec['cost']}",
+                theme.GOLD,
+                theme.YELLOW_BG,
+                theme.YELLOW_BD,
+            )
+        _tag(
+            tag_row,
+            dec["dec_id"],
+            theme.TEXT_DIM,
+            theme.BG_DARK,
+            theme.BORDER_G,
+        )
+        return row
+
+    def _chain_assignment(parent):
         asgn = tk.Frame(
-            frm,
+            parent,
             bg=theme.BG_CARD,
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
         )
-        asgn.pack(fill="x", padx=10, pady=14)
         tk.Label(
             asgn,
             text=tr("decision.chain.assignment", "  CHAIN ASSIGNMENT"),
@@ -4143,6 +4174,7 @@ def open_decision_wizard(app):
             highlightthickness=1,
             highlightbackground=theme.CYAN_BD,
         ).pack(side="right", padx=4)
+        return asgn
 
     # ── CODE VIEW ────────────────────────────────────────────────────────────
     def _build_code():

@@ -34,6 +34,12 @@ both panes. Pass a properties heading to put a searchable record list above
 the form, as in Event and Decision. Use `on_text_change` for multiline fields
 so paste and picker insertions also refresh the preview.
 
+Record lists and previews that show one entry per mod record use
+`VirtualBlockList` from `ui/block_list.py`: the Decision Maker's record list,
+Preview and Chain View, and the Event Maker's event list. Each entry is a
+`Block` with a function that builds its widget, and only the entries on screen
+are built. `scrolling_form` is for forms with a fixed number of fields.
+
 Add header buttons before calling `layout.actions` so they wrap on short rows.
 It keeps Save, Generate and Close below both panes. Save calls
 its file writer. Generate takes a renderer and copies the returned script

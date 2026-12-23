@@ -110,7 +110,9 @@
   The virtualized pooled-row lists live here too: `focus_list.py`'s
   `VirtualFocusList` over `_PooledList`, reused by `checklist.py`'s
   `VirtualChecklist` and `loaded_trees.py` (the Loaded Trees panel in
-  Tree Settings), plus `thumbnail_grid.py`'s own pooled virtual grid. Also
+  Tree Settings), plus `thumbnail_grid.py`'s own pooled virtual grid and
+  `block_list.py`'s `VirtualBlockList` for rows of different heights (the
+  Decision and Event Maker lists and previews). Also
   `scene_index.py` (hit-testing/culling over the document revision),
   `image_broker.py` (bounded decoded-image caches, see `performance.md`'s
   cache inventory), `canvas_renderer.py` (the `FocusCanvasBundle` drawn
