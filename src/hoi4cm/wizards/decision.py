@@ -350,12 +350,34 @@ def _script_value(text, key):
     return m.group(1).strip() if m else None
 
 
+_CATEGORY_KEYS = frozenset(
+    (
+        "icon",
+        "picture",
+        "scripted_gui",
+        "priority",
+        "allowed",
+        "visible",
+        "highlight_states",
+        "target_root_trigger",
+        "visible_when_empty",
+        "on_map_area",
+    )
+)
+
+
 def import_category_record(cat_name, cat_inner, loc):
     """Parse one imported decision category block into a category record."""
     c = new_category_record()
     c["cat_id"] = cat_name
     c["loc_name"] = loc.get(cat_name, cat_name)
     c["loc_desc"] = loc.get(cat_name + "_desc", "")
+    # Only the category's own assignments, not those of the decisions inside it.
+    cat_inner = "\n".join(
+        cat_inner[start:end]
+        for name, start, end in _generators._top_level_assignments(cat_inner)
+        if name in _CATEGORY_KEYS
+    )
     for field in ("icon", "picture", "scripted_gui", "priority"):
         v = _script_value(cat_inner, field)
         if v:

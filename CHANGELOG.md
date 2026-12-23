@@ -71,6 +71,8 @@ the version by hand. See `AGENTS.md`.
   Issue #568.
 - **Bulk Rename** refuses an empty, unchanged or colliding prefix and says why,
   and its button shows how many IDs it will rename. Issue #543.
+- Importing a decisions file no longer gives each category the icon, priority,
+  `visible` or `allowed` of its first decision. Issue #581.
 - Opening or recovering a project preserves its saved focus ID prefix,
   including an intentionally blank one. Issue #431.
 - Importing a tree (or undoing and redoing the import), loading a project,

@@ -15,6 +15,7 @@ from hoi4cm.wizards._generators import (
 )
 from hoi4cm.wizards.decision import (
     apply_decisions_code,
+    import_category_record,
     import_decision_file_blocks,
     import_decision_record,
     new_category_record,
@@ -391,6 +392,31 @@ def test_imported_decisions_file_adds_categories_with_their_decisions():
     assert [c["loc_name"] for c in categories] == ["Category"]
     assert [d["loc_name"] for d in decisions] == ["First", "TAG_second"]
     assert {d["cat_uid"] for d in decisions} == {categories[0]["uid"]}
+
+
+def test_category_takes_only_its_own_fields_not_its_decisions():
+    """#581: a decisions-file category does not inherit a decision's fields."""
+    body = (
+        "\n\tTAG_first = {\n\t\ticon = generic_decision\n\t\tpriority = 5\n"
+        "\t\tvisible = { has_war = yes }\n\t\tallowed = { tag = TAG }\n\t}\n"
+    )
+    category = import_category_record("TAG_cat", body, {})
+
+    defaults = new_category_record()
+    for key in ("icon", "priority", "visible", "allowed"):
+        assert category[key] == defaults[key], key
+
+
+def test_category_fields_next_to_decisions_are_still_read():
+    body = (
+        "\n\ticon = GFX_cat\n\tpriority = 3\n\tallowed = { tag = TAG }\n"
+        "\tTAG_first = { icon = generic_decision priority = 9 }\n"
+    )
+    category = import_category_record("TAG_cat", body, {})
+
+    assert category["icon"] == "GFX_cat"
+    assert category["priority"] == "3"
+    assert category["allowed"] == "tag = TAG"
 
 
 def test_imported_categories_file_updates_a_category_in_place():
