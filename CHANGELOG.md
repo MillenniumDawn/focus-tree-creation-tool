@@ -31,6 +31,10 @@ the version by hand. See `AGENTS.md`.
   Modifier and Additional Income wizards open wide enough to read. Additional
   Income scrolls when the screen is short. Issues #537 and #538.
 - The missing-icon check says that base-game icons are not checked. Issue #541.
+- A sprite declared with its own name over a missing `.dds` now refreshes
+  when its `.png` or `.tga` stand-in is saved, replaced or deleted, without
+  reloading the mod. A stand-in hidden behind another one no longer triggers a
+  refresh. Issue #455.
 - Refreshing a mod now picks up a newly created external goals directory.
   Issue #454.
 - The project explorer switches language with the rest of the window. Issue

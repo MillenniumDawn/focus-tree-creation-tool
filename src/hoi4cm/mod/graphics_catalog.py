@@ -473,13 +473,7 @@ class GraphicsCatalog:
         delta = _MapDelta()
         if image_record is not None:
             self._unclaim_image(image_record, absolute_path, delta)
-            for name in self._declared_names_at(absolute_path):
-                if self._ref_resolves_to(self._sprite_refs.get(name), absolute_path):
-                    delta.upsert["sprites"].add(name)
-                if self._ref_resolves_to(self._idea_refs.get(name), absolute_path):
-                    delta.upsert["ideas"].add(name)
-                if self._ref_resolves_to(self._decision_refs.get(name), absolute_path):
-                    delta.upsert["decisions"].add(name)
+            self._upsert_declared_at(absolute_path, delta)
             self._rebuild_image_query_index()
         if gfx_record is not None:
             for declaration in gfx_record.declarations:
@@ -634,13 +628,7 @@ class GraphicsCatalog:
         delta = _MapDelta()
         absolute_path = record.path.resolve(self._source_roots)
         self._apply_image_claims(record, absolute_path, delta)
-        for name in self._declared_names_at(absolute_path):
-            if self._ref_resolves_to(self._sprite_refs.get(name), absolute_path):
-                delta.upsert["sprites"].add(name)
-            if self._ref_resolves_to(self._idea_refs.get(name), absolute_path):
-                delta.upsert["ideas"].add(name)
-            if self._ref_resolves_to(self._decision_refs.get(name), absolute_path):
-                delta.upsert["decisions"].add(name)
+        self._upsert_declared_at(absolute_path, delta)
         return delta
 
     def _apply_gfx_record(
@@ -893,14 +881,31 @@ class GraphicsCatalog:
             names.update(self._declared_names_by_texture.get(key, ()))
         return names
 
-    def _ref_resolves_to(self, ref: PathReference | None, absolute_path: str) -> bool:
+    def _upsert_declared_at(self, absolute_path: str, delta: _MapDelta) -> None:
+        """Mark declared names whose displayed image is ``absolute_path``."""
+        for name in self._declared_names_at(absolute_path):
+            for family in ("sprites", "ideas", "decisions"):
+                ref = self._refs_for(family).get(name)
+                if self._shows_image(ref, absolute_path):
+                    delta.upsert[family].add(name)
+
+    def _shows_image(self, ref: PathReference | None, absolute_path: str) -> bool:
+        """Whether ``ref`` displays ``absolute_path``: its own file or the
+        first same-stem fallback of a missing DDS, as ``_stamp_for_path``
+        picks it. A write or delete there changes what ``ref`` shows."""
         if ref is None:
             return False
-        try:
-            resolved = ref.resolve(self._source_roots)
-        except KeyError:
-            return False
-        return _absolute_key(resolved) == _absolute_key(absolute_path)
+        key = _absolute_key(absolute_path)
+        for candidate in _image_candidates(ref):
+            try:
+                resolved = candidate.resolve(self._source_roots)
+            except KeyError:
+                return False
+            if _absolute_key(resolved) == key:
+                return True
+            if candidate in self._images:
+                return False
+        return False
 
     def _materialize_delta(self, delta: _MapDelta) -> GraphicsMaps:
         def resolve_family(refs, names):
