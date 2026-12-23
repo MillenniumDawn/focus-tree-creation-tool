@@ -81,6 +81,9 @@ the version by hand. See `AGENTS.md`.
 - Importing a focus tree and exporting it keeps the comments written outside
   focus blocks, such as author credits and section headers, in front of the
   focus or key they were above. Issue #534.
+- Loading many focus trees at once uses about half the memory and has shorter
+  pauses while it runs, because each file's parse data is released once its
+  focuses are built. Issue #326.
 
 - **Validate Tree** has a shortcut, `Ctrl+Shift+V`. **Help > Keyboard
   Shortcuts** (`Ctrl+/`) lists every shortcut, and the menus show each one,

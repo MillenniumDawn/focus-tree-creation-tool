@@ -6,6 +6,7 @@ import os
 import threading
 import time
 from copy import deepcopy
+from dataclasses import replace
 from types import SimpleNamespace
 
 from hoi4cm.core.logger import get_logger
@@ -83,12 +84,15 @@ def batch_load_trees(
                 len(new_focuses),
             )
             existing.extend(new_focuses)
+            # Keep the tree metadata but not the per-focus parse data the build
+            # has consumed: across a large batch it is most of the live heap,
+            # and every full GC pass walks it (#326).
             results.append(
                 {
                     "path": path,
                     "type": ttype,
                     "ok": True,
-                    "parsed": parsed,
+                    "parsed": replace(parsed, focuses_data=[], raw_rewards={}),
                     "new_focuses": new_focuses,
                 }
             )
