@@ -109,8 +109,9 @@ def build_loc_yml(existing_text, focuses, country_tag, *, language="english"):
 
     A missing key is appended. Existing title and ``_desc`` keys are rewritten
     in place when their non-empty focus values differ from the value already
-    on that line. Blank values never overwrite a hand edit. Returns ``(None,
-    0)`` when nothing needs to change — the caller should skip the write.
+    on that line, apart from spaces around a title. Blank values never
+    overwrite a hand edit. Returns ``(None, 0)`` when nothing needs to change —
+    the caller should skip the write.
     """
     focuses = tuple(focuses)
     exported_names = checked_focus_names(focuses)
@@ -130,7 +131,7 @@ def build_loc_yml(existing_text, focuses, country_tag, *, language="english"):
             to_add[loc_key] = title
         elif loc_name:
             escaped = json.dumps(loc_name, ensure_ascii=False)[1:-1]
-            if existing_values[loc_key] != escaped:
+            if existing_values[loc_key].strip() != escaped:
                 to_update[loc_key] = loc_name
 
         desc_key = f"{loc_key}_desc"

@@ -42,6 +42,8 @@ the version by hand. See `AGENTS.md`.
 - Importing a tree links it to the localisation file that holds its focuses.
   Before, a shared focus from another country could link it to that country's
   file, and a file with an unusual name was never found. Issue #584.
+- Exporting a tree no longer removes the spaces around a focus title you didn't
+  edit. Issue #593.
 - Event suggestions include IDs with dotted namespaces and skip references
   and comments. Issue #448.
 - Importing events or decisions no longer freezes the window while localisation

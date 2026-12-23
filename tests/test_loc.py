@@ -123,6 +123,18 @@ def test_existing_title_is_rewritten_when_localized_name_changes():
     assert ' TST_alpha_desc: "Old description."\n' in text
 
 
+def test_spaces_around_an_unedited_title_are_left_alone():
+    existing = (
+        "l_english:\n"
+        ' TST_alpha: " Spaced Title "\n'
+        ' TST_alpha_desc: "Old description."\n'
+    )
+    focuses = [_focus("TST_alpha", loc_name=" Spaced Title ")]
+    text, count = build_loc_yml(existing, focuses, "TST")
+    assert text is None
+    assert count == 0
+
+
 def test_blank_localized_name_preserves_existing_title():
     existing = (
         "l_english:\n"
