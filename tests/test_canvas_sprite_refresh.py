@@ -288,6 +288,33 @@ def test_replaced_gfx_skips_the_dropped_sprite_retry(canvas: _Canvas) -> None:
     assert canvas.decoder.calls.count("alpha.dds") == 1
 
 
+def test_a_focus_losing_its_picture_releases_the_item_image_first(
+    canvas: _Canvas,
+) -> None:
+    """The image item lets go of its image before the bundle drops it (#571).
+
+    Dropping the last reference first deletes the Tk image while the item still
+    names it, and the next ``itemconfig`` on that item raises ``TclError``.
+    """
+    canvas.draw()
+    canvas.settle()
+    bundle = canvas.bundle(1)
+    assert bundle.image == b"alpha-v1"
+    image_item = bundle.items[9]
+    seen: list[tuple[str, object]] = []
+
+    def itemconfig(item, **options):
+        if item == image_item:
+            seen.append((options.get("image", "unchanged"), bundle.image))
+
+    canvas.fake.cv.itemconfig.side_effect = itemconfig
+    canvas.broker.clear()
+    canvas.fake.focuses[1].gfx = "GFX_not_declared"
+    canvas.draw()
+    assert bundle.image is None
+    assert seen[0] == ("", b"alpha-v1")
+
+
 def test_invalidation_clears_only_matching_full_detail_bundles() -> None:
     fake = AppFake(
         [_focus(1, "GFX_a"), _focus(2, "GFX_b"), _focus(3, "GFX_a")],
