@@ -32,6 +32,13 @@ mod, both write back to that file. They differ for a new tree:
 - **File > Export .txt** (`Ctrl+E`) asks where to save. It suggests
   `05_TAG.txt`.
 
+Writing back to an existing file keeps its own layout. Export rewrites only
+the focuses you changed, takes out the ones you deleted and adds new ones after
+the focus before them. Blank lines, comments and formatting everywhere else stay
+as they were, so the change reads as a small diff in git. An unedited tree is
+not written at all. If you changed the tree's own settings, such as its id or
+country, export writes the whole file in the tool's layout.
+
 Localization goes to the tree's existing `.yml` file when the app knows it.
 Otherwise it goes to `localisation/<language>/TAG_focus_l_<language>.yml` in the
 mod. Export adds missing keys and leaves existing ones alone.

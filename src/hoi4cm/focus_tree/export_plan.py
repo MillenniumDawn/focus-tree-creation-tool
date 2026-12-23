@@ -16,6 +16,7 @@ from .build import build_focuses
 from .export import export_focus_tree, export_main_tree
 from .loc import build_loc_yml
 from .parse import parse_focus_tree
+from .source_layout import splice_changed_focuses
 
 _log = get_logger("export_plan")
 
@@ -111,31 +112,22 @@ def make_extra_export_plan(
     )
 
 
-def _source_exports_the_same(
-    plan: ExportPlan,
-    out_text: str,
-    read_text: Callable[[str], str | None],
-    is_file: Callable[[str], bool],
-) -> bool:
-    """Whether the file on disk already holds the tree being exported (#547).
+def _export_of_source(plan: ExportPlan, source: str) -> str | None:
+    """The tool's export of ``source`` in place of the plan's tree, or None.
 
-    The file is parsed and exported the same way as the tree. When both give
-    the same text, the tree has no change the file lacks, so the file is left
-    byte for byte as it is rather than rewritten in the tool's own layout. Any
-    difference, or a file that cannot be read or parsed, means export as usual.
+    ``source`` is parsed and exported the same way as the tree, so its text
+    can be compared with the plan's export. A file that cannot be parsed
+    gives None.
     """
     tree_idx = 0 if plan.tree_type == "main" else plan.extra_tree_idx
-    if tree_idx is None or not is_file(plan.focus_path):
-        return False
+    if tree_idx is None:
+        return None
     try:
-        source = read_text(plan.focus_path)
-        if source is None:
-            return False
         parsed = parse_focus_tree(source, plan.focus_path)
         focuses = build_focuses(parsed, tree_idx=tree_idx)
     except (OSError, ValueError, RecursionError) as error:
         _log.debug("could not compare with %s: %s", plan.focus_path, error)
-        return False
+        return None
     info = {
         **plan.tree_info,
         "tree_id": parsed.tree_id,
@@ -154,9 +146,41 @@ def _source_exports_the_same(
     names = {**plan.focus_name_lookup}
     names.update((focus.name, focus) for focus in focuses)
     export = export_main_tree if plan.tree_type == "main" else export_focus_tree
-    return export(focuses, info, focus_lookup=lookup, focus_name_lookup=names) == (
-        out_text
-    )
+    return export(focuses, info, focus_lookup=lookup, focus_name_lookup=names)
+
+
+def _focus_file_text(
+    plan: ExportPlan,
+    out_text: str,
+    read_text: Callable[[str], str | None],
+    is_file: Callable[[str], bool],
+) -> str | None:
+    """The text to write for the plan's focus file, or None to leave it as is.
+
+    When the file on disk already exports to ``out_text``, it is left byte for
+    byte as it is (#547). Otherwise only the focus blocks that changed are
+    rewritten and the rest keep the file's own layout (#587), as long as the
+    result exports to ``out_text`` again. In any other case ``out_text`` is
+    written whole.
+    """
+    if not is_file(plan.focus_path):
+        return out_text
+    try:
+        source = read_text(plan.focus_path)
+    except OSError as error:
+        _log.debug("could not read %s: %s", plan.focus_path, error)
+        return out_text
+    if source is None:
+        return out_text
+    source_export = _export_of_source(plan, source)
+    if source_export is None:
+        return out_text
+    if source_export == out_text:
+        return None
+    spliced = splice_changed_focuses(source, source_export, out_text)
+    if spliced is not None and _export_of_source(plan, spliced) == out_text:
+        return spliced
+    return out_text
 
 
 def render_export_plan(
@@ -198,9 +222,8 @@ def render_export_plan(
                 str(plan.tree_info["country_tag"]),
                 language=plan.loc_language,
             )
-        writes = [(plan.focus_path, out_text, "utf-8")]
-        if _source_exports_the_same(plan, out_text, read_text, is_file):
-            writes.clear()
+        focus_text = _focus_file_text(plan, out_text, read_text, is_file)
+        writes = [] if focus_text is None else [(plan.focus_path, focus_text, "utf-8")]
         if new_loc_text is not None and plan.loc_path is not None:
             writes.append((plan.loc_path, new_loc_text, "utf-8-sig"))
     else:
@@ -210,9 +233,8 @@ def render_export_plan(
             focus_lookup=plan.focus_lookup,
             focus_name_lookup=plan.focus_name_lookup,
         )
-        writes = [(plan.focus_path, out_text, "utf-8")]
-        if _source_exports_the_same(plan, out_text, read_text, is_file):
-            writes.clear()
+        focus_text = _focus_file_text(plan, out_text, read_text, is_file)
+        writes = [] if focus_text is None else [(plan.focus_path, focus_text, "utf-8")]
         added_count = 0
 
     if plan.gfx_path is not None and plan.gfx_entries:

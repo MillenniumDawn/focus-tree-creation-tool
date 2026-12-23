@@ -29,6 +29,9 @@ the version by hand. See `AGENTS.md`.
   importing and exporting a tree, and show in the focus's Code tab. Issue #546.
 - Exporting an imported tree you haven't changed leaves its file exactly as it
   was, instead of rewriting it in the tool's layout. Issue #547.
+- Exporting an edited tree back to its file rewrites only the focuses that
+  changed and keeps the file's own layout everywhere else, so a one-focus edit
+  is a small diff instead of thousands of changed lines. Issue #587.
 - Localisation keys that start at the beginning of a line are now read. Trees
   whose file is written that way import with their names and descriptions, are
   not reported as missing localisation, and no longer get every key a second
