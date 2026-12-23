@@ -424,10 +424,10 @@ class GraphicsCatalog:
 
         if suffix_lower in _IMAGE_EXTENSIONS:
             new_path = reference not in self._images
-            self._update_directories(absolute_path)
             delta = self._apply_image_record(
                 reference, ImageRecord(reference, _stamp_from_stat(path_stat))
             )
+            self._update_directories(absolute_path)
             if new_path:
                 self._rebuild_image_query_index()
         elif self._is_interface_file(absolute_path):
@@ -449,8 +449,8 @@ class GraphicsCatalog:
                     )
                 ),
             )
-            self._update_directories(absolute_path)
             delta = self._apply_gfx_record(reference, record)
+            self._update_directories(absolute_path)
         else:
             return None
         self.generation += 1
@@ -930,10 +930,15 @@ class GraphicsCatalog:
 
     def _update_directories(self, changed_path: str) -> None:
         directory = os.path.dirname(changed_path)
+        reached_scan = False
         while True:
             reference = self._reference_for_path(directory)
             if reference is None:
                 break
+            known = self._directories.get(reference)
+            if known is None and reached_scan:
+                break  # Above the scanned roots, such as the mod folder itself.
+            reached_scan = reached_scan or known is not None
             try:
                 directory_stat = os.stat(directory)
             except OSError:
@@ -942,11 +947,50 @@ class GraphicsCatalog:
                 record = DirectoryRecord(
                     reference, True, _stamp_from_stat(directory_stat)
                 )
-            self._directories[reference] = record
+            # A new or changed directory may also hold entries added outside
+            # the app. Keep its old stamp, or a blank one, unless every entry
+            # is inventoried, so a warm load sees the mismatch and rescans
+            # instead of trusting the gap.
+            if (
+                known == record
+                or not record.exists
+                or self._listing_is_inventoried(directory)
+            ):
+                self._directories[reference] = record
+            elif known is None:
+                self._directories[reference] = DirectoryRecord(
+                    reference, True, FileStamp(0, 0, 0)
+                )
             parent = os.path.dirname(directory)
             if parent == directory:
                 break
             directory = parent
+
+    def _listing_is_inventoried(self, directory: str) -> bool:
+        """Whether every entry a scan would record in ``directory`` is known."""
+        parent = self._reference_for_path(directory)
+        if parent is None:
+            return False
+        read_gfx = self._is_interface_file(os.path.join(directory, "_"))
+        prefix = "" if parent.relative_path == "." else parent.relative_path + os.sep
+        try:
+            with os.scandir(directory) as entries:
+                for entry in entries:
+                    suffix = os.path.splitext(entry.name)[1].lower()
+                    reference = PathReference(parent.source_id, prefix + entry.name)
+                    if entry.is_dir(follow_symlinks=False):
+                        known = reference in self._directories
+                    elif suffix in _IMAGE_EXTENSIONS:
+                        known = reference in self._images
+                    elif read_gfx and suffix == ".gfx":
+                        known = reference in self._gfx_files
+                    else:
+                        continue
+                    if not known:
+                        return False
+        except OSError:
+            return False
+        return True
 
     def _reference_for_path(self, path: str) -> PathReference | None:
         candidates = sorted(

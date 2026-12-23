@@ -450,6 +450,16 @@ SQLite store runs at the next refresh or at shutdown (`flush_cache`), so a
 wizard save that writes an image plus a `.gfx` entry pays nothing per file and
 the decoded-image LRU is evicted per changed sprite name, not wholesale.
 
+A write that changes a directory's stamp lists that one directory before the
+patched snapshot adopts the new stamp (#453). If the listing holds an image,
+subdirectory or interface `.gfx` the snapshot does not know, the old stamp is
+kept, so the next warm load sees the mismatch and rescans instead of hiding a
+file added outside the app. A directory the scan never saw follows the same
+rule, with a blank stamp in place of the old one. An in-place overwrite leaves
+the stamp unchanged and lists nothing. Adding one image to a 10,000-file
+directory took about 20 ms before and 40 ms after (median of 30 writes, three
+interleaved runs).
+
 ### Sprite rewrite invalidation (#394)
 
 A visible full-detail card kept its old pixels after an in-app overwrite or
