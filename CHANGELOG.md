@@ -41,6 +41,9 @@ the version by hand. See `AGENTS.md`.
 - The missing-icon check says that base-game icons are not checked. Issue #541.
 - Refreshing a mod now picks up a newly created external goals directory.
   Issue #454.
+- Saving an image or `.gfx` file from the app no longer hides images added to
+  the same folder outside the app. The next load rescans the mod's graphics
+  instead of trusting a cached inventory that missed them. Issue #453.
 - The project explorer switches language with the rest of the window. Issue
   #542.
 - **Bulk Rename** refuses an empty, unchanged or colliding prefix and says why,

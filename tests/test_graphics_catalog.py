@@ -675,18 +675,92 @@ def test_note_written_adds_image_without_rescanning(graphics_tree, monkeypatch):
     catalog.refresh(str(graphics_tree), _config(), read_text=read_file)
     added = graphics_tree / "gfx" / "interface" / "ideas" / "new.dds"
     added.write_bytes(b"new")
-    monkeypatch.setattr(
-        "hoi4cm.mod.graphics_catalog.os.scandir",
-        lambda _path: pytest.fail("an app write must not rescan graphics roots"),
-    )
+    real_scandir = os.scandir
+    listed = []
+
+    def scandir(path):
+        # Only the changed directory is listed, to check it holds no
+        # unrecorded entries (issue #453); no graphics root is rewalked.
+        if os.path.normcase(str(path)) != os.path.normcase(str(added.parent)):
+            pytest.fail("an app write must not rescan graphics roots")
+        listed.append(path)
+        return real_scandir(path)
+
+    monkeypatch.setattr("hoi4cm.mod.graphics_catalog.os.scandir", scandir)
 
     maps = catalog.note_written(str(added), read_text=read_file)
+
+    assert len(listed) == 1
 
     assert maps is not None
     assert maps.idea_sprites["GFX_idea_new"] == str(added)
     assert [catalog.path_for(asset) for asset in catalog.query(search="new.dds")] == [
         str(added)
     ]
+
+
+def _queried_paths(catalog):
+    return sorted(catalog.path_for(asset) for asset in catalog.query())
+
+
+@pytest.mark.parametrize(
+    ("external", "app_file"),
+    [
+        ("external.dds", "written.dds"),
+        ("nested/external.dds", "written.dds"),
+        ("nested/external.dds", "nested/written.dds"),
+        ("nested/deeper/external.dds", "nested/written.dds"),
+    ],
+)
+def test_app_write_does_not_hide_an_external_addition(
+    graphics_tree, external, app_file
+):
+    """Issue #453: an app write next to an outside addition keeps the gap visible."""
+    config = _config()
+    catalog = GraphicsCatalog()
+    catalog.refresh(str(graphics_tree), config, read_text=read_file)
+    goals = graphics_tree / "gfx" / "interface" / "goals"
+    outside = goals / external
+    outside.parent.mkdir(parents=True, exist_ok=True)
+    outside.write_bytes(b"outside")
+    written = goals / app_file
+    written.write_bytes(b"written")
+    assert catalog.note_written(str(written), read_text=read_file) is not None
+    assert str(written.parent) in catalog.directory_paths()
+    catalog.flush_cache()
+
+    reopened = GraphicsCatalog()
+    maps = reopened.refresh(str(graphics_tree), config, read_text=read_file)
+    cold = GraphicsCatalog()
+    cold_maps = cold.refresh(
+        str(graphics_tree), config, read_text=read_file, use_cache=False
+    )
+
+    assert reopened.last_metrics.cache_status == "miss"
+    assert maps == cold_maps
+    assert _queried_paths(reopened) == _queried_paths(cold)
+    assert {str(outside), str(written)} <= set(_queried_paths(reopened))
+
+
+def test_app_writes_alone_still_warm_load(graphics_tree):
+    config = _config()
+    catalog = GraphicsCatalog()
+    catalog.refresh(str(graphics_tree), config, read_text=read_file)
+    goals = graphics_tree / "gfx" / "interface" / "goals"
+    (goals / "new" / "folder").mkdir(parents=True)
+    for name in ("first.dds", "second.dds", "new/folder/third.dds"):
+        (goals / name).write_bytes(name.encode())
+        assert catalog.note_written(str(goals / name), read_text=read_file)
+    catalog.flush_cache()
+
+    reopened = GraphicsCatalog()
+    maps = reopened.refresh(str(graphics_tree), config, read_text=read_file)
+    cold_maps = GraphicsCatalog().refresh(
+        str(graphics_tree), config, read_text=read_file, use_cache=False
+    )
+
+    assert reopened.last_metrics.cache_status == "hit"
+    assert maps == cold_maps
 
 
 @pytest.mark.parametrize("external", [False, True])
