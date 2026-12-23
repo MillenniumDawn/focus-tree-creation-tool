@@ -324,8 +324,6 @@ def test_snapshot_validation_stops_at_first_stale_stamp(
         directories=directory_records,
         images=image_records,
         gfx_files=gfx_records,
-        goal_images=(),
-        idea_images=(),
     )
 
     calls = []
@@ -343,6 +341,47 @@ def test_snapshot_validation_stops_at_first_stale_stamp(
     assert catalog.last_metrics.gfx_file_stats == expected_metrics[1]
     assert catalog.last_metrics.image_stats == expected_metrics[2]
     assert calls == [str(tmp_path / path) for path in expected_calls]
+
+
+def _stored_graphics_rows(root):
+    connection = sqlite3.connect(scan_cache.database_path(str(root)))
+    with connection:
+        rows = connection.execute(
+            "SELECT schema_version, data FROM graphics_snapshot"
+        ).fetchall()
+    connection.close()
+    return rows
+
+
+def test_cached_snapshot_stores_only_the_inventory(graphics_tree):
+    GraphicsCatalog().refresh(str(graphics_tree), _config(), read_text=read_file)
+
+    [(_version, encoded)] = _stored_graphics_rows(graphics_tree)
+    assert set(json.loads(encoded)) == {
+        "directories",
+        "images",
+        "gfx_files",
+        "unreadable_gfx",
+    }
+
+
+def test_snapshot_from_an_older_cache_version_is_rescanned(graphics_tree):
+    GraphicsCatalog().refresh(str(graphics_tree), _config(), read_text=read_file)
+    connection = sqlite3.connect(scan_cache.database_path(str(graphics_tree)))
+    with connection:
+        connection.execute(
+            "UPDATE graphics_snapshot SET schema_version = ?",
+            (graphics_catalog_module._CACHE_VERSION - 1,),
+        )
+    connection.close()
+
+    catalog = GraphicsCatalog()
+    maps = catalog.refresh(str(graphics_tree), _config(), read_text=read_file)
+
+    assert catalog.last_metrics.cache_status == "miss"
+    assert "GFX_focus_disk_focus" in maps.sprites
+    [(version, _encoded)] = _stored_graphics_rows(graphics_tree)
+    assert version == graphics_catalog_module._CACHE_VERSION
 
 
 def test_event_pictures_dir_outside_gfx_is_catalogued(graphics_tree):

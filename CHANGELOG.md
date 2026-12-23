@@ -48,6 +48,9 @@ the version by hand. See `AGENTS.md`.
   panning or zooming a tree with every focus drawn no longer stutters. Picking
   decision icons and refreshing the graphics catalog are faster too. Issues
   #528, #529, #530 and #531.
+- The graphics cache no longer stores two extra image lists that nothing read,
+  so it is about 5% smaller. The first mod load after updating rescans graphics
+  once. Issue #460.
 - **Fit** and the zoom buttons zoom out as far as the mouse wheel, so a large
   tree fits on screen. Issue #532.
 - `Esc` now clears a **Select All** or Multi-Select selection, cancels Mutex
