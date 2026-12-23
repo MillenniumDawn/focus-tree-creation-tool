@@ -37,3 +37,5 @@ repos:
     rev: 70b41b7a88ca64fd6d82b2617f469e19865c8fab # v4.2.0
     hooks:
       - id: pylint
+        # What CI lints. The monolith and build scripts are not held to pylint.
+        files: ^(src/hoi4cm|tests|scripts)/

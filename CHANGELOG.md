@@ -72,6 +72,11 @@ the version by hand. See `AGENTS.md`.
   Issue #568.
 - **Bulk Rename** refuses an empty, unchanged or colliding prefix and says why,
   and its button shows how many IDs it will rename. Issue #543.
+- New **Edit > Rename Focus Everywhere** renames a focus in the loaded trees and
+  in every script and localisation file of the mod that names it, after listing
+  each line it will change. Ideas, flags and events that share the ID keep
+  theirs. The German, Spanish, French and Chinese text is machine translated.
+  Issue #590.
 - Importing a decisions file no longer gives each category the icon, priority,
   `visible` or `allowed` of its first decision. Issue #581.
 - Opening or recovering a project preserves its saved focus ID prefix,
