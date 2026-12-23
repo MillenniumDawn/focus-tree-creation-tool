@@ -30,6 +30,10 @@ the version by hand. See `AGENTS.md`.
 - The Edit Focus header keeps **Apply & Close** whole, and the Dynamic
   Modifier and Additional Income wizards open wide enough to read. Additional
   Income scrolls when the screen is short. Issues #537 and #538.
+- Importing a very large decisions file, or several event files in a row, no
+  longer crashes the app on Linux. The Decision Maker and Event Maker now build
+  only the rows on screen, so searching, showing, hiding and closing are quick
+  too. Issues #570 and #566.
 - The missing-icon check says that base-game icons are not checked. Issue #541.
 - Refreshing a mod now picks up a newly created external goals directory.
   Issue #454.

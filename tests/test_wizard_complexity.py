@@ -37,7 +37,6 @@ WIZARD_COMPLEXITY_BUDGETS = {
     "src/hoi4cm/wizards/decision.py:_decode_dec_icon": 14,
     "src/hoi4cm/wizards/decision.py:_decode_cat_picture": 14,
     "src/hoi4cm/wizards/decision.py:_hoi4_loc_widget": 14,
-    "src/hoi4cm/wizards/decision.py:_build_preview": 34,
     "src/hoi4cm/wizards/decision.py:_build_code": 52,
     "src/hoi4cm/wizards/decision.py:_browse_mod_decisions": 14,
     "src/hoi4cm/wizards/decision.py:_import_txt": 41,
@@ -107,4 +106,4 @@ def test_wizard_c901_has_fixed_function_budgets():
 
 
 def test_complexity_budget_covers_the_existing_wizard_baseline():
-    assert len(WIZARD_COMPLEXITY_BUDGETS) == 42
+    assert len(WIZARD_COMPLEXITY_BUDGETS) == 41

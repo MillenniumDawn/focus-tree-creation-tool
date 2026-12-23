@@ -34,6 +34,7 @@ from hoi4cm.ui import (
     report_error,
     theme,
 )
+from hoi4cm.ui.block_list import Block, VirtualBlockList
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards import _generators
 from hoi4cm.wizards._graphics import (
@@ -42,7 +43,7 @@ from hoi4cm.wizards._graphics import (
     find_catalog_image,
 )
 from hoi4cm.wizards._image_loader import TkImageLoader
-from hoi4cm.wizards._layout import WizardLayout, button, on_text_change, scrolling_form
+from hoi4cm.wizards._layout import WizardLayout, button, on_text_change
 from hoi4cm.wizards._saves import save_events
 from hoi4cm.wizards._shared import (
     format_save_summary,
@@ -822,8 +823,6 @@ def open_event_wizard(app):
             )
 
     def _refresh_list():
-        for w in list_inner.winfo_children():
-            w.destroy()
         filt = _ev_filter.get().strip().lower()
         visible_events = (
             [
@@ -836,37 +835,49 @@ def open_event_wizard(app):
             if filt
             else events
         )
-        for ev in visible_events:
-            is_sel = sel[0] and sel[0].uid == ev.uid
-            bg = theme.BG_CARD if is_sel else theme.BG_PANEL
-            fr = tk.Frame(
-                list_inner,
-                bg=bg,
-                highlightthickness=1,
-                highlightbackground=theme.BORDER_G if is_sel else theme.BORDER,
-            )
-            fr.pack(fill="x", padx=4, pady=2)
-            badge_col = theme.BLUE if ev.etype == "news_event" else theme.GREEN
-            tk.Label(
-                fr,
-                text="N" if ev.etype == "news_event" else "C",
-                bg=badge_col,
-                fg=theme.BG_DARK,
-                font=(theme.UI_FONT, 8, "bold"),
-                width=2,
-            ).pack(side="left")
-            tk.Label(
-                fr,
-                text=ev.eid,
-                bg=bg,
-                fg=theme.TEXT if is_sel else theme.TEXT_DIM,
-                font=(theme.UI_FONT, 9),
-                anchor="w",
-                cursor="hand2",
-            ).pack(side="left", fill="x", expand=True, padx=4)
-            for w in fr.winfo_children():
-                w.bind("<Button-1>", lambda e, ev=ev: _select(ev))
-            fr.bind("<Button-1>", lambda e, ev=ev: _select(ev))
+        event_list.set_blocks(
+            [
+                Block(
+                    lambda parent, ev=ev: _event_row(parent, ev),
+                    "event",
+                    gap_before=4 if i else 2,
+                )
+                for i, ev in enumerate(visible_events)
+            ],
+            bottom_padding=2,
+        )
+
+    def _event_row(parent, ev):
+        is_sel = sel[0] and sel[0].uid == ev.uid
+        bg = theme.BG_CARD if is_sel else theme.BG_PANEL
+        fr = tk.Frame(
+            parent,
+            bg=bg,
+            highlightthickness=1,
+            highlightbackground=theme.BORDER_G if is_sel else theme.BORDER,
+        )
+        badge_col = theme.BLUE if ev.etype == "news_event" else theme.GREEN
+        tk.Label(
+            fr,
+            text="N" if ev.etype == "news_event" else "C",
+            bg=badge_col,
+            fg=theme.BG_DARK,
+            font=(theme.UI_FONT, 8, "bold"),
+            width=2,
+        ).pack(side="left")
+        tk.Label(
+            fr,
+            text=ev.eid,
+            bg=bg,
+            fg=theme.TEXT if is_sel else theme.TEXT_DIM,
+            font=(theme.UI_FONT, 9),
+            anchor="w",
+            cursor="hand2",
+        ).pack(side="left", fill="x", expand=True, padx=4)
+        for w in fr.winfo_children():
+            w.bind("<Button-1>", lambda e, ev=ev: _select(ev))
+        fr.bind("<Button-1>", lambda e, ev=ev: _select(ev))
+        return fr
 
     def _select(ev):
         _apply_event()
@@ -1550,7 +1561,8 @@ def open_event_wizard(app):
     ).pack(side="left")
     tk.Frame(left_frm, bg=theme.BORDER_G, height=1).pack(fill="x")
 
-    _, list_inner = scrolling_form(left_frm)
+    event_list = VirtualBlockList(left_frm, padx=4, background=theme.BG_PANEL)
+    event_list.pack(fill="both", expand=True)
     _ev_filter.trace_add("write", lambda *_: _refresh_list())
     F = layout.form
     right_frm = layout.preview

@@ -11,6 +11,7 @@ so Tk objects never share an interpreter with the headless suite:
 from __future__ import annotations
 
 import gc
+import json
 import os
 import subprocess
 import sys
@@ -30,6 +31,7 @@ from hoi4cm.editor.workspace_autosave import sibling_autosave_path
 from hoi4cm.mod.index import ModIndex, ScanSettings
 from hoi4cm.models import Focus
 from hoi4cm.ui import settings_dialog, theme, theming
+from hoi4cm.ui.block_list import Block, VirtualBlockList
 from hoi4cm.ui.canvas import CanvasMixin
 from hoi4cm.ui.canvas_scheduler import RedrawChannel
 from hoi4cm.ui.gfx_browser import (
@@ -43,6 +45,7 @@ from hoi4cm.ui.theme import XGRID, YGRID
 from hoi4cm.ui.thumbnail_grid import ThumbnailItem, VirtualThumbnailGrid
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards import decision as decision_wizard
+from hoi4cm.wizards import event as event_wizard
 from hoi4cm.wizards._shared import open_effect_picker, open_trigger_picker
 
 pytestmark = pytest.mark.tk
@@ -1312,6 +1315,160 @@ def test_destroyed_decision_wizard_releases_its_preview_cache(app, opened):
     windows[0].destroy()
     app.update()
     assert len(app.wiz_img_caches.window_caches) == baseline
+
+
+def _saved_decisions(count: int) -> dict[str, list[dict[str, object]]]:
+    cat = decision_wizard.new_category_record()
+    decs = [decision_wizard.new_decision_record(cat["uid"]) for _ in range(count)]
+    return {"cats": [cat], "decs": decs}
+
+
+def _saved_events(count: int) -> list[dict[str, object]]:
+    return [{"eid": f"big.{index}", "title_text": "Event"} for index in range(count)]
+
+
+@pytest.mark.parametrize(
+    ("module", "command", "sidecar", "saved"),
+    [
+        (decision_wizard, "_decision_wizard", "decision.json", _saved_decisions(2000)),
+        (event_wizard, "_event_wizard", "event.json", _saved_events(2000)),
+    ],
+    ids=["decisions", "events"],
+)
+def test_a_large_import_builds_only_the_rows_on_screen(
+    app, opened, monkeypatch, tmp_path, module, command, sidecar, saved
+):
+    """#570: X11 kills the app when it draws a widget taller than 32,767 px, so
+    no widget may grow with the number of records."""
+    (tmp_path / sidecar).write_text(json.dumps(saved), encoding="utf-8")
+    monkeypatch.setattr(module, "autosave_path", lambda name: str(tmp_path / name))
+    monkeypatch.setattr("tkinter.messagebox.askyesno", lambda *a, **kw: True)
+    getattr(app, command)()
+    (win,) = opened()
+
+    def lists() -> list[VirtualBlockList]:
+        return [w for w in _descendants(win) if isinstance(w, VirtualBlockList)]
+
+    def settle(ready) -> None:
+        deadline = time.monotonic() + 10
+        while not ready():
+            assert time.monotonic() < deadline, "the wizard never showed the records"
+            app.update()
+
+    def check(rows: VirtualBlockList) -> None:
+        for position in (0.0, 0.5, 1.0):
+            rows.canvas.yview_moveto(position)
+            rows.refresh()
+            app.update()
+            assert 0 < rows.live_count < 80
+            assert all(w.winfo_reqheight() < 5000 for w in _descendants(win))
+
+    settle(lambda: lists()[0].block_count >= 2000)
+    check(lists()[0])
+    if module is decision_wizard:
+        settle(lambda: len(lists()) == 2 and lists()[1].block_count >= 2000)
+        check(lists()[1])
+        _wizard_button(win, tr("decision.tab.chain_view", "Chain View")).invoke()
+        settle(lambda: len(lists()) == 2 and lists()[1].block_count > 2001)
+        check(lists()[1])
+
+
+def test_decision_list_forgets_rows_that_scroll_out(app, opened, monkeypatch, tmp_path):
+    """Selecting recolors every registered row, so scrolling must not pile up rows
+    that no longer exist."""
+    registries: list[decision_wizard.RecordRows] = []
+
+    class Recorded(decision_wizard.RecordRows):
+        def __init__(self) -> None:
+            super().__init__()
+            registries.append(self)
+
+    errors: list[object] = []
+    monkeypatch.setattr(
+        app, "report_callback_exception", lambda *exc: errors.append(exc)
+    )
+    monkeypatch.setattr(decision_wizard, "RecordRows", Recorded)
+    monkeypatch.setattr(
+        decision_wizard, "autosave_path", lambda name: str(tmp_path / name)
+    )
+    monkeypatch.setattr("tkinter.messagebox.askyesno", lambda *a, **kw: True)
+    saved = _saved_decisions(300)
+    (tmp_path / "decision.json").write_text(json.dumps(saved), encoding="utf-8")
+    app._decision_wizard()
+    (win,) = opened()
+    (registry,) = registries
+    rows = next(w for w in _descendants(win) if isinstance(w, VirtualBlockList))
+    deadline = time.monotonic() + 10
+    while rows.block_count < 301:
+        assert time.monotonic() < deadline, "the wizard never showed the records"
+        app.update()
+
+    def scroll(direction: int) -> set[str]:
+        seen = set()
+        while True:
+            app.update()
+            assert len(registry.live) == rows.live_count
+            assert all(w.winfo_exists() for row in registry.live.values() for w in row)
+            seen |= registry.live.keys()
+            before = rows.canvas.yview()
+            rows._scroll("scroll", str(direction), "pages")
+            if rows.canvas.yview() == before:
+                return seen
+
+    top = set(registry.live)
+    assert len(scroll(1)) == 301
+    assert not top & registry.live.keys()
+    assert len(scroll(-1)) == 301
+    assert registry.live.keys() == top
+
+    first, second = (str(dec["uid"]) for dec in saved["decs"][:2])
+    for picked, other in ((first, second), (second, first)):
+        registry.live[picked][0].event_generate("<Button-1>")
+        app.update()
+        assert registry.live[picked][0].cget("bg") == theme.FC_SEL
+        assert registry.live[other][0].cget("bg") == theme.BG_PANEL
+    assert errors == []
+
+
+def test_block_list_rows_keep_their_height_and_scroll_with_the_wheel(app, opened):
+    win = tk.Toplevel(app)
+    win.geometry("300x200")
+    rows = VirtualBlockList(win)
+    rows.pack(fill="both", expand=True)
+    sizes = [20, 70, 35]
+
+    def build(height):
+        def make(parent):
+            frame = tk.Frame(parent, height=height)
+            tk.Label(frame, text="row").place(x=0, y=0)
+            return frame
+
+        return make
+
+    rows.set_blocks(
+        [Block(build(sizes[i % 3]), sizes[i % 3], gap_before=5) for i in range(300)]
+    )
+    opened()
+    rows.refresh()
+    app.update()
+    shown = rows.canvas.winfo_children()
+    assert [w.winfo_height() for w in shown[:3]] == sizes
+    assert [w.winfo_y() for w in shown[:3]] == [5, 30, 105]
+
+    label = shown[0].winfo_children()[0]
+    label.event_generate("<MouseWheel>", delta=-120)
+    app.update()
+    assert rows.canvas.canvasy(0) > 0
+
+    # A refresh still queued for the long list must not run on the short one.
+    rows._schedule_refresh()
+    rows.set_blocks([Block(build(20), 20)])
+    app.update()
+    assert rows.live_count == 1
+    rows.set_blocks([])
+    app.update()
+    assert rows.live_count == 0
+    assert rows.canvas.winfo_children() == []
 
 
 def _press(app: tk.Tk, widget: tk.Misc, sequence: str) -> None:
