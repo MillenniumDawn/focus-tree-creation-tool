@@ -757,6 +757,7 @@
   "common.status.yml_copied": "  ok  YML 已复制到剪贴板",
   "common.status.saved_to_mod": "  ok  已保存到 mod",
   "common.status.loc_yml_copied": "  ok  本地化 YML 已复制！",
+  "common.status.reading_localisation": "  正在读取本地化文本…",
   "error_log.badge_errors": "! 错误 ({count})",
   "error_log.badge_log_count": "! 日志 ({count})",
   "error_log.badge_log": "! 日志",

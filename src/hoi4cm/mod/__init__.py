@@ -26,7 +26,11 @@ from hoi4cm.mod.graphics_catalog import (
     GraphicsScanConfig,
 )
 from hoi4cm.mod.index import ModIndex, ScanSettings
-from hoi4cm.mod.localisation import lookup_localisation, read_localisation
+from hoi4cm.mod.localisation import (
+    lookup_localisation,
+    read_import_localisation,
+    read_localisation,
+)
 from hoi4cm.mod.workspace_files import (
     WorkspaceFiles,
     WriteEntry,
@@ -52,6 +56,7 @@ __all__ = [
     "glob_script_paths",
     "lookup_localisation",
     "notifying_workspace_files",
+    "read_import_localisation",
     "read_localisation",
     "resolve_focus_image_paths",
     "resolve_mod_texture_path",

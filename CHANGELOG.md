@@ -27,6 +27,10 @@ the version by hand. See `AGENTS.md`.
   #540.
 - Event suggestions include IDs with dotted namespaces and skip references
   and comments. Issue #448.
+- Importing events or decisions no longer freezes the window while localisation
+  loads; it is read in the background. Decision import now decodes escaped quotes
+  and newlines in imported names, and both importers read localisation from the
+  imported file's own mod first. Issue #512.
 - The Edit Focus header keeps **Apply & Close** whole, and the Dynamic
   Modifier and Additional Income wizards open wide enough to read. Additional
   Income scrolls when the screen is short. Issues #537 and #538.

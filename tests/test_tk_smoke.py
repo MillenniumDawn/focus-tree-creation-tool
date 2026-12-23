@@ -1580,6 +1580,46 @@ def test_decision_commands_fit_with_long_translations(app, opened, monkeypatch):
                 assert command.winfo_x() + command.winfo_width() <= frame.winfo_width()
 
 
+def test_decision_import_switches_the_save_target_with_the_records(
+    app, opened, monkeypatch, tmp_path
+):
+    """#512: Save works while an import loads, so until a file's records are in,
+    the target must stay the file the wizard's records belong to."""
+    source = tmp_path / "TAG.txt"
+    source.write_text("TAG_cat = {\n\tTAG_first = { }\n}\n", encoding="utf-8")
+    picked, pending, reported = [], [], []
+    monkeypatch.setattr(
+        decision_wizard,
+        "run_bg",
+        lambda _widget, work, on_done, _on_error: pending.append((work, on_done)),
+    )
+    monkeypatch.setattr(
+        decision_wizard, "autosave_path", lambda name: str(tmp_path / name)
+    )
+    monkeypatch.setattr("tkinter.filedialog.askopenfilenames", lambda **_kw: picked)
+    monkeypatch.setattr(
+        decision_wizard, "report_error", lambda msg, *_a, **_kw: reported.append(msg)
+    )
+    monkeypatch.setattr(app, "edit_decisions_file", "previous.txt")
+    app._decision_wizard()
+    (win,) = opened()
+
+    def import_file(path):
+        picked[:] = [str(path)]
+        _wizard_button(win, tr("common.import_txt", "Import .txt")).invoke()
+        assert app.edit_decisions_file == "previous.txt"
+        work, on_done = pending.pop()
+        on_done(work())
+
+    import_file(tmp_path / "missing.txt")
+    assert app.edit_decisions_file == "previous.txt"
+    assert len(reported) == 1
+
+    import_file(source)
+    assert app.edit_decisions_file == str(source)
+    assert len(reported) == 1
+
+
 def test_edit_targets_prompt_opens_with_a_loaded_mod(
     app, opened, tmp_path, monkeypatch
 ):

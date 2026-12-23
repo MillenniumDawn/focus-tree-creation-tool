@@ -757,6 +757,7 @@
   "common.status.yml_copied": "  ok  YML in die Zwischenablage kopiert",
   "common.status.saved_to_mod": "  ok  Im Mod gespeichert",
   "common.status.loc_yml_copied": "  ok  Lokalisierungs-YML kopiert!",
+  "common.status.reading_localisation": "  Lokalisierung wird gelesen…",
   "error_log.badge_errors": "! Fehler ({count})",
   "error_log.badge_log_count": "! Protokoll ({count})",
   "error_log.badge_log": "! Protokoll",

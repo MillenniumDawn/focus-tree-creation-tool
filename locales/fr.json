@@ -741,6 +741,7 @@
   "common.status.yml_copied": "  ok  YML copié dans le presse-papiers",
   "common.status.saved_to_mod": "  ok  Enregistré dans le mod",
   "common.status.loc_yml_copied": "  ok  Localisation YML copiée !",
+  "common.status.reading_localisation": "  Lecture de la localisation…",
   "error_log.badge_errors": "! Erreurs ({count})",
   "error_log.badge_log_count": "! Journal ({count})",
   "error_log.badge_log": "! Journal",
