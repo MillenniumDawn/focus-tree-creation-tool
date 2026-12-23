@@ -39,6 +39,10 @@ the version by hand. See `AGENTS.md`.
   only the rows on screen, so searching, showing, hiding and closing are quick
   too. Issues #570 and #566.
 - The missing-icon check says that base-game icons are not checked. Issue #541.
+- A sprite declared with its own name over a missing `.dds` now refreshes
+  when its `.png` or `.tga` stand-in is saved, replaced or deleted, without
+  reloading the mod. A stand-in hidden behind another one no longer triggers a
+  refresh. Issue #455.
 - Refreshing a mod now picks up a newly created external goals directory.
   Issue #454.
 - Saving an image or `.gfx` file from the app no longer hides images added to

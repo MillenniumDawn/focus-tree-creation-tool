@@ -1336,3 +1336,66 @@ def test_is_under_matches_on_separator_boundaries(tmp_path):
     assert _is_under(str(root / ".." / "goals" / "a.dds"), str(root))
     assert not _is_under(str(tmp_path / "gfx" / "goals2" / "a.dds"), str(root))
     assert not _is_under(str(tmp_path / "gfx" / "a.dds"), str(root))
+
+
+def _solid_png(path, colour):
+    image_module = pytest.importorskip("PIL.Image")
+    image_module.new("RGBA", (2, 2), colour).save(path)
+
+
+def test_declared_alias_follows_its_active_dds_fallback(graphics_tree):
+    """Issue #455: an alias over a missing DDS refreshes when its fallback does."""
+    decode_image = pytest.importorskip("hoi4cm.ui.image_broker").decode_image
+    transform = pytest.importorskip("hoi4cm.ui.image_broker").ImageTransform(
+        size=(2, 2)
+    )
+    goals = graphics_tree / "gfx" / "interface" / "goals"
+    (graphics_tree / "interface" / "alias.gfx").write_text(
+        'spriteType = { name = "GFX_custom_alias" '
+        'texturefile = "gfx/interface/goals/aliased.dds" }\n'
+    )
+    png = goals / "aliased.png"
+    tga = goals / "aliased.tga"
+    _solid_png(png, (255, 0, 0, 255))
+    catalog = GraphicsCatalog()
+    catalog.refresh(str(graphics_tree), _config(), read_text=read_file)
+
+    def shown():
+        asset = catalog.resolve("GFX_custom_alias")
+        assert asset is not None
+        path = catalog.path_for(asset)
+        return asset.stamp, decode_image(path, transform).getpixel((0, 0))
+
+    before_stamp, before_pixel = shown()
+    assert before_pixel == (255, 0, 0, 255)
+
+    _solid_png(png, (0, 0, 255, 255))
+    maps = catalog.note_written(str(png), read_text=read_file)
+    assert maps is not None
+    assert "GFX_custom_alias" in maps.sprites
+    assert "GFX_focus_declared" not in maps.sprites
+    after_stamp, after_pixel = shown()
+    assert after_stamp != before_stamp
+    assert after_pixel == (0, 0, 255, 255)
+
+    # A TGA behind the active PNG changes nothing that is shown.
+    tga.write_bytes(b"inactive")
+    maps = catalog.note_written(str(tga), read_text=read_file)
+    assert maps is not None
+    assert "GFX_custom_alias" not in maps.sprites
+
+    png.unlink()
+    maps = catalog.note_deleted(str(png))
+    assert maps is not None
+    assert "GFX_custom_alias" in maps.sprites
+    stamp = catalog.resolve("GFX_custom_alias").stamp
+    tga_stat = tga.stat()
+    assert stamp == FileStamp(
+        tga_stat.st_mtime_ns, tga_stat.st_ctime_ns, tga_stat.st_size
+    )
+
+    tga.unlink()
+    maps = catalog.note_deleted(str(tga))
+    assert maps is not None
+    assert "GFX_custom_alias" in maps.sprites
+    assert catalog.resolve("GFX_custom_alias").stamp == FileStamp(0, 0, 0)
