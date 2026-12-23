@@ -35,6 +35,9 @@ the version by hand. See `AGENTS.md`.
   Issue #454.
 - The project explorer switches language with the rest of the window. Issue
   #542.
+- Switching the interface language no longer mixes two languages in a
+  label, such as "Nouvel arbre de Fokusse" after French then German.
+  Issue #568.
 - **Bulk Rename** refuses an empty, unchanged or colliding prefix and says why,
   and its button shows how many IDs it will rename. Issue #543.
 - Opening or recovering a project preserves its saved focus ID prefix,

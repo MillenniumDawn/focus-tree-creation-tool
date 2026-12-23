@@ -60,34 +60,41 @@ class Translation:
         """
         if memory is None:
             memory = _WIDGET_KEYS
-        new = self._core(text, slot, memory)
-        if new is not None:
-            return new
         core = text.strip()
+        # Exact text first, padded or not, then patterns: a pattern tried on
+        # padded text takes the padding and nearby words into a field, which
+        # turned "  Nouvel arbre de focus" into "  Nouvel arbre de Fokusse".
+        for patterns in (False, True):
+            new = self._core(text, slot, memory, patterns)
+            if new is not None:
+                return new
+            if core and core != text:
+                new = self._core(core, slot, memory, patterns)
+                if new is not None:
+                    return _keep_padding(text, core, new)
         if not core:
             return None
-        new = self._core(core, slot, memory) if core != text else None
-        if new is None:
-            # A trailing marker, as in "Advanced settings ▸", is not translated.
-            head, _, tail = core.rpartition(" ")
-            if not head or any(char.isalnum() for char in tail):
-                return None
-            new = self._core(head.rstrip(), slot, memory)
-            if new is None:
-                return None
-            core = head.rstrip()
-        start = text.index(core)
-        return text[:start] + new + text[start + len(core) :]
+        # A trailing marker, as in "Advanced settings ▸", is not translated.
+        head, _, tail = core.rpartition(" ")
+        if not head or any(char.isalnum() for char in tail):
+            return None
+        head = head.rstrip()
+        for patterns in (False, True):
+            new = self._core(head, slot, memory, patterns)
+            if new is not None:
+                return _keep_padding(text, head, new)
+        return None
 
     def _core(
         self,
         text: str,
         slot: Hashable | None,
         memory: MutableMapping[Any, str],
+        patterns: bool,
     ) -> str | None:
-        keys = self.exact.get(text)
-        if keys is not None:
-            return self.new[_pick(keys, slot, memory)]
+        if not patterns:
+            keys = self.exact.get(text)
+            return None if keys is None else self.new[_pick(keys, slot, memory)]
         for pattern, keys in self.patterns:
             match = pattern.fullmatch(text)
             if match:
@@ -97,6 +104,12 @@ class Translation:
                 except KeyError, IndexError, ValueError:
                     return None
         return None
+
+
+def _keep_padding(text: str, core: str, new: str) -> str:
+    """*text* with *core* swapped for *new*, keeping what surrounds it."""
+    start = text.index(core)
+    return text[:start] + new + text[start + len(core) :]
 
 
 def remember(widget: tk.Misc, key: str) -> None:
