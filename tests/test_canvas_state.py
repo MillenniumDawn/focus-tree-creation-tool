@@ -25,6 +25,7 @@ def _contract_defaults() -> dict[str, object]:
         "mutex_mode": False,
         "_lines": [],
         "_lines_used": 0,
+        "_lines_excess_frames": 0,
         "_lines_key": None,
         "_temp_line": None,
         "_pan_start": None,

@@ -69,6 +69,9 @@ the version by hand. See `AGENTS.md`.
   #528, #529, #530 and #531.
 - **Fit** and the zoom buttons zoom out as far as the mouse wheel, so a large
   tree fits on screen. Issue #532.
+- After zooming far out on a large tree and back in, the canvas now frees the
+  link lines it no longer needs once the smaller view has lasted a moment,
+  instead of keeping them until the tree is reloaded. Issue #462.
 - `Esc` now clears a **Select All** or Multi-Select selection, cancels Mutex
   picking and closes an open menu. The status bar shows how many focuses are
   selected. Issue #533.
