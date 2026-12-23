@@ -9,6 +9,9 @@ the version by hand. See `AGENTS.md`.
 ## Unreleased
 
 - Keep symbolic focus costs and file-level script constants when editing and exporting a tree.
+- Exporting an imported tree that has no continuous focus position no longer
+  adds one, so the continuous focus panel stays where the game puts it.
+  Issue #569.
 - All six wizards now have a scrolling form on the left, a live preview on
   the right and one bottom bar. **Save** writes files, **Generate** copies the
   script and **Close** exits the wizard. Events no longer need an Apply step.

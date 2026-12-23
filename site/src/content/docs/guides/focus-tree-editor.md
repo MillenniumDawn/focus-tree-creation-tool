@@ -120,7 +120,9 @@ click a sprite to use it. It reads `.png`, `.tga` and `.dds` files.
 ## More than one tree
 
 **Tree Settings** in the toolbar shows the tree ID, the continuous focus
-position, and the loaded trees:
+position, and the loaded trees. An imported tree whose file has no continuous
+focus position exports without one until you set it here. A new tree gets one
+below its lowest focus.
 
 - **+ Shared** loads a `shared_focus` tree. Its focuses show an amber `[S]` badge.
 - **+ Joint** loads a `joint_focus` tree. Its focuses show a purple `[J]` badge.

@@ -635,5 +635,6 @@ def test_imported_tree_comments_survive_project_save_load(tmp_path):
     write_project(tmp_path / "project.json", workspace)
     restored = read_project(tmp_path / "project.json")
     assert restored.main_tree.extras["tree_extras"] == {
-        "#comments": {"head": ["# Header"], "focus:TST_a": ["# Before a"]}
+        "#comments": {"head": ["# Header"], "focus:TST_a": ["# Before a"]},
+        "#no_continuous_focus_position": True,
     }
