@@ -9,6 +9,10 @@ from typing import cast
 from unittest.mock import Mock
 
 import pytest
+from test_document_interaction_reset import (
+    arm_interaction_state,
+    assert_interaction_cleared,
+)
 from test_document_reset_undo import _DocumentApp, _seed_history, _workspace
 from test_project_load_progress import ControlledExecutor
 
@@ -359,3 +363,19 @@ def test_manual_recovery_load_requires_an_ordinary_save(project_case, monkeypatc
     assert app_module.App._save(cast(app_module.App, app))
     assert read_project(manual).focuses[focus_id].id == focus_id
     assert RECOVERY_KEY not in encode_project(app.workspace)
+
+
+def test_project_load_clears_selection_and_pending_mutex(project_case):
+    app, executor, _path, new_id, *_rest = project_case
+    old = next(iter(app.focuses.values()))
+    arm_interaction_state(app, old)
+    app._multi_sel.add(new_id)
+
+    app_module.App._load(cast(app_module.App, app))
+    executor.start()
+    executor.shutdown()
+    assert app._multi_sel == {old.id, new_id}
+    app.drain()
+
+    assert new_id in app.focuses
+    assert_interaction_cleared(app)

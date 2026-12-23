@@ -35,6 +35,7 @@ def _app(focuses=()):
         _redraw=Mock(),
         _invalidate_focus_list_structure=Mock(),
         _hide_form=Mock(),
+        _clear_interaction_state=Mock(),
         _hint=Mock(),
         _fit_all=Mock(),
         _begin_document_generation=Mock(),

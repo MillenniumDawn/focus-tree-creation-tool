@@ -33,6 +33,7 @@ def _shell():
         _invalidate_tree_badges=Mock(),
         _refresh_loaded_trees_panel=Mock(),
         _hide_form=Mock(),
+        _clear_interaction_state=Mock(),
         _update_title=Mock(),
         _detect_and_apply_tag=Mock(),
         _refresh_tree_meta_panel=Mock(),

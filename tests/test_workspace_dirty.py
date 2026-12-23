@@ -975,6 +975,7 @@ def test_maybe_offer_restore_yes_restores(monkeypatch, tmp_path):
     app._refresh_tree_meta_panel = lambda: None
     app._refresh_loaded_trees_panel = lambda: None
     app._hide_form = lambda: None
+    app._clear_interaction_state = lambda: None
     app._redraw = lambda: None
     app._invalidate_focus_list_structure = lambda: None
 
