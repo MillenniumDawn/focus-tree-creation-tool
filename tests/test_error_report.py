@@ -92,11 +92,11 @@ def test_parent_is_omitted_rather_than_passed_as_none(shown):
 
 
 def test_parent_window_is_forwarded_when_given(shown):
-    sentinel = object()
+    parent = object()
 
-    error_report.report_error("boom", parent=sentinel)
+    error_report.report_error("boom", parent=parent)
 
-    assert shown[0][2] == {"parent": sentinel}
+    assert shown[0][2] == {"parent": parent}
 
 
 def test_custom_title_overrides_the_default(shown):

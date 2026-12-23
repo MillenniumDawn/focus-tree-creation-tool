@@ -17,7 +17,8 @@ the version by hand. See `AGENTS.md`.
   script and **Close** exits the wizard. Events no longer need an Apply step.
 - The Decision Maker and Event Maker lists start at half the window height
   instead of showing about two rows, and keep the height you drag them to
-  until you close the app. Issue #567.
+  until you close the app. When you resize the window, the list keeps its
+  share of the column. Issue #567.
 - Additional Income now edits only the exact revenue tooltip key. Event
   scripted localisation uses the title and description keys chosen in
   the event wizard. Issues #514 and #515.

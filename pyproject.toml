@@ -39,7 +39,9 @@ packages = ["src/hoi4cm"]
 pythonpath = ["src", ".", "scripts"]
 testpaths = ["tests"]
 # Plain `pytest` is headless. The Tk smoke runs alone: `xvfb-run -a pytest -m tk`.
-addopts = "-m 'not tk'"
+addopts = "-m 'not tk' --strict-markers --strict-config"
+xfail_strict = true
+filterwarnings = ["error::DeprecationWarning"]
 markers = ["tk: builds real Tk windows; needs a display and its own process"]
 
 # CI measures the package and the root-level Tk shell in the headless suite, then
@@ -105,9 +107,6 @@ extend-exclude = ["build"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B"]
 
-[tool.ruff.lint.mccabe]
-max-complexity = 10
-
 # Type checking is scoped to the modular package + tests. The monolith and
 # build scripts stay out until they are refactored into the package. `mypy_path`
 # includes src/ for hoi4cm and tests/ for standalone benchmark host doubles.
@@ -136,7 +135,7 @@ ignore_missing_imports = true
 # unused-argument on event callbacks, import-error on optional deps).
 [tool.pylint]
 max-line-length = 88
-fail-under = 8.0
+fail-under = 10.0 # any message fails; a lower score passes the job with messages
 disable = [
   "C0103", # invalid-name
   "C0104", # disallowed-name
@@ -182,6 +181,7 @@ disable = [
   "W0612", # unused-variable (ruff F841)
   "W0613", # unused-argument (Tk event callbacks)
   "W0621", # redefined-outer-name (pytest fixtures)
+  "W0632", # unbalanced-tuple-unpacking (false positive on returned lists)
   "W0640", # cell-var-from-loop
   "W0718", # broad-exception-caught
 ]

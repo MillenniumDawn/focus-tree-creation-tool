@@ -60,11 +60,11 @@ def test_parent_is_omitted_rather_than_passed_as_none(shown):
 
 
 def test_parent_window_is_forwarded_when_given(shown):
-    sentinel = object()
+    parent = object()
 
-    file_errors.report_write_failure(sentinel, "tree.txt", OSError("nope"))
+    file_errors.report_write_failure(parent, "tree.txt", OSError("nope"))
 
-    assert shown[0][2] == {"parent": sentinel}
+    assert shown[0][2] == {"parent": parent}
 
 
 def test_failure_entry_carries_the_traceback(shown):
