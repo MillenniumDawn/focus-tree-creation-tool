@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for AI coding agents (opencode, Claude Code, etc.) working in this repo. `CLAUDE.md` is a symlink to this file.
+Guidance for AI coding agents (opencode, Claude Code, etc.) working in this repo. `CLAUDE.md` imports this file (`@AGENTS.md`), so edit this one.
 
 ## What this is
 
