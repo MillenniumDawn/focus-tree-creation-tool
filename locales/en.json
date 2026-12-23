@@ -757,6 +757,7 @@
   "common.status.yml_copied": "  ok  YML copied to clipboard",
   "common.status.saved_to_mod": "  ok  Saved to mod",
   "common.status.loc_yml_copied": "  ok  Localisation YML copied!",
+  "common.status.reading_localisation": "  Reading localisation…",
   "error_log.badge_errors": "! Errors ({count})",
   "error_log.badge_log_count": "! Log ({count})",
   "error_log.badge_log": "! Log",

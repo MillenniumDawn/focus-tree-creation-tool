@@ -25,7 +25,7 @@ from hoi4cm.core import (
 )
 from hoi4cm.core.image import PIL_OK, PILImage, PILImageTk
 from hoi4cm.core.logger import get_logger
-from hoi4cm.mod import WorkspaceFiles, find_loc_files, glob_script_paths
+from hoi4cm.mod import WorkspaceFiles, glob_script_paths, read_import_localisation
 from hoi4cm.script import merge_defined_text
 from hoi4cm.script.syntax import (
     emit_scalar,
@@ -39,6 +39,7 @@ from hoi4cm.ui import (
     open_universal_gfx_browser,
     report_error,
     report_write_failure,
+    run_bg,
     theme,
 )
 from hoi4cm.ui.chrome_style import ThemedScrollbar
@@ -227,6 +228,85 @@ def import_decision_record(dec_name, dec_inner, cat_uid, loc):
     d["_extras"] = _generators.capture_decision_extras(dec_inner)
 
     return d
+
+
+def _script_block(text, key):
+    """Inner text of the first ``key = { ... }`` block in ``text``."""
+    inner = extract_named_block(text, key)
+    return inner.strip() if inner is not None else None
+
+
+def _script_value(text, key):
+    """The scalar value of ``key = value`` in ``text``."""
+    m = re.search(rf"\b{re.escape(key)}\s*=\s*([^\s{{}}#\n]+)", text)
+    return m.group(1).strip() if m else None
+
+
+def import_category_record(cat_name, cat_inner, loc):
+    """Parse one imported decision category block into a category record."""
+    c = new_category_record()
+    c["cat_id"] = cat_name
+    c["loc_name"] = loc.get(cat_name, cat_name)
+    c["loc_desc"] = loc.get(cat_name + "_desc", "")
+    for field in ("icon", "picture", "scripted_gui", "priority"):
+        v = _script_value(cat_inner, field)
+        if v:
+            c[field] = v
+    for field, key in [
+        ("allowed", "allowed"),
+        ("visible", "visible"),
+        ("highlight_states", "highlight_states"),
+        ("map_trigger", "target_root_trigger"),
+    ]:
+        v = _script_block(cat_inner, key)
+        if v is not None:
+            c[field] = v
+    if _script_value(cat_inner, "visible_when_empty") == "yes":
+        c["visible_when_empty"] = True
+    oma = _script_block(cat_inner, "on_map_area")
+    if oma is not None:
+        c["on_map_area"] = True
+        c["map_state"] = _script_value(oma, "state") or ""
+        c["map_name"] = _script_value(oma, "name") or ""
+        c["map_zoom"] = _script_value(oma, "zoom") or "850"
+    return c
+
+
+def _merge_category(categories, record):
+    """Add ``record``, or update the category with its id, keeping that uid."""
+    existing = next(
+        (item for item in categories if item["cat_id"] == record["cat_id"]), None
+    )
+    if existing is None:
+        categories.append(record)
+        return
+    uid = existing["uid"]
+    existing.update(record)
+    existing["uid"] = uid
+
+
+def import_decision_file_blocks(raw, is_category_file, loc, categories, decisions):
+    """Add one imported file's categories and decisions; return the decision count.
+
+    A categories file only defines or updates categories, keeping their
+    unmodelled keys; a decisions file adds each category and its decisions.
+    """
+    imported = 0
+    for cat_name, cat_inner, _ in find_blocks(raw):
+        if cat_name in ("add_namespace", "namespace"):
+            continue
+        c = import_category_record(cat_name, cat_inner, loc)
+        if is_category_file:
+            c["_extras"] = _generators.capture_decision_extras(
+                cat_inner, _generators._DECISION_CATEGORY_MODELED_KEYS
+            )
+            _merge_category(categories, c)
+            continue
+        categories.append(c)
+        for dec_name, dec_inner, _ in find_blocks(cat_inner):
+            decisions.append(import_decision_record(dec_name, dec_inner, c["uid"], loc))
+            imported += 1
+    return imported
 
 
 def apply_decisions_code(raw, old_cats, old_decs):
@@ -4592,7 +4672,6 @@ def open_decision_wizard(app):
         )
 
     def _import_txt(_paths=None):
-        nonlocal _decision_import_source, _category_import_source
 
         def _is_category_path(path):
             normalized = os.path.normpath(path)
@@ -4620,186 +4699,86 @@ def open_decision_wizard(app):
         decision_paths = [p for p in txt_paths if not _is_category_path(p)]
         category_paths = [p for p in txt_paths if _is_category_path(p)]
 
-        # Auto-detection selects a target but does not count as importing it.
-        _first_decision = next(iter(decision_paths), None)
-        if _first_decision:
-            app.edit_decisions_file = _first_decision
-            _base = os.path.basename(_first_decision)
-            _folder = os.path.dirname(_first_decision)
-            _cat_path = os.path.join(_folder, "categories", _base)
-            if os.path.isfile(_cat_path):
-                app.edit_decisions_cat_file = _cat_path
-        _first_category = next(iter(category_paths), None)
-        if _first_category:
-            app.edit_decisions_cat_file = _first_category
-
-        def _get_block(text, key):
-            """Extract inner content of first occurrence of key = { ... } in text."""
-            inner = extract_named_block(text, key)
-            return inner.strip() if inner is not None else None
-
-        def _get_value(text, key):
-            """Get scalar value: key = value (not a block)."""
-            m = re.search(rf"\b{re.escape(key)}\s*=\s*([^\s{{}}#\n]+)", text)
-            return m.group(1).strip() if m else None
-
-        def _get_yes_no(text, key):
-            v = _get_value(text, key)
-            return v == "yes" if v else None
-
-        # ── load localisation from .yml files ──
-        loc = {}
-        for path in paths:
-            if path.lower().endswith(".yml"):
+        def _finish_import(loc):
+            nonlocal _decision_import_source, _category_import_source
+            imported = 0
+            imported_decision_paths = []
+            imported_category_paths = []
+            for path in decision_paths + category_paths:
                 try:
-                    content, encoding = read_file_with_encoding(path)
-                    if content is None or encoding is None:
-                        raise OSError("localisation file could not be read")
-                    for line in content.splitlines():
-                        lm = re.match(r'\s+([\w]+):(?:\d+)?\s+"(.*?)"', line)
-                        if lm:
-                            loc[lm.group(1)] = lm.group(2)
-                except (OSError, ValueError) as exc:
-                    get_logger("decision").debug("loc read failed %s: %s", path, exc)
-
-        # Also try to auto-load loc from same folder as first .txt
-        if txt_paths and not any(p.lower().endswith(".yml") for p in paths):
-            folder = os.path.dirname(txt_paths[0])
-            # walk up to find localisation folder
-            for _ in range(5):
-                loc_dir = os.path.join(folder, "localisation")
-                if os.path.isdir(loc_dir):
-                    for loc_path in find_loc_files(
-                        folder, language=app.app_config.loc_language
-                    ):
-                        try:
-                            content, encoding = read_file_with_encoding(loc_path)
-                            if content is None:
-                                continue
-                            for line in content.splitlines():
-                                lm = re.match(r'\s+([\w]+):(?:\d+)?\s+"(.*?)"', line)
-                                if lm:
-                                    loc[lm.group(1)] = lm.group(2)
-                        except (OSError, ValueError) as exc:
-                            get_logger("decision").debug(
-                                "loc dir read failed %s: %s", loc_path, exc
-                            )
-                    break
-                folder = os.path.dirname(folder)
-
-        imported = 0
-        imported_decision_paths = []
-        imported_category_paths = []
-        for path in decision_paths + category_paths:
-            try:
-                raw, encoding = read_file_with_encoding(path)
-                if raw is None or encoding is None:
-                    raise OSError("decision file could not be read")
-            except OSError as e:
-                report_error(
-                    str(e),
-                    e,
-                    parent=win,
-                    title=tr("dialog.import_error.title", "Import Error"),
-                )
-                continue
-
-            if _is_category_path(path):
-                imported_category_paths.append(path)
-            else:
-                imported_decision_paths.append(path)
-
-            for cat_name, cat_inner, _ in find_blocks(raw):
-                if cat_name in ("add_namespace", "namespace"):
+                    raw, encoding = read_file_with_encoding(path)
+                    if raw is None or encoding is None:
+                        raise OSError("decision file could not be read")
+                except OSError as e:
+                    report_error(
+                        str(e),
+                        e,
+                        parent=win,
+                        title=tr("dialog.import_error.title", "Import Error"),
+                    )
                     continue
-                c = new_category_record()
-                c["cat_id"] = cat_name
-                c["loc_name"] = loc.get(cat_name, cat_name)
-                c["loc_desc"] = loc.get(cat_name + "_desc", "")
-                # Parse category fields
-                for _field, _key in [
-                    ("icon", "icon"),
-                    ("picture", "picture"),
-                    ("scripted_gui", "scripted_gui"),
-                ]:
-                    v = _get_value(cat_inner, _key)
-                    if v:
-                        c[_field] = v
-                for _field, _key in [
-                    ("allowed", "allowed"),
-                    ("visible", "visible"),
-                    ("highlight_states", "highlight_states"),
-                    ("map_trigger", "target_root_trigger"),
-                ]:
-                    v = _get_block(cat_inner, _key)
-                    if v is not None:
-                        c[_field] = v
-                pv = _get_value(cat_inner, "priority")
-                if pv:
-                    c["priority"] = pv
-                if _get_yes_no(cat_inner, "visible_when_empty"):
-                    c["visible_when_empty"] = True
-                # on_map_area
-                oma = _get_block(cat_inner, "on_map_area")
-                if oma is not None:
-                    c["on_map_area"] = True
-                    sv = _get_value(oma, "state")
-                    c["map_state"] = sv or ""
-                    nv = _get_value(oma, "name")
-                    c["map_name"] = nv or ""
-                    zv = _get_value(oma, "zoom")
-                    c["map_zoom"] = zv or "850"
 
                 if _is_category_path(path):
-                    c["_extras"] = _generators.capture_decision_extras(
-                        cat_inner, _generators._DECISION_CATEGORY_MODELED_KEYS
-                    )
-                    existing = next(
-                        (item for item in dm_cats if item["cat_id"] == c["cat_id"]),
-                        None,
-                    )
-                    if existing is None:
-                        dm_cats.append(c)
-                    else:
-                        uid = existing["uid"]
-                        existing.update(c)
-                        existing["uid"] = uid
-                    continue
+                    imported_category_paths.append(path)
+                else:
+                    imported_decision_paths.append(path)
 
-                dm_cats.append(c)
+                imported += import_decision_file_blocks(
+                    raw, _is_category_path(path), loc, dm_cats, dm_decs
+                )
 
-                for dec_name, dec_inner, _ in find_blocks(cat_inner):
-                    d = import_decision_record(dec_name, dec_inner, c["uid"], loc)
-                    dm_decs.append(d)
-                    imported += 1
+            # Save works while localisation loads, so its target only moves to a
+            # file once that file's records are in.
+            if imported_decision_paths:
+                _decision_import_source = imported_decision_paths[0]
+                app.edit_decisions_file = _decision_import_source
+                # Auto-detection selects a target but does not count as importing it.
+                _folder, _base = os.path.split(_decision_import_source)
+                _cat_path = os.path.join(_folder, "categories", _base)
+                if os.path.isfile(_cat_path):
+                    app.edit_decisions_cat_file = _cat_path
+            if imported_category_paths:
+                _category_import_source = imported_category_paths[0]
+                app.edit_decisions_cat_file = _category_import_source
 
-        if imported_decision_paths:
-            _decision_import_source = imported_decision_paths[0]
-        if imported_category_paths:
-            _category_import_source = imported_category_paths[0]
-
-        _autosave()
-        _dm_status.config(
-            text=tr(
-                "decision.status.imported_rebuilding",
-                "  ✓  Imported {count} decisions — rebuilding...",
-                count=imported,
+            _autosave()
+            _dm_status.config(
+                text=tr(
+                    "decision.status.imported_rebuilding",
+                    "  ✓  Imported {count} decisions — rebuilding...",
+                    count=imported,
+                )
             )
-        )
-        win.update_idletasks()
-        _rebuild_tree()
-        win.after(
-            50,
-            lambda: (
-                _rebuild_editor(),
-                _dm_status.config(
-                    text=tr(
-                        "decision.status.imported",
-                        "  ✓  Imported {count} decisions",
-                        count=imported,
-                    )
+            win.update_idletasks()
+            _rebuild_tree()
+            win.after(
+                50,
+                lambda: (
+                    _rebuild_editor(),
+                    _dm_status.config(
+                        text=tr(
+                            "decision.status.imported",
+                            "  ✓  Imported {count} decisions",
+                            count=imported,
+                        )
+                    ),
                 ),
+            )
+
+        yml_paths = [p for p in paths if p.lower().endswith(".yml")]
+        source_path = (txt_paths or list(paths))[0]
+        mod_root = app.index.root
+        language = app.app_config.loc_language
+        _dm_status.config(
+            text=tr("common.status.reading_localisation", "  Reading localisation…")
+        )
+        run_bg(
+            win,
+            lambda: read_import_localisation(
+                yml_paths, mod_root, source_path, language=language
             ),
+            _finish_import,
+            lambda _exc: _finish_import({}),
         )
 
     def _import_scripted_loc():

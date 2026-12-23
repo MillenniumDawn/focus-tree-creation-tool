@@ -757,6 +757,7 @@
   "common.status.yml_copied": "  ok  YML copiado al portapapeles",
   "common.status.saved_to_mod": "  ok  Guardado en el mod",
   "common.status.loc_yml_copied": "  ok  ¡Localización YML copiada!",
+  "common.status.reading_localisation": "  Leyendo la localización…",
   "error_log.badge_errors": "! Errores ({count})",
   "error_log.badge_log_count": "! Registro ({count})",
   "error_log.badge_log": "! Registro",

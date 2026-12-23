@@ -24,7 +24,7 @@ from hoi4cm.core import (
     tr,
 )
 from hoi4cm.core.image import PIL_OK, PILImage, PILImageTk
-from hoi4cm.mod import WorkspaceFiles, glob_script_paths, read_localisation
+from hoi4cm.mod import WorkspaceFiles, glob_script_paths, read_import_localisation
 from hoi4cm.script.syntax import match_brace, parse_block, tokenize
 from hoi4cm.ui import (
     ThumbnailItem,
@@ -32,6 +32,7 @@ from hoi4cm.ui import (
     _safe_after,
     open_folder_gfx_browser,
     report_error,
+    run_bg,
     theme,
 )
 from hoi4cm.ui.widgets import grab_when_visible
@@ -301,6 +302,29 @@ def restore_event_autosave(data, make_record):
     return records
 
 
+def _read_image_size(app, path):
+    """Pixel size of an event picture, cached per path; None if unreadable."""
+    if path in app.wiz_img_caches.event_imgsize:
+        return app.wiz_img_caches.event_imgsize[path]
+    result = None
+    try:
+        with open(path, "rb") as f:
+            magic = f.read(4)
+        if magic == b"DDS ":
+            with open(path, "rb") as f:
+                f.seek(12)
+                h = int.from_bytes(f.read(4), "little")
+                w = int.from_bytes(f.read(4), "little")
+            result = w, h
+        else:
+            img = tk.PhotoImage(file=path)
+            result = img.width(), img.height()
+    except OSError, tk.TclError, ValueError, RuntimeError, AttributeError:
+        pass
+    app.wiz_img_caches.event_imgsize[path] = result
+    return result
+
+
 def open_event_wizard(app):
     """HOI4 Event Maker — uses main app theme (BG_DARK / BG_PANEL etc.)."""
 
@@ -424,27 +448,6 @@ def open_event_wizard(app):
                         break
         app.wiz_img_caches.event_gfx[gfx_name] = path
         return path
-
-    def _read_image_size(path):
-        if path in app.wiz_img_caches.event_imgsize:
-            return app.wiz_img_caches.event_imgsize[path]
-        result = None
-        try:
-            with open(path, "rb") as f:
-                magic = f.read(4)
-            if magic == b"DDS ":
-                with open(path, "rb") as f:
-                    f.seek(12)
-                    h = int.from_bytes(f.read(4), "little")
-                    w = int.from_bytes(f.read(4), "little")
-                result = w, h
-            else:
-                img = tk.PhotoImage(file=path)
-                result = img.width(), img.height()
-        except OSError, tk.TclError, ValueError, RuntimeError, AttributeError:
-            pass
-        app.wiz_img_caches.event_imgsize[path] = result
-        return result
 
     # ── Preview scheduler (defined early so all callbacks can reference it) ──
     _prev_job: list[str | None] = [None]
@@ -1393,13 +1396,22 @@ def open_event_wizard(app):
             )
             return
 
-        # Same root fallback as Save to Mod: <mod>/events/<file>.txt.
-        loc = read_localisation(
-            app.index.root or os.path.dirname(os.path.dirname(path)),
-            language=app.app_config.loc_language,
+        mod_root = app.index.root
+        language = app.app_config.loc_language
+        status_lbl.config(
+            text=tr("common.status.reading_localisation", "  Reading localisation…")
         )
+        run_bg(
+            win,
+            lambda: read_import_localisation((), mod_root, path, language=language),
+            lambda loc: _finish_import(raw, loc),
+            lambda _exc: _finish_import(raw, {}),
+        )
+
+    def _finish_import(raw, loc):
         imported = build_event_import(raw, _Ev, loc=loc)
         if not imported:
+            status_lbl.config(text="")
             messagebox.showwarning(
                 tr("dialog.import.title", "Import"),
                 tr("event.dialog.no_events_found", "No events found."),
@@ -1811,7 +1823,7 @@ def open_event_wizard(app):
         pname = app.app_config.event_dim_active_profile
         fpath = _find_gfx_file(gfx_name)
         if fpath:
-            dims = _read_image_size(fpath)
+            dims = _read_image_size(app, fpath)
             if dims:
                 fw, fh = dims
                 if fw == exp_w and fh == exp_h:

@@ -15,6 +15,7 @@ from hoi4cm.wizards._generators import (
 )
 from hoi4cm.wizards.decision import (
     apply_decisions_code,
+    import_decision_file_blocks,
     import_decision_record,
     new_category_record,
     new_decision_record,
@@ -377,3 +378,41 @@ def test_applying_decisions_code_keeps_empty_categories():
 def test_unusable_decisions_code_is_rejected(code):
     with pytest.raises(ValueError):
         apply_decisions_code(code, [], [])
+
+
+def test_imported_decisions_file_adds_categories_with_their_decisions():
+    raw = "TAG_cat = {\n" "\tTAG_first = { cost = 5 }\n" "\tTAG_second = { }\n" "}\n"
+    categories, decisions = [], []
+    loc = {"TAG_cat": "Category", "TAG_first": "First"}
+
+    count = import_decision_file_blocks(raw, False, loc, categories, decisions)
+
+    assert count == 2
+    assert [c["loc_name"] for c in categories] == ["Category"]
+    assert [d["loc_name"] for d in decisions] == ["First", "TAG_second"]
+    assert {d["cat_uid"] for d in decisions} == {categories[0]["uid"]}
+
+
+def test_imported_categories_file_updates_a_category_in_place():
+    existing = new_category_record()
+    existing.update(cat_id="TAG_cat", icon="old")
+    uid = existing["uid"]
+    categories, decisions = [existing], []
+    raw = (
+        "TAG_cat = {\n\ticon = new\n\tpriority = 5\n\tvisible_when_empty = yes\n"
+        "\ton_map_area = { state = 64 name = TAG_area }\n\tcustom_key = 1\n}\n"
+    )
+
+    count = import_decision_file_blocks(raw, True, {}, categories, decisions)
+
+    assert (count, decisions) == (0, [])
+    assert categories == [existing]
+    assert existing["uid"] == uid
+    assert (existing["icon"], existing["priority"]) == ("new", "5")
+    assert existing["visible_when_empty"] is True
+    assert (existing["map_state"], existing["map_name"], existing["map_zoom"]) == (
+        "64",
+        "TAG_area",
+        "850",
+    )
+    assert "custom_key" in str(existing["_extras"])

@@ -214,3 +214,58 @@ def test_read_localisation_skips_unreadable_files(tmp_path, monkeypatch, failure
     monkeypatch.setattr(localisation, "read_file_with_encoding", read_with_failure)
 
     assert localisation.read_localisation(str(tmp_path)) == {"TST": "Title"}
+
+
+def _write_loc(root, name, body, language="english"):
+    folder = root / "localisation" / language
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / name
+    path.write_text(f"l_{language}:\n{body}", encoding="utf-8")
+    return path
+
+
+def test_localisation_root_prefers_the_imported_files_own_mod(tmp_path):
+    other = tmp_path / "other_mod"
+    (other / "localisation").mkdir(parents=True)
+    source = other / "common" / "decisions" / "categories" / "x.txt"
+    source.parent.mkdir(parents=True)
+
+    assert localisation.localisation_root(str(tmp_path / "loaded"), str(source)) == (
+        str(other)
+    )
+
+
+def test_localisation_root_falls_back_to_the_loaded_mod(tmp_path):
+    source = tmp_path / "loose" / "events" / "x.txt"
+    source.parent.mkdir(parents=True)
+
+    assert localisation.localisation_root("loaded", str(source)) == "loaded"
+
+
+def test_localisation_root_falls_back_to_the_folder_layout(tmp_path):
+    source = tmp_path / "loose" / "events" / "x.txt"
+    source.parent.mkdir(parents=True)
+
+    assert localisation.localisation_root(None, str(source)) == str(tmp_path / "loose")
+
+
+def test_read_import_localisation_reads_only_the_picked_files(tmp_path):
+    _write_loc(tmp_path, "mod.yml", ' TST:0 "From mod"\n')
+    picked = tmp_path / "picked.yml"
+    picked.write_text('l_english:\n TST:0 "Picked \\"q\\""\n', encoding="utf-8")
+    source = tmp_path / "events" / "x.txt"
+
+    assert localisation.read_import_localisation(
+        [str(picked)], str(tmp_path), str(source)
+    ) == {"TST": 'Picked "q"'}
+
+
+def test_read_import_localisation_reads_the_source_mods_language(tmp_path):
+    _write_loc(tmp_path, "mod.yml", ' TST:0 "English"\n')
+    _write_loc(tmp_path, "mod.yml", ' TST:0 "Français"\n', language="french")
+    source = tmp_path / "events" / "x.txt"
+    source.parent.mkdir()
+
+    assert localisation.read_import_localisation(
+        (), None, str(source), language="french"
+    ) == {"TST": "Français"}
