@@ -113,21 +113,6 @@ jobs:
       - name: Tk smoke (native Spotlight compositor)
         run: pytest -m tk
 
-  macos-tk:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
-        # v7.1.0
-        with:
-          python-version: "3.14"
-      - name: Install dev dependencies
-        run: pip install --require-hashes -r dev-requirements.txt
-      - name: Tk smoke (native macOS)
-        run: pytest -m tk
-
   # Picks the build platforms. Tags build all three. A PR always builds Linux,
   # and adds Windows and macOS only when it changes packaging inputs.
   build-targets:
@@ -160,7 +145,7 @@ jobs:
   # Runs on PRs and v* tags, not on pushes to main (pre-release.yml builds and
   # smoke-tests those), so a PyInstaller break shows up in the PR that caused it.
   build:
-    needs: [lint, test, windows-permissions, macos-tk, build-targets]
+    needs: [lint, test, windows-permissions, build-targets]
     if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: read

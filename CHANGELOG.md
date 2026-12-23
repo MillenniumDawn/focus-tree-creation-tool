@@ -181,6 +181,9 @@ the version by hand. See `AGENTS.md`.
 
 - Sparse undo and redo keep the cached focus ID set when membership is unchanged.
 
+- CI no longer runs the window tests on macOS, only on Linux and Windows. The
+  macOS app is still built and started on macOS before it is published.
+
 ---
 
 ## [0.4.8] — 2026-12-18

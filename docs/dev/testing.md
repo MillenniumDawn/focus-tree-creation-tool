@@ -282,9 +282,11 @@ regression, so it was documented rather than reverted.
 
 The Tk smoke needs a display. On Linux run it under `xvfb-run -a` so nothing
 opens on your desktop (`sudo apt-get install xvfb xauth` on Debian/Ubuntu).
-CI runs `pytest -m tk` on Linux under Xvfb and on native Windows and macOS.
+CI runs `pytest -m tk` on Linux under Xvfb and on native Windows. macOS has no
+test job: the pre-release and release builds still start the packaged app there
+with `--smoke-test` before anything is published.
 The Spotlight cases run on every platform: Windows checks color-key
-transparency; Linux and macOS check the solid dark surface. All three run
+transparency; Linux and macOS check the solid dark surface. All of them run
 the same action, keyboard, resizing and dismissal assertions. The 200% DPI
 smoke raises the window maximum before App construction and fixes both size
 limits at its required 1440×1000 client area. This keeps native screen-height
@@ -293,10 +295,9 @@ Spotlight reflow case separately covers resizing a normal app window.
 
 The separate `windows-permissions` job runs `tests/test_cache_permissions.py`
 and then the Tk smoke in separate processes on native Windows. Both new-cache
-and existing-cache cases inspect real directory and database DACLs. The
-`macos-tk` job runs the Tk smoke on native macOS. Executable builds depend on
-both jobs as well as lint and the Linux test job, so native Tk or cache-permission
-failures block release artifacts.
+and existing-cache cases inspect real directory and database DACLs. Executable
+builds depend on it as well as lint and the Linux test job, so Tk or
+cache-permission failures block release artifacts.
 
 ## What is not automated
 

@@ -577,8 +577,8 @@ broker owner and modal grab, then restores the original view and keyboard
 widget without a document edit or undo entry. Background clicks dismiss
 without passing through to the editor, including Windows color-key holes.
 
-CI runs the same Spotlight smoke on Linux, Windows and macOS, covering
-resizing, keyboard traversal, dismissal and all six existing handlers.
+CI runs the same Spotlight smoke on Linux and Windows, covering resizing,
+keyboard traversal, dismissal and all six existing handlers.
 
 ### Project navigation (#332, phase 2)
 
