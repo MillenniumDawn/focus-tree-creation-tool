@@ -328,3 +328,28 @@ def test_batch_reconciliation_does_not_mutate_existing_seed(tmp_path):
     assert child._relative_pending is True
     assert document.reverse_prerequisites == {}
     assert target.id != child.id
+
+
+def test_batch_results_keep_tree_metadata_but_not_spent_focus_data(tmp_path):
+    path = tmp_path / "a.txt"
+    path.write_text(
+        _TREE.replace("{name}", "a").replace(
+            "\t\tcost = 1\n",
+            "\t\tcost = 1\n\t\tavailable = { has_war = no }\n",
+        ),
+        encoding="utf-8",
+    )
+
+    [result], _stopped = batch_load_trees(
+        [(str(path), "shared")], [], 0, "TST", lambda *_: None
+    )
+
+    parsed = result["parsed"]
+    assert (parsed.tree_id, parsed.focuses_data, parsed.raw_rewards) == (
+        "TST_a_tree",
+        [],
+        {},
+    )
+    [focus] = result["new_focuses"]
+    assert focus.name == "TST_a_root"
+    assert "has_war = no" in focus.available_cond
