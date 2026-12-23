@@ -21,6 +21,9 @@ the version by hand. See `AGENTS.md`.
 - Additional Income now edits only the exact revenue tooltip key. Event
   scripted localisation uses the title and description keys chosen in
   the event wizard. Issues #514 and #515.
+- The Decision Maker no longer shows raw text-icon codes such as `£pol_power`
+  in decision names. The preview shows a small marker in their place. Issue
+  #578.
 - Comments written inside a focus block or the `country` block now survive
   importing and exporting a tree, and show in the focus's Code tab. Issue #546.
 - Exporting an imported tree you haven't changed leaves its file exactly as it
