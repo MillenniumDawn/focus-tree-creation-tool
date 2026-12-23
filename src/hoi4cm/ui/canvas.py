@@ -280,6 +280,17 @@ class CanvasMixin(_CanvasState):
     def snap(self, gx, gy):
         return int(gx), int(gy)
 
+    def _clear_interaction_state(self):
+        """Drop multi-selection, drag and mutex picking tied to the old document.
+
+        Called when a document is replaced, so focus IDs reused by the new
+        tree cannot inherit a selection or pending relationship.
+        """
+        self._multi_sel.clear()
+        self._drag = {}
+        if self.mutex_mode or self.mutex_src is not None:
+            self._end_mutex()
+
     def _reset_canvas_bounds(self):
         """Shrink the usable canvas back to the minimum CANVAS_MIN_SIZE square."""
         self._canvas_min = [0, 0]

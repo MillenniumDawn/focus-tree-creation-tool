@@ -636,6 +636,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             return
         if ans:
             try:
+                self._clear_interaction_state()
                 self.cv.delete("all")
                 self.selected = None
                 self._lines.clear()
@@ -1113,6 +1114,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             label, lambda entry: recapture_like(entry, self), aligned=aligned
         )
         if isinstance(tree_state, DocumentState):
+            self._clear_interaction_state()
             tree_state.restore_into(self)
             self._restore_extra_tree_state(tree_state.extra_trees)
             self._update_title()
@@ -1163,6 +1165,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             label, lambda entry: recapture_like(entry, self), aligned=aligned
         )
         if isinstance(tree_state, DocumentState):
+            self._clear_interaction_state()
             tree_state.restore_into(self)
             self._restore_extra_tree_state(tree_state.extra_trees)
             self._update_title()
@@ -3341,6 +3344,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                         return
                     if ans and not self._save():
                         return
+                self._clear_interaction_state()
                 self.cv.delete("all")
                 self.focuses.clear()
                 self.selected = None
@@ -3618,6 +3622,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             return
         self._push_undo("clear all", tree_state=True)
         self._begin_document_generation()
+        self._clear_interaction_state()
         self.cv.delete("all")
         self._reclaim_focus_bundles(set())
         self.focuses.clear()
@@ -4515,6 +4520,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         # Whole tree is replaced — full snapshot, not worth bounding the
         # touched set for a rare bulk import.
         self._push_undo("draw.io import", document_state=True)
+        self._clear_interaction_state()
         self.cv.delete("all")
         self.focuses.clear()
         self._reset_canvas_bounds()
@@ -4676,6 +4682,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
             # clear existing
             # Clear canvas; _items refs are gone since we cv.delete('all')
+            self._clear_interaction_state()
             self.cv.delete("all")
             self.focuses.clear()
             self._reset_canvas_bounds()
@@ -6144,6 +6151,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
         def on_done(workspace):
             recovered = getattr(workspace, "_loaded_from_recovery", False)
+            self._clear_interaction_state()
             self.cv.delete("all")
             self.selected = None
             self._lines.clear()

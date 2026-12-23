@@ -64,6 +64,7 @@ class _DocumentApp:
     _begin_document_generation: Mock
     _delete_focus_bundle: Mock
     _hide_form: Mock
+    _clear_interaction_state: Mock
     _redraw: Mock
     _redraw_now: Mock
     _invalidate_focus_list_structure: Mock
@@ -125,6 +126,7 @@ class _DocumentApp:
         self._begin_document_generation = Mock()
         self._delete_focus_bundle = Mock()
         self._hide_form = Mock()
+        self._clear_interaction_state = Mock()
         self._redraw = Mock()
         self._redraw_now = Mock()
         self._invalidate_focus_list_structure = Mock()

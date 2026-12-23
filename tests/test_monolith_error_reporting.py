@@ -179,6 +179,7 @@ def test_load_warns_when_stored_export_paths_are_dropped(shown, monkeypatch):
             "_refresh_tree_meta_panel": lambda self: None,
             "_refresh_loaded_trees_panel": lambda self: None,
             "_hide_form": lambda self: None,
+            "_clear_interaction_state": lambda self: None,
             "_redraw": lambda self: None,
             "_invalidate_focus_list_structure": lambda self: None,
         },
@@ -216,6 +217,7 @@ def test_load_parses_on_worker_before_installing_workspace(monkeypatch):
         _refresh_tree_meta_panel=lambda: events.append("meta"),
         _refresh_loaded_trees_panel=lambda: events.append("trees"),
         _hide_form=lambda: events.append("hide"),
+        _clear_interaction_state=lambda: None,
         _redraw=lambda: events.append("redraw"),
         _invalidate_focus_list_structure=lambda: events.append("focus-list"),
     )

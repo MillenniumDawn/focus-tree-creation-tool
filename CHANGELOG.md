@@ -47,6 +47,10 @@ the version by hand. See `AGENTS.md`.
   and its button shows how many IDs it will rename. Issue #543.
 - Opening or recovering a project preserves its saved focus ID prefix,
   including an intentionally blank one. Issue #431.
+- Importing a tree (or undoing and redoing the import), loading a project,
+  restoring an autosave, starting a new tree or clearing all now drops the old
+  multi-selection, drag and pending Mutex pick, so a focus in the new tree that
+  reuses an ID is never selected or linked by mistake. Issue #434.
 - The New Focus Tree preview reads as a hint until you enter a tag. Issue #544.
 - In a window narrower than 1000 pixels the sidebar hides itself, and comes
   back when the window is widened. Issue #545.

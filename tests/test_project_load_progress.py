@@ -59,6 +59,7 @@ class LoadShell(SimpleNamespace):
             _refresh_tree_meta_panel=Mock(),
             _refresh_loaded_trees_panel=Mock(),
             _hide_form=Mock(),
+            _clear_interaction_state=Mock(),
             _redraw=Mock(),
             _invalidate_focus_list_structure=Mock(),
         )
