@@ -294,9 +294,13 @@ Spotlight reflow case separately covers resizing a normal app window.
 The separate `windows-permissions` job runs `tests/test_cache_permissions.py`
 and then the Tk smoke in separate processes on native Windows. Both new-cache
 and existing-cache cases inspect real directory and database DACLs. The
-`macos-tk` job runs the Tk smoke on native macOS. Executable builds depend on
-both jobs as well as lint and the Linux test job, so native Tk or cache-permission
-failures block release artifacts.
+`macos-tk` job runs the Tk smoke on native macOS for pull requests and `v*` tags.
+On a push to `main` the macOS build in `pre-release.yml` runs it instead, so the
+CI run that pre-releases wait for needs no macOS runner. GitHub cancels a macOS
+job when no runner is free for about 15 minutes. Re-run it if you need the result.
+Pull request builds do not wait for `macos-tk`, but a release and a pre-release
+publish nothing unless the macOS smoke, the Windows job, lint and the Linux tests
+all pass.
 
 ## What is not automated
 

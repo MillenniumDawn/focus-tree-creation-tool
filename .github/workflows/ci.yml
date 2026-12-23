@@ -21,6 +21,7 @@ concurrency:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,10 +39,13 @@ jobs:
       - name: Mypy
         run: mypy
       - name: Pylint
-        run: pylint src/hoi4cm tests scripts
+        # Parallel only here: with -j, pylint crashes on Python 3.15, which a
+        # local pre-commit hook may use.
+        run: pylint -j 0 src/hoi4cm tests scripts
 
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -98,6 +102,7 @@ jobs:
 
   windows-permissions:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -113,8 +118,16 @@ jobs:
       - name: Tk smoke (native Spotlight compositor)
         run: pytest -m tk
 
+  # Not on pushes to main: pre-release.yml waits for this run, and its macOS
+  # build runs the same smoke. GitHub cancels a macOS job that finds no runner,
+  # so nothing on a pull request waits for this one.
   macos-tk:
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'pull_request'
+      && github.head_ref != 'release/version-bump')
     runs-on: macos-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -133,6 +146,7 @@ jobs:
   build-targets:
     if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       include: ${{ steps.targets.outputs.include }}
     steps:
@@ -160,7 +174,7 @@ jobs:
   # Runs on PRs and v* tags, not on pushes to main (pre-release.yml builds and
   # smoke-tests those), so a PyInstaller break shows up in the PR that caused it.
   build:
-    needs: [lint, test, windows-permissions, macos-tk, build-targets]
+    needs: [lint, test, windows-permissions, build-targets]
     if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: read
@@ -170,6 +184,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.build-targets.outputs.include) }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -225,13 +240,14 @@ jobs:
           path: ${{ matrix.artifact_name }}
 
   release:
-    needs: build
+    needs: [build, macos-tk]
     # `-pre.` tags belong to pre-release.yml, which publishes them itself. They
     # are skipped here so a pre-release can never go out as a full release.
     if: >
       startsWith(github.ref, 'refs/tags/v')
       && !contains(github.ref_name, '-pre.')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:

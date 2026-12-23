@@ -384,7 +384,7 @@ def test_unusable_decisions_code_is_rejected(code):
 
 
 def test_imported_decisions_file_adds_categories_with_their_decisions():
-    raw = "TAG_cat = {\n" "\tTAG_first = { cost = 5 }\n" "\tTAG_second = { }\n" "}\n"
+    raw = "TAG_cat = {\n\tTAG_first = { cost = 5 }\n\tTAG_second = { }\n}\n"
     categories, decisions = [], []
     loc = {"TAG_cat": "Category", "TAG_first": "First"}
 

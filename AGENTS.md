@@ -25,7 +25,7 @@ xvfb-run -a pytest -m tk        # Tk smoke: builds the real App and its dialogs
 ruff check .                    # lint
 black --check .                 # formatting
 mypy                            # type check (src/hoi4cm + tests)
-pylint src/hoi4cm tests scripts # lint (light gate on top of ruff/black)
+pylint src/hoi4cm tests scripts # lint (light gate on top of ruff/black; any message fails)
 pre-commit run --all-files      # run all hooks once
 pre-commit install              # run hooks on every commit
 

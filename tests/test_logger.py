@@ -129,13 +129,13 @@ def test_buffer_identity_is_stable_across_clear(log_state):
 def test_install_excepthook_records_and_chains(log_state):
     chained = []
 
-    def sentinel(*a):
+    def prior_hook(*a):
         chained.append(a)
 
-    sys.excepthook = sentinel
+    sys.excepthook = prior_hook
 
     logmod.install_excepthook()
-    assert sys.excepthook is not sentinel  # our hook took over
+    assert sys.excepthook is not prior_hook  # our hook took over
 
     try:
         raise ValueError("kaboom")

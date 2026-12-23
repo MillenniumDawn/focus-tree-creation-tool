@@ -151,8 +151,8 @@ class WizardLayout:
             panes.pack(fill="both", expand=True)
             self.records = tk.Frame(panes, bg=theme.BG_PANEL)
             left = tk.Frame(panes, bg=theme.BG_PANEL)
-            # The record list starts at about half the column, or where the
-            # user last left the sash, and both panes share a resize (#567).
+            # The record list takes half the column, or the share the user last
+            # gave it, and keeps that share at every size (#567).
             share = _RECORD_SHARE.get(title, 0.5)
             panes.add(
                 self.records,
@@ -167,13 +167,16 @@ class WizardLayout:
                 add="+",
             )
 
-            def place_sash(event):
-                # Once laid out, put the sash at the share of the real height.
-                if event.height > 1:
-                    panes.unbind("<Configure>", bound)
-                    panes.sash_place(0, 0, int(event.height * share))
+            def place_sash():
+                if panes.winfo_exists() and panes.winfo_height() > 1:
+                    share = _RECORD_SHARE.get(title, 0.5)
+                    panes.sash_place(0, 0, int(panes.winfo_height() * share))
 
-            bound = panes.bind("<Configure>", place_sash, add="+")
+            # On every resize, since macOS reports interim heights first. When
+            # idle, since Tk moves the sash itself after a <Configure>. On the
+            # root, so closing the window leaves no dead callback behind.
+            root = panes.nametowidget(".")
+            panes.bind("<Configure>", lambda _e: root.after_idle(place_sash), add="+")
             self.heading = tk.Label(
                 left,
                 text=properties,

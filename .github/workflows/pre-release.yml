@@ -26,6 +26,7 @@ concurrency:
 jobs:
   version:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       version: ${{ steps.identity.outputs.version }}
       tag: ${{ steps.identity.outputs.tag }}
@@ -58,6 +59,7 @@ jobs:
           - os: ubuntu-latest
             artifact_name: HOI4ContentMaker-linux
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -95,6 +97,15 @@ jobs:
           command = ['xvfb-run', '-a', *command]
           if sys.platform == 'linux' else command;
           subprocess.run(command, check=True, timeout=60)"
+
+      # ci.yml leaves this out on main, so one macOS runner does both jobs. A
+      # venv keeps the test tools out of the build environment.
+      - name: Tk smoke (native macOS)
+        if: runner.os == 'macOS'
+        run: |
+          python -m venv "$RUNNER_TEMP/dev"
+          "$RUNNER_TEMP/dev/bin/pip" install --require-hashes -r dev-requirements.txt
+          "$RUNNER_TEMP/dev/bin/pytest" -m tk
 
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -138,6 +149,7 @@ jobs:
   publish:
     needs: [version, build, gate]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:

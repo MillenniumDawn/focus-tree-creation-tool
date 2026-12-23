@@ -282,13 +282,13 @@ def test_explorer_rebuilds_never_move_the_canvas(app, monkeypatch):
     app._new_focus_at(154, 60)
     app.update()
     tree = sidebar.tree
-    sentinel = [1234.0, 5678.0]
+    parked = [1234.0, 5678.0]
     # A canvas redraw would otherwise move the highlight back to the focus row.
     monkeypatch.setattr(app, "_update_focus_list_selection", lambda: None)
 
     tree.selection_set("tree:0")
     app.update()
-    assert app.offset != sentinel, "choosing a tree row still recenters the canvas"
+    assert app.offset != parked, "choosing a tree row still recenters the canvas"
 
     def search():
         app._lp_search_var.set(first.name)
@@ -299,19 +299,19 @@ def test_explorer_rebuilds_never_move_the_canvas(app, monkeypatch):
         sidebar.refresh()
 
     for rebuild in (sidebar.render, search, revision_bump):
-        app.offset[:] = sentinel
+        app.offset[:] = parked
         rebuild()
         app.update()
-        assert app.offset == sentinel, rebuild.__name__
+        assert app.offset == parked, rebuild.__name__
         assert tree.selection() == ("tree:0",), rebuild.__name__
     app._lp_search_var.set("")
     sidebar.render()
     app.update()
 
-    app.offset[:] = sentinel
+    app.offset[:] = parked
     tree.selection_set("tree:0")
     app.update()
-    assert app.offset != sentinel, "a real click must still recenter"
+    assert app.offset != parked, "a real click must still recenter"
 
 
 def test_explorer_ignores_pure_moves_but_follows_structure(app, monkeypatch):
@@ -2894,6 +2894,12 @@ def test_wizard_record_list_gets_half_the_column_and_keeps_its_sash(app):
     win, panes = open_layout()
     try:
         assert panes.sash_coord(0)[1] > panes.winfo_height() * 0.6
+        # macOS lays a new window out in several steps, small ones first.
+        for size in ("900x460", "900x680"):
+            win.geometry(size)
+            win.update()
+        share = panes.sash_coord(0)[1] / panes.winfo_height()
+        assert abs(share - 0.7) < 0.02
     finally:
         win.destroy()
         _layout._RECORD_SHARE.pop(title, None)
