@@ -90,6 +90,15 @@ def _decision_targeting(fields):
     return targeting
 
 
+# A HOI4 text icon: £pol_power, £treasury|2, £map|$FRAME$ or £crypto£ (#578).
+TEXT_ICON = re.compile(r"£[A-Za-z0-9_]+(?:\|(?:\d+|\$\w+\$))?£?")
+
+
+def strip_text_icons(text: str) -> str:
+    """Drop text icons, and the space before each, for plain display."""
+    return re.sub(r"\s*" + TEXT_ICON.pattern, "", text)
+
+
 def import_decision_record(dec_name, dec_inner, cat_uid, loc):
     """Parse one imported decision using the same path as the wizard dialog."""
 
@@ -3408,6 +3417,7 @@ def open_decision_wizard(app):
         """Strip all HOI4 loc codes from a string for plain tree display."""
         text = text.replace("\\n", " ").replace("\n", " ")
         text = re.sub(r"§[A-Za-z0-9!]", "", text)  # §Y §2 §! etc
+        text = strip_text_icons(text)  # £pol_power, £treasury|2
         text = re.sub(
             r"\$([^$]{1,40})\$",  # $2The Gas$ → The Gas
             lambda m: re.sub(r"^\d+", "", m.group(1)),
@@ -3487,6 +3497,7 @@ def open_decision_wizard(app):
             r"|\$([^$]{1,40})\$"  # $var$
             r")"
         )
+        text = TEXT_ICON.sub("◆", text)  # a text icon shows as a placeholder
 
         colour_stack = []
 
