@@ -84,6 +84,8 @@ the version by hand. See `AGENTS.md`.
 - `Esc` now clears a **Select All** or Multi-Select selection, cancels Mutex
   picking and closes an open menu. The status bar shows how many focuses are
   selected. Issue #533.
+- Giving a focus an icon the mod does not declare no longer breaks the canvas
+  redraw when its old picture was already out of the image cache. Issue #571.
 - Importing a focus tree and exporting it keeps the comments written outside
   focus blocks, such as author credits and section headers, in front of the
   focus or key they were above. Issue #534.

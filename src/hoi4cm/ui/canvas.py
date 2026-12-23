@@ -1329,6 +1329,9 @@ class CanvasMixin(_CanvasState):
                     current_icon_item = current_bundle.items[8]
                     current_image_item = current_bundle.items[9]
                     if image is None:
+                        # Let go of the image before the last reference does,
+                        # or Tk deletes an image the item still names (#571).
+                        self.cv.itemconfig(current_image_item, image="", state="hidden")
                         current_bundle.image = None
                         self.cv.itemconfig(
                             current_icon_item,
@@ -1337,7 +1340,6 @@ class CanvasMixin(_CanvasState):
                             font=("TkDefaultFont", icon_size),
                             fill=theme.TEXT,
                         )
-                        self.cv.itemconfig(current_image_item, state="hidden")
                     else:
                         current_bundle.image = image
                         self.cv.itemconfig(current_icon_item, state="hidden")
@@ -1361,6 +1363,8 @@ class CanvasMixin(_CanvasState):
             cv.itemconfig(ico, state="hidden")
             cv.itemconfig(img_item, image=mod_img, state="normal")
         else:
+            # Let go of the image before the last reference does (#571).
+            cv.itemconfig(img_item, image="", state="hidden")
             bundle.image = None
             cv.itemconfig(
                 ico,
@@ -1369,7 +1373,6 @@ class CanvasMixin(_CanvasState):
                 font=("TkDefaultFont", ico_size),
                 fill=theme.TEXT,
             )
-            cv.itemconfig(img_item, state="hidden")
         cv.itemconfig(lbl_bg, state="normal" if label_text else "hidden")
         cv.itemconfig(
             lbl,
