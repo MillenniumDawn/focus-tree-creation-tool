@@ -12,6 +12,9 @@ the version by hand. See `AGENTS.md`.
 - All six wizards now have a scrolling form on the left, a live preview on
   the right and one bottom bar. **Save** writes files, **Generate** copies the
   script and **Close** exits the wizard. Events no longer need an Apply step.
+- The Decision Maker and Event Maker lists start at half the window height
+  instead of showing about two rows, and keep the height you drag them to
+  until you close the app. Issue #567.
 - Additional Income now edits only the exact revenue tooltip key. Event
   scripted localisation uses the title and description keys chosen in
   the event wizard. Issues #514 and #515.

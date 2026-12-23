@@ -2586,3 +2586,36 @@ def test_edit_focus_header_keeps_its_button_whole(app):
         assert button.winfo_width() >= button.winfo_reqwidth()
     finally:
         editor.window.withdraw()
+
+
+def test_wizard_record_list_gets_half_the_column_and_keeps_its_sash(app):
+    from hoi4cm.wizards import _layout
+
+    title = "Record list test"
+    _layout._RECORD_SHARE.pop(title, None)
+
+    def open_layout():
+        win = tk.Toplevel(app)
+        layout = _layout.WizardLayout(win, title, properties="PROPERTIES")
+        win.update()
+        panes = layout.records.master
+        return win, panes
+
+    win, panes = open_layout()
+    try:
+        total = panes.winfo_height()
+        assert total > 300
+        # Two-row lists were a fixed 230 px; now the list starts near half.
+        assert panes.sash_coord(0)[1] > total * 0.4
+        panes.sash_place(0, 0, int(total * 0.7))
+        win.update()
+        _layout._remember_share(panes, title)
+    finally:
+        win.destroy()
+
+    win, panes = open_layout()
+    try:
+        assert panes.sash_coord(0)[1] > panes.winfo_height() * 0.6
+    finally:
+        win.destroy()
+        _layout._RECORD_SHARE.pop(title, None)

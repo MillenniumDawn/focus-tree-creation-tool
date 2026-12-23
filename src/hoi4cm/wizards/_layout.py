@@ -105,6 +105,16 @@ def button(
     return control
 
 
+# Where the user left each wizard's record/properties sash, for this session.
+_RECORD_SHARE: dict[str, float] = {}
+
+
+def _remember_share(panes: tk.PanedWindow, title: str) -> None:
+    total = panes.winfo_height()
+    if total > 1:
+        _RECORD_SHARE[title] = panes.sash_coord(0)[1] / total
+
+
 class WizardLayout:
     """Keep the action bar visible even when the form is taller than the screen."""
 
@@ -141,8 +151,29 @@ class WizardLayout:
             panes.pack(fill="both", expand=True)
             self.records = tk.Frame(panes, bg=theme.BG_PANEL)
             left = tk.Frame(panes, bg=theme.BG_PANEL)
-            panes.add(self.records, minsize=160, height=230, stretch="never")
+            # The record list starts at about half the column, or where the
+            # user last left the sash, and both panes share a resize (#567).
+            share = _RECORD_SHARE.get(title, 0.5)
+            panes.add(
+                self.records,
+                minsize=160,
+                height=max(160, int((height - 140) * share)),
+                stretch="always",
+            )
             panes.add(left, minsize=140, stretch="always")
+            panes.bind(
+                "<ButtonRelease-1>",
+                lambda _event: _remember_share(panes, title),
+                add="+",
+            )
+
+            def place_sash(event):
+                # Once laid out, put the sash at the share of the real height.
+                if event.height > 1:
+                    panes.unbind("<Configure>", bound)
+                    panes.sash_place(0, 0, int(event.height * share))
+
+            bound = panes.bind("<Configure>", place_sash, add="+")
             self.heading = tk.Label(
                 left,
                 text=properties,
