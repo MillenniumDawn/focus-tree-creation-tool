@@ -16,7 +16,7 @@ from hoi4cm.mod import scan_cache
 from hoi4cm.mod.workspace_cache import WorkspaceCache
 from hoi4cm.script.syntax import match_brace
 
-_CACHE_VERSION = 2
+_CACHE_VERSION = 3
 _IMAGE_EXTENSIONS = (".dds", ".png", ".tga")
 # Pre-catalog builds dropped this JSON sidecar in the mod root. The SQLite
 # scan cache replaced it; clean the stray file up so it stops confusing users.
@@ -99,8 +99,6 @@ class GraphicsSnapshot:
     directories: tuple[DirectoryRecord, ...]
     images: tuple[ImageRecord, ...]
     gfx_files: tuple[GfxFileRecord, ...]
-    goal_images: tuple[PathReference, ...]
-    idea_images: tuple[PathReference, ...]
     unreadable_gfx: tuple[PathReference, ...] = ()
     # True when a listing or entry stat failed; never serialized.
     incomplete: bool = False
@@ -151,8 +149,6 @@ class GraphicsSnapshot:
                 }
                 for record in self.gfx_files
             ],
-            "goal_images": [_path_to_data(path) for path in self.goal_images],
-            "idea_images": [_path_to_data(path) for path in self.idea_images],
             "unreadable_gfx": [_path_to_data(path) for path in self.unreadable_gfx],
         }
 
@@ -196,14 +192,6 @@ class GraphicsSnapshot:
             directories=directories,
             images=images,
             gfx_files=tuple(gfx_files),
-            goal_images=tuple(
-                _path_from_data(item)
-                for item in _mapping_values(data.get("goal_images"))
-            ),
-            idea_images=tuple(
-                _path_from_data(item)
-                for item in _mapping_values(data.get("idea_images"))
-            ),
             unreadable_gfx=tuple(
                 _path_from_data(item)
                 for item in _mapping_values(data.get("unreadable_gfx", []))
@@ -280,7 +268,7 @@ class GraphicsCatalog:
     def __init__(self) -> None:
         self.generation = 0
         self.last_metrics = GraphicsMetrics()
-        self._install_snapshot(GraphicsSnapshot((), (), (), (), ()))
+        self._install_snapshot(GraphicsSnapshot((), (), ()))
         self._source_roots: dict[str, str] = {}
         self._scan_roots: dict[str, str] = {}
         self._sprite_refs: dict[str, PathReference] = {}
@@ -505,24 +493,10 @@ class GraphicsCatalog:
             self._cache_dirty = False
 
     def _snapshot_for_store(self) -> GraphicsSnapshot:
-        goals_root = self._goals_root
-        ideas_root = self._ideas_root
         return GraphicsSnapshot(
             directories=tuple(self._directories.values()),
             images=tuple(self._images.values()),
             gfx_files=tuple(self._gfx_files.values()),
-            goal_images=tuple(
-                record.path
-                for record in self._images.values()
-                if goals_root
-                and _is_under(record.path.resolve(self._source_roots), goals_root)
-            ),
-            idea_images=tuple(
-                record.path
-                for record in self._images.values()
-                if ideas_root
-                and _is_under(record.path.resolve(self._source_roots), ideas_root)
-            ),
             unreadable_gfx=tuple(
                 path
                 for path in self._snapshot.unreadable_gfx
@@ -1164,22 +1138,10 @@ class GraphicsCatalog:
             )
             scanned_roots.append(scan_root)
 
-        goal_images = tuple(
-            record.path
-            for record in images
-            if _is_under(record.path.resolve(source_roots), goals_root)
-        )
-        idea_images = tuple(
-            record.path
-            for record in images
-            if _is_under(record.path.resolve(source_roots), ideas_root)
-        )
         return GraphicsSnapshot(
             directories=tuple(directories),
             images=tuple(images),
             gfx_files=tuple(gfx_files),
-            goal_images=goal_images,
-            idea_images=idea_images,
             unreadable_gfx=tuple(unreadable_gfx),
             incomplete=bool(skipped),
         )
