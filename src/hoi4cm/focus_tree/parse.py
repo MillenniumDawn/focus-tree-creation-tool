@@ -59,6 +59,9 @@ _KNOWN_TREE_FIELDS = frozenset(
 # outside focus blocks (inside one, for a focus). ``#`` cannot start a script
 # key, so it never collides with a real key.
 TREE_COMMENTS_KEY = "#comments"
+# tree_extras key set when the source focus_tree had no continuous_focus_position,
+# so export leaves it out instead of inventing one (#569).
+NO_CONTINUOUS_POSITION_KEY = "#no_continuous_focus_position"
 
 
 class EmptyFocusTreeError(ValueError):
@@ -607,6 +610,8 @@ def parse_focus_tree(raw, path, cancelled=None):
                 for key, value in block.items()
                 if key not in _KNOWN_TREE_FIELDS
             }
+            if "continuous_focus_position" not in block:
+                tree_extras[NO_CONTINUOUS_POSITION_KEY] = True
             _raw_focuses = block.get("focus", [])
             if isinstance(_raw_focuses, dict):
                 raw_focuses: list[object] = [_raw_focuses]

@@ -1344,3 +1344,39 @@ def test_symbolic_costs_and_file_definitions_survive_project_and_export(kind):
     restored.cost = 10
     assert "cost = 10" in render()
     assert "cost = @tier" not in render()
+
+
+_NO_POSITION = """focus_tree = {
+\tid = TST_focus
+\tcountry = { base = 0 }
+\tfocus = {
+\t\tid = TST_root
+\t\tx = 4
+\t\ty = 2
+\t\tcost = 5
+\t}
+}
+"""
+
+
+@pytest.mark.parametrize("tree_type", ["main", "shared"])
+def test_a_tree_without_a_continuous_position_exports_without_one(tree_type):
+    parsed = parse_focus_tree(_NO_POSITION, "/tmp/issue-569.txt")
+    focuses = build_focuses(parsed, tree_idx=0 if tree_type == "main" else 1)
+    lookup = {f.id: f for f in focuses}
+    export = export_main_tree if tree_type == "main" else export_focus_tree
+    info = _info(parsed, tree_type)
+    text = export(focuses, info, focus_lookup=lookup)
+    assert "continuous_focus_position" not in text
+    assert "no_continuous" not in text
+
+    # A position the user sets afterwards is written.
+    text = export(focuses, {**info, "cfp_x": 300, "cfp_y": 900}, focus_lookup=lookup)
+    assert "continuous_focus_position = { x = 300 y = 900 }" in text
+
+
+def test_a_new_tree_keeps_the_computed_continuous_position():
+    focus = Focus(id=1, x=4, y=2)
+    info = {"tree_id": "TST_focus", "country_tag": "TST", "cfp_x": None, "cfp_y": None}
+    text = export_main_tree([focus], info, focus_lookup={focus.id: focus})
+    assert "continuous_focus_position = { x = 400 y = 200 }" in text

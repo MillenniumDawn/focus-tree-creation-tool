@@ -13,7 +13,7 @@ from .codec import place_focus_comments, render_focus_body, render_focus_icon
 from .constants import FILE_CONSTANTS_KEY, stored_constants
 from .identifiers import checked_focus_names, focus_identifier
 from .operations import build_focus_name_lookup
-from .parse import TREE_COMMENTS_KEY
+from .parse import NO_CONTINUOUS_POSITION_KEY, TREE_COMMENTS_KEY
 
 
 def _country_raw_lines(country_raw):
@@ -92,6 +92,13 @@ def _file_preamble(info, comments):
     return out
 
 
+def _writes_continuous_position(info, cfp_x, cfp_y) -> bool:
+    """Leave the position out when the imported source had none and none was set."""
+    if cfp_x is not None and cfp_y is not None:
+        return True
+    return not (info.get("tree_extras") or {}).get(NO_CONTINUOUS_POSITION_KEY)
+
+
 def _emit_tree_extras(out, info, comments=None):
     """Re-emit unrecognized focus_tree wrapper keys captured at parse time.
 
@@ -101,7 +108,8 @@ def _emit_tree_extras(out, info, comments=None):
     tree_extras = {
         key: value
         for key, value in (info.get("tree_extras") or {}).items()
-        if key not in (TREE_COMMENTS_KEY, FILE_CONSTANTS_KEY)
+        if key
+        not in (TREE_COMMENTS_KEY, FILE_CONSTANTS_KEY, NO_CONTINUOUS_POSITION_KEY)
     }
     if not tree_extras:
         return
@@ -214,15 +222,16 @@ def export_focus_tree(
             out.append(f"\tjoint_focus = {emit_scalar(focus_identifier(jf))}")
         if info.get("shared_focuses") or info.get("joint_focuses"):
             out.append("")
-        if cfp_x is None or cfp_y is None:
-            if focuses_in_tree:
-                cfp_x = min(f.x for f in focuses_in_tree) * 100
-                cfp_y = max(f.y for f in focuses_in_tree) * 100
-            else:
-                cfp_x = cfp_y = 0
-        comments.put(out, "key:continuous_focus_position", "\t")
-        out.append(f"\tcontinuous_focus_position = {{ x = {cfp_x} y = {cfp_y} }}")
-        out.append("")
+        if _writes_continuous_position(info, cfp_x, cfp_y):
+            if cfp_x is None or cfp_y is None:
+                if focuses_in_tree:
+                    cfp_x = min(f.x for f in focuses_in_tree) * 100
+                    cfp_y = max(f.y for f in focuses_in_tree) * 100
+                else:
+                    cfp_x = cfp_y = 0
+            comments.put(out, "key:continuous_focus_position", "\t")
+            out.append(f"\tcontinuous_focus_position = {{ x = {cfp_x} y = {cfp_y} }}")
+            out.append("")
         _emit_tree_extras(out, info, comments)
         for f in focuses_in_tree:
             comments.put(out, f"focus:{f.name}", "\t")
@@ -310,15 +319,16 @@ def export_main_tree(
     if info.get("shared_focuses") or info.get("joint_focuses"):
         out.append("")
 
-    if cfp_x is None or cfp_y is None:
-        if focuses_in_tree:
-            cfp_x = min(f.x for f in focuses_in_tree) * 100
-            cfp_y = max(f.y for f in focuses_in_tree) * 100
-        else:
-            cfp_x = cfp_y = 0
-    comments.put(out, "key:continuous_focus_position", "\t")
-    out.append(f"\tcontinuous_focus_position = {{ x = {cfp_x} y = {cfp_y} }}")
-    out.append("")
+    if _writes_continuous_position(info, cfp_x, cfp_y):
+        if cfp_x is None or cfp_y is None:
+            if focuses_in_tree:
+                cfp_x = min(f.x for f in focuses_in_tree) * 100
+                cfp_y = max(f.y for f in focuses_in_tree) * 100
+            else:
+                cfp_x = cfp_y = 0
+        comments.put(out, "key:continuous_focus_position", "\t")
+        out.append(f"\tcontinuous_focus_position = {{ x = {cfp_x} y = {cfp_y} }}")
+        out.append("")
     _emit_tree_extras(out, info, comments)
 
     for f in focuses_in_tree:
