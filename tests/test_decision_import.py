@@ -14,12 +14,14 @@ from hoi4cm.wizards._generators import (
     generate_decisions_file,
 )
 from hoi4cm.wizards.decision import (
+    adopt_decision_imports,
     apply_decisions_code,
     import_category_record,
     import_decision_file_blocks,
     import_decision_record,
     new_category_record,
     new_decision_record,
+    read_decision_imports,
 )
 
 
@@ -442,3 +444,91 @@ def test_imported_categories_file_updates_a_category_in_place():
         "850",
     )
     assert "custom_key" in str(existing["_extras"])
+
+
+def test_decision_imports_are_read_into_new_records_in_order(tmp_path):
+    """#564: files are read and parsed into new lists, ready for the Tk thread."""
+    decisions_file = tmp_path / "TAG.txt"
+    decisions_file.write_text(
+        "TAG_cat = {\n\tTAG_one = { cost = 5 }\n\tTAG_two = { }\n}\n",
+        encoding="utf-8",
+    )
+    category_file = tmp_path / "TAG_categories.txt"
+    category_file.write_text("TAG_cat = { icon = GFX_x }\n", encoding="utf-8")
+    missing = tmp_path / "missing.txt"
+    paths = [str(decisions_file), str(missing), str(category_file)]
+
+    results = read_decision_imports(
+        paths, lambda path: path.endswith("_categories.txt"), {"TAG_one": "One"}
+    )
+
+    assert [(r[0], r[1], r[4]) for r in results] == [
+        (str(decisions_file), False, 2),
+        (str(missing), False, 0),
+        (str(category_file), True, 0),
+    ]
+    _, _, cats, decs, _, error = results[0]
+    assert error is None
+    assert [c["cat_id"] for c in cats] == ["TAG_cat"]
+    assert {d["cat_uid"] for d in decs} == {cats[0]["uid"]}
+    assert decs[0]["loc_name"] == "One"
+    assert isinstance(results[1][5], OSError)
+    assert [c["cat_id"] for c in results[2][2]] == ["TAG_cat"]
+
+
+def test_a_file_that_cannot_be_parsed_does_not_stop_the_others(tmp_path, monkeypatch):
+    parse = import_decision_file_blocks
+
+    def parse_or_fail(raw, *args):
+        if "TAG_bad" in raw:
+            raise RecursionError("nested too deep")
+        return parse(raw, *args)
+
+    monkeypatch.setattr(
+        "hoi4cm.wizards.decision.import_decision_file_blocks", parse_or_fail
+    )
+    bad, good = tmp_path / "bad.txt", tmp_path / "good.txt"
+    bad.write_text("TAG_bad = { TAG_a = { } }", encoding="utf-8")
+    good.write_text("TAG_cat = { TAG_b = { } }", encoding="utf-8")
+    categories, decisions = [], []
+
+    results = read_decision_imports([str(bad), str(good)], lambda _path: False, {})
+    count, decision_paths, _category_paths, errors = adopt_decision_imports(
+        results, categories, decisions
+    )
+
+    assert (count, decision_paths) == (1, [str(good)])
+    assert [d["dec_id"] for d in decisions] == ["TAG_b"]
+    assert [type(error) for error in errors] == [RecursionError]
+
+
+def test_adopted_imports_merge_category_files_into_existing_categories():
+    existing = new_category_record()
+    existing["cat_id"] = "TAG_cat"
+    categories, decisions = [existing], []
+    merged = new_category_record()
+    merged["cat_id"] = "TAG_cat"
+    merged["icon"] = "GFX_new"
+    added = new_category_record()
+    added["cat_id"] = "TAG_other"
+    decision = new_decision_record(added["uid"])
+    error = OSError("unreadable")
+    results = [
+        ("a.txt", False, [added], [decision], 1, None),
+        ("b.txt", False, [], [], 0, error),
+        ("categories/a.txt", True, [merged], [], 0, None),
+    ]
+
+    count, decision_paths, category_paths, errors = adopt_decision_imports(
+        results, categories, decisions
+    )
+
+    assert (count, decision_paths, category_paths, errors) == (
+        1,
+        ["a.txt"],
+        ["categories/a.txt"],
+        [error],
+    )
+    assert categories == [existing, added]
+    assert existing["icon"] == "GFX_new"
+    assert decisions == [decision]

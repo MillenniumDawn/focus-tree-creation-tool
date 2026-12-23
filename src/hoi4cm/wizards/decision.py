@@ -439,6 +439,65 @@ def import_decision_file_blocks(raw, is_category_file, loc, categories, decision
     return imported
 
 
+def _import_localisation(yml_paths, mod_root, source_path, language):
+    """Localisation for an import, or none when it cannot be read."""
+    try:
+        return read_import_localisation(
+            yml_paths, mod_root, source_path, language=language
+        )
+    except Exception:  # pylint: disable=broad-exception-caught
+        get_logger("decision").exception("import localisation failed")
+        return {}
+
+
+def read_decision_imports(paths, is_category_path, loc):
+    """Read and parse decision import files into new records, off the Tk thread.
+
+    Returns one ``(path, is_category, categories, decisions, count, error)``
+    per path, in order. A file that fails has an ``error`` and no records, and
+    does not stop the files picked with it.
+    """
+    results = []
+    for path in paths:
+        is_category = is_category_path(path)
+        categories, decisions = [], []
+        try:
+            raw, encoding = read_file_with_encoding(path)
+            if raw is None or encoding is None:
+                raise OSError("decision file could not be read")
+            count = import_decision_file_blocks(
+                raw, is_category, loc, categories, decisions
+            )
+        except Exception as e:  # noqa: BLE001
+            results.append((path, is_category, [], [], 0, e))
+            continue
+        results.append((path, is_category, categories, decisions, count, None))
+    return results
+
+
+def adopt_decision_imports(results, categories, decisions):
+    """Add :func:`read_decision_imports` results to the wizard's records.
+
+    Returns ``(count, decision_paths, category_paths, errors)``.
+    """
+    count = 0
+    paths = {False: [], True: []}
+    errors = []
+    for path, is_category, cats, decs, imported, error in results:
+        if error is not None:
+            errors.append(error)
+            continue
+        paths[is_category].append(path)
+        if is_category:
+            for cat in cats:
+                _merge_category(categories, cat)
+        else:
+            categories.extend(cats)
+            decisions.extend(decs)
+        count += imported
+    return count, paths[False], paths[True], errors
+
+
 def apply_decisions_code(raw, old_cats, old_decs):
     """Re-import edited decisions-file code against the current wizard records.
 
@@ -740,13 +799,12 @@ def _bind_preview_cache_release(win, app, cache):
     is destroyed, so wm-protocol close, direct destroy() and parent
     teardown all release it exactly once."""
 
-    def _release_on_destroy(event):
-        # <Destroy> fires for every child widget; only the window itself
-        # releases the cache.
-        if event.widget is win:
-            app.wiz_img_caches.release_window_cache(cache)
-
-    win.bind("<Destroy>", _release_on_destroy)
+    # A tag of the window's own, so destroying a child widget does not run this.
+    tag = f"DecisionCacheRelease{id(cache)}"
+    win.bindtags((tag, *win.bindtags()))
+    win.bind_class(
+        tag, "<Destroy>", lambda _e: app.wiz_img_caches.release_window_cache(cache)
+    )
 
 
 def open_decision_wizard(app):
@@ -4765,35 +4823,20 @@ def open_decision_wizard(app):
         decision_paths = [p for p in txt_paths if not _is_category_path(p)]
         category_paths = [p for p in txt_paths if _is_category_path(p)]
 
-        def _finish_import(loc):
+        def _finish_import(results):
             nonlocal _decision_import_source, _category_import_source
-            imported = 0
-            imported_decision_paths = []
-            imported_category_paths = []
-            for path in decision_paths + category_paths:
-                try:
-                    raw, encoding = read_file_with_encoding(path)
-                    if raw is None or encoding is None:
-                        raise OSError("decision file could not be read")
-                except OSError as e:
-                    report_error(
-                        str(e),
-                        e,
-                        parent=win,
-                        title=tr("dialog.import_error.title", "Import Error"),
-                    )
-                    continue
-
-                if _is_category_path(path):
-                    imported_category_paths.append(path)
-                else:
-                    imported_decision_paths.append(path)
-
-                imported += import_decision_file_blocks(
-                    raw, _is_category_path(path), loc, dm_cats, dm_decs
+            imported, imported_decision_paths, imported_category_paths, errors = (
+                adopt_decision_imports(results, dm_cats, dm_decs)
+            )
+            for error in errors:
+                report_error(
+                    str(error),
+                    error,
+                    parent=win,
+                    title=tr("dialog.import_error.title", "Import Error"),
                 )
 
-            # Save works while localisation loads, so its target only moves to a
+            # Save works while an import loads, so its target only moves to a
             # file once that file's records are in.
             if imported_decision_paths:
                 _decision_import_source = imported_decision_paths[0]
@@ -4838,13 +4881,16 @@ def open_decision_wizard(app):
         _dm_status.config(
             text=tr("common.status.reading_localisation", "  Reading localisation…")
         )
+
         run_bg(
             win,
-            lambda: read_import_localisation(
-                yml_paths, mod_root, source_path, language=language
+            lambda: read_decision_imports(
+                decision_paths + category_paths,
+                _is_category_path,
+                _import_localisation(yml_paths, mod_root, source_path, language),
             ),
             _finish_import,
-            lambda _exc: _finish_import({}),
+            lambda exc: _finish_import([(source_path, False, [], [], 0, exc)]),
         )
 
     def _import_scripted_loc():

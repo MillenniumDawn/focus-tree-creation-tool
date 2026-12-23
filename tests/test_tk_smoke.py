@@ -1318,6 +1318,32 @@ def test_destroyed_decision_wizard_releases_its_preview_cache(app, opened):
     assert len(app.wiz_img_caches.window_caches) == baseline
 
 
+def test_decision_cache_release_runs_once_and_not_for_children(app):
+    """#565: destroying a row does not reach the window's cache-release handler."""
+    released = []
+    fake_app = SimpleNamespace(
+        wiz_img_caches=SimpleNamespace(release_window_cache=released.append)
+    )
+    win = tk.Toplevel(app)
+    cache = object()
+    decision_wizard._bind_preview_cache_release(win, fake_app, cache)
+    rows = [tk.Frame(win) for _ in range(20)]
+    for row in rows:
+        tk.Label(row).pack()
+    app.update()
+
+    # Every child carries the window's path in its bindtags, so a <Destroy>
+    # binding there would run once per destroyed row.
+    assert str(win) in rows[0].bindtags()
+    assert not win.bind("<Destroy>")
+    for row in rows:
+        row.destroy()
+    assert released == []
+
+    win.destroy()
+    assert released == [cache]
+
+
 def _saved_decisions(count: int) -> dict[str, list[dict[str, object]]]:
     cat = decision_wizard.new_category_record()
     decs = [decision_wizard.new_decision_record(cat["uid"]) for _ in range(count)]
