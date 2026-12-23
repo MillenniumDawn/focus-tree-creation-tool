@@ -29,6 +29,7 @@ from hoi4cm.editor.project_codec import read_project
 from hoi4cm.editor.workspace_autosave import sibling_autosave_path
 from hoi4cm.mod.index import ModIndex, ScanSettings
 from hoi4cm.models import Focus
+from hoi4cm.ui import canvas as main_canvas
 from hoi4cm.ui import settings_dialog, theme, theming
 from hoi4cm.ui.canvas import CanvasMixin
 from hoi4cm.ui.canvas_scheduler import RedrawChannel
@@ -1862,6 +1863,7 @@ def test_canvas_state_initializes_and_pools_recover(app):
             "_redraw_state",
             "_lines",
             "_lines_used",
+            "_lines_excess_frames",
             "_lines_key",
             "_grid_pool",
             "_grid_used",
@@ -1901,6 +1903,59 @@ def test_canvas_state_initializes_and_pools_recover(app):
         assert fake._legend_pool == [] and fake._legend_used == 0
     finally:
         cv.destroy()
+        gc.collect()
+
+
+def _shown_line_items(root):
+    return [item for item in root._lines if root.cv.itemcget(item, "state") != "hidden"]
+
+
+def test_link_pool_reclaims_sustained_excess_and_redraws_every_link(monkeypatch):
+    """#462: a wide zoom-out's link items are reclaimed once the view stays small."""
+    monkeypatch.setattr(main_mod.App, "_run_startup_prompts", lambda self: None)
+    root = main_mod.App()
+    try:
+        columns, rows = 30, 20
+        grid = []
+        for row in range(rows):
+            for column in range(columns):
+                focus = Focus(id=row * columns + column + 1, x=column, y=row)
+                if row:
+                    focus.prereqs = [[focus.id - columns]]
+                grid.append(focus)
+        root.focuses.extend(grid)
+        edges = columns * (rows - 1)
+        everything = (-5.0, -5.0, columns + 5.0, rows + 5.0)
+
+        root._draw_lines(everything)
+        peak = len(root._lines)
+        assert peak == 2 * edges
+        assert len(_shown_line_items(root)) == 2 * edges
+
+        # Small pans in one corner reuse items until the excess has lasted.
+        corner = [(0.0, 0.0, 2.0 + step * 0.01, 2.0) for step in range(40)]
+        root._draw_lines(corner[0])
+        kept = list(root._lines)
+        for rect in corner[1 : main_canvas._LINE_POOL_TRIM_FRAMES - 1]:
+            root._draw_lines(rect)
+        assert root._lines == kept
+
+        for rect in corner[main_canvas._LINE_POOL_TRIM_FRAMES - 1 :]:
+            root._draw_lines(rect)
+        assert len(root._lines) == main_canvas._LINE_POOL_FLOOR
+        assert root._lines == kept[: main_canvas._LINE_POOL_FLOOR]
+        assert all(root.cv.type(item) for item in root._lines)
+        assert not any(root.cv.type(item) for item in kept[len(root._lines) :])
+        live = len(root.cv.find_withtag("line"))
+        assert live == main_canvas._LINE_POOL_FLOOR
+
+        root._draw_lines(everything)
+        assert len(root._lines) == peak
+        assert len(_shown_line_items(root)) == 2 * edges
+    finally:
+        assert root._lifecycle is not None
+        root._lifecycle.finish_close()
+        root.destroy()
         gc.collect()
 
 

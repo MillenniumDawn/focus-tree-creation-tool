@@ -46,6 +46,11 @@ _CFP_MARKER_MIN_ZOOM = 0.3
 # been released yet. One screen each way means a pan has to cross a whole
 # viewport before it runs off the generated lattice.
 _GRID_MARGIN_SCREENS = 1
+# Link pool retention (#462): keep up to twice the visible edge items, never
+# fewer than the floor, and trim the rest only after this many drawn frames in
+# a row have needed less, so ordinary panning and zooming reuse items.
+_LINE_POOL_FLOOR = 512
+_LINE_POOL_TRIM_FRAMES = 30
 
 
 def _spotlight_blocks_input(app):
@@ -89,6 +94,7 @@ class CanvasMixin(_CanvasState):
         self._drag = {}
         self._lines = []
         self._lines_used = 0
+        self._lines_excess_frames = 0
         self._lines_key = None
         self._grid_on = True
         self._grid_pool = []
@@ -419,6 +425,7 @@ class CanvasMixin(_CanvasState):
         self._reclaim_focus_bundles(set())
         self._lines.clear()
         self._lines_used = 0
+        self._lines_excess_frames = 0
         self._lines_key = None
         self._grid_pool = []
         self._grid_used = 0
@@ -800,6 +807,25 @@ class CanvasMixin(_CanvasState):
                 except tk.TclError:
                     pass
 
+    def _trim_line_pool(self, need):
+        """Delete surplus hidden link items once the excess has lasted.
+
+        A zoomed-out frame on a big tree grows the pool to two items per
+        edge; zooming back in only hides them. The pool keeps headroom for
+        twice the current need, so small pans and zooms never create or
+        delete items, and drops the rest after a sustained run of frames.
+        """
+        keep = max(_LINE_POOL_FLOOR, 2 * need)
+        if len(self._lines) <= keep:
+            self._lines_excess_frames = 0
+            return
+        self._lines_excess_frames += 1
+        if self._lines_excess_frames < _LINE_POOL_TRIM_FRAMES:
+            return
+        self.cv.delete(*self._lines[keep:])
+        del self._lines[keep:]
+        self._lines_excess_frames = 0
+
     def _draw_lines(self, vis_rect=None):
         """Draw edges: solid blue elbow+arrow for prereqs; dashed orange for mutex."""
         if not self._rendering_frame:
@@ -898,6 +924,7 @@ class CanvasMixin(_CanvasState):
         for idx in range(need, previous_used):
             cv.itemconfig(self._lines[idx], state="hidden")
         self._lines_used = need
+        self._trim_line_pool(need)
 
         if self._lines:
             self._focus_line_stack_dirty = True
