@@ -127,6 +127,11 @@ the text.
 | `Import scripted_loc` | Import a scripted localization file |
 | `Undo` | Step back through your changes |
 
+Importing a decisions file also reads the categories it uses from
+`common/decisions/categories/`. When you save, only the parts you edited change
+in each file. Comments, layout and any script without a field here stay as they
+were.
+
 The bottom bar stays visible as you scroll. **Save** writes the files,
 **Generate** copies both script sections to the clipboard, and **Close**
 keeps an autosave. **Export .txt** and **Copy .yml** are also here.

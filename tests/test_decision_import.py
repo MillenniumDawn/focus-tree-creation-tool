@@ -14,13 +14,16 @@ from hoi4cm.wizards._generators import (
     generate_decisions_file,
 )
 from hoi4cm.wizards.decision import (
+    DecisionFiles,
     adopt_decision_imports,
     apply_decisions_code,
+    forget_missing_files,
     import_category_record,
     import_decision_file_blocks,
     import_decision_record,
     new_category_record,
     new_decision_record,
+    push_decision_undo,
     read_decision_imports,
 )
 
@@ -167,7 +170,7 @@ def _save_imported_decision(tmp_path, body):
         sloc_blocks=[],
     )
     assert not errs
-    assert len(saved) == 3
+    assert len(saved) == 2  # no text to add, so no localisation file
     return decisions_path.read_text(encoding="utf-8")
 
 
@@ -532,3 +535,178 @@ def test_adopted_imports_merge_category_files_into_existing_categories():
     assert categories == [existing, added]
     assert existing["icon"] == "GFX_new"
     assert decisions == [decision]
+
+
+FULL_DECISIONS = """# header
+TST_first = {
+\tallowed = { tag = TST }
+
+\t# sells the ship
+\tTST_sell = {
+\t\ticon = GFX_sell
+\t\tcost = 5 # cheap
+\t\tis_good = no
+\t\tdays_mission_timeout = 30
+\t\twar_with_on_remove = AAA
+\t\twar_with_on_remove = BBB
+\t\thighlight_states = { highlight_states_targets = { state = 5 } }
+\t\tai_will_do = { base = 1 modifier = { factor = 0 is_in_faction = yes } }
+\t}
+\tTST_other = { cost = 1 }
+}
+
+# footer
+"""
+
+
+def _write_mod(tmp_path):
+    folder = tmp_path / "common" / "decisions"
+    (folder / "categories").mkdir(parents=True)
+    path = folder / "Test.txt"
+    path.write_text(FULL_DECISIONS, encoding="utf-8")
+    categories = folder / "categories" / "all.txt"
+    categories.write_text(
+        "OTHER = { icon = a }\nTST_first = { icon = b picture = GFX_p } # mine\n",
+        encoding="utf-8",
+    )
+    cats: list = []
+    decs: list = []
+    results = read_decision_imports([str(path)], lambda _path: False, {})
+    adopt_decision_imports(results, cats, decs)
+    files = DecisionFiles()
+    files.note_imports(results)
+    return str(path), str(categories), cats, decs, files
+
+
+def test_nested_modifiers_are_not_the_decisions_own(tmp_path):
+    _path, _cat_path, _cats, decs, _files = _write_mod(tmp_path)
+    sell = next(dec for dec in decs if dec["dec_id"] == "TST_sell")
+    assert sell["modifier"] == ""
+    assert "is_in_faction" in sell["ai_will_do"]
+
+
+def test_unedited_decisions_keep_the_file(tmp_path):
+    path, _cat_path, cats, decs, files = _write_mod(tmp_path)
+    assert files.render_decisions(path, cats, decs) == FULL_DECISIONS
+
+
+@pytest.mark.parametrize("is_category", [False, True])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "# unclosed\nB = {\n\tB_one = {\n",
+        "# stray\nB = { B_one = { cost = 1 } }\n}\n",
+        "# no categories\n} {\n",
+    ],
+)
+def test_an_unedited_file_with_unpaired_braces_is_kept(tmp_path, text, is_category):
+    path = tmp_path / "Broken.txt"
+    path.write_text(text, encoding="utf-8")
+    results = read_decision_imports([str(path)], lambda _path: is_category, {})
+    cats: list = []
+    decs: list = []
+    adopt_decision_imports(results, cats, decs)
+    files = DecisionFiles()
+    files.note_imports(results)
+
+    if is_category:
+        assert files.render_categories(str(path), cats) == text
+    else:
+        assert files.render_decisions(str(path), cats, decs) == text
+
+
+def test_an_edit_changes_only_its_own_line(tmp_path):
+    path, _cat_path, cats, decs, files = _write_mod(tmp_path)
+    next(dec for dec in decs if dec["dec_id"] == "TST_sell")["cost"] = "9"
+    assert files.render_decisions(path, cats, decs) == FULL_DECISIONS.replace(
+        "cost = 5 #", "cost = 9 #"
+    )
+
+
+def test_deleted_and_new_decisions(tmp_path):
+    path, _cat_path, cats, decs, files = _write_mod(tmp_path)
+    decs[:] = [dec for dec in decs if dec["dec_id"] != "TST_other"]
+    new = new_decision_record(decs[0]["cat_uid"])
+    new["dec_id"] = "TST_new"
+    decs.append(new)
+    text = files.render_decisions(path, cats, decs)
+    assert "TST_other" not in text
+    assert "\n\tTST_new = {\n" in text
+    before, _, after = FULL_DECISIONS.partition("\tTST_other = { cost = 1 }\n")
+    assert text.startswith(before)
+    assert text.endswith(after)
+
+
+def test_categories_are_read_from_and_saved_to_the_file_that_defines_them(tmp_path):
+    path, cat_path, cats, _decs, files = _write_mod(tmp_path)
+    source = (tmp_path / "common/decisions/categories/all.txt").read_text()
+    assert [cat["cat_id"] for cat in cats] == ["TST_first", "TST_first"][: len(cats)]
+    assert cats[0]["picture"] == "GFX_p"
+    groups = files.category_files(cats, "new.txt")
+    assert list(groups) == [cat_path]
+    assert files.render_categories(cat_path, groups[cat_path]) == source
+    cats[0]["picture"] = "GFX_q"
+    assert files.render_categories(cat_path, groups[cat_path]) == source.replace(
+        "GFX_p", "GFX_q"
+    )
+    added = {**new_category_record(), "cat_id": "TST_new"}
+    assert files.category_files([*cats, added], "new.txt")["new.txt"] == [added]
+    assert files.decision_files(cats, path) == {path: cats}
+
+
+def test_deleting_every_category_of_a_file_empties_that_file(tmp_path):
+    path, _cat_path, cats, decs, files = _write_mod(tmp_path)
+    second = tmp_path / "common" / "decisions" / "Second.txt"
+    second.write_text("# kept\nB = { B_one = { cost = 1 } }\n", encoding="utf-8")
+    files.note_imports(read_decision_imports([str(second)], lambda _path: False, {}))
+
+    groups = files.decision_files(cats, path)
+
+    assert groups == {path: cats, str(second): []}
+    assert files.render_decisions(path, cats, decs) == FULL_DECISIONS
+    assert files.render_decisions(str(second), [], decs).strip() == "# kept"
+
+
+def test_an_undone_import_no_longer_holds_its_files(tmp_path):
+    path, cat_path, _cats, _decs, _files = _write_mod(tmp_path)
+    files = DecisionFiles()
+    stack: list = []
+    push_decision_undo(stack, [], [], files)
+    files.note_imports(read_decision_imports([path], lambda _path: False, {}))
+    assert files.holds_decisions(path, [])
+    assert files.holds_categories(cat_path, [])
+
+    *_records, files = stack.pop()
+
+    assert not files.holds_decisions(path, [])
+    assert not files.holds_categories(cat_path, [])
+    assert files.category_files([], "new.txt") == {}
+
+
+def test_a_file_that_failed_to_import_is_not_written():
+    files = DecisionFiles()
+    error = OSError("unreadable")
+    files.note_imports(
+        [("a.txt", False, [], [], 0, error), ("c.txt", True, [], [], 0, error)]
+    )
+    assert files.category_files([], "new.txt") == {}
+    assert files.decision_files([], "new.txt") == {"new.txt": []}
+
+
+def test_decisions_from_two_files_go_back_to_their_own(tmp_path):
+    path, _cat_path, cats, _decs, files = _write_mod(tmp_path)
+    second = {**new_category_record(), "cat_id": "B", "_decisions_file": "b.txt"}
+    new = {**new_category_record(), "cat_id": "C"}
+    assert files.decision_files([*cats, second, new], path) == {
+        path: [*cats, new],
+        "b.txt": [second],
+    }
+
+
+def test_restored_records_forget_files_of_another_mod(tmp_path):
+    path, cat_path, cats, _decs, _files = _write_mod(tmp_path)
+    forget_missing_files(cats, str(tmp_path))
+    assert (cats[0]["_decisions_file"], cats[0]["_category_file"]) == (path, cat_path)
+    forget_missing_files(cats, str(tmp_path / "other"))
+    assert "_decisions_file" not in cats[0]
+    assert "_category_file" not in cats[0]

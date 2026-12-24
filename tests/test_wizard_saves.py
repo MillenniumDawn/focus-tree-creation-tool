@@ -1107,3 +1107,44 @@ def test_event_append_after_legacy_encoded_forward_reference(tmp_path, mod):
     assert b"id = my_namespace.1\n" in after[len(original) :]
     assert not warnings
     assert not errs
+
+
+def test_decision_save_adds_no_text_the_mod_already_has(tmp_path, mod):
+    root = tmp_path / "mod"
+    dec_path = root / "common" / "decisions" / "TAG_decisions.txt"
+    cat_path = root / "common" / "decisions" / "categories" / "TAG_categories.txt"
+    elsewhere = root / "localisation" / "english" / "TAG_misc_l_english.yml"
+    elsewhere.parent.mkdir(parents=True)
+    elsewhere.write_text(
+        'l_english:\n TAG_same: "Same"\n TAG_edited: "Old text"\n', "utf-8-sig"
+    )
+    target = (
+        root
+        / "localisation"
+        / mod.config.loc_target.dirname()
+        / mod.config.loc_target.filename("TAG_decisions")
+    )
+
+    def save(*lines):
+        return saves.save_decisions(
+            mod.index,
+            mod.config,
+            mod,
+            str(root),
+            ns="TAG",
+            dec_path=str(dec_path),
+            cat_path=str(cat_path),
+            render_decisions=lambda: "TAG_category = {\n}\n",
+            render_categories=None,
+            render_yml=lambda: "l_english:\n" + "\n".join(lines) + "\n",
+            sloc_blocks=[],
+        )
+
+    same, unnamed = ' TAG_same: "Same"', ' TAG_unnamed: "TAG_unnamed"'
+    _saved, errs = save(same, unnamed)
+    assert not errs
+    assert not target.exists()
+
+    _saved, errs = save(same, unnamed, ' TAG_edited: "New text"')
+    assert not errs
+    assert target.read_text("utf-8-sig") == 'l_english:\n TAG_edited: "New text"\n'

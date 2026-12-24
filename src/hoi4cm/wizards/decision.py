@@ -13,6 +13,7 @@ import re
 import tkinter as tk
 import traceback
 import uuid
+from functools import partial
 from tkinter import filedialog, messagebox
 
 from hoi4cm.core import (
@@ -28,6 +29,7 @@ from hoi4cm.core.image import PIL_OK, PILImage, PILImageTk
 from hoi4cm.core.logger import get_logger
 from hoi4cm.mod import WorkspaceFiles, glob_script_paths, read_import_localisation
 from hoi4cm.script import merge_defined_text
+from hoi4cm.script.merge import merge_statements
 from hoi4cm.script.syntax import (
     emit_scalar,
     extract_named_block,
@@ -199,22 +201,26 @@ def strip_text_icons(text: str) -> str:
     return re.sub(r"\s*" + TEXT_ICON.pattern, "", text)
 
 
-def import_decision_record(dec_name, dec_inner, cat_uid, loc):
-    """Parse one imported decision using the same path as the wizard dialog."""
+def import_decision_record(dec_name, dec_inner, cat_uid, loc, raw=""):
+    """Parse one imported decision using the same path as the wizard dialog.
 
-    def _get_block(text, key):
-        inner = extract_named_block(text, key)
-        return inner.strip() if inner is not None else None
+    ``raw`` is the whole ``name = { ... }`` block. Rendering the record keeps
+    that text and changes only what was edited.
+    """
 
-    def _get_value(text, key):
-        m = re.search(rf"\b{re.escape(key)}\s*=\s*([^\s{{}}#\n]+)", text)
-        return m.group(1).strip() if m else None
-
-    def _get_yes_no(text, key):
-        v = _get_value(text, key)
-        return v == "yes" if v else None
-
+    # Top-level keys only: a nested block or a comment can hold the same names,
+    # such as the ``modifier`` inside ``ai_will_do``.
     fields = parse_script(dec_inner)
+    blocks: dict[str, str] = {}
+    for name, inner, _ in find_blocks(dec_inner):
+        blocks.setdefault(name, inner.strip())
+
+    def _value(key):
+        value = fields.get(key)
+        if isinstance(value, list):
+            value = next((item for item in value if isinstance(item, str)), None)
+        return value.strip() if isinstance(value, str) else None
+
     d = new_decision_record(cat_uid)
     # New-record defaults must not leak into a file that omits these fields.
     d.update(cost="", ai_will_do="")
@@ -223,9 +229,7 @@ def import_decision_record(dec_name, dec_inner, cat_uid, loc):
     d["loc_desc"] = loc.get(dec_name + "_desc", "")
 
     # ── scalar fields ──
-    for _field, _key in [("priority", "priority"), ("chain", "")]:
-        pass  # handled below
-    sv_map = {
+    for dkey, hkey in {
         "cost": "cost",
         "days_remove": "days_remove",
         "days_re_enable": "days_re_enable",
@@ -233,19 +237,14 @@ def import_decision_record(dec_name, dec_inner, cat_uid, loc):
         "icon": "icon",
         "war_complete_tag": "war_with_on_complete",
         "war_remove_tag": "war_with_on_remove",
-    }
-    for dkey, hkey in sv_map.items():
-        v = _get_value(dec_inner, hkey or dkey)
-        if v and dkey in d:
+        "war_with_on_timeout": "war_with_on_timeout",
+    }.items():
+        if v := _value(hkey):
             d[dkey] = v
-    # icon direct key
-    iv = _get_value(dec_inner, "icon")
-    if iv:
-        d["icon"] = iv
 
     # ── boolean flags ──
     d["fire_only_once"] = fields.get("fire_only_once") == "yes"
-    if _get_yes_no(dec_inner, "fixed_random_seed") in (False,):
+    if _value("fixed_random_seed") not in (None, "yes"):
         d["fixed_random_seed"] = False
     if fields.get("is_mission") == "yes" or any(
         key in fields
@@ -269,60 +268,47 @@ def import_decision_record(dec_name, dec_inner, cat_uid, loc):
         d["selectable_mission"] = fields.get("selectable_mission") == "yes"
     if fields.get("is_good") in ("yes", "no"):
         d["is_good"] = fields["is_good"] == "yes"
-    if _get_yes_no(dec_inner, "cancel_if_not_visible"):
+    if _value("cancel_if_not_visible") == "yes":
         d["cancel_if_not_visible"] = True
-    if _get_yes_no(dec_inner, "targets_dynamic"):
+    if _value("targets_dynamic") == "yes":
         d["targets_dynamic"] = True
-    if _get_yes_no(dec_inner, "target_non_existing"):
+    if _value("target_non_existing") == "yes":
         d["target_non_existing"] = True
-    if _get_yes_no(dec_inner, "war_with_target_on_complete"):
+    if _value("war_with_target_on_complete") == "yes":
         d["war_target_complete"] = True
-    if _get_yes_no(dec_inner, "war_with_target_on_remove"):
+    if _value("war_with_target_on_remove") == "yes":
         d["war_target_remove"] = True
 
     # ── cost type detection ──
-    if re.search(r"\bcustom_cost_trigger\b", dec_inner):
+    if "custom_cost_trigger" in fields:
         d["cost_type"] = "custom"
-        ccb = _get_block(dec_inner, "custom_cost_trigger")
-        if ccb:
-            d["custom_cost_trigger"] = ccb
-        cct = _get_value(dec_inner, "custom_cost_text")
-        if cct:
-            d["custom_cost_text"] = cct
-        ahp = _get_value(dec_inner, "ai_hint_pp_cost")
-        if ahp:
-            d["ai_hint_pp_cost"] = ahp
-    else:
-        cv = _get_value(dec_inner, "cost")
-        if cv:
-            d["cost"] = cv
-            d["cost_type"] = "pp"
+        d["custom_cost_trigger"] = blocks.get("custom_cost_trigger", "")
+        for key in ("custom_cost_text", "ai_hint_pp_cost"):
+            if v := _value(key):
+                d[key] = v
+    elif d["cost"]:
+        d["cost_type"] = "pp"
 
     # ── block fields ──
-    block_map = {
-        "allowed": "allowed",
-        "visible": "visible",
-        "available": "available",
-        "cancel_trigger": "cancel_trigger",
-        "complete_effect": "complete_effect",
-        "remove_effect": "remove_effect",
-        "cancel_effect": "cancel_effect",
-        "ai_will_do": "ai_will_do",
-        "modifier": "modifier",
-        "remove_trigger": "remove_trigger",
-        "highlight_states": "highlight_states",
-        "target_trigger": "target_trigger",
-        "target_root_trigger": "target_root_trigger",
-        "war_with_on_timeout": "war_with_on_timeout",
-    }
-    for dkey, hkey in block_map.items():
-        v = _get_block(dec_inner, hkey)
-        if v is not None and dkey in d:
-            d[dkey] = v
-
-    for name, inner, _ in find_blocks(dec_inner):
-        if name in ("activation", "timeout_effect"):
-            d[name] = inner.strip()
+    for key in (
+        "allowed",
+        "visible",
+        "available",
+        "cancel_trigger",
+        "complete_effect",
+        "remove_effect",
+        "cancel_effect",
+        "ai_will_do",
+        "modifier",
+        "remove_trigger",
+        "highlight_states",
+        "target_trigger",
+        "target_root_trigger",
+        "activation",
+        "timeout_effect",
+    ):
+        if key in blocks:
+            d[key] = blocks[key]
 
     # ── targeting detection ──
     # Parsed top-level keys only: a comment or a nested block that names a
@@ -334,6 +320,11 @@ def import_decision_record(dec_name, dec_inner, cat_uid, loc):
     if d["targeted"] != "none":
         d.update(_decision_targeting(fields))
     d["_extras"] = _generators.capture_decision_extras(dec_inner)
+    if raw:
+        rendered = _generators.render_decision_fields(
+            d, targeted=d["targeted"], cost_type=d["cost_type"]
+        )
+        d["_source"] = _generators.imported_source(raw, rendered.strip())
 
     return d
 
@@ -422,7 +413,7 @@ def import_decision_file_blocks(raw, is_category_file, loc, categories, decision
     unmodelled keys; a decisions file adds each category and its decisions.
     """
     imported = 0
-    for cat_name, cat_inner, _ in find_blocks(raw):
+    for cat_name, cat_inner, cat_raw in find_blocks(raw):
         if cat_name in ("add_namespace", "namespace"):
             continue
         c = import_category_record(cat_name, cat_inner, loc)
@@ -430,13 +421,203 @@ def import_decision_file_blocks(raw, is_category_file, loc, categories, decision
             c["_extras"] = _generators.capture_decision_extras(
                 cat_inner, _generators._DECISION_CATEGORY_MODELED_KEYS
             )
+            c["_source"] = _generators.imported_source(
+                cat_raw, _generators.render_category_fields(c)
+            )
             _merge_category(categories, c)
             continue
         categories.append(c)
-        for dec_name, dec_inner, _ in find_blocks(cat_inner):
-            decisions.append(import_decision_record(dec_name, dec_inner, c["uid"], loc))
+        for dec_name, dec_inner, dec_raw in find_blocks(cat_inner):
+            decisions.append(
+                import_decision_record(dec_name, dec_inner, c["uid"], loc, dec_raw)
+            )
             imported += 1
     return imported
+
+
+def merge_decisions_file(source, cats, decs):
+    """The wizard's decisions in the layout of the ``source`` file.
+
+    Comments, blank lines and anything outside the decisions stay as they are
+    in ``source``, and only the blocks that were edited, added or removed
+    change.
+    """
+    rendered = _generators.generate_decisions_file(cats, decs)
+    old_cats, old_decs = [], []
+    import_decision_file_blocks(source, False, {}, old_cats, old_decs)
+    old = _generators.generate_decisions_file(old_cats, old_decs)
+    if rendered == old:
+        return source  # even one with braces the merge can't pair
+    nested = {cat["cat_id"] for cat in old_cats}
+    merged = merge_statements(source, old, rendered, nested=nested)
+    return rendered if merged is None else merged
+
+
+def merge_categories_file(source, cats, loaded):
+    """The categories ``cats`` in the layout of the ``source`` file.
+
+    A category that is in ``source`` but not in ``cats`` is removed only if it
+    is in ``loaded``, the IDs the wizard read from that file.
+    """
+    in_file = []
+    import_decision_file_blocks(source, True, {}, in_file, [])
+    by_id = {}
+    for cat in cats:
+        by_id.setdefault(cat["cat_id"], cat)
+    kept = [
+        by_id.pop(cat["cat_id"], cat)
+        for cat in in_file
+        if cat["cat_id"] in by_id or cat["cat_id"] not in loaded
+    ]
+    rendered = _generators.generate_decision_categories_file(
+        [*kept, *by_id.values()], []
+    )
+    old = _generators.generate_decision_categories_file(in_file, [])
+    if rendered == old:
+        return source
+    merged = merge_statements(source, old, rendered)
+    return rendered if merged is None else merged
+
+
+def find_category_files(decision_paths, cats, loc):
+    """Read the definitions of ``cats`` from the mod's category files.
+
+    Looks in the ``categories`` folder next to each decisions file. Returns
+    ``{path: records}`` holding only the asked-for categories, so that saving
+    decisions never defines a category a second time.
+    """
+    wanted = {cat["cat_id"] for cat in cats}
+    found = {}
+    folders = dict.fromkeys(
+        os.path.join(os.path.dirname(path), "categories") for path in decision_paths
+    )
+    for path in (
+        os.path.join(folder, name)
+        for folder in folders
+        if os.path.isdir(folder)
+        for name in sorted(os.listdir(folder))
+        if name.lower().endswith(".txt")
+    ):
+        raw, _encoding = read_file_with_encoding(path)
+        if not raw or not any(cat_id in raw for cat_id in wanted):
+            continue
+        records = []
+        import_decision_file_blocks(raw, True, loc, records, [])
+        records = [cat for cat in records if cat["cat_id"] in wanted]
+        for cat in records:
+            cat["_category_file"] = path
+        if records:
+            found[path] = records
+            wanted -= {cat["cat_id"] for cat in records}
+    return found
+
+
+def forget_missing_files(cats, mod_root):
+    """Drop the source files of restored ``cats`` that aren't in this mod."""
+    root = os.path.join(os.path.abspath(mod_root), "") if mod_root else None
+    for cat in cats:
+        for key in ("_decisions_file", "_category_file"):
+            path = cat.get(key)
+            if path and not (
+                root and os.path.abspath(path).startswith(root) and os.path.isfile(path)
+            ):
+                del cat[key]
+
+
+class DecisionFiles:
+    """The mod files the wizard's records came from, for saving back to them."""
+
+    def __init__(self) -> None:
+        self._decisions: list[str] = []
+        # Which categories were read from each categories file.
+        self._loaded: dict[str, set[str]] = {}
+
+    def note_imports(self, results) -> None:
+        """Remember the files of :func:`read_decision_imports` ``results``."""
+        for path, is_category, cats, _decs, _count, error in results:
+            if error is not None:
+                continue
+            if is_category:
+                ids = {cat["cat_id"] for cat in cats}
+                self._loaded.setdefault(path, set()).update(ids)
+            elif path not in self._decisions:
+                self._decisions.append(path)
+
+    def decisions_target(self, chosen, cats, default):
+        """The file for decisions that came from none."""
+        origins = (cat.get("_decisions_file") for cat in cats)
+        return chosen or next(filter(None, origins), "") or default
+
+    def holds_decisions(self, path, cats):
+        """Whether the wizard's decisions include those in ``path``."""
+        return any(
+            not decision_save_needs_confirmation(path, imported, True)
+            for imported in self._decisions
+        ) or any(cat.get("_decisions_file") == path for cat in cats)
+
+    def holds_categories(self, path, cats):
+        """Whether ``cats`` were read from the ``path`` categories file."""
+        return path in self._loaded or any(
+            cat.get("_category_file") == path for cat in cats
+        )
+
+    def decision_files(self, cats, main_path):
+        """``{path: categories}`` for the decisions files to write."""
+        if not self.holds_decisions(main_path, cats):
+            return {main_path: list(cats)}
+        # A file whose categories were all deleted still has to be written.
+        groups = {path: [] for path in (main_path, *self._decisions)}
+        for cat in cats:
+            groups.setdefault(cat.get("_decisions_file") or main_path, []).append(cat)
+        return groups
+
+    def category_files(self, cats, new_path):
+        """``{path: categories}`` for the category files to write.
+
+        Categories defined nowhere go to ``new_path``. Of several records with
+        the same ID, only the first counts.
+        """
+        defined = {}
+        for cat in cats:
+            if cat.get("_category_file"):
+                defined.setdefault(cat["cat_id"], cat["_category_file"])
+        groups = {path: [] for path in self._loaded}
+        seen = set()
+        for cat in cats:
+            if cat["cat_id"] not in seen:
+                seen.add(cat["cat_id"])
+                path = defined.get(cat["cat_id"], new_path)
+                groups.setdefault(path, []).append(cat)
+        return groups
+
+    def render_decisions(self, path, cats, decs):
+        text = None
+        if os.path.isfile(path) and self.holds_decisions(path, cats):
+            text, _encoding = read_file_with_encoding(path)
+        if text is None:
+            return _generators.generate_decisions_file(cats, decs)
+        return merge_decisions_file(text, cats, decs)
+
+    def render_categories(self, path, cats):
+        text = None
+        if self.holds_categories(path, cats):
+            text, _encoding = read_file_with_encoding(path)
+        if text is None:
+            return _generators.generate_decision_categories_file(cats, [])
+        return merge_categories_file(text, cats, self._loaded.get(path, ()))
+
+    def renderers(self, decision_files, category_files, decs):
+        """``[(path, render)]`` for the files besides the two main ones."""
+        return [
+            *(
+                (path, partial(self.render_decisions, path, cats, decs))
+                for path, cats in decision_files.items()
+            ),
+            *(
+                (path, partial(self.render_categories, path, cats))
+                for path, cats in category_files.items()
+            ),
+        ]
 
 
 def _import_localisation(yml_paths, mod_root, source_path, language):
@@ -468,11 +649,33 @@ def read_decision_imports(paths, is_category_path, loc):
             count = import_decision_file_blocks(
                 raw, is_category, loc, categories, decisions
             )
+            for cat in categories:
+                cat["_category_file" if is_category else "_decisions_file"] = path
         except Exception as e:  # noqa: BLE001
             results.append((path, is_category, [], [], 0, e))
             continue
         results.append((path, is_category, categories, decisions, count, None))
+    results.extend(_implied_category_files(results, loc))
     return results
+
+
+def _implied_category_files(results, loc):
+    """Import results for the category files behind imported decisions files."""
+    picked = {cat["cat_id"] for result in results if result[1] for cat in result[2]}
+    paths = [result[0] for result in results if not result[1]]
+    wanted = [
+        cat
+        for result in results
+        if not result[1]
+        for cat in result[2]
+        if cat["cat_id"] not in picked
+    ]
+    try:
+        found = find_category_files(paths, wanted, loc)
+    except OSError as error:
+        get_logger("decision").debug("category files not read: %s", error)
+        return []
+    return [(path, True, cats, [], 0, None) for path, cats in found.items()]
 
 
 def adopt_decision_imports(results, categories, decisions):
@@ -532,8 +735,10 @@ def apply_decisions_code(raw, old_cats, old_decs):
             cat = new_category_record()
             cat.update(cat_id=cat_name, loc_name=cat_name)
         cats.append(cat)
-        for dec_name, dec_inner, _ in find_blocks(cat_inner):
-            decs.append(import_decision_record(dec_name, dec_inner, cat["uid"], loc))
+        for dec_name, dec_inner, dec_raw in find_blocks(cat_inner):
+            decs.append(
+                import_decision_record(dec_name, dec_inner, cat["uid"], loc, dec_raw)
+            )
     # The code tab omits empty categories, so the user cannot have removed them.
     in_code = {name for name, _, _ in category_blocks}
     used_uids = {dec["cat_uid"] for dec in old_decs}
@@ -583,6 +788,13 @@ def collect_decision_state(evars, dec=None):
     }
 
 
+def loaded_text_keys(cats, decs):
+    """The localisation keys of the records that were imported."""
+    ids = [cat["cat_id"].strip() for cat in cats if cat.get("_source")]
+    ids += [dec["dec_id"].strip() for dec in decs if dec.get("_source")]
+    return {*ids, *(f"{record_id}_desc" for record_id in ids)}
+
+
 def decision_save_needs_confirmation(target_path, import_source, target_exists):
     """Return whether saving would overwrite a file not imported by the wizard."""
     if not target_exists:
@@ -605,9 +817,13 @@ def snapshot_decision_state(cats, decs):
     return (copy.deepcopy(cats), copy.deepcopy(decs))
 
 
-def push_decision_undo(stack, cats, decs, limit=DECISION_UNDO_LIMIT):
-    """Append a snapshot to ``stack`` and keep at most ``limit`` entries."""
-    stack.append(snapshot_decision_state(cats, decs))
+def push_decision_undo(stack, cats, decs, files=None, limit=DECISION_UNDO_LIMIT):
+    """Append a ``(cats, decs, files)`` copy, keeping at most ``limit`` entries.
+
+    ``files`` is the wizard's :class:`DecisionFiles`. Without it, a save after an
+    undone import would delete what the import had read from those files.
+    """
+    stack.append((*snapshot_decision_state(cats, decs), copy.deepcopy(files)))
     if len(stack) > limit:
         stack.pop(0)
 
@@ -821,22 +1037,24 @@ def open_decision_wizard(app):
     # Snapshot/serialize/restore/dedup live in the module-level pure helpers
     # above; this closure only wires them to the live lists and repaints.
     _autosave_path = autosave_path("decision.json")
-    _undo_stack = []  # detached (cats, decs) snapshots, bounded below
+    _undo_stack = []  # detached (cats, decs, files) snapshots, bounded below
     _dec_prev_img_cache: dict = {}
     app.wiz_img_caches.register_window_cache(_dec_prev_img_cache)
     _bind_preview_cache_release(win, app, _dec_prev_img_cache)
 
     def _snapshot():
         """Push current state onto undo stack."""
-        push_decision_undo(_undo_stack, dm_cats, dm_decs)
+        push_decision_undo(_undo_stack, dm_cats, dm_decs, _files)
 
     def _do_undo():
+        nonlocal _files
         if not _undo_stack:
             _dm_status.config(
                 text=tr("common.status.nothing_to_undo", "  !  Nothing to undo")
             )
             return
-        restore_decision_state(dm_cats, dm_decs, _undo_stack.pop())
+        *records, _files = _undo_stack.pop()
+        restore_decision_state(dm_cats, dm_decs, records)
         _rebuild_tree()
         _rebuild_editor()
         _dm_status.config(text=tr("common.status.undo_applied", "  undo applied"))
@@ -886,8 +1104,7 @@ def open_decision_wizard(app):
     dm_cats = []
     dm_decs = []
     sel: dict[str, object] = {"uid": None, "type": None}
-    _decision_import_source = None
-    _category_import_source = None
+    _files = DecisionFiles()
 
     # ── helpers ──────────────────────────────────────────────────────────────
     def _get_cat(uid):
@@ -2067,12 +2284,14 @@ def open_decision_wizard(app):
             ),
             on_map_v,
         )
-        _toggle(
-            tr(
-                "decision.toggle.scripted_gui",
-                "scripted_gui — embed custom GUI panel in category",
+        _field(
+            tr("decision.field.scripted_gui", "Scripted GUI"),
+            _sv("scripted_gui", _generators._strip_val(cat["scripted_gui"])),
+            mono=True,
+            hint=tr(
+                "decision.hint.scripted_gui",
+                "Name of a scripted GUI to show inside the category",
             ),
-            _bv("scripted_gui", False),
         )
 
         map_host = tk.Frame(mid_frm, bg=theme.BG_PANEL)
@@ -4824,7 +5043,6 @@ def open_decision_wizard(app):
         category_paths = [p for p in txt_paths if _is_category_path(p)]
 
         def _finish_import(results):
-            nonlocal _decision_import_source, _category_import_source
             imported, imported_decision_paths, imported_category_paths, errors = (
                 adopt_decision_imports(results, dm_cats, dm_decs)
             )
@@ -4839,16 +5057,10 @@ def open_decision_wizard(app):
             # Save works while an import loads, so its target only moves to a
             # file once that file's records are in.
             if imported_decision_paths:
-                _decision_import_source = imported_decision_paths[0]
-                app.edit_decisions_file = _decision_import_source
-                # Auto-detection selects a target but does not count as importing it.
-                _folder, _base = os.path.split(_decision_import_source)
-                _cat_path = os.path.join(_folder, "categories", _base)
-                if os.path.isfile(_cat_path):
-                    app.edit_decisions_cat_file = _cat_path
+                app.edit_decisions_file = imported_decision_paths[0]
             if imported_category_paths:
-                _category_import_source = imported_category_paths[0]
-                app.edit_decisions_cat_file = _category_import_source
+                app.edit_decisions_cat_file = imported_category_paths[0]
+            _files.note_imports(results)
 
             _autosave()
             _dm_status.config(
@@ -5075,49 +5287,54 @@ def open_decision_wizard(app):
             dm_cats[0]["cat_id"].split("_")[0] if dm_cats else "TAG", fallback="TAG"
         )
         # Prefer the imported/user-set edit target so we overwrite the source file in place
-        if app.edit_decisions_file:
-            dec_path = app.edit_decisions_file
-        else:
-            dec_path = os.path.join(
-                mod_root, "common", "decisions", f"{ns}_decisions.txt"
-            )
+        dec_path = _files.decisions_target(
+            app.edit_decisions_file,
+            dm_cats,
+            os.path.join(mod_root, "common", "decisions", f"{ns}_decisions.txt"),
+        )
         # Confirm both paired targets before writing either file.
-        if app.edit_decisions_cat_file:
-            cat_path = app.edit_decisions_cat_file
-        else:
-            cat_path = os.path.join(
-                mod_root, "common", "decisions", "categories", f"{ns}_categories.txt"
+        cat_path = app.edit_decisions_cat_file or os.path.join(
+            mod_root, "common", "decisions", "categories", f"{ns}_categories.txt"
+        )
+        decision_files = _files.decision_files(dm_cats, dec_path)
+        category_files = _files.category_files(dm_cats, cat_path)
+        if (
+            os.path.isfile(dec_path)
+            and not _files.holds_decisions(dec_path, dm_cats)
+            and not messagebox.askyesno(
+                tr(
+                    "decision.dialog.overwrite_decisions.title",
+                    "Overwrite Existing Decisions",
+                ),
+                tr(
+                    "decision.dialog.overwrite_decisions.body",
+                    "This decisions file was not imported by the wizard.\n"
+                    "Overwrite its existing contents?",
+                ),
+                parent=win,
             )
-        if decision_save_needs_confirmation(
-            dec_path, _decision_import_source, os.path.isfile(dec_path)
-        ) and not messagebox.askyesno(
-            tr(
-                "decision.dialog.overwrite_decisions.title",
-                "Overwrite Existing Decisions",
-            ),
-            tr(
-                "decision.dialog.overwrite_decisions.body",
-                "This decisions file was not imported by the wizard.\n"
-                "Overwrite its existing contents?",
-            ),
-            parent=win,
         ):
             return
-        if decision_save_needs_confirmation(
-            cat_path, _category_import_source, os.path.isfile(cat_path)
-        ) and not messagebox.askyesno(
-            tr(
-                "decision.dialog.overwrite_categories.title",
-                "Overwrite Existing Decision Categories",
-            ),
-            tr(
-                "decision.dialog.overwrite_categories.body",
-                "This decision categories file was not imported by the wizard.\n"
-                "Overwrite its existing contents?",
-            ),
-            parent=win,
+        if (
+            cat_path in category_files
+            and os.path.isfile(cat_path)
+            and not _files.holds_categories(cat_path, dm_cats)
+            and not messagebox.askyesno(
+                tr(
+                    "decision.dialog.overwrite_categories.title",
+                    "Overwrite Existing Decision Categories",
+                ),
+                tr(
+                    "decision.dialog.overwrite_categories.body",
+                    "This decision categories file was not imported by the wizard.\n"
+                    "Overwrite its existing contents?",
+                ),
+                parent=win,
+            )
         ):
             return
+        main_decisions = decision_files.pop(dec_path)
+        main_categories = category_files.pop(cat_path, None)
         sloc_blocks = []
         if app.edit_scripted_loc_file:
             for cat in dm_cats:
@@ -5141,10 +5358,18 @@ def open_decision_wizard(app):
             ns=ns,
             dec_path=dec_path,
             cat_path=cat_path,
-            render_decisions=_gen_decisions_file,
-            render_categories=_gen_categories_file,
+            render_decisions=lambda: _files.render_decisions(
+                dec_path, main_decisions, dm_decs
+            ),
+            render_categories=(
+                None
+                if main_categories is None
+                else lambda: _files.render_categories(cat_path, main_categories)
+            ),
+            other_files=_files.renderers(decision_files, category_files, dm_decs),
             render_yml=_gen_yml,
             sloc_blocks=sloc_blocks,
+            loaded_keys=loaded_text_keys(dm_cats, dm_decs),
         )
 
         msg = format_save_summary(saved, (), errs)
@@ -5201,6 +5426,7 @@ def open_decision_wizard(app):
         if saved is None:
             return
         cats, decs = saved
+        forget_missing_files(cats, app.index.root)
         if messagebox.askyesno(
             tr("decision.dialog.restore_autosave.title", "Restore autosave"),
             tr(

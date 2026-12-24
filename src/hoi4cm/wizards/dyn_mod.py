@@ -30,11 +30,18 @@ from hoi4cm.ui import (
 )
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards._generators import (
-    _parse_dyn_mod_line,
     build_dyn_mod_output,
+    parse_dyn_mod_lines,
+    render_dyn_mod_block,
 )
 from hoi4cm.wizards._graphics import browser_folders, collect_image_pairs
 from hoi4cm.wizards._layout import WizardLayout, button, on_text_change, raw_preview
+from hoi4cm.wizards._loaded import (
+    apply_source,
+    find_definition,
+    make_source,
+    source_file,
+)
 from hoi4cm.wizards._saves import save_dyn_mod
 from hoi4cm.wizards._session import (
     SessionSchema,
@@ -58,7 +65,23 @@ DYN_MOD_SESSION_SCHEMA = SessionSchema(
     scalar_keys=("mod_id", "scope", "icon", "loc_name", "loc_desc"),
     text_keys=("enable", "mods", "const"),
     choices={"scope": DYN_MOD_SCOPES},
+    optional_keys=("source",),
 )
+
+
+def dyn_mod_block_fields(state):
+    """The ``render_dyn_mod_block`` arguments, bar the ID, for a collected form."""
+    return {
+        "scope": state["scope"].strip(),
+        "icon": state["icon"].strip(),
+        "enable": state["enable"].strip(),
+        "mod_entries": parse_dyn_mod_lines(state["mods_raw"]),
+        "const_lines": [
+            line.strip()
+            for line in state["const"].splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        ],
+    }
 
 
 def collect_dyn_mod_state(svars, text_widgets):
@@ -88,6 +111,16 @@ def collect_dyn_mod_state(svars, text_widgets):
     }
 
 
+def show_loaded_modifier(output, state, source):
+    """``output`` with a loaded modifier's block as a save would write it."""
+    mid = state["mod_id"].strip()
+    span = find_definition(output, mid) if source and mid else None
+    if span is None:
+        return output
+    block = render_dyn_mod_block(mid=mid, **dyn_mod_block_fields(state))
+    return output[: span[0]] + apply_source(source, block, mid) + output[span[1] :]
+
+
 def open_dyn_mod_wizard(app):
     """Wizard to create a HOI4 dynamic modifier .txt file."""
     win = tk.Toplevel(app)
@@ -104,6 +137,7 @@ def open_dyn_mod_wizard(app):
 
     _dm_svars = {}  # scalar StringVars, filled once the form is built
     _dm_texts = {}  # editable text boxes, filled once the form is built
+    v_source = tk.StringVar()  # the block a loaded modifier came from
 
     frm = layout.form
 
@@ -654,17 +688,23 @@ def open_dyn_mod_wizard(app):
             "icon": v_icon,
             "loc_name": v_loc_name,
             "loc_desc": v_loc_desc,
+            "source": v_source,
         }
     )
     _dm_texts.update({"enable": v_enable, "mods": v_mods, "const": v_const})
 
-    # Real builder + line parser live in _generators.py (headless-testable).
-    def _parse_mod_line(ln):
-        return _parse_dyn_mod_line(ln)
-
+    # The real builder lives in _generators.py (headless-testable).
     def _build_output():
         state = collect_dyn_mod_state(_dm_svars, _dm_texts)
-        return build_dyn_mod_output(**state, loc_language=app.app_config.loc_language)
+        output = build_dyn_mod_output(**state, loc_language=app.app_config.loc_language)
+        return show_loaded_modifier(output, state, v_source.get())
+
+    def _tie_to_file(modifier_id, path):
+        """Remember where the modifier in the form came from, as it is now."""
+        text, _encoding = read_file_with_encoding(path)
+        fields = dyn_mod_block_fields(collect_dyn_mod_state(_dm_svars, _dm_texts))
+        block = render_dyn_mod_block(mid=modifier_id, **fields)
+        v_source.set(make_source(path, text, modifier_id, block))
 
     def _preview(*_):
         if _dm_edit_mode[0]:
@@ -725,25 +765,9 @@ def open_dyn_mod_wizard(app):
             v_id.get().strip() or "TAG_my_dynamic_modifier",
             fallback="TAG_my_dynamic_modifier",
         )
-        icon = v_icon.get().strip()
         name = v_loc_name.get().strip()
         desc = v_loc_desc.get().strip()
-        scope = v_scope.get().strip()
-        enable = v_enable.get("1.0", "end").strip()
-
-        mod_entries = []
-        for ln in v_mods.get("1.0", "end").strip().splitlines():
-            ln = ln.strip()
-            if ln and not ln.startswith("#"):
-                modifier, var, tooltip = _parse_mod_line(ln)
-                if modifier and var:
-                    mod_entries.append((modifier, var, tooltip))
-
-        const_lines = [
-            ln.strip()
-            for ln in v_const.get("1.0", "end").strip().splitlines()
-            if ln.strip() and not ln.strip().startswith("#")
-        ]
+        fields = dyn_mod_block_fields(collect_dyn_mod_state(_dm_svars, _dm_texts))
 
         # ── Ask for mod root ──────────────────────────────────
         mod_root = filedialog.askdirectory(
@@ -763,14 +787,14 @@ def open_dyn_mod_wizard(app):
             mod_root,
             on_written=app.note_mod_file_written,
             mid=mid,
-            icon=icon,
             name=name,
             desc=desc,
-            scope=scope,
-            enable=enable,
-            mod_entries=mod_entries,
-            const_lines=const_lines,
+            source=v_source.get(),
+            **fields,
         )
+        loaded_from = source_file(v_source.get(), mid, mod_root)
+        if loaded_from:
+            _tie_to_file(mid, loaded_from)
 
         # ── Summary ───────────────────────────────────────────
         if errors:
@@ -983,6 +1007,7 @@ def open_dyn_mod_wizard(app):
             )
             v_loc_name.set(loc_name)
             v_loc_desc.set(loc_desc)
+            _tie_to_file(modifier_id, fp)
 
             _preview()
             dlg.destroy()

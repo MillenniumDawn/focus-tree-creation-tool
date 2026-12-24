@@ -16,15 +16,15 @@ ROOT = Path(__file__).resolve().parents[1]
 # is a cap, not a generated snapshot: lowering scores is allowed, growth and new
 # C901 findings fail. Keep C901 selected only for the wizard tree in this test.
 WIZARD_COMPLEXITY_BUDGETS = {
-    "src/hoi4cm/wizards/_generators.py:render_event_txt": 14,
-    "src/hoi4cm/wizards/_generators.py:generate_decision_block": 53,
+    "src/hoi4cm/wizards/_generators.py:render_event_fields": 14,
+    "src/hoi4cm/wizards/_generators.py:render_decision_fields": 53,
     "src/hoi4cm/wizards/_generators.py:build_dyn_mod_output": 16,
     "src/hoi4cm/wizards/_generators.py:build_national_spirit_output": 26,
-    "src/hoi4cm/wizards/_generators.py:generate_decision_categories_file": 13,
+    "src/hoi4cm/wizards/_generators.py:render_category_fields": 12,
     "src/hoi4cm/wizards/_saves.py:save_spirit": 20,
     "src/hoi4cm/wizards/_saves.py:save_events": 22,
-    "src/hoi4cm/wizards/_saves.py:save_dyn_mod": 36,
-    "src/hoi4cm/wizards/_saves.py:save_decisions": 17,
+    "src/hoi4cm/wizards/_saves.py:save_dyn_mod": 30,
+    "src/hoi4cm/wizards/_saves.py:save_decisions": 11,
     "src/hoi4cm/wizards/_shared.py:open_script_picker": 34,
     "src/hoi4cm/wizards/additional_income.py:open_additional_income_wizard": 21,
     "src/hoi4cm/wizards/additional_income.py:_apply": 15,
@@ -42,10 +42,10 @@ WIZARD_COMPLEXITY_BUDGETS = {
     "src/hoi4cm/wizards/decision.py:_import_scripted_loc": 13,
     "src/hoi4cm/wizards/decision.py:_import_yml_loc": 11,
     "src/hoi4cm/wizards/decision.py:_save_to_mod": 13,
-    "src/hoi4cm/wizards/dyn_mod.py:open_dyn_mod_wizard": 89,
+    "src/hoi4cm/wizards/dyn_mod.py:open_dyn_mod_wizard": 87,
     "src/hoi4cm/wizards/dyn_mod.py:_dm_save_raw": 30,
-    "src/hoi4cm/wizards/dyn_mod.py:_browse_mod_dynmods": 29,
-    "src/hoi4cm/wizards/dyn_mod.py:_load_selected": 18,
+    "src/hoi4cm/wizards/dyn_mod.py:_browse_mod_dynmods": 22,
+    "src/hoi4cm/wizards/dyn_mod.py:_load_selected": 11,
     "src/hoi4cm/wizards/event.py:open_event_wizard": 149,
     "src/hoi4cm/wizards/event.py:_render_preview": 27,
     "src/hoi4cm/wizards/event.py:_decode_preview_image": 12,
@@ -54,8 +54,7 @@ WIZARD_COMPLEXITY_BUDGETS = {
     "src/hoi4cm/wizards/event.py:_update_gfx_compat": 11,
     "src/hoi4cm/wizards/national_spirit.py:open_national_spirit_wizard": 131,
     "src/hoi4cm/wizards/national_spirit.py:_save_raw": 47,
-    "src/hoi4cm/wizards/national_spirit.py:_browse_existing_spirits": 35,
-    "src/hoi4cm/wizards/national_spirit.py:_load_selected": 15,
+    "src/hoi4cm/wizards/national_spirit.py:_browse_existing_spirits": 21,
 }
 
 
@@ -105,4 +104,4 @@ def test_wizard_c901_has_fixed_function_budgets():
 
 
 def test_complexity_budget_covers_the_existing_wizard_baseline():
-    assert len(WIZARD_COMPLEXITY_BUDGETS) == 40
+    assert len(WIZARD_COMPLEXITY_BUDGETS) == 39

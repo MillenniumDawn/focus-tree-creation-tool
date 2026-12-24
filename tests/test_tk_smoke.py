@@ -3083,3 +3083,54 @@ def test_rename_everywhere_changes_nothing_when_a_file_cannot_be_written(
 
     assert dialog.old.name == "TAG_old"
     assert dialog.buttons["Cancel"].cget("state") == "normal"
+
+
+def test_decision_category_form_shows_and_keeps_its_scripted_gui(
+    app, opened, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(
+        decision_wizard, "autosave_path", lambda name: str(tmp_path / name)
+    )
+    monkeypatch.setattr("tkinter.messagebox.askyesno", lambda *a, **kw: True)
+    saved = _saved_decisions(1)
+    category = saved["cats"][0]
+    category.update(cat_id="TAG_category", scripted_gui="my_gui", priority="5")
+    (tmp_path / "decision.json").write_text(json.dumps(saved), encoding="utf-8")
+    app._decision_wizard()
+    (win,) = opened()
+
+    def entry(value):
+        return next(
+            (
+                w
+                for w in _descendants(win)
+                if isinstance(w, tk.Entry) and w.get() == value
+            ),
+            None,
+        )
+
+    def row():
+        return next(
+            (
+                w
+                for w in _descendants(win)
+                if isinstance(w, tk.Label)
+                and w.bind("<Button-1>")
+                and w.cget("text") == "TAG_category"
+            ),
+            None,
+        )
+
+    deadline = time.monotonic() + 10
+    while entry("my_gui") is None:
+        assert time.monotonic() < deadline, "the form never showed the scripted GUI"
+        if (label := row()) is not None:
+            label.event_generate("<Button-1>")
+        app.update()
+
+    priority = entry("5")
+    assert priority is not None
+    priority.delete(0, "end")
+    priority.insert(0, "7")
+    app.update()
+    assert entry("my_gui") is not None

@@ -16,6 +16,7 @@ import re
 import textwrap
 
 from hoi4cm.focus_tree.loc import LocTarget
+from hoi4cm.script.merge import merge_block
 from hoi4cm.script.syntax import emit_scalar
 
 
@@ -206,6 +207,10 @@ def render_decision_extras(extras, indent=2):
     return lines
 
 
+# highlight_states typed with its own wrapper; its contents also hold keys such
+# as highlight_states_targets.
+_HIGHLIGHT_BLOCK = re.compile(r"highlight_states\s*=")
+
 _EVENT_TEXT_FIELDS = (("title", "t"), ("desc", "d"))
 
 
@@ -224,6 +229,17 @@ def _event_text_lines(ev):
 
 def render_event_txt(ev):
     """Render a single HOI4 event block from an event data object.
+
+    An imported event keeps the script it was read from, with only the edited
+    parts changed. See :func:`render_event_fields`.
+    """
+    return keep_source(
+        getattr(ev, "source", None), render_event_fields(ev), nested=("option",)
+    )
+
+
+def render_event_fields(ev):
+    """Render an event block from the record's fields alone.
 
     The event object is duck-typed: only attribute reads (not method
     calls), so a plain `types.SimpleNamespace` works in tests.
@@ -375,7 +391,39 @@ def _strip_val(v):
     return v.strip()
 
 
+def keep_source(source, rendered, nested=()):
+    """``rendered`` applied to the script a record was imported from.
+
+    ``source`` is ``{"text", "rendered"}``: the block as it was written and
+    what the wizard rendered for it unedited. A new record has none.
+    """
+    if not source:
+        return rendered
+    if rendered == source["rendered"]:
+        return source["text"]
+    merged = merge_block(source["text"], source["rendered"], rendered, nested=nested)
+    return rendered if merged is None else merged
+
+
+def imported_source(text, rendered):
+    """The ``source`` to store for a block, or None when it can't be kept."""
+    text = text.strip()
+    if merge_block(text, rendered, rendered) is None:
+        return None
+    return {"text": text, "rendered": rendered}
+
+
 def generate_decision_block(dec, *, targeted=None, cost_type=None):
+    """Render one decision block at the standard 1-tab indent.
+
+    An imported decision keeps the script it was read from, with only the
+    edited parts changed. See :func:`render_decision_fields`.
+    """
+    rendered = render_decision_fields(dec, targeted=targeted, cost_type=cost_type)
+    return "\t" + keep_source(dec.get("_source"), rendered.strip())
+
+
+def render_decision_fields(dec, *, targeted=None, cost_type=None):
     """Render one decision block at the standard 1-tab indent.
 
     `dec` is a dict (built from the form's StringVars/Text widgets) with
@@ -447,7 +495,7 @@ def generate_decision_block(dec, *, targeted=None, cost_type=None):
 
     if s(dec.get("highlight_states", "")):
         hs = s(dec["highlight_states"])
-        if not hs.startswith("highlight_states"):
+        if not _HIGHLIGHT_BLOCK.match(hs):
             hs_indented = _indent_lines(hs, 3)
             lines.append(f"{T2}highlight_states = {{\n{hs_indented}\n{T2}}}")
         else:
@@ -497,10 +545,13 @@ def generate_decision_block(dec, *, targeted=None, cost_type=None):
         if dec.get("war_target_remove"):
             lines.append(f"{T2}war_with_target_on_remove = yes")
     else:
-        if s(dec.get("war_complete_tag", "")):
-            lines.append(f"{T2}war_with_on_complete = {s(dec['war_complete_tag'])}")
-        if s(dec.get("war_remove_tag", "")):
-            lines.append(f"{T2}war_with_on_remove = {s(dec['war_remove_tag'])}")
+        for field, key in (
+            ("war_complete_tag", "war_with_on_complete"),
+            ("war_remove_tag", "war_with_on_remove"),
+            ("war_with_on_timeout", "war_with_on_timeout"),
+        ):
+            if s(dec.get(field, "")):
+                lines.append(f"{T2}{key} = {s(dec[field])}")
 
     if s(dec.get("modifier", "")):
         mod_indented = _indent_lines(s(dec["modifier"]), 3)
@@ -595,6 +646,27 @@ def parse_dyn_mod_lines(raw):
         if modifier and var:
             entries.append((modifier, var, tooltip))
     return entries
+
+
+def render_dyn_mod_block(*, mid, scope, icon, enable, mod_entries, const_lines):
+    """Render the ``mid = { ... }`` block a save writes to common/dynamic_modifiers."""
+    icon_gfx = (icon if icon.startswith("GFX_") else f"GFX_idea_{icon}") if icon else ""
+    lines = [f"{mid} = {{"]
+    if scope != "country":
+        lines.append(f"\tscope = {scope}")
+    if icon_gfx:
+        lines.append(f"\ticon = {icon_gfx}")
+    if enable:
+        lines.append("\tenable = {")
+        lines.extend(f"\t\t{ln.strip()}" for ln in enable.splitlines() if ln.strip())
+        lines.append("\t}")
+    lines.append("")
+    lines.extend(f"\t{modifier} = {var}" for modifier, var, _ in mod_entries)
+    if const_lines:
+        lines.append("")
+        lines.extend(f"\t{ln}" for ln in const_lines)
+    lines.append("}")
+    return "\n".join(lines)
 
 
 def build_dyn_mod_output(
@@ -882,50 +954,58 @@ def generate_decision_scripted_loc(cats, decs):
     return "\n".join(out)
 
 
-def generate_decision_categories_file(cats, decs):
-    """Render the common/decisions/categories/...txt file."""
+def render_category_fields(cat):
+    """Render one decision category block from its record's fields."""
     T1 = "\t"
     T2 = "\t\t"
+    out = []
+    out.append(f"{cat['cat_id']} = {{")
+    if _strip_val(cat["allowed"]):
+        allowed_ind = _indent_lines(_strip_val(cat["allowed"]), 2)
+        out.append(f"{T1}allowed = {{\n{allowed_ind}\n{T1}}}")
+    if _strip_val(cat["visible"]):
+        vis_ind = _indent_lines(_strip_val(cat["visible"]), 2)
+        out.append(f"{T1}visible = {{\n{vis_ind}\n{T1}}}")
+    if _strip_val(cat["icon"]):
+        out.append(f"{T1}icon = {_strip_val(cat['icon'])}")
+    if _strip_val(cat["picture"]):
+        out.append(f"{T1}picture = {_strip_val(cat['picture'])}")
+    if _strip_val(cat["priority"]) not in ("", "1"):
+        out.append(f"{T1}priority = {_strip_val(cat['priority'])}")
+    if cat.get("visible_when_empty"):
+        out.append(f"{T1}visible_when_empty = yes")
+    if _strip_val(cat.get("scripted_gui", "")):
+        out.append(f"{T1}scripted_gui = {_strip_val(cat['scripted_gui'])}")
+    if _strip_val(cat.get("highlight_states", "")):
+        hs = _strip_val(cat["highlight_states"])
+        if not _HIGHLIGHT_BLOCK.match(hs):
+            out.append(f"{T1}highlight_states = {{\n{_indent_lines(hs, 2)}\n{T1}}}")
+        else:
+            out.append(_indent_lines(hs, 1))
+    if cat["on_map_area"]:
+        out.append(f"{T1}on_map_area = {{")
+        out.append(f"{T2}state = {_strip_val(cat.get('map_state', ''))}")
+        out.append(f"{T2}name = {_strip_val(cat.get('map_name', ''))}")
+        out.append(f"{T2}zoom = {_strip_val(cat.get('map_zoom', '850'))}")
+        if _strip_val(cat.get("map_trigger", "")):
+            trig_ind = _indent_lines(_strip_val(cat["map_trigger"]), 3)
+            out.append(f"{T2}target_root_trigger = {{\n{trig_ind}\n{T2}}}")
+        out.append(f"{T1}}}")
+    out.extend(render_decision_extras(cat.get("_extras", []), indent=1))
+    out.append("}")
+    return "\n".join(out)
+
+
+def generate_decision_categories_file(cats, decs):
+    """Render the common/decisions/categories/...txt file."""
     out = [
         "# ================================================================",
         "# FILE: common/decisions/categories/TAG_categories.txt",
         "# ================================================================\n",
     ]
     for cat in cats:
-        out.append(f"{cat['cat_id']} = {{")
-        if _strip_val(cat["allowed"]):
-            allowed_ind = _indent_lines(_strip_val(cat["allowed"]), 2)
-            out.append(f"{T1}allowed = {{\n{allowed_ind}\n{T1}}}")
-        if _strip_val(cat["visible"]):
-            vis_ind = _indent_lines(_strip_val(cat["visible"]), 2)
-            out.append(f"{T1}visible = {{\n{vis_ind}\n{T1}}}")
-        if _strip_val(cat["icon"]):
-            out.append(f"{T1}icon = {_strip_val(cat['icon'])}")
-        if _strip_val(cat["picture"]):
-            out.append(f"{T1}picture = {_strip_val(cat['picture'])}")
-        if _strip_val(cat["priority"]) not in ("", "1"):
-            out.append(f"{T1}priority = {_strip_val(cat['priority'])}")
-        if cat.get("visible_when_empty"):
-            out.append(f"{T1}visible_when_empty = yes")
-        if _strip_val(cat.get("scripted_gui", "")):
-            out.append(f"{T1}scripted_gui = {_strip_val(cat['scripted_gui'])}")
-        if _strip_val(cat.get("highlight_states", "")):
-            hs = _strip_val(cat["highlight_states"])
-            if not hs.startswith("highlight_states"):
-                out.append(f"{T1}highlight_states = {{\n{_indent_lines(hs, 2)}\n{T1}}}")
-            else:
-                out.append(_indent_lines(hs, 1))
-        if cat["on_map_area"]:
-            out.append(f"{T1}on_map_area = {{")
-            out.append(f"{T2}state = {_strip_val(cat.get('map_state', ''))}")
-            out.append(f"{T2}name = {_strip_val(cat.get('map_name', ''))}")
-            out.append(f"{T2}zoom = {_strip_val(cat.get('map_zoom', '850'))}")
-            if _strip_val(cat.get("map_trigger", "")):
-                trig_ind = _indent_lines(_strip_val(cat["map_trigger"]), 3)
-                out.append(f"{T2}target_root_trigger = {{\n{trig_ind}\n{T2}}}")
-            out.append(f"{T1}}}")
-        out.extend(render_decision_extras(cat.get("_extras", []), indent=1))
-        out.append("}\n")
+        out.append(keep_source(cat.get("_source"), render_category_fields(cat)))
+        out.append("")
     return "\n".join(out)
 
 
@@ -960,7 +1040,9 @@ def generate_decision_loc_yml(cats, decs, *, loc_language="english"):
         if cid:
             lines.append(f" {cid}: {json.dumps(cat['loc_name'], ensure_ascii=False)}")
             if _strip_val(cat.get("loc_desc", "")):
-                cat_desc = _strip_val(cat["loc_desc"])
+                cat_desc = cat[
+                    "loc_desc"
+                ]  # leading blank lines make room for a picture
                 lines.append(f" {cid}_desc: {json.dumps(cat_desc, ensure_ascii=False)}")
         for dec in _decs_for_uid(decs, cat["uid"]):
             did = _strip_val(dec["dec_id"])
@@ -968,7 +1050,7 @@ def generate_decision_loc_yml(cats, decs, *, loc_language="english"):
                 dec_name = json.dumps(dec["loc_name"], ensure_ascii=False)
                 lines.append(f" {did}: {dec_name}")
                 if _strip_val(dec.get("loc_desc", "")):
-                    dec_desc = _strip_val(dec["loc_desc"])
+                    dec_desc = dec["loc_desc"]
                     lines.append(
                         f" {did}_desc: {json.dumps(dec_desc, ensure_ascii=False)}"
                     )

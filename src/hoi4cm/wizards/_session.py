@@ -43,6 +43,8 @@ class SessionSchema:
     text_keys: Sequence[str] = ()
     with_modifiers: bool = False
     choices: Mapping[str, Sequence[str]] = field(default_factory=dict)
+    # Scalar keys an older sidecar may lack; they restore as "".
+    optional_keys: Sequence[str] = ()
 
 
 def snapshot_session(
@@ -58,7 +60,8 @@ def validate_session(data: object, schema: SessionSchema) -> Session | None:
     """Return a detached, complete session, or None if anything is off."""
     if not isinstance(data, dict):
         return None
-    string_keys = (*schema.scalar_keys, *schema.text_keys)
+    data = {**dict.fromkeys(schema.optional_keys, ""), **data}
+    string_keys = (*schema.scalar_keys, *schema.optional_keys, *schema.text_keys)
     expected = {*string_keys, *(("modifiers",) if schema.with_modifiers else ())}
     if set(data) != expected:
         return None

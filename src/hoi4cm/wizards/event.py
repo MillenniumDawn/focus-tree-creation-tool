@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, cast
 
 from hoi4cm.core import (
     autosave_path,
+    convert_newlines,
     get_logger,
     read_file_with_encoding,
     sanitize_component,
@@ -25,7 +26,8 @@ from hoi4cm.core import (
 )
 from hoi4cm.core.image import PIL_OK, PILImage, PILImageTk
 from hoi4cm.mod import WorkspaceFiles, glob_script_paths, read_import_localisation
-from hoi4cm.script.syntax import match_brace, parse_block, tokenize
+from hoi4cm.script.events import EventIndex, raw_assignments
+from hoi4cm.script.syntax import parse_block, tokenize
 from hoi4cm.ui import (
     ThumbnailItem,
     VirtualThumbnailGrid,
@@ -45,7 +47,7 @@ from hoi4cm.wizards._graphics import (
 )
 from hoi4cm.wizards._image_loader import TkImageLoader
 from hoi4cm.wizards._layout import WizardLayout, button, on_text_change
-from hoi4cm.wizards._saves import save_events
+from hoi4cm.wizards._saves import event_file, save_events
 from hoi4cm.wizards._shared import (
     format_save_summary,
     make_scrolled_listbox,
@@ -62,48 +64,6 @@ if TYPE_CHECKING:
 
 def _scalar_text(value, default: str) -> str:
     return value if isinstance(value, str) else default
-
-
-_RAW_SCRIPT_TOKEN_RE = re.compile(
-    r'#[^\n]*|"[^"]*"?|(?P<punct>[{}=])|(?P<bare>[^\s{}="#]+)'
-)
-
-
-def _top_level_raw_assignments(source):
-    """Yield top-level assignments with their exact raw value spans."""
-    position = 0
-    depth = 0
-    while match := _RAW_SCRIPT_TOKEN_RE.search(source, position):
-        token = match.group()
-        if token.startswith("#"):
-            position = match.end()
-            continue
-        if depth == 0 and match.group("bare"):
-            equals = _RAW_SCRIPT_TOKEN_RE.search(source, match.end())
-            while equals and equals.group().startswith("#"):
-                equals = _RAW_SCRIPT_TOKEN_RE.search(source, equals.end())
-            value = (
-                _RAW_SCRIPT_TOKEN_RE.search(source, equals.end())
-                if equals and equals.group() == "="
-                else None
-            )
-            while value and value.group().startswith("#"):
-                value = _RAW_SCRIPT_TOKEN_RE.search(source, value.end())
-            if value:
-                if value.group() == "{":
-                    close = match_brace(source, value.start())
-                    end = min(close + 1, len(source))
-                    yield token, source[value.start() : end], match.start(), end
-                    position = end
-                    continue
-                yield token, value.group(), match.start(), value.end()
-                position = value.end()
-                continue
-        if token == "{":
-            depth += 1
-        elif token == "}":
-            depth = max(0, depth - 1)
-        position = match.end()
 
 
 def _raw_block_contents(value):
@@ -175,7 +135,7 @@ def _import_event_option(option_value, loc):
     option_body = _raw_block_contents(option_value)
     spans = [
         (start, end)
-        for key, _, start, end in _top_level_raw_assignments(option_body)
+        for key, _, start, end in raw_assignments(option_body)
         if key in ("name", "ai_chance")
     ]
     code_parts = []
@@ -208,7 +168,8 @@ def _event_options(assignments, eid, loc):
     return [
         {
             "name": f"{eid}.a",
-            "text": "Option A",
+            # The event has no option, so there is no text to save either.
+            "text": "",
             "effects": "",
             "ai_chance": "1",
         }
@@ -223,7 +184,7 @@ def build_event_import(source, make_record, *, loc=None):
     """
     loc = loc or {}
     imported = []
-    for etype, event_value, _, _ in _top_level_raw_assignments(source):
+    for etype, event_value, start, end in raw_assignments(source):
         if etype not in ("country_event", "news_event") or not event_value.startswith(
             "{"
         ):
@@ -231,11 +192,57 @@ def build_event_import(source, make_record, *, loc=None):
         fields = parse_block(tokenize(event_value), 0)[0]
         event = make_record()
         _apply_event_metadata(event, etype, fields, loc)
-        assignments = list(_top_level_raw_assignments(_raw_block_contents(event_value)))
+        assignments = list(raw_assignments(_raw_block_contents(event_value)))
         _apply_event_code(event, assignments)
         event.options = _event_options(assignments, event.eid, loc)
+        event.source = _generators.imported_source(
+            source[start:end], _generators.render_event_fields(event)
+        )
         imported.append(event)
     return imported
+
+
+def tie_events(events, path):
+    """Remember that ``events`` stand in ``path``, so a save updates them there.
+
+    Call it for events that show what the file holds: just imported or saved.
+    """
+    text, _encoding = read_file_with_encoding(path)
+    text = convert_newlines(text or "", "\n")
+    index = EventIndex(text)
+    for event in events:
+        written = (event.source or {}).get("text", "")
+        span = index.find(event.eid, written)
+        if span is None:
+            continue
+        source = _generators.imported_source(
+            text[slice(*span)], _generators.render_event_fields(event)
+        )
+        if source is not None:
+            event.source = {**source, "file": path, "id": event.eid}
+
+
+def _events_target(app, events, ns, parent):
+    """``(mod root, file for new events)``, or None when the folder prompt closes.
+
+    No folder is asked for when every event was loaded from the open mod.
+    """
+    loaded_from = [event_file(ev, app.index.root) for ev in events]
+    if all(loaded_from):
+        return app.index.root, loaded_from[0]
+    if app.edit_events_file:
+        path = app.edit_events_file
+        return app.index.root or os.path.dirname(os.path.dirname(path)), path
+    mod_root = filedialog.askdirectory(
+        parent=parent,
+        title=tr(
+            "filedialog.event_mod_root",
+            "Select MOD ROOT folder (events appended to events/<ns>.txt)",
+        ),
+    )
+    return (
+        (mod_root, os.path.join(mod_root, "events", f"{ns}.txt")) if mod_root else None
+    )
 
 
 def collect_event_state(events):
@@ -269,6 +276,7 @@ EVENT_AUTOSAVE_FIELDS = (
     "trigger_code",
     "immediate",
     "options",
+    "source",
 )
 
 
@@ -278,6 +286,18 @@ def event_autosave_records(events):
         {field: copy.deepcopy(getattr(ev, field)) for field in EVENT_AUTOSAVE_FIELDS}
         for ev in events
     ]
+
+
+def drop_sample_event(events, make_record):
+    """Empty ``events`` if it only holds the example the wizard starts with."""
+    if len(events) != 1:
+        return
+    event, sample = events[0], make_record()
+    fresh, current = (
+        json.dumps(event_autosave_records([ev])) for ev in (sample, event)
+    )
+    if fresh.replace(sample.eid, event.eid) == current:
+        events.clear()
 
 
 def restore_event_autosave(data, make_record):
@@ -352,6 +372,8 @@ def open_event_wizard(app):
             self.mtth_months = ""
             self.trigger_code = ""
             self.immediate = ""
+            # Set on import: the script the event was read from.
+            self.source = None
             self.options = [
                 {
                     "name": f"{self.eid}.a",
@@ -1247,22 +1269,12 @@ def open_event_wizard(app):
 
         ns = sanitize_component(events[0].eid.split(".")[0], fallback="TAG")
 
-        # ── Determine mod root and target files ───────────────────────────
-        if app.edit_events_file:
-            ev_file = app.edit_events_file
-            mod_root = app.index.root or os.path.dirname(os.path.dirname(ev_file))
-        else:
-            mod_root = filedialog.askdirectory(
-                parent=win,
-                title=tr(
-                    "filedialog.event_mod_root",
-                    "Select MOD ROOT folder (events appended to events/<ns>.txt)",
-                ),
-            )
-            if not mod_root:
-                return
-            ev_file = os.path.join(mod_root, "events", f"{ns}.txt")
+        target = _events_target(app, events, ns, win)
+        if target is None:
+            return
+        mod_root, ev_file = target
 
+        written = {}
         saved, warnings, errs = save_events(
             app.index,
             app.app_config,
@@ -1274,7 +1286,10 @@ def open_event_wizard(app):
             events=events,
             render_event=_render_event_txt,
             render_yml=_generate_yml,
+            on_saved=lambda ev, path: written.setdefault(path, []).append(ev),
         )
+        for path, saved_events in written.items():
+            tie_events(saved_events, path)
 
         # ── Report ────────────────────────────────────────────────────────
         msg = format_save_summary(saved, warnings, errs)
@@ -1415,12 +1430,13 @@ def open_event_wizard(app):
         run_bg(
             win,
             lambda: read_import_localisation((), mod_root, path, language=language),
-            lambda loc: _finish_import(raw, loc),
-            lambda _exc: _finish_import(raw, {}),
+            lambda loc: _finish_import(raw, loc, path),
+            lambda _exc: _finish_import(raw, {}, path),
         )
 
-    def _finish_import(raw, loc):
+    def _finish_import(raw, loc, path):
         imported = build_event_import(raw, _Ev, loc=loc)
+        tie_events(imported, path)
         if not imported:
             status_lbl.config(text="")
             messagebox.showwarning(
@@ -1429,6 +1445,8 @@ def open_event_wizard(app):
                 parent=win,
             )
             return
+        _apply_event()
+        drop_sample_event(events, _Ev)
         events.extend(imported)
         _select(imported[0])
         _refresh_list()

@@ -100,6 +100,7 @@ class _EventRecord:
     mtth_months = ""
     trigger_code = ""
     immediate = ""
+    source = None
     options = [{"name": "my_namespace.1.a", "text": "Option A"}]
 
     def __init__(self, **overrides):

@@ -13,7 +13,7 @@ from hoi4cm.script.loc_lines import LOC_KEY
 
 from .identifiers import checked_focus_names
 
-_KEY_RE = re.compile(
+LOC_VALUE_RE = _KEY_RE = re.compile(
     rf"^(?P<prefix>{LOC_KEY})" r'(?P<value>(?:[^"\\]|\\.)*)' r'(?P<suffix>".*)$',
     re.MULTILINE,
 )

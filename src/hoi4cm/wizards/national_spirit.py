@@ -40,6 +40,7 @@ from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards._generators import build_national_spirit_output
 from hoi4cm.wizards._graphics import browser_folders, collect_image_pairs
 from hoi4cm.wizards._layout import WizardLayout, button, on_text_change, raw_preview
+from hoi4cm.wizards._loaded import apply_source, make_source, source_file
 from hoi4cm.wizards._saves import save_spirit
 from hoi4cm.wizards._session import (
     SessionSchema,
@@ -97,6 +98,7 @@ SPIRIT_SESSION_SCHEMA = SessionSchema(
     ),
     with_modifiers=True,
     choices={"slot": SPIRIT_SLOTS},
+    optional_keys=("source",),
 )
 
 
@@ -170,11 +172,40 @@ def collect_national_spirit_state(svars, text_widgets, modifiers):
     }
 
 
+def _spirit_output(app, svars, text_widgets, modifiers):
+    """The wizard's output for the form alone, without any loaded script."""
+    state = collect_national_spirit_state(svars, text_widgets, modifiers)
+    return build_national_spirit_output(
+        **state, loc_language=app.app_config.loc_language
+    )
+
+
 def spirit_autosave_snapshot(values, modifiers):
     """Return a detached autosave payload from collected scalar values."""
     data = copy.deepcopy(values)
     data["modifiers"] = copy.deepcopy(modifiers)
     return data
+
+
+def _ideas_target(app, sid, loaded_from):
+    """``(mod root, ideas file)`` to save to, or None when the folder prompt closes.
+
+    A spirit loaded from the mod goes back to the file it came from.
+    """
+    if loaded_from:
+        return app.index.root, loaded_from
+    if app.edit_ideas_file:
+        path = app.edit_ideas_file
+        return app.index.root or os.path.dirname(os.path.dirname(path)), path
+    mod_root = app.index.root or filedialog.askdirectory(
+        title=tr(
+            "filedialog.spirit_mod_root",
+            "Select MOD ROOT folder (common/ideas/ will be used)",
+        )
+    )
+    if not mod_root:
+        return None
+    return mod_root, os.path.join(mod_root, "common", "ideas", f"{sid}.txt")
 
 
 def open_national_spirit_wizard(app):
@@ -203,6 +234,7 @@ def open_national_spirit_wizard(app):
         win.destroy()
 
     # ── State ─────────────────────────────────────────────────────────
+    v_source = tk.StringVar()  # the block a loaded spirit came from
     spirit_modifiers = []  # list of {"key": str, "value": str}
     _spirit_svars = {}  # scalar StringVars, filled once the form is built
     _spirit_texts = {}  # editable text boxes, filled once the form is built
@@ -834,6 +866,7 @@ def open_national_spirit_wizard(app):
             "loc_name": v_loc_name,
             "loc_desc": v_loc_desc,
             "ai": v_ai,
+            "source": v_source,
         }
     )
     _spirit_texts.update(
@@ -852,12 +885,14 @@ def open_national_spirit_wizard(app):
     # ── Output builder ────────────────────────────────────────────────
     # Headless generator lives in _generators.py (issue #51).
     def _build_output():
-        state = collect_national_spirit_state(
-            _spirit_svars, _spirit_texts, spirit_modifiers
-        )
-        return build_national_spirit_output(
-            **state, loc_language=app.app_config.loc_language
-        )
+        output = _spirit_output(app, _spirit_svars, _spirit_texts, spirit_modifiers)
+        return apply_source(v_source.get(), output, v_id.get().strip())
+
+    def _tie_to_file(spirit_id, path):
+        """Remember where the spirit in the form came from, as it is now."""
+        text, _encoding = read_file_with_encoding(path)
+        output = _spirit_output(app, _spirit_svars, _spirit_texts, spirit_modifiers)
+        v_source.set(make_source(path, text, spirit_id, output))
 
     def _refresh_preview(*_):
         """Rebuild preview from form fields (no-op in edit mode or raw override)."""
@@ -1253,23 +1288,11 @@ def open_national_spirit_wizard(app):
         split_idx = full_txt.find("# LOCALISATION")
         ideas_block = full_txt[:split_idx].strip() if split_idx > 0 else full_txt
 
-        # ── Determine ideas file ──────────────────────────────────────────
-        if app.edit_ideas_file:
-            ideas_path = app.edit_ideas_file
-            mod_root = app.index.root or os.path.dirname(os.path.dirname(ideas_path))
-        elif app.index.root:
-            mod_root = app.index.root
-            ideas_path = os.path.join(mod_root, "common", "ideas", f"{sid}.txt")
-        else:
-            mod_root = filedialog.askdirectory(
-                title=tr(
-                    "filedialog.spirit_mod_root",
-                    "Select MOD ROOT folder (common/ideas/ will be used)",
-                )
-            )
-            if not mod_root:
-                return
-            ideas_path = os.path.join(mod_root, "common", "ideas", f"{sid}.txt")
+        loaded_from = source_file(v_source.get(), sid, app.index.root)
+        target = _ideas_target(app, sid, loaded_from)
+        if target is None:
+            return
+        mod_root, ideas_path = target
 
         saved, warnings, errs = save_spirit(
             app.index,
@@ -1283,7 +1306,10 @@ def open_national_spirit_wizard(app):
             ideas_block=ideas_block,
             loc_name=v_loc_name.get().strip(),
             loc_desc=v_loc_desc.get().strip(),
+            source=v_source.get(),
         )
+        if loaded_from:
+            _tie_to_file(sid, loaded_from)
         msg = format_save_summary(saved, warnings, errs)
         messagebox.showinfo(
             tr("dialog.saved_to_mod.title", "Saved to Mod"), msg, parent=win
@@ -1496,6 +1522,8 @@ def open_national_spirit_wizard(app):
             )
             v_loc_name.set(loc_name)
             v_loc_desc.set(loc_desc)
+
+            _tie_to_file(spirit_id, fp)
 
             # Set edit target file so Save to Mod updates the correct file
             app.edit_ideas_file = fp

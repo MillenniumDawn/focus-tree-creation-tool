@@ -16,16 +16,32 @@ from hoi4cm.core import (
     convert_newlines,
     get_logger,
     newline_style,
+    parse_loc_values,
     read_file_with_encoding,
 )
 from hoi4cm.core.paths import separate_line_append
-from hoi4cm.mod import append_sprite_types, find_loc_files, notifying_workspace_files
-from hoi4cm.script.events import event_definition_ids, event_tokens
+from hoi4cm.focus_tree.loc import LOC_VALUE_RE
+from hoi4cm.mod import (
+    append_sprite_types,
+    find_loc_files,
+    notifying_workspace_files,
+)
+from hoi4cm.script.events import EventIndex, event_definition_ids, event_tokens
 from hoi4cm.script.loc_lines import loc_key, loc_keys
 from hoi4cm.script.syntax import match_brace
 from hoi4cm.wizards._generators import (
     build_event_scripted_loc_blocks,
     event_namespaces,
+    generate_event_loc_yml,
+    keep_source,
+    render_dyn_mod_block,
+)
+from hoi4cm.wizards._loaded import (
+    apply_source,
+    find_definition,
+    read_source,
+    source_file,
+    update_definition,
 )
 
 _READ_MISSING = "missing"
@@ -87,6 +103,28 @@ def _read_existing_file_with_encoding(path):
     return _READ_CONTENT, content, encoding
 
 
+def _update_loaded_spirit(source, sid, ideas_block, existing, ideas_path, mod_root):
+    """``existing`` with a loaded spirit's edits, or None for any other spirit."""
+    span = find_definition(ideas_block, sid)
+    if (
+        span is None
+        or source_file(source, sid, mod_root) != os.path.abspath(ideas_path)
+        or find_definition(existing, sid) is None
+    ):
+        return None
+    return update_definition(source, existing, sid, ideas_block[slice(*span)])
+
+
+def _spirit_scripted_loc(sid, loc_desc):
+    """The defined_text blocks that name a spirit and its description."""
+    keys = {f"GET_{sid}_name": sid, f"GET_{sid}_desc": loc_desc and f"{sid}_desc"}
+    return [
+        {"name": name, "texts": [], "default": key}
+        for name, key in keys.items()
+        if sid and key
+    ]
+
+
 def save_spirit(
     index,
     config,
@@ -99,6 +137,7 @@ def save_spirit(
     ideas_block,
     loc_name,
     loc_desc,
+    source="",
     on_written=None,
 ):
     """Add one national spirit to the ideas and localisation files.
@@ -123,7 +162,15 @@ def save_spirit(
             if existing is None or ideas_encoding is None:
                 raise OSError("ideas file could not be read")
             # Check if spirit ID already defined
-            if re.search(r"\b" + re.escape(sid) + r"\s*=\s*\{", existing):
+            updated = _update_loaded_spirit(
+                source, sid, ideas_block, existing, ideas_path, mod_root
+            )
+            if updated is not None:
+                if updated != existing:
+                    wf.write_text(ideas_path, updated, encoding=ideas_encoding)
+                    rel = os.path.relpath(ideas_path, mod_root)
+                    saved.append(rel + "  (spirit updated)")
+            elif re.search(r"\b" + re.escape(sid) + r"\s*=\s*\{", existing):
                 warnings.append(
                     f"Spirit '{sid}' already exists in file — skipped "
                     "(edit the file manually to update it)."
@@ -202,6 +249,15 @@ def save_spirit(
     try:
         os.makedirs(os.path.dirname(loc_path), exist_ok=True)
         new_entries = {sid: loc_name, f"{sid}_desc": loc_desc}
+        is_loaded = source_file(source, sid, mod_root)
+        new_lines, changed = _save_edited_texts(
+            wf,
+            mod_root,
+            config,
+            _loc_entries(new_entries, loaded=is_loaded),
+            new_entries if is_loaded else (),
+        )
+        saved.extend(_text_notes(changed, mod_root))
         existing_keys = set()
         loc_encoding = "utf-8-sig"
         loc_text = ""
@@ -214,7 +270,12 @@ def save_spirit(
                 raise OSError("localisation file could not be read")
             existing_keys = loc_keys(loc_text)
 
-        to_add = {k: v for k, v in new_entries.items() if k not in existing_keys}
+        to_add = _new_loc_lines(
+            new_lines,
+            existing_keys,
+            mod_root,
+            config,
+        )
         if to_add:
             if not loc_exists:
                 wf.write_text(
@@ -222,10 +283,7 @@ def save_spirit(
                     config.loc_target.header() + "\n",
                     encoding=loc_encoding,
                 )
-            loc_body = "".join(
-                f" {k}: {json.dumps(v, ensure_ascii=False)}\n"
-                for k, v in to_add.items()
-            )
+            loc_body = "\n".join(to_add) + "\n"
             wf.append_text(
                 loc_path,
                 separate_line_append(loc_text, loc_body),
@@ -240,20 +298,9 @@ def save_spirit(
 
     # ── SCRIPTED LOC ─────────────────────────────────────────────────
     if edits.edit_scripted_loc_file:
-        sloc_blocks = []
-        if sid:
-            sloc_blocks.append({"name": f"GET_{sid}_name", "texts": [], "default": sid})
-            if loc_desc:
-                sloc_blocks.append(
-                    {
-                        "name": f"GET_{sid}_desc",
-                        "texts": [],
-                        "default": f"{sid}_desc",
-                    }
-                )
         append_scripted_loc(
             edits.edit_scripted_loc_file,
-            sloc_blocks,
+            _spirit_scripted_loc(sid, loc_desc),
             saved,
             errs,
             mod_root,
@@ -261,6 +308,138 @@ def save_spirit(
         )
 
     return saved, warnings, errs
+
+
+def event_file(ev, mod_root):
+    """The file of this mod an event was loaded from, or None.
+
+    None for a new or renamed event, too. A renamed one is a new event.
+    """
+    source = getattr(ev, "source", None) or {}
+    if not mod_root or not source.get("file") or source.get("id") != ev.eid:
+        return None
+    path = os.path.abspath(source["file"])
+    root = os.path.abspath(mod_root) + os.sep
+    return path if path.startswith(root) and os.path.isfile(path) else None
+
+
+def _edited_event(ev, current, render_event):
+    """The new text of a loaded event that reads ``current``, or None if unedited."""
+    loaded = ev.source["text"]
+    edited = render_event(ev)
+    if edited == loaded:
+        return None
+    if current != loaded:
+        # Someone else changed the event since it was loaded. Keep both edits.
+        source = {"text": current, "rendered": loaded}
+        edited = keep_source(source, edited, nested=("option",))
+    return edited
+
+
+def _update_events_in(wf, path, events, render_event):
+    """Write edits of ``events`` into ``path``.
+
+    Returns the events the file holds and how many of them changed.
+    """
+    text, encoding = read_file_with_encoding(path)
+    if text is None or encoding is None:
+        raise OSError("events file could not be read")
+    index = EventIndex(text)
+    held, edits = [], []
+    for ev in events:
+        span = index.find(ev.eid, ev.source["text"])
+        if span is None:
+            continue
+        held.append(ev)
+        current = convert_newlines(text[slice(*span)], "\n")
+        edited = _edited_event(ev, current, render_event)
+        if edited is not None:
+            edits.append((*span, convert_newlines(edited, newline_style(text))))
+    for start, end, edited in sorted(edits, reverse=True):
+        text = text[:start] + edited + text[end:]
+    if edits:
+        wf.write_text(path, text, encoding=encoding)
+    return held, len(edits)
+
+
+def _update_loaded_events(wf, mod_root, events, render_event, on_saved):
+    """Write edits of loaded events into the files they came from.
+
+    Returns the events no file holds any more and the summary lines.
+    """
+    files = {id(ev): event_file(ev, mod_root) for ev in events}
+    done, saved = set(), []
+    for path in dict.fromkeys(filter(None, files.values())):
+        group = [ev for ev in events if files[id(ev)] == path]
+        held, count = _update_events_in(wf, path, group, render_event)
+        if count:
+            rel = os.path.relpath(path, mod_root)
+            saved.append(f"{rel}  ({count} event{'s' if count != 1 else ''} updated)")
+        for ev in held:
+            done.add(id(ev))
+            on_saved(ev, path)
+    return [ev for ev in events if id(ev) not in done], saved
+
+
+def _append_events(
+    wf,
+    mod_root,
+    ev_file,
+    events,
+    render_event,
+    on_saved,
+    *,
+    must_exist,
+    saved,
+    warnings,
+):
+    """Append events to ``ev_file``, skipping IDs it already defines."""
+    os.makedirs(os.path.dirname(ev_file), exist_ok=True)
+    existing_ids = set()
+    declared = set()
+    file_exists = os.path.isfile(ev_file)
+    if must_exist and not file_exists:
+        raise OSError("selected events file no longer exists")
+    event_encoding = "utf-8"
+    if file_exists:
+        raw, event_encoding = read_file_with_encoding(ev_file)
+        if raw is None or event_encoding is None:
+            raise OSError("events file could not be read")
+        existing_ids = set(event_definition_ids(raw))
+        declared = _declared_namespaces(raw)
+
+    to_append = [ev for ev in events if ev.eid not in existing_ids]
+    skipped = [ev.eid for ev in events if ev.eid in existing_ids]
+    if skipped:
+        warnings.append("Already in file (skipped): " + ", ".join(skipped))
+
+    if to_append:
+        lines = []
+        missing_ns = [n for n in event_namespaces(to_append) if n not in declared]
+        if not file_exists:
+            lines.extend(f"add_namespace = {n}" for n in missing_ns)
+            lines.append("")
+        else:
+            lines.append("")
+            lines.append(_append_banner(event_encoding))
+            lines.extend(f"add_namespace = {n}" for n in missing_ns)
+        for ev in to_append:
+            lines.append("")
+            lines.append(render_event(ev))
+
+        ev_content = "\n".join(lines) + "\n"
+        if file_exists:
+            wf.append_text(ev_file, ev_content, encoding=event_encoding)
+        else:
+            wf.write_text(ev_file, ev_content, encoding=event_encoding)
+        rel = os.path.relpath(ev_file, mod_root)
+        for ev in to_append:
+            on_saved(ev, ev_file)
+        saved.append(
+            f"{rel}  (+{len(to_append)} event{'s' if len(to_append) != 1 else ''})"
+        )
+    else:
+        warnings.append("No new events to append — all IDs already present in file.")
 
 
 def save_events(
@@ -274,10 +453,13 @@ def save_events(
     events,
     render_event,
     render_yml,
+    on_saved=lambda ev, path: None,
     on_written=None,
 ):
-    """Append events to the events and localisation files.
+    """Add events to the events and localisation files.
 
+    An event loaded from the mod is updated in its own file instead. ``on_saved``
+    is called with each event written or found unchanged, and its file.
     ``events`` need an ``eid``. The two renderers run inside the error
     handling, so a failed render is reported instead of raised. Returns
     ``(saved, warnings, errs)`` for ``format_save_summary``.
@@ -290,7 +472,6 @@ def save_events(
     errs = []
     warnings = []
 
-    selected_event = bool(edits.edit_events_file)
     selected_loc = bool(edits.edit_loc_file)
     if selected_loc:
         loc_file = edits.edit_loc_file
@@ -305,54 +486,24 @@ def save_events(
     wf = notifying_workspace_files(index, mod_root, on_written)
 
     # ── EVENTS: safe append — never touch existing content ────────────
+    loaded = [ev for ev in events if event_file(ev, mod_root)]
     try:
-        os.makedirs(os.path.dirname(ev_file), exist_ok=True)
-        existing_ids = set()
-        declared = set()
-        file_exists = os.path.isfile(ev_file)
-        if selected_event and not file_exists:
-            raise OSError("selected events file no longer exists")
-        event_encoding = "utf-8"
-        if file_exists:
-            raw, event_encoding = read_file_with_encoding(ev_file)
-            if raw is None or event_encoding is None:
-                raise OSError("events file could not be read")
-            existing_ids = set(event_definition_ids(raw))
-            declared = _declared_namespaces(raw)
-
-        to_append = [ev for ev in events if ev.eid not in existing_ids]
-        skipped = [ev.eid for ev in events if ev.eid in existing_ids]
-        if skipped:
-            warnings.append("Already in file (skipped): " + ", ".join(skipped))
-
-        if to_append:
-            lines = []
-            missing_ns = [n for n in event_namespaces(to_append) if n not in declared]
-            if not file_exists:
-                lines.extend(f"add_namespace = {n}" for n in missing_ns)
-                lines.append("")
-            else:
-                lines.append("")
-                lines.append(_append_banner(event_encoding))
-                lines.extend(f"add_namespace = {n}" for n in missing_ns)
-            for ev in to_append:
-                lines.append("")
-                lines.append(render_event(ev))
-
-            ev_content = "\n".join(lines) + "\n"
-            if file_exists:
-                wf.append_text(ev_file, ev_content, encoding=event_encoding)
-            else:
-                wf.write_text(ev_file, ev_content, encoding=event_encoding)
-            rel = os.path.relpath(ev_file, mod_root)
-            saved.append(
-                f"{rel}  (+{len(to_append)} event{'s' if len(to_append) != 1 else ''})"
+        new_events, updated = _update_loaded_events(
+            wf, mod_root, events, render_event, on_saved
+        )
+        saved.extend(updated)
+        if new_events:
+            _append_events(
+                wf,
+                mod_root,
+                ev_file,
+                new_events,
+                render_event,
+                on_saved,
+                must_exist=bool(edits.edit_events_file),
+                saved=saved,
+                warnings=warnings,
             )
-        else:
-            warnings.append(
-                "No new events to append — all IDs already present in file."
-            )
-
     except (OSError, ValueError, RuntimeError, UnicodeDecodeError) as exc:
         errs.append("Events file: " + str(exc))
 
@@ -365,6 +516,11 @@ def save_events(
             if not line.strip() or line.strip() == loc_header:
                 continue
             yml_new_lines.append(line)
+        loaded_keys = loc_keys(generate_event_loc_yml(loaded)) if loaded else set()
+        yml_new_lines, changed = _save_edited_texts(
+            wf, mod_root, config, yml_new_lines, loaded_keys
+        )
+        saved.extend(_text_notes(changed, mod_root))
 
         existing_yml_keys = set()
         yml_exists = os.path.isfile(loc_file)
@@ -379,7 +535,7 @@ def save_events(
             existing_yml_keys = loc_keys(existing_yml_text)
 
         # A line that defines no key (header or comment) is kept as it is.
-        to_add = [ln for ln in yml_new_lines if loc_key(ln) not in existing_yml_keys]
+        to_add = _new_loc_lines(yml_new_lines, existing_yml_keys, mod_root, config)
 
         if to_add:
             if not yml_exists:
@@ -443,6 +599,20 @@ def _replace_or_append_block(src, block_id, new_block):
     )
 
 
+def _save_dyn_mod_texts(wf, mod_root, config, keys, lines, results, errors):
+    """Save a loaded modifier's edited texts and return the lines still to add."""
+    try:
+        lines, changed = _save_edited_texts(wf, mod_root, config, lines, keys)
+    except (OSError, ValueError) as exc:
+        errors.append(f"Localisation: {exc}")
+        return []
+    results.extend(
+        (os.path.relpath(path, mod_root), "updated", f"localisation, {count} changed")
+        for path, count in changed
+    )
+    return lines
+
+
 def save_dyn_mod(
     index,
     config,
@@ -457,10 +627,12 @@ def save_dyn_mod(
     enable,
     mod_entries,
     const_lines,
+    source="",
     on_written=None,
 ):
     """Write one dynamic modifier, its localisation, focus snippet and icon sprite.
 
+    ``source`` is the :mod:`_loaded` source of a modifier loaded from the mod.
     ``mod_entries`` is ``(modifier, variable, tooltip)`` triples. Returns
     ``(results, errors)``; each result is ``(relative path, action, note)``.
     """
@@ -487,35 +659,30 @@ def save_dyn_mod(
 
     # ════════════════════════════════════════════════════════
     # FILE 1 — common/dynamic_modifiers/  (one file per modifier)
-    # Strategy: if file exists, replace the block for `mid`;
+    # Strategy: a loaded modifier goes back to the file it came from.
+    #           Otherwise, if file exists, replace the block for `mid`;
     #           if not, create it fresh.
     # ════════════════════════════════════════════════════════
     dm_rel = os.path.join("common", "dynamic_modifiers", f"{mid}.txt")
+    dm_loaded = source_file(source, mid, mod_root)
+    if dm_loaded:
+        dm_rel = os.path.relpath(dm_loaded, mod_root)
     dm_state, dm_existing, dm_encoding = _read_existing_file_with_encoding(full(dm_rel))
     dm_encoding = dm_encoding or "utf-8"
 
-    # Build the new block
+    dm_new_block = apply_source(
+        source,
+        render_dyn_mod_block(
+            mid=mid,
+            scope=scope,
+            icon=icon,
+            enable=enable,
+            mod_entries=mod_entries,
+            const_lines=const_lines,
+        ),
+        mid,
+    )
     icon_gfx = (icon if icon.startswith("GFX_") else f"GFX_idea_{icon}") if icon else ""
-    dm_block_lines = [f"{mid} = {{"]
-    if scope != "country":
-        dm_block_lines.append(f"\tscope = {scope}")
-    if icon_gfx:
-        dm_block_lines.append(f"\ticon = {icon_gfx}")
-    if enable:
-        dm_block_lines.append("\tenable = {")
-        for ln in enable.splitlines():
-            if ln.strip():
-                dm_block_lines.append(f"\t\t{ln.strip()}")
-        dm_block_lines.append("\t}")
-    dm_block_lines.append("")
-    for modifier, var, _ in mod_entries:
-        dm_block_lines.append(f"\t{modifier} = {var}")
-    if const_lines:
-        dm_block_lines.append("")
-        for ln in const_lines:
-            dm_block_lines.append(f"\t{ln}")
-    dm_block_lines.append("}")
-    dm_new_block = "\n".join(dm_block_lines)
 
     if dm_state == _READ_FAILED:
         record_read_error(dm_rel)
@@ -524,13 +691,16 @@ def save_dyn_mod(
             # Fresh file
             dm_final = dm_new_block + "\n"
             action = "created"
+        elif dm_loaded and find_definition(dm_existing or "", mid):
+            dm_final = update_definition(source, dm_existing or "", mid, dm_new_block)
+            action = "updated" if dm_final != dm_existing else "unchanged"
         else:
             # Replace existing block for `mid` if present, else append
             dm_final, action = _replace_or_append_block(
                 dm_existing or "", mid, dm_new_block
             )
 
-        if write(dm_rel, dm_final, dm_encoding):
+        if action == "unchanged" or write(dm_rel, dm_final, dm_encoding):
             results.append((dm_rel, action, f"{len(mod_entries)} variable modifiers"))
 
     # ════════════════════════════════════════════════════════
@@ -540,6 +710,16 @@ def save_dyn_mod(
     # Write to the configured target filename (create or append).
     # ════════════════════════════════════════════════════════
     loc_target = config.loc_target
+    named = _loc_entries({mid: name, f"{mid}_desc": desc}, loaded=dm_loaded)
+    named = _save_dyn_mod_texts(
+        workspace_files,
+        mod_root,
+        config,
+        (mid, f"{mid}_desc") if dm_loaded else (),
+        named,
+        results,
+        errors,
+    )
     existing_keys = set()
 
     # Collect all keys already in any loc file
@@ -581,8 +761,7 @@ def save_dyn_mod(
             new_loc_lines.append(f" {key}: {json.dumps(value, ensure_ascii=False)}")
 
     if not loc_read_failed:
-        add_loc(mid, name)
-        add_loc(f"{mid}_desc", desc)
+        new_loc_lines.extend(ln for ln in named if loc_key(ln) not in existing_keys)
         add_loc("modifies_dynamic_modifier_tt", "Modifies $MODIFIER$")
         for modifier, _var, tooltip in mod_entries:
             if tooltip:
@@ -645,7 +824,9 @@ def save_dyn_mod(
     # ════════════════════════════════════════════════════════
     # FILE 4 — interface/ideas.gfx (if icon set)
     # ════════════════════════════════════════════════════════
-    if icon_gfx:
+    loaded_block = (read_source(source) or {}).get("rendered", "")
+    icon_in_mod = icon_gfx in index.sprites or f"\ticon = {icon_gfx}\n" in loaded_block
+    if icon_gfx and not icon_in_mod:
         icon_name = icon_gfx.replace("GFX_idea_", "").replace("GFX_", "")
         gfx_rel = os.path.join("interface", "ideas.gfx")
         gfx_state, gfx_existing, gfx_encoding = _read_existing_file_with_encoding(
@@ -677,6 +858,139 @@ def save_dyn_mod(
     return results, errors
 
 
+def _loc_entries(entries, *, loaded):
+    """Localisation lines for ``entries``, without blank text for a loaded record.
+
+    A new record gets its blank keys as stubs to fill in.
+    """
+    return [
+        f" {key}: {json.dumps(value, ensure_ascii=False)}"
+        for key, value in entries.items()
+        if value or not loaded
+    ]
+
+
+def _replace_folder_first(paths, mod_root):
+    """``paths`` with the files in a ``replace`` folder ahead of the others."""
+
+    def in_replace_folder(path):
+        folder = os.path.dirname(os.path.relpath(path, mod_root))
+        return "replace" in folder.lower().split(os.sep)
+
+    return sorted(paths, key=in_replace_folder, reverse=True)
+
+
+def _save_edited_texts(wf, mod_root, config, lines, loaded_keys):
+    """Write edited text of loaded records over the text the mod has for it.
+
+    ``lines`` is the wizard's localisation and ``loaded_keys`` the keys of
+    records that came from the mod. Text that matches any definition is
+    unedited. An edit goes to the definition the game uses, and one in a
+    ``replace`` folder comes first. Returns the lines still to add and the
+    ``(path, count)`` of each file changed.
+    """
+    wanted = {
+        key: value
+        for key, value in parse_loc_values("\n".join(lines)).items()
+        if key in loaded_keys and value.strip() and value != key
+    }
+    if not wanted:
+        return lines, []
+    paths = _replace_folder_first(
+        find_loc_files(mod_root, language=config.loc_language), mod_root
+    )
+    target, unedited = {}, set()
+    for path in paths:
+        try:
+            text, _encoding = read_file_with_encoding(path)
+        except OSError:
+            continue
+        for match in LOC_VALUE_RE.finditer(text or ""):
+            key = match["key"]
+            if key in wanted:
+                target.setdefault(key, path)
+                if match["value"].strip() == _escaped(wanted[key]).strip():
+                    unedited.add(key)
+    edits = {key: path for key, path in target.items() if key not in unedited}
+    changed = []
+    for path in dict.fromkeys(edits.values()):
+        texts = {key: wanted[key] for key, where in edits.items() if where == path}
+
+        def rewrite(match, texts=texts):
+            if match["key"] not in texts:
+                return match[0]
+            return match["prefix"] + _escaped(texts[match["key"]]) + match["suffix"]
+
+        text, encoding = read_file_with_encoding(path)
+        wf.write_text(path, LOC_VALUE_RE.sub(rewrite, text), encoding=encoding)
+        changed.append((path, len(texts)))
+    return [line for line in lines if loc_key(line) not in target], changed
+
+
+def _escaped(value):
+    return json.dumps(value, ensure_ascii=False)[1:-1]
+
+
+def _text_notes(changed, mod_root):
+    return [
+        f"{os.path.relpath(path, mod_root)}  "
+        f"({count} text{'s' if count != 1 else ''} updated)"
+        for path, count in changed
+    ]
+
+
+def _new_loc_lines(lines, existing_keys, mod_root, config):
+    """The ``lines`` whose text neither the target file nor the mod holds yet.
+
+    A key with other text elsewhere in the mod stays, because it was edited. A
+    key whose text is its own name is left out, since the game shows that anyway.
+    """
+    missing = [line for line in lines if loc_key(line) not in existing_keys]
+    keys = {loc_key(line) for line in missing} - {None}
+    in_mod = set()
+    for path in find_loc_files(mod_root, language=config.loc_language) if keys else ():
+        try:
+            source, _encoding = read_file_with_encoding(path)
+        except OSError:
+            continue
+        for line in (source or "").splitlines():
+            if loc_key(line) in keys:
+                values = parse_loc_values(line)
+                in_mod |= {(key, value.strip()) for key, value in values.items()}
+    return [
+        line
+        for line in missing
+        if not any(
+            key == value or (key, value.strip()) in in_mod
+            for key, value in parse_loc_values(line).items()
+        )
+    ]
+
+
+def _rewrite_script(wf, mod_root, path, render, selected, what, saved, errs):
+    """Write one rendered script file, reporting the outcome to the lists."""
+    try:
+        encoding = "utf-8"
+        existing = ""
+        if selected:
+            existing, encoding = read_file_with_encoding(path)
+            if existing is None or encoding is None:
+                raise OSError(f"selected {what} file could not be read")
+        text = render()
+        if selected:
+            text = convert_newlines(text, newline_style(existing))
+            if text == existing:
+                return
+        wf.write_text(path, text, encoding=encoding)
+        try:
+            saved.append(os.path.relpath(path, mod_root))
+        except ValueError:
+            saved.append(path)
+    except OSError as e:
+        errs.append(str(e))
+        get_logger("decision").error("save %s failed: %s", what, e, exc_info=True)
+
+
 def save_decisions(
     index,
     config,
@@ -690,12 +1004,18 @@ def save_decisions(
     render_categories,
     render_yml,
     sloc_blocks,
+    loaded_keys=frozenset(),
+    other_files=(),
     on_written=None,
 ):
     """Write the decisions and categories files and append their localisation.
 
     A file chosen as an edit target is rewritten in its own encoding and
-    newline style. Each renderer runs just before its file is written.
+    newline style. Each renderer runs just before its file is written, and a
+    file it leaves as it was is not written. ``render_categories`` is None when
+    ``cat_path`` has nothing to hold. ``other_files`` lists further
+    existing files as ``(path, renderer)``. Edited text of ``loaded_keys``, those
+    of records imported from the mod, replaces the text the mod has.
     Returns ``(saved, errs)`` for ``format_save_summary``.
     """
     saved = []
@@ -703,46 +1023,22 @@ def save_decisions(
     wf = notifying_workspace_files(index, mod_root, on_written)
     selected_dec = bool(edits.edit_decisions_file)
     selected_cat = bool(edits.edit_decisions_cat_file)
-    try:
-        dec_encoding = "utf-8"
-        existing_dec = ""
-        if selected_dec:
-            existing_dec, dec_encoding = read_file_with_encoding(dec_path)
-            if existing_dec is None or dec_encoding is None:
-                raise OSError("selected decisions file could not be read")
-        decisions_text = render_decisions()
-        if selected_dec:
-            decisions_text = convert_newlines(
-                decisions_text, newline_style(existing_dec)
-            )
-        wf.write_text(dec_path, decisions_text, encoding=dec_encoding)
-        try:
-            saved.append(os.path.relpath(dec_path, mod_root))
-        except ValueError:
-            saved.append(dec_path)
-    except OSError as e:
-        errs.append(str(e))
-        get_logger("decision").error("save decisions failed: %s", e, exc_info=True)
-    try:
-        cat_encoding = "utf-8"
-        existing_cat = ""
-        if selected_cat:
-            existing_cat, cat_encoding = read_file_with_encoding(cat_path)
-            if existing_cat is None or cat_encoding is None:
-                raise OSError("selected decision categories file could not be read")
-        categories_text = render_categories()
-        if selected_cat:
-            categories_text = convert_newlines(
-                categories_text, newline_style(existing_cat)
-            )
-        wf.write_text(cat_path, categories_text, encoding=cat_encoding)
-        try:
-            saved.append(os.path.relpath(cat_path, mod_root))
-        except ValueError:
-            saved.append(cat_path)
-    except OSError as e:
-        errs.append(str(e))
-        get_logger("decision").error("save categories failed: %s", e, exc_info=True)
+    _rewrite_script(
+        wf, mod_root, dec_path, render_decisions, selected_dec, "decisions", saved, errs
+    )
+    if render_categories is not None:
+        _rewrite_script(
+            wf,
+            mod_root,
+            cat_path,
+            render_categories,
+            selected_cat,
+            "decision categories",
+            saved,
+            errs,
+        )
+    for path, render in other_files:
+        _rewrite_script(wf, mod_root, path, render, True, "decisions", saved, errs)
     loc_target = config.loc_target
     selected_loc = bool(edits.edit_loc_file)
     yml_path = (
@@ -756,11 +1052,20 @@ def save_decisions(
         )
     )
     try:
+        new_lines = [
+            line
+            for line in render_yml().splitlines()
+            if line.strip() and line.strip() != loc_target.header()
+        ]
+        new_lines, changed = _save_edited_texts(
+            wf, mod_root, config, new_lines, loaded_keys
+        )
+        saved.extend(_text_notes(changed, mod_root))
         # Read existing keys
         existing_loc_keys = set()
         yml_exists = os.path.isfile(yml_path)
         yml_encoding = "utf-8-sig"
-        existing_yml = ""
+        existing_yml = loc_target.header() + "\n"
         if selected_loc and not yml_exists:
             raise OSError("selected localisation file no longer exists")
         if yml_exists:
@@ -768,22 +1073,19 @@ def save_decisions(
             if existing_yml is None or yml_encoding is None:
                 raise OSError("localisation file could not be read")
             existing_loc_keys = loc_keys(existing_yml)
-        else:
-            wf.write_text(yml_path, loc_target.header() + "\n", encoding=yml_encoding)
-        new_lines = [
-            line
-            for line in render_yml().splitlines()
-            if line.strip() and line.strip() != loc_target.header()
-        ]
-        # Only add lines whose key isn't already in the file
-        to_write = [ln for ln in new_lines if loc_key(ln) not in existing_loc_keys]
+        to_write = _new_loc_lines(new_lines, existing_loc_keys, mod_root, config)
         if to_write:
+            if not yml_exists:
+                wf.write_text(yml_path, existing_yml, encoding=yml_encoding)
             wf.append_text(
                 yml_path,
                 separate_line_append(existing_yml, "\n".join(to_write) + "\n"),
                 encoding=yml_encoding,
             )
-        saved.append(os.path.relpath(yml_path, mod_root) + f"  (+{len(to_write)} keys)")
+        if to_write or yml_exists:
+            saved.append(
+                os.path.relpath(yml_path, mod_root) + f"  (+{len(to_write)} keys)"
+            )
     except OSError as e:
         errs.append(str(e))
         get_logger("decision").error("save loc failed: %s", e, exc_info=True)

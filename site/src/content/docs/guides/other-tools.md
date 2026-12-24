@@ -31,6 +31,10 @@ Select an event above the form. The preview updates as you type, without
 an Apply step. Use **Export .txt** or **Copy .yml** in the bottom bar to get
 script and localization separately.
 
+**Save** updates imported events in the file they came from and changes only
+what you edited, including their localization. New events are added to the end
+of the events file.
+
 - Country events and news events
 - Option builder: add options, each with its own effects
 - Effect picker with autocomplete

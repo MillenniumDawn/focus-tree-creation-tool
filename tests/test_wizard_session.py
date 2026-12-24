@@ -63,6 +63,7 @@ def _spirit_form(**over: str) -> tuple[dict[str, _Var], dict[str, _Text]]:
         "loc_name": "Eiserner Wille",
         "loc_desc": "Gründung",
         "ai": "3",
+        "source": "{}",
     }
     scalars.update({k: v for k, v in over.items() if k in scalars})
     texts = {
@@ -223,7 +224,8 @@ def test_invalid_spirit_session_is_rejected_whole(mutate: Any) -> None:
 
 
 def test_dyn_mod_rejects_unknown_scope() -> None:
-    svars = {k: _Var("x") for k in DYN_MOD_SESSION_SCHEMA.scalar_keys}
+    schema = DYN_MOD_SESSION_SCHEMA
+    svars = {k: _Var("x") for k in (*schema.scalar_keys, *schema.optional_keys)}
     texts = {k: _Text("x") for k in DYN_MOD_SESSION_SCHEMA.text_keys}
     session = snapshot_session(svars, texts)
     assert validate_session(session, DYN_MOD_SESSION_SCHEMA) is None
@@ -300,3 +302,9 @@ def test_schema_without_modifiers_rejects_modifier_key() -> None:
     schema = SessionSchema(scalar_keys=("a",))
     assert validate_session({"a": "1"}, schema) == {"a": "1"}
     assert validate_session({"a": "1", "modifiers": []}, schema) is None
+
+
+def test_a_sidecar_from_before_sources_still_restores() -> None:
+    session = _spirit_session(MODS)
+    del session["source"]
+    assert validate_session(session, SPIRIT_SESSION_SCHEMA) == {**session, "source": ""}

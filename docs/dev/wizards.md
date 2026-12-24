@@ -158,6 +158,18 @@ pointed at. They have dedicated headless tests under
 `.github/workflows/ci.yml`). New script/loc generation should go into
 `_generators.py` with a test, not back into the closures.
 
+An imported decision, category or event is not written from its fields alone,
+because the forms model only part of what a block can hold. The import stores
+the block as written plus what the generator rendered for it unedited
+(`imported_source`). On save, `keep_source` hands both and the new rendering to
+`script/merge.py`, which changes only the statements that differ. A new field
+in a generator needs nothing extra. A record without a source renders in full.
+
+The dynamic modifier and national spirit forms hold one record each, so they
+keep that source as a session value. `_loaded.py` builds it on load, applies it
+to the preview and updates the record in the file it came from on save. A
+renamed record is saved as a new one with the same script.
+
 Each generator carries a golden test that asserts the whole rendered block,
 not just that a field appears somewhere in it. Field order is load-bearing
 in a few places (`icon` sits between `allowed` and `visible`; the blank
@@ -187,13 +199,20 @@ write callback explicitly. A test supplies a fresh `ModIndex`, `AppConfig`,
 a plain edit-target object, and a `tmp_path` tree.
 `tests/test_wizard_saves.py` pins what
 matters for user data: an existing file keeps its bytes, its encoding (one
-BOM) and its newline style; an ID or localisation key already in the file is
-skipped; an unreadable or missing selected file is reported and left alone.
+BOM) and its newline style; a new record whose ID or localisation
+key is already in the file is skipped; an unreadable or missing selected file is reported and left alone.
 
 `save_events` and `save_decisions` take the wizard's renderers as callables
 and call them where the closure used to, so a failed render is still caught
-by the same handler. New save logic goes here with a test, not back into a
-closure. The character and additional-income saves are still in their
+by the same handler. A file that would come out unchanged is not written. Events that
+were imported carry the file they came from in their `source` (`tie_events`), so
+`save_events` updates them there and appends only new ones. Edited text of an
+imported record replaces the definition the mod already has
+(`_save_edited_texts`). A
+localisation key goes into the output file only if the mod does not already
+have that text. `DecisionFiles` in `decision.py` maps each imported record to
+the file it came from, so a save updates that file and not a second definition
+elsewhere. New save logic goes here with a test, not back into a closure. The character and additional-income saves are still in their
 dialogs.
 
 ## Dialog interaction coverage
