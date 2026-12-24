@@ -41,7 +41,7 @@ def test_lookup_localisation_keeps_first_nonempty_values_and_discovery_order(
     assert reads == [str(first), str(second)]
 
 
-def test_lookup_localisation_preserves_raw_values_and_versioned_keys(tmp_path):
+def test_lookup_localisation_decodes_values_and_reads_versioned_keys(tmp_path):
     folder = tmp_path / "localisation" / "english"
     folder.mkdir(parents=True)
     (folder / "raw.yml").write_text(
@@ -51,8 +51,8 @@ def test_lookup_localisation_preserves_raw_values_and_versioned_keys(tmp_path):
     )
 
     assert localisation.lookup_localisation(str(tmp_path), "TST") == (
-        r"A \"quoted\" title",
-        r"Line\nnext",
+        'A "quoted" title',
+        "Line\nnext",
     )
 
 
@@ -97,8 +97,8 @@ def test_lookup_localisation_does_not_confuse_similar_unversioned_keys(tmp_path)
     )
 
     assert localisation.lookup_localisation(str(tmp_path), "TST") == (
-        r"A \"quoted\" title",
-        r"Line\nnext",
+        'A "quoted" title',
+        "Line\nnext",
     )
 
 
@@ -269,3 +269,15 @@ def test_read_import_localisation_reads_the_source_mods_language(tmp_path):
     assert localisation.read_import_localisation(
         (), None, str(source), language="french"
     ) == {"TST": "Français"}
+
+
+def test_lookup_localisation_keeps_a_value_it_cannot_decode(tmp_path):
+    folder = tmp_path / "localisation" / "english"
+    folder.mkdir(parents=True)
+    (folder / "odd.yml").write_text(
+        'l_english:\n TST: "The "big" one"\n TST_desc: "50\\% off"\n', encoding="utf-8"
+    )
+    assert localisation.lookup_localisation(str(tmp_path), "TST") == (
+        'The "big" one',
+        "50\\% off",
+    )

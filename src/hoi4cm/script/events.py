@@ -1,6 +1,9 @@
 """Read event declarations without confusing calls, strings, or comments for IDs."""
 
 import re
+from collections.abc import Iterator
+
+from hoi4cm.script.syntax import match_brace
 
 _EVENT_TYPES = (
     "country_event",
@@ -55,3 +58,68 @@ def event_definition_ids(source: str) -> list[str]:
             if tokens[i + 1] == "=" and value not in ("{", "}", "="):
                 ids.append(value[1:-1] if value.startswith('"') else value)
     return ids
+
+
+_RAW_SCRIPT_TOKEN_RE = re.compile(
+    r'#[^\n]*|"[^"]*"?|(?P<punct>[{}=])|(?P<bare>[^\s{}="#]+)'
+)
+
+
+def raw_assignments(source: str) -> Iterator[tuple[str, str, int, int]]:
+    """Yield top-level assignments with their exact raw value spans."""
+    position = 0
+    depth = 0
+    while match := _RAW_SCRIPT_TOKEN_RE.search(source, position):
+        token = match.group()
+        if token.startswith("#"):
+            position = match.end()
+            continue
+        if depth == 0 and match.group("bare"):
+            equals = _RAW_SCRIPT_TOKEN_RE.search(source, match.end())
+            while equals and equals.group().startswith("#"):
+                equals = _RAW_SCRIPT_TOKEN_RE.search(source, equals.end())
+            value = (
+                _RAW_SCRIPT_TOKEN_RE.search(source, equals.end())
+                if equals and equals.group() == "="
+                else None
+            )
+            while value and value.group().startswith("#"):
+                value = _RAW_SCRIPT_TOKEN_RE.search(source, value.end())
+            if value:
+                if value.group() == "{":
+                    close = match_brace(source, value.start())
+                    end = min(close + 1, len(source))
+                    yield token, source[value.start() : end], match.start(), end
+                    position = end
+                    continue
+                yield token, value.group(), match.start(), value.end()
+                position = value.end()
+                continue
+        if token == "{":
+            depth += 1
+        elif token == "}":
+            depth = max(0, depth - 1)
+        position = match.end()
+
+
+class EventIndex:
+    """Where a file's event definitions stand, found in one pass."""
+
+    def __init__(self, source: str) -> None:
+        self._source = source
+        self._spans: dict[str, list[tuple[int, int]]] = {}
+        for name, _value, start, end in raw_assignments(source):
+            if name in _EVENT_TYPES:
+                for event_id in event_definition_ids(source[start:end]):
+                    self._spans.setdefault(event_id, []).append((start, end))
+
+    def find(self, event_id: str, written: str = "") -> tuple[int, int] | None:
+        """The start and end of ``event_id``.
+
+        With several definitions, the one reading ``written`` wins, else the first.
+        """
+        spans = self._spans.get(event_id, [])
+        for start, end in spans:
+            if self._source[start:end].replace("\r\n", "\n") == written:
+                return start, end
+        return spans[0] if spans else None

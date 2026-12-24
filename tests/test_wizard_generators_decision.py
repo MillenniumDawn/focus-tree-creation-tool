@@ -13,6 +13,8 @@ from hoi4cm.wizards._generators import (
     generate_decision_loc_yml,
     generate_decision_scripted_loc,
     generate_decisions_file,
+    imported_source,
+    keep_source,
     render_decision_extras,
 )
 
@@ -714,3 +716,26 @@ def test_generate_decisions_file_defaults_missing_modes():
     )
     assert "cost = 25" in block[0][1]
     assert "state_target" not in block[0][1]
+
+
+def test_loc_yml_keeps_blank_lines_around_a_description():
+    """MD leaves blank lines at the top of a category text for its picture."""
+    text = "\n\n£GFX_ukr_economy\n\nThe ministry"
+    out = generate_decision_loc_yml([_cat(loc_desc=text)], [_dec(loc_desc=text)])
+    assert out.count(r'_desc: "\n\n£GFX_ukr_economy\n\nThe ministry"') == 2
+
+
+def test_an_imported_block_keeps_the_script_the_wizard_does_not_know():
+    text = "TAG_x = {\n\tcost = 5 # cheap\n\tis_good = yes\n}"
+    rendered = "TAG_x = {\n\tcost = 5\n}"
+    source = imported_source(f"\n{text}\n", rendered)
+    assert source == {"text": text, "rendered": rendered}
+    assert keep_source(source, rendered) == text
+    edited = rendered.replace("5", "9")
+    assert keep_source(source, edited) == text.replace("5", "9")
+
+
+def test_a_block_that_cannot_be_split_is_rendered_from_its_fields():
+    rendered = "TAG_x = {\n\tcost = 5\n}"
+    assert imported_source("TAG_x = {", rendered) is None
+    assert keep_source(None, rendered) == rendered

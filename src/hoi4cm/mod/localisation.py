@@ -1,5 +1,6 @@
-"""Raw title and description lookup for existing wizard content."""
+"""Title and description lookup for existing wizard content."""
 
+import json
 import os
 import re
 import threading
@@ -14,10 +15,18 @@ from hoi4cm.script.loc_lines import LOC_KEY
 _VALUE_RE = re.compile(rf'^{LOC_KEY}(?P<value>.*)"', re.MULTILINE)
 
 
+def _decoded(value: str) -> str:
+    """``value`` with its escapes decoded, as the wizards encode it when saving."""
+    try:
+        return str(json.loads(f'"{value}"'))
+    except ValueError:
+        return value
+
+
 def lookup_localisation(
     mod_root: str | None, identifier: str, *, language: str = "english"
 ) -> tuple[str, str]:
-    """Return the first nonempty raw title and description in discovery order."""
+    """Return the first nonempty title and description in discovery order."""
     name = description = ""
     for path in find_loc_files(mod_root, language=language):
         try:
@@ -25,7 +34,7 @@ def lookup_localisation(
             if source is None:
                 continue
             for match in _VALUE_RE.finditer(source):
-                key, value = match["key"], match["value"]
+                key, value = match["key"], _decoded(match["value"])
                 if key == identifier and not name:
                     name = value
                 elif key == f"{identifier}_desc" and not description:

@@ -32,6 +32,31 @@ the version by hand. See `AGENTS.md`.
   tip no longer covers the rows below it.
 - The **File** menu is half as long: the wizards, the view options and recent
   mods are now submenus that open when you hover over them.
+- Saving imported decisions and events changes only what you edited. Comments,
+  layout and script the Decision Maker and Event Maker have no field for now
+  stay as they were. Before, saving could turn AI weights into decision
+  modifiers and drop conditional titles, repeated lines and event options'
+  AI modifiers. Issues #601 and #602.
+- The Decision Maker saves a category to the file that defines it, instead of
+  creating a second definition. A save with no edits writes nothing. Issue #601.
+- Selecting a category in the Decision Maker no longer removes its scripted GUI,
+  which now has a text field for its name. Issue #601.
+- If you undo an import in the Decision Maker and then save, it asks before it
+  overwrites the file you had imported.
+- Saving imported events updates them in the file they came from. Before, an
+  event that was already in the file was skipped, so edits to it were lost.
+  Issue #602.
+- Editing the name or description of an imported decision, event, spirit or
+  dynamic modifier changes that text where the mod defines it, instead of
+  adding a second copy or skipping it. Issue #602.
+- A dynamic modifier or national spirit loaded from the mod is saved back to
+  its own file, with only your edits changed. Before, a dynamic modifier was
+  written to a second file without its nested blocks, and edits to a spirit
+  were skipped. Issue #604.
+- Saving a dynamic modifier no longer declares its icon a second time when the
+  mod already has it. Issue #604.
+- Importing events no longer adds the wizard's sample event to them.
+  Issue #602.
 
 ---
 

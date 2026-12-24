@@ -4,8 +4,16 @@ import pytest
 
 from hoi4cm.mod import read_localisation
 from hoi4cm.script.syntax import find_blocks, tokenize
-from hoi4cm.wizards._generators import generate_event_loc_yml, generate_events_txt
-from hoi4cm.wizards.event import build_event_import
+from hoi4cm.wizards._generators import (
+    generate_event_loc_yml,
+    generate_events_txt,
+    render_event_txt,
+)
+from hoi4cm.wizards.event import (
+    EVENT_AUTOSAVE_FIELDS,
+    build_event_import,
+    drop_sample_event,
+)
 
 
 def _event_record():
@@ -106,6 +114,7 @@ news_event = {
     assert second.options[0]["ai_chance"] == "11"
 
     first.picture = "GFX_event_picture_from_unrelated_edit"
+    first.source = second.source = None  # render every field anew
     generated = generate_events_txt(events)
     assert "picture = GFX_event_picture_from_unrelated_edit" in generated
     assert '\ttitle = "An event title."\n' in generated
@@ -184,7 +193,7 @@ def test_event_import_round_trips_keys_and_text(tmp_path, keys, translated):
     script = generate_events_txt([event])
     assert f"\ttitle = {title}\n" in script
     assert f"\tdesc = {desc}\n" in script
-    assert f"\t\tname = {option}\n" in script
+    assert f"option = {{ name = {option} }}\n" in script
 
     written = [
         line
@@ -249,3 +258,64 @@ def test_shared_custom_keys_are_localised_once(tmp_path):
     written = generate_event_loc_yml(events).splitlines()
     assert written.count(' shared: "Shared"') == 1
     assert written.count(' pick: "Pick"') == 1
+
+
+FULL_EVENT = """country_event = {
+\tid = tst.1
+\ttitle = tst.1.t
+\tdesc = { text = tst.1.d trigger = { tag = AAA } } # shown to AAA
+\tdesc = { text = tst.1.d2 }
+\tminor_flavor = yes
+
+\tmean_time_to_happen = { days = 5 modifier = { factor = 2 } }
+\toption = {
+\t\tname = tst.1.a
+\t\tai_chance = { factor = 5 modifier = { factor = 0 tag = AAA } }
+\t}
+\toption = { name = tst.1.b add_stability = 0.1 }
+}"""
+
+
+def test_an_unedited_event_is_written_as_it_was_read():
+    assert render_event_txt(_import_one(FULL_EVENT, {})) == FULL_EVENT
+
+
+def test_an_edited_option_leaves_the_rest_of_the_event():
+    event = _import_one(FULL_EVENT, {})
+    event.options[0]["effects"] = "add_political_power = 5"
+    event.major = True
+    script = render_event_txt(event)
+    assert "\t\tadd_political_power = 5\n" in script
+    assert "ai_chance = { factor = 5 modifier = { factor = 0 tag = AAA } }" in script
+    assert "\tmajor = yes\n" in script
+    assert "\toption = { name = tst.1.b add_stability = 0.1 }\n}" in script
+    for line in FULL_EVENT.splitlines()[1:8]:
+        assert line in script
+
+
+def test_a_new_event_id_keeps_conditional_text():
+    event = _import_one(FULL_EVENT, {})
+    event.eid = "new.7"
+    script = render_event_txt(event)
+    assert "\tid = new.7\n\ttitle = new.7.t\n" in script
+    assert "desc = { text = new.7.d trigger = { tag = AAA } } # shown to AAA" in script
+    assert "desc = { text = tst.1.d2 }" in script
+
+
+def test_the_sample_event_goes_away_only_while_untouched():
+    def make_record():
+        make_record.count += 1
+        eid = f"my_namespace.{make_record.count}"
+        fields = dict.fromkeys(EVENT_AUTOSAVE_FIELDS, "")
+        return SimpleNamespace(
+            **{**fields, "eid": eid, "options": [{"name": f"{eid}.a"}]}
+        )
+
+    make_record.count = 0
+    events = [make_record()]
+    drop_sample_event(events, make_record)
+    assert events == []
+    events = [make_record()]
+    events[0].picture = "GFX_mine"
+    drop_sample_event(events, make_record)
+    assert len(events) == 1

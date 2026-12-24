@@ -4,6 +4,7 @@ from hoi4cm.wizards._generators import (
     _parse_dyn_mod_line,
     build_dyn_mod_output,
     parse_dyn_mod_lines,
+    render_dyn_mod_block,
 )
 
 
@@ -190,3 +191,38 @@ def test_build_dyn_mod_output_golden_definition_block():
             "}",
         ]
     )
+
+
+def test_render_dyn_mod_block_writes_every_part():
+    block = render_dyn_mod_block(
+        mid="TAG_mod",
+        scope="state",
+        icon="my_icon",
+        enable="has_war = yes\n\n  always = yes",
+        mod_entries=[("stability_factor", "TAG_stability", "TAG_tt")],
+        const_lines=["political_power_gain = 0.1"],
+    )
+    assert block == """TAG_mod = {
+	scope = state
+	icon = GFX_idea_my_icon
+	enable = {
+		has_war = yes
+		always = yes
+	}
+
+	stability_factor = TAG_stability
+
+	political_power_gain = 0.1
+}"""
+
+
+def test_render_dyn_mod_block_leaves_out_empty_parts():
+    block = render_dyn_mod_block(
+        mid="TAG_mod",
+        scope="country",
+        icon="",
+        enable="",
+        mod_entries=[],
+        const_lines=[],
+    )
+    assert block == "TAG_mod = {\n\n}"
