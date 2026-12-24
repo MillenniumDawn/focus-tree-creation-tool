@@ -47,15 +47,15 @@ from hoi4cm.ui import (
 )
 from hoi4cm.ui.block_list import Block, VirtualBlockList
 from hoi4cm.ui.chrome_style import ThemedScrollbar
-from hoi4cm.ui.widgets import grab_when_visible
+from hoi4cm.ui.dialogs import setup_dialog
 from hoi4cm.wizards import _generators
 from hoi4cm.wizards._graphics import find_catalog_image
 from hoi4cm.wizards._image_loader import TkImageLoader
 from hoi4cm.wizards._layout import WizardLayout, button, on_text_change
 from hoi4cm.wizards._saves import save_decisions
+from hoi4cm.wizards._search_list import SearchList
 from hoi4cm.wizards._shared import (
     format_save_summary,
-    make_scrolled_listbox,
     open_effect_picker,
     open_trigger_picker,
     pack_action_footer,
@@ -4937,9 +4937,8 @@ def open_decision_wizard(app):
         dlg = tk.Toplevel(win)
         dlg.title(tr("decision.browse_mod_decisions.title", "Browse Mod Decisions"))
         dlg.configure(bg=theme.BG_DARK)
-        dlg.geometry("520x440")
+        setup_dialog(dlg, win, 520, 440)
         dlg.resizable(True, True)
-        grab_when_visible(dlg)
         tk.Label(
             dlg,
             text=tr("decision.browse_mod_decisions.header", "BROWSE MOD DECISIONS"),
@@ -4960,17 +4959,17 @@ def open_decision_wizard(app):
         ).pack(fill="x", padx=12)
         tk.Frame(dlg, bg=theme.BORDER_G, height=1).pack(fill="x", pady=(4, 0))
 
-        frm = tk.Frame(dlg, bg=theme.BG_DARK)
-        frm.pack(fill="both", expand=True, padx=10, pady=6)
-        lb = make_scrolled_listbox(frm, selectmode="extended")
-        for fp in files:
-            lb.insert("end", f"  {os.path.basename(fp)}")
+        picker = SearchList(
+            dlg,
+            [(os.path.basename(fp), fp) for fp in files],
+            lambda: _do_import(),
+            selectmode="extended",
+        )
 
         def _do_import():
-            sel = lb.curselection()
-            if not sel:
+            selected = picker.selected()
+            if not selected:
                 return
-            selected = [files[i] for i in sel]
             # Check for duplicate category IDs before importing
             existing_cat_ids = {c["cat_id"] for c in dm_cats}
             new_cats = []
@@ -5009,7 +5008,6 @@ def open_decision_wizard(app):
             _snapshot()
             _import_txt(_paths=selected)
 
-        lb.bind("<Double-Button-1>", lambda e: _do_import())
         pack_action_footer(
             dlg, tr("common.import_selected", "Import Selected"), _do_import
         )

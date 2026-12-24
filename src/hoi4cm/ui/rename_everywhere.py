@@ -21,9 +21,9 @@ from hoi4cm.mod.focus_references import (
 )
 from hoi4cm.mod.workspace_files import WorkspaceFiles
 from hoi4cm.ui import theme
+from hoi4cm.ui.dialogs import setup_dialog
 from hoi4cm.ui.file_errors import report_write_failure
 from hoi4cm.ui.tasks import run_bg
-from hoi4cm.ui.widgets import grab_when_visible
 
 
 def problem_text(problem: str) -> str:
@@ -128,9 +128,8 @@ def open_rename_everywhere(app: Any) -> None:
     win = tk.Toplevel(app)
     win.title(title)
     win.configure(bg=theme.BG_DARK)
-    win.geometry("720x480")
+    setup_dialog(win, app, 720, 480)
     win.minsize(520, 360)
-    grab_when_visible(win)
 
     tk.Label(
         win,

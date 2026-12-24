@@ -59,6 +59,13 @@ the version by hand. See `AGENTS.md`.
   Issue #602.
 - Exporting a focus you edited changes only the lines you edited. Before, the
   whole focus was rewritten without its blank lines and in the app's layout.
+- Dialogs open in the middle of the app instead of a corner of the screen, and
+  `Escape` closes them. A dialog that blocks the app no longer gets lost behind
+  it. The GFX Placement Editor, and Focus Code while you edit, keep ignoring
+  `Escape`, so a stray key can't throw work away.
+- The lists of events, decisions, dynamic modifiers and spirits behind
+  **Browse Mod** have a search box. `Enter` opens the first match.
+- Bulk Rename Prefix starts in the **To** field, and `Enter` runs the rename.
 
 ---
 

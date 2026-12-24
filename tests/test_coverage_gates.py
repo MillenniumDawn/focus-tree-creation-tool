@@ -50,6 +50,8 @@ def test_ci_measures_both_sources_and_applies_independent_floors():
 
 
 TK_MEASURED = (
+    "ui.dialogs",
+    "wizards._search_list",
     "ui.project_sidebar",
     "ui.focus_editor",
     "ui.editor_chrome",

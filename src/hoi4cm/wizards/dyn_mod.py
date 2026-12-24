@@ -28,6 +28,7 @@ from hoi4cm.ui import (
     report_error,
     theme,
 )
+from hoi4cm.ui.dialogs import setup_dialog
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards._generators import (
     build_dyn_mod_output,
@@ -43,6 +44,7 @@ from hoi4cm.wizards._loaded import (
     source_file,
 )
 from hoi4cm.wizards._saves import save_dyn_mod
+from hoi4cm.wizards._search_list import SearchList
 from hoi4cm.wizards._session import (
     SessionSchema,
     apply_session,
@@ -52,7 +54,6 @@ from hoi4cm.wizards._session import (
     snapshot_session,
 )
 from hoi4cm.wizards._shared import (
-    make_scrolled_listbox,
     open_trigger_picker,
     pack_action_footer,
     svar_get,
@@ -896,9 +897,8 @@ def open_dyn_mod_wizard(app):
         dlg = tk.Toplevel(win)
         dlg.title(tr("dynamic_modifier.browse.title", "Browse Mod Dynamic Modifiers"))
         dlg.configure(bg=theme.BG_DARK)
-        dlg.geometry("560x440")
+        setup_dialog(dlg, win, 560, 440)
         dlg.resizable(True, True)
-        grab_when_visible(dlg)
         tk.Label(
             dlg,
             text=tr("dynamic_modifier.browser.header", "BROWSE DYNAMIC MODIFIERS"),
@@ -919,20 +919,20 @@ def open_dyn_mod_wizard(app):
         ).pack(fill="x", padx=12)
         tk.Frame(dlg, bg=theme.BORDER_G, height=1).pack(fill="x", pady=(4, 0))
 
-        frm = tk.Frame(dlg, bg=theme.BG_DARK)
-        frm.pack(fill="both", expand=True, padx=10, pady=6)
-        lb = make_scrolled_listbox(frm)
-        for mid, fp in mods:
-            lb.insert("end", f"  {mid:<50}  {os.path.basename(fp)}")
+        picker = SearchList(
+            dlg,
+            [(f"{mid:<50}  {os.path.basename(fp)}", (mid, fp)) for mid, fp in mods],
+            lambda: _load_selected(),
+        )
 
         def _block_to_enable_text(blk, depth=0):
             return serialize_block(blk, indent="\t" * depth, include_bare_values=True)
 
         def _load_selected():
-            sel = lb.curselection()
-            if not sel:
+            selected = picker.selected()
+            if not selected:
                 return
-            modifier_id, fp = mods[sel[0]]
+            modifier_id, fp = selected[0]
             try:
                 src, encoding = read_file_with_encoding(fp)
                 if src is None or encoding is None:
@@ -1020,7 +1020,6 @@ def open_dyn_mod_wizard(app):
                 )
             )
 
-        lb.bind("<Double-Button-1>", lambda e: _load_selected())
         pack_action_footer(
             dlg, tr("common.load_selected", "Load Selected"), _load_selected
         )

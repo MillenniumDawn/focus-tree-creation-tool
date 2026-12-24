@@ -78,10 +78,12 @@ CI then runs the Tk smoke in a separate process and appends coverage for
 `ui/dropdown.py`, `ui/theming.py` and `wizards/_layout.py`.
 Those stay in the package floor; Tk execution does not raise the headless
 monolith measurement. The filtered reports keep independent floors rather than
-one blended percentage:
+one blended percentage. `ui/dialogs.py` and `wizards/_search_list.py` are
+measured the same way:
 
 ```sh
-xvfb-run -a pytest -m tk --cov=hoi4cm.ui.project_sidebar \
+xvfb-run -a pytest -m tk --cov=hoi4cm.ui.dialogs \
+  --cov=hoi4cm.wizards._search_list --cov=hoi4cm.ui.project_sidebar \
   --cov=hoi4cm.ui.focus_editor --cov=hoi4cm.ui.editor_chrome \
   --cov=hoi4cm.ui.dropdown --cov=hoi4cm.ui.theming --cov=hoi4cm.wizards._layout --cov-append
 coverage report --include='src/hoi4cm/*' --fail-under=91

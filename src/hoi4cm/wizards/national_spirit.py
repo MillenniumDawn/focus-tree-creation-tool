@@ -36,12 +36,14 @@ from hoi4cm.ui import (
     report_error,
     theme,
 )
+from hoi4cm.ui.dialogs import setup_dialog
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards._generators import build_national_spirit_output
 from hoi4cm.wizards._graphics import browser_folders, collect_image_pairs
 from hoi4cm.wizards._layout import WizardLayout, button, on_text_change, raw_preview
 from hoi4cm.wizards._loaded import apply_source, make_source, source_file
 from hoi4cm.wizards._saves import save_spirit
+from hoi4cm.wizards._search_list import SearchList
 from hoi4cm.wizards._session import (
     SessionSchema,
     apply_session,
@@ -52,7 +54,6 @@ from hoi4cm.wizards._session import (
 )
 from hoi4cm.wizards._shared import (
     format_save_summary,
-    make_scrolled_listbox,
     open_trigger_picker,
     pack_action_footer,
     svar_get,
@@ -1367,9 +1368,8 @@ def open_national_spirit_wizard(app):
         dlg = tk.Toplevel(win)
         dlg.title(tr("spirit.browse_existing.title", "Browse Existing Spirits"))
         dlg.configure(bg=theme.BG_DARK)
-        dlg.geometry("600x520")
+        setup_dialog(dlg, win, 600, 520)
         dlg.resizable(True, True)
-        grab_when_visible(dlg)
 
         tk.Label(
             dlg,
@@ -1391,46 +1391,15 @@ def open_national_spirit_wizard(app):
         ).pack(fill="x", padx=12)
         tk.Frame(dlg, bg=theme.BORDER_G, height=1).pack(fill="x", pady=(4, 0))
 
-        sv_q = tk.StringVar()
-        tk.Entry(
+        picker = SearchList(
             dlg,
-            textvariable=sv_q,
-            bg=theme.BG_CARD,
-            fg=theme.TEXT,
-            insertbackground=theme.BLUE,
-            font=(theme.UI_FONT, 10),
-            relief="flat",
-            highlightthickness=1,
-            highlightbackground=theme.BORDER_G,
-        ).pack(fill="x", padx=10, pady=6, ipady=3)
-
-        frm_list = tk.Frame(dlg, bg=theme.BG_DARK)
-        frm_list.pack(fill="both", expand=True, padx=10)
-        lb = make_scrolled_listbox(frm_list, font=(theme.MONO_FONT, 9))
-
-        _filtered = list(spirits)
-
-        def _populate(items):
-            lb.delete(0, "end")
-            for sid, slot_key, fp in items:
-                fname = os.path.basename(fp)
-                lb.insert("end", f"  {sid:<42}  [{slot_key}]  {fname}")
-
-        def _filter_list(*_):
-            q = sv_q.get().lower().strip()
-            filtered = [
-                (sid, sk, fp)
-                for sid, sk, fp in spirits
-                if not q
-                or q in sid.lower()
-                or q in sk.lower()
-                or q in os.path.basename(fp).lower()
-            ]
-            _filtered[:] = filtered
-            _populate(filtered)
-
-        sv_q.trace_add("write", _filter_list)
-        _populate(spirits)
+            [
+                (f"{sid:<42}  [{slot}]  {os.path.basename(fp)}", (sid, slot, fp))
+                for sid, slot, fp in spirits
+            ],
+            lambda: _load_selected(),
+            font=(theme.MONO_FONT, 9),
+        )
 
         info_lbl = tk.Label(
             dlg,
@@ -1454,10 +1423,10 @@ def open_national_spirit_wizard(app):
                 widget.insert("1.0", content)
 
         def _load_selected():
-            sel = lb.curselection()
-            if not sel:
+            selected = picker.selected()
+            if not selected:
                 return
-            spirit_id, slot_key, fp = _filtered[sel[0]]
+            spirit_id, slot_key, fp = selected[0]
             try:
                 src, encoding = read_file_with_encoding(fp)
                 if src is None or encoding is None:
@@ -1538,8 +1507,6 @@ def open_national_spirit_wizard(app):
                     file=os.path.basename(fp),
                 )
             )
-
-        lb.bind("<Double-Button-1>", lambda e: _load_selected())
 
         pack_action_footer(
             dlg, tr("common.load_selected", "Load Selected"), _load_selected

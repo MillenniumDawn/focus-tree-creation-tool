@@ -30,11 +30,11 @@ from hoi4cm.mod.index import ModIndex
 from hoi4cm.ui import theme
 from hoi4cm.ui.canvas_renderer import FocusCanvasBundle
 from hoi4cm.ui.chrome_style import ThemedScrollbar
+from hoi4cm.ui.dialogs import setup_dialog
 from hoi4cm.ui.error_report import report_error
 from hoi4cm.ui.lifecycle import ApplicationLifecycle, TkOwner
 from hoi4cm.ui.sprite_images import SpriteImageCache
 from hoi4cm.ui.tasks import make_progress, progress_modal, run_bg
-from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards._shared import WizardImageCaches
 
 log = get_logger("mod_loading")
@@ -434,9 +434,8 @@ class ModLoadingMixin:
         dlg.configure(bg=theme.BG_DARK)
         # Cap height to screen height - 80px so the dialog always fits
         _sh = dlg.winfo_screenheight()
-        dlg.geometry(f"640x{min(700, _sh - 80)}")
+        setup_dialog(dlg, self, 640, min(700, _sh - 80))
         dlg.resizable(True, True)
-        grab_when_visible(dlg)
 
         # ── Header (pinned, not scrolled) ─────────────────────────────────
         tk.Label(

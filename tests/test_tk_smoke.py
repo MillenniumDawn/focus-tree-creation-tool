@@ -36,6 +36,7 @@ from hoi4cm.ui import settings_dialog, theme, theming
 from hoi4cm.ui.block_list import Block, VirtualBlockList
 from hoi4cm.ui.canvas import CanvasMixin
 from hoi4cm.ui.canvas_scheduler import RedrawChannel
+from hoi4cm.ui.dialogs import centered_position, close_dialog, setup_dialog
 from hoi4cm.ui.gfx_browser import (
     open_focus_icon_browser,
     open_folder_gfx_browser,
@@ -48,6 +49,7 @@ from hoi4cm.ui.thumbnail_grid import ThumbnailItem, VirtualThumbnailGrid
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards import decision as decision_wizard
 from hoi4cm.wizards import event as event_wizard
+from hoi4cm.wizards._search_list import SearchList
 from hoi4cm.wizards._shared import open_effect_picker, open_trigger_picker
 
 pytestmark = pytest.mark.tk
@@ -908,6 +910,84 @@ def test_destroy_before_mapping_cancels_deferred_grab(app):
     app.update()
     assert not dialog.winfo_exists()
     assert app.tk.eval("llength $::dialog_map_bgerrors") == "0"
+
+
+def test_a_dialog_opens_over_the_app_and_escape_closes_it(app, opened):
+    app._new_focus_at(76, 76)
+    app._bulk_rename_dialog()
+    (dialog,) = opened()
+    app.update()
+
+    expected = centered_position(
+        (dialog.winfo_width(), dialog.winfo_height()),
+        (app.winfo_rootx(), app.winfo_rooty(), app.winfo_width(), app.winfo_height()),
+        (0, 0, app.winfo_vrootwidth(), app.winfo_vrootheight()),
+    )
+    # A window manager may add a title bar, so allow for its height.
+    placed = (dialog.winfo_rootx(), dialog.winfo_rooty())
+    assert placed == pytest.approx(expected, abs=60)
+    assert str(dialog.transient()) == str(app)
+    dialog.event_generate("<Escape>")
+    assert not opened()
+
+
+def test_escape_does_what_the_title_bar_close_does(app, opened):
+    dialog = tk.Toplevel(app)
+    closed = []
+    dialog.protocol("WM_DELETE_WINDOW", lambda: closed.append(True))
+    setup_dialog(dialog, app, 300, 200, modal=False)
+
+    close_dialog(dialog)
+
+    assert closed == [True]
+    assert dialog.winfo_exists()
+
+
+def test_escape_keeps_focus_code_open_while_it_is_edited(app, opened):
+    app._new_focus_at(75, 75)
+    app._view_code()
+    (window,) = opened()
+    edit = next(
+        widget
+        for widget in _descendants(window)
+        if isinstance(widget, tk.Button)
+        and widget.cget("text") == tr("focus_code.edit_code", "Edit Code")
+    )
+    # Tk sends keys to the focused window, which can still be the app itself.
+    window.focus_force()
+    app.update()
+
+    edit.invoke()
+    window.event_generate("<Escape>")
+    assert opened() == [window]
+
+    edit.invoke()  # applies the code and goes back to read-only
+    window.event_generate("<Escape>")
+    assert not opened()
+
+
+def test_search_list_filters_and_picks_the_first_match(app, opened):
+    window = tk.Toplevel(app)
+    picked = []
+    files = ("05_france.txt", "05_russia.txt", "france_events.txt")
+    picker = SearchList(
+        window, [(name, name) for name in files], lambda: picked.extend(chosen())
+    )
+    chosen = picker.selected
+
+    picker._pick()
+    assert picked == []
+    picker.entry.insert(0, "France ev")
+    picker._pick()
+
+    assert picked == ["france_events.txt"]
+    picker.entry.delete(0, "end")
+    assert picker.listbox.size() == 3
+    picker._enter_list()
+    assert picker.selected() == ["05_france.txt"]
+    picker.entry.insert(0, "nothing here")
+    picker._enter_list()
+    assert picker.selected() == []
 
 
 def test_settings_page_covers_the_canvas_until_navigation_leaves_it(app, opened):
