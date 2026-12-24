@@ -46,6 +46,9 @@ mod. Export adds missing keys and leaves existing ones alone.
 **Save All** in Tree Settings exports every loaded tree, including shared and
 joint trees.
 
+Text that another localisation file of the mod already holds, such as one in
+the `replace` folder, stays there. If you edit it, export updates that file.
+
 Export is not a save. **File > Save Project** (`Ctrl+S`) keeps the editable
 project `.json`, so you can reopen the canvas later.
 

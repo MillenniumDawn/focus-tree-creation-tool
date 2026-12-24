@@ -2,10 +2,13 @@
 
 import os
 import re
-from collections.abc import Iterable, Sequence
+import threading
+from collections.abc import Collection, Iterable, Sequence
+from dataclasses import dataclass
 
 from hoi4cm.core.paths import read_file_with_encoding
 from hoi4cm.mod.context import find_loc_files
+from hoi4cm.models import Focus
 from hoi4cm.script.loc_lines import LOC_KEY
 
 _VALUE_RE = re.compile(rf'^{LOC_KEY}(?P<value>.*)"', re.MULTILINE)
@@ -57,6 +60,126 @@ def _read_loc_files(paths: Iterable[str]) -> dict[str, str]:
         for key, value in parse_loc_values(source).items():
             values.setdefault(key, value)
     return values
+
+
+@dataclass(frozen=True)
+class LocDefinition:
+    """Where a key's text is, and the text."""
+
+    path: str
+    value: str
+
+
+class LocFinder:
+    """Find the files that define some keys, remembering earlier answers.
+
+    The answers are dropped when any localisation file changes. Reading a large
+    mod takes about 0.1 s, or 0.6 s for many keys, so use it off the Tk thread.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._stamp: object = None
+        self._asked: set[str] = set()
+        self._found: dict[str, LocDefinition] = {}
+
+    def find(
+        self,
+        mod_root: str | None,
+        keys: Collection[str],
+        *,
+        language: str = "english",
+        exclude: str | None = None,
+    ) -> dict[str, LocDefinition]:
+        """Each key's definition outside the file ``exclude``.
+
+        A file in a ``replace`` folder wins over the others, as in the game.
+        """
+        from hoi4cm.focus_tree.loc import find_loc_values
+
+        wanted = set(keys)
+        if not mod_root or not wanted:
+            return {}
+        skip = os.path.normcase(os.path.normpath(exclude)) if exclude else ""
+        paths = [
+            path
+            for path in find_loc_files(mod_root, language=language)
+            if os.path.normcase(os.path.normpath(path)) != skip
+        ]
+        paths.sort(key=lambda path: "replace" not in _folders(path, mod_root))
+        with self._lock:
+            stamp = tuple((path, _file_stamp(path)) for path in paths)
+            if stamp != self._stamp:
+                self._stamp, self._asked, self._found = stamp, set(), {}
+            unasked = wanted - self._asked
+            missing = set(unasked)
+            for path in paths:
+                if not missing:
+                    break
+                try:
+                    text, _encoding = read_file_with_encoding(path)
+                except OSError:
+                    continue
+                for key, value in find_loc_values(text or "", missing).items():
+                    self._found[key] = LocDefinition(path, value)
+                    missing.discard(key)
+            self._asked |= unasked
+            return {key: self._found[key] for key in wanted if key in self._found}
+
+    def known_keys(
+        self,
+        mod_root: str | None,
+        loc_path: str | None,
+        keys: Collection[str],
+        *,
+        language: str = "english",
+    ) -> set[str] | None:
+        """The keys in ``loc_path``, plus those of ``keys`` another file defines.
+
+        None when ``loc_path`` can't be read, so there is nothing to check.
+        """
+        from hoi4cm.focus_tree.validate import collect_loc_keys_from_file
+
+        known = collect_loc_keys_from_file(loc_path)
+        if known is None:
+            return None
+        missing = set(keys) - known
+        return known | set(
+            self.find(mod_root, missing, language=language, exclude=loc_path)
+        )
+
+
+def hydrate_focuses_from_mod(
+    mod_root: str | None,
+    focuses: Collection[Focus],
+    *,
+    language: str = "english",
+    exclude: str | None = None,
+) -> None:
+    """Fill in names and descriptions that only other files of the mod hold."""
+    from hoi4cm.focus_tree.loc import focus_loc_keys
+
+    blank = [focus for focus in focuses if not (focus.loc_name and focus.desc)]
+    found = LocFinder().find(
+        mod_root, focus_loc_keys(blank), language=language, exclude=exclude
+    )
+    for focus in blank:
+        if not focus.loc_name and focus.name in found:
+            focus.loc_name = found[focus.name].value
+        if not focus.desc and f"{focus.name}_desc" in found:
+            focus.desc = found[f"{focus.name}_desc"].value
+
+
+def _folders(path: str, mod_root: str) -> list[str]:
+    return os.path.dirname(os.path.relpath(path, mod_root)).casefold().split(os.sep)
+
+
+def _file_stamp(path: str) -> tuple[int, int] | None:
+    try:
+        info = os.stat(path)
+    except OSError:
+        return None
+    return info.st_mtime_ns, info.st_size
 
 
 def localisation_root(mod_root: str | None, source_path: str) -> str:

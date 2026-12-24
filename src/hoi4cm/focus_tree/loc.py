@@ -6,6 +6,7 @@ any) and writes the result back; see ``hoi4_content_maker.py``'s ``_export``.
 
 import json
 import re
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 
 from hoi4cm.script.loc_lines import LOC_KEY
@@ -16,6 +17,9 @@ _KEY_RE = re.compile(
     rf"^(?P<prefix>{LOC_KEY})" r'(?P<value>(?:[^"\\]|\\.)*)' r'(?P<suffix>".*)$',
     re.MULTILINE,
 )
+
+# Up to this many keys, searching a file for each beats matching every line.
+_FEW_KEYS = 20
 
 
 @dataclass(frozen=True)
@@ -99,7 +103,64 @@ def hydrate_focus_localization(text, focuses):
             focus.desc = values[desc_key]
 
 
-def build_loc_yml(existing_text, focuses, country_tag, *, language="english"):
+def focus_loc_keys(focuses):
+    """The name and description keys of ``focuses``."""
+    return {key for focus in focuses for key in (focus.name, f"{focus.name}_desc")}
+
+
+def find_loc_values(text: str, keys: Collection[str]) -> dict[str, str]:
+    """The decoded text of each of ``keys`` that ``text`` defines."""
+    # A plain search is far quicker than matching every line of a big file.
+    if len(keys) <= _FEW_KEYS and not any(key in text for key in keys):
+        return {}
+    found: dict[str, str] = {}
+    for match in _KEY_RE.finditer(text):
+        key, value = match["key"], match["value"]
+        if key in keys and key not in found:
+            try:
+                found[key] = json.loads(f'"{value}"')
+            except json.JSONDecodeError:
+                found[key] = value
+    return found
+
+
+def rewrite_loc_values(text: str, values: Mapping[str, str]) -> str:
+    """``text`` with the quoted text of each key in ``values`` replaced."""
+
+    def rewrite(match):
+        key = match["key"]
+        if key not in values:
+            return match.group(0)
+        escaped = json.dumps(values[key], ensure_ascii=False)[1:-1]
+        return match["prefix"] + escaped + match["suffix"]
+
+    return _KEY_RE.sub(rewrite, text)
+
+
+def changed_loc_values(focuses, defined: Mapping[str, str]) -> dict[str, str]:
+    """Focus names and descriptions that differ from their ``defined`` text.
+
+    Blank focus text never counts as a change, nor do spaces around a title.
+    """
+    changed = {}
+    for focus in focuses:
+        title = (getattr(focus, "loc_name", "") or "").strip()
+        if title and focus.name in defined and defined[focus.name].strip() != title:
+            changed[focus.name] = title
+        key = f"{focus.name}_desc"
+        if focus.desc and key in defined and defined[key] != focus.desc:
+            changed[key] = focus.desc
+    return changed
+
+
+def build_loc_yml(
+    existing_text,
+    focuses,
+    country_tag,
+    *,
+    language="english",
+    defined_elsewhere: Collection[str] = (),
+):
     """Return ``(new_text, changed_count)`` for the focus-tree loc .yml.
 
     ``existing_text`` is the current file contents, or ``None`` if the file
@@ -110,7 +171,8 @@ def build_loc_yml(existing_text, focuses, country_tag, *, language="english"):
     A missing key is appended. Existing title and ``_desc`` keys are rewritten
     in place when their non-empty focus values differ from the value already
     on that line, apart from spaces around a title. Blank values never
-    overwrite a hand edit. Returns ``(None, 0)`` when nothing needs to change —
+    overwrite a hand edit. A key in ``defined_elsewhere`` has its text in another
+    file and is never added. Returns ``(None, 0)`` when nothing needs to change —
     the caller should skip the write.
     """
     focuses = tuple(focuses)
@@ -128,7 +190,8 @@ def build_loc_yml(existing_text, focuses, country_tag, *, language="english"):
         desc = f.desc if f.desc else f"Complete the {title} national focus."
         loc_key = exported_names[f.name]
         if loc_key not in existing_values:
-            to_add[loc_key] = title
+            if loc_key not in defined_elsewhere:
+                to_add[loc_key] = title
         elif loc_name:
             escaped = json.dumps(loc_name, ensure_ascii=False)[1:-1]
             if existing_values[loc_key].strip() != escaped:
@@ -136,7 +199,8 @@ def build_loc_yml(existing_text, focuses, country_tag, *, language="english"):
 
         desc_key = f"{loc_key}_desc"
         if desc_key not in existing_values:
-            to_add[desc_key] = desc
+            if desc_key not in defined_elsewhere:
+                to_add[desc_key] = desc
         elif f.desc:
             escaped = json.dumps(f.desc, ensure_ascii=False)[1:-1]
             if existing_values[desc_key] != escaped:
@@ -153,15 +217,7 @@ def build_loc_yml(existing_text, focuses, country_tag, *, language="english"):
         base += "\n"
 
     if to_update:
-
-        def _rewrite(m):
-            key = m.group("key")
-            if key not in to_update:
-                return m.group(0)
-            new_value = json.dumps(to_update[key], ensure_ascii=False)[1:-1]
-            return m.group("prefix") + new_value + m.group("suffix")
-
-        base = _KEY_RE.sub(_rewrite, base)
+        base = rewrite_loc_values(base, to_update)
 
     needs_header = f"##########Focuses - {country_tag}##########" not in base
     addition = []

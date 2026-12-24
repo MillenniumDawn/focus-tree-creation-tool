@@ -358,6 +358,16 @@ def test_apply_non_name_change_returns_false():
     assert focus.name == "keep"
 
 
+def test_an_unrelated_edit_keeps_the_space_around_a_description():
+    focus = make_focus()
+    focus.desc = "Text\n\n"
+
+    apply_sidebar_values(focus, _values(focus, desc="Text", cost=12))
+
+    assert focus.cost == 12
+    assert focus.desc == "Text\n\n"
+
+
 def test_apply_copies_offsets_so_form_list_is_not_shared():
     focus = make_focus()
     offset = {"x": 1, "y": 2, "trigger": ""}

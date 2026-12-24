@@ -7,11 +7,12 @@ import tkinter as tk
 from dataclasses import dataclass
 
 from hoi4cm.core.i18n import get_language
+from hoi4cm.focus_tree.loc import focus_loc_keys
 from hoi4cm.focus_tree.validate import (
     capture_validation_snapshot,
-    collect_loc_keys_from_file,
     validate_document,
 )
+from hoi4cm.mod.localisation import LocFinder
 from hoi4cm.ui.editor_chrome import validation_completed, validation_signature
 from hoi4cm.ui.tasks import run_bg
 
@@ -45,6 +46,7 @@ def _file_stamp(path: str):
 class ValidationController:
     def __init__(self, owner) -> None:
         self._owner = owner
+        self.loc_finder = LocFinder()
         self._completed: _ValidationKey | None = None
         self._running: _ValidationKey | None = None
         self._force_pending = False
@@ -119,12 +121,18 @@ class ValidationController:
         sprites = owner._validation_sprites()
         loc_path = owner.edit_loc_file
         snapshot = capture_validation_snapshot(owner.focuses)
+        mod_root = owner.index.root if owner.index.loaded else None
+        language = owner.app_config.loc_language
         self._running = key
 
         def work():
-            return validate_document(
-                snapshot, sprites=sprites, loc_keys=collect_loc_keys_from_file(loc_path)
+            loc_keys = self.loc_finder.known_keys(
+                mod_root,
+                loc_path,
+                focus_loc_keys(snapshot.values()),
+                language=language,
             )
+            return validate_document(snapshot, sprites=sprites, loc_keys=loc_keys)
 
         def done(issues):
             self._running = None
