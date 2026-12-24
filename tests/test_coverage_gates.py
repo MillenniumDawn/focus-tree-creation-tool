@@ -53,6 +53,7 @@ TK_MEASURED = (
     "ui.project_sidebar",
     "ui.focus_editor",
     "ui.editor_chrome",
+    "ui.dropdown",
     "ui.theming",
     "wizards._layout",
 )

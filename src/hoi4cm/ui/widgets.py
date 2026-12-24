@@ -396,6 +396,26 @@ class ScrollableDropdown(tk.Frame):
             self._closed_at = time.monotonic()
 
 
+def fit_on_screen(
+    window: tk.Misc, x: int, y: int, width: int, height: int, *, flip_x: int | None
+) -> tuple[int, int]:
+    """Move a popup that would leave the screen back onto it.
+
+    A popup with no room on the right ends at ``flip_x`` instead when given.
+    Tk only knows the first monitor's size, so a popup that starts on another
+    one keeps its place.
+    """
+    screen_width, screen_height = (
+        window.winfo_screenwidth(),
+        window.winfo_screenheight(),
+    )
+    if not (0 <= x <= screen_width and 0 <= y <= screen_height):
+        return x, y
+    if x + width > screen_width:
+        x = (screen_width if flip_x is None else flip_x) - width
+    return max(0, x), max(0, min(y, screen_height - height))
+
+
 # ── Dark tooltip ─────────────────────────────────────────────────
 class Tooltip:
     """Show a dark tooltip after a short hover delay (1.2s by default)."""
@@ -404,9 +424,11 @@ class Tooltip:
     # Every live tooltip, so a language switch can retranslate their text.
     live: weakref.WeakSet[Tooltip] = weakref.WeakSet()
 
-    def __init__(self, widget, text):
+    def __init__(self, widget, text, *, beside=False):
+        """``beside`` shows it right of the widget's window, not below the widget."""
         self.widget = widget
         self.text = text
+        self._beside = beside
         Tooltip.live.add(self)
         self._job = None
         self._tip = None
@@ -429,8 +451,6 @@ class Tooltip:
     def _show(self):
         if self._tip:
             return
-        x = self.widget.winfo_rootx() + self.widget.winfo_width() // 2
-        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 6
         self._tip = tw = tk.Toplevel(self.widget)
         tw.wm_overrideredirect(True)
         tw.wm_attributes("-topmost", True)
@@ -448,13 +468,25 @@ class Tooltip:
             wraplength=260,
         ).pack()
         tw.update_idletasks()
-        tw.wm_geometry(f"+{x - tw.winfo_width() // 2}+{y}")
+        width, height = tw.winfo_reqwidth(), tw.winfo_reqheight()
+        flip_x = None
+        if self._beside:
+            window = self.widget.winfo_toplevel()
+            flip_x = window.winfo_rootx() - 6
+            x = window.winfo_rootx() + window.winfo_width() + 6
+            y = self.widget.winfo_rooty()
+        else:
+            x = self.widget.winfo_rootx() + (self.widget.winfo_width() - width) // 2
+            y = self.widget.winfo_rooty() + self.widget.winfo_height() + 6
+        x, y = fit_on_screen(self.widget, x, y, width, height, flip_x=flip_x)
+        tw.wm_geometry(f"+{x}+{y}")
 
 
 __all__ = [
     "Debouncer",
     "Tooltip",
     "UnderlinedTabButton",
+    "fit_on_screen",
     "grab_when_visible",
     "_safe_after",
     "_safe_after_idle",

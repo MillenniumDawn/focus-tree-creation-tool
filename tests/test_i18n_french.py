@@ -48,7 +48,6 @@ _IDENTICAL_KEYS = frozenset(
         "decision.field.priority_raw",
         "decision.section.options",
         "decision.solo",
-        "menu.section.mod",
         "dialog.export.title",
         "dialog.import.title",
         "dialog.mutex.title",

@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-Open a wizard from the content sidebar or the **Tools** section of **File**.
+Open a wizard from the content sidebar or **File > Tools**.
 Scroll through the form on the left and check the live preview on the right.
 Drag the divider to resize the panes. The bottom bar stays in view:
 

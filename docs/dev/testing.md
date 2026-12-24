@@ -75,7 +75,7 @@ in `[tool.coverage.run]` in `pyproject.toml`; `--cov` without a value uses
 that list. `pytest --cov --cov-report=term-missing` prints per-file gaps.
 CI then runs the Tk smoke in a separate process and appends coverage for
 `ui/project_sidebar.py`, `ui/focus_editor.py`, `ui/editor_chrome.py`,
-`ui/theming.py` and `wizards/_layout.py`.
+`ui/dropdown.py`, `ui/theming.py` and `wizards/_layout.py`.
 Those stay in the package floor; Tk execution does not raise the headless
 monolith measurement. The filtered reports keep independent floors rather than
 one blended percentage:
@@ -83,7 +83,7 @@ one blended percentage:
 ```sh
 xvfb-run -a pytest -m tk --cov=hoi4cm.ui.project_sidebar \
   --cov=hoi4cm.ui.focus_editor --cov=hoi4cm.ui.editor_chrome \
-  --cov=hoi4cm.ui.theming --cov=hoi4cm.wizards._layout --cov-append
+  --cov=hoi4cm.ui.dropdown --cov=hoi4cm.ui.theming --cov=hoi4cm.wizards._layout --cov-append
 coverage report --include='src/hoi4cm/*' --fail-under=91
 coverage report --include='hoi4_content_maker.py' --fail-under=34
 ```

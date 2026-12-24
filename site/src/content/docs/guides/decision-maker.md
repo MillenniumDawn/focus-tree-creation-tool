@@ -11,7 +11,8 @@ Drag either divider to give the tree, form or preview more room.
 
 ## Opening it
 
-Choose **Decisions** in the content sidebar, or **File > Decision Maker**.
+Choose **Decisions** in the content sidebar, or **File > Tools >
+Decision Maker**.
 
 ## The tree panel (left)
 
