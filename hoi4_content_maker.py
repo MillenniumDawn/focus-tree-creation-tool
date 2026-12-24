@@ -4773,11 +4773,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         tree = build_tree_document(parsed, tree_type, path)
         self._extra_trees.append(tree)
         self._invalidate_tree_badges()
-        if tree_type == "shared" and parsed.tree_id not in self._shared_focuses:
-            self._shared_focuses.append(parsed.tree_id)
-        elif tree_type == "joint" and parsed.tree_id not in self._joint_focuses:
-            self._joint_focuses.append(parsed.tree_id)
-        self._refresh_tree_meta_panel()
         self.focuses.extend(new_focuses)
         # A later extra tree may satisfy imports in earlier trees. Reconcile
         # on the Tk thread after adoption so the live document and its indexes
@@ -4896,7 +4891,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                     "Loaded {count} focuses from {type} tree:\n"
                     "{file}\n\nTree ID: {tree}",
                     count=count,
-                    type=tree_type,
+                    type=self._extra_trees[-1].tree_type,
                     file=os.path.basename(path),
                     tree=tree_id,
                 ),
@@ -4936,10 +4931,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             touched_ids=touched_ids,
             tree_state=True,
         )
-        if tree.tree_type == "shared" and tid in self._shared_focuses:
-            self._shared_focuses.remove(tid)
-        elif tree.tree_type == "joint" and tid in self._joint_focuses:
-            self._joint_focuses.remove(tid)
         # Delete canvas items and focus objects
         for fid in list(tree.focus_ids):
             if fid in self.focuses:
@@ -5174,7 +5165,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             fname = os.path.basename(fp)
             already = os.path.normpath(fp) in loaded_paths
             # Default type based on filename prefix convention
-            def_type = default_tree_type(fname)
+            def_type = default_tree_type(fname, fp)
             rows.append(
                 ChecklistItem(
                     key=fp,
@@ -5317,16 +5308,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                     tree = build_tree_document(parsed, r["type"], r["path"])
                     self._extra_trees.append(tree)
                     self._invalidate_tree_badges()
-                    if (
-                        r["type"] == "shared"
-                        and parsed.tree_id not in self._shared_focuses
-                    ):
-                        self._shared_focuses.append(parsed.tree_id)
-                    elif (
-                        r["type"] == "joint"
-                        and parsed.tree_id not in self._joint_focuses
-                    ):
-                        self._joint_focuses.append(parsed.tree_id)
                     for f in r["new_focuses"]:
                         pending_focuses.append(f)
                         tree.focus_ids.add(f.id)
@@ -5766,6 +5747,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 "tree_extras": getattr(self, "_tree_extras", {}),
                 "shared_focuses": list(self._shared_focuses),
                 "joint_focuses": list(self._joint_focuses),
+                "had_wrapper": getattr(self, "_tree_had_wrapper", True),
             },
             focus_lookup=focus_lookup,
             focus_name_lookup=focus_name_lookup,

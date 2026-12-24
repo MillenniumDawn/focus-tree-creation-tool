@@ -18,7 +18,7 @@ from hoi4cm.models import Focus, FocusDocument, TreeDocument, TreeMetadata
 from hoi4cm.models.focus import imported_focus_cost
 from hoi4cm.script import dict_to_raw
 
-from .parse import TREE_COMMENTS_KEY, ParsedFocusTree, block_to_str
+from .parse import FOCUS_BLOCK_KEY, TREE_COMMENTS_KEY, ParsedFocusTree, block_to_str
 
 _KNOWN_FOCUS_FIELDS = frozenset(
     {
@@ -216,7 +216,16 @@ def _resolve_positions(
 def build_tree_document(
     parsed: ParsedFocusTree, tree_type: str, file_path: str
 ) -> TreeDocument:
-    """Return the record of a loaded shared or joint tree, before it owns focuses."""
+    """Return the record of a loaded shared or joint tree, before it owns focuses.
+
+    A file whose blocks are all ``joint_focus`` or all ``shared_focus`` decides
+    the type itself; ``tree_type`` is the choice for any other file.
+    """
+    keywords = {focus.get(FOCUS_BLOCK_KEY) for focus in parsed.focuses_data}
+    if keywords == {"joint_focus"}:
+        tree_type = "joint"
+    elif keywords == {"shared_focus"}:
+        tree_type = "shared"
     return TreeDocument(
         metadata=TreeMetadata(
             tree_id=parsed.tree_id,

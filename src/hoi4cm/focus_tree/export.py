@@ -13,7 +13,7 @@ from .codec import place_focus_comments, render_focus_body, render_focus_icon
 from .constants import FILE_CONSTANTS_KEY, stored_constants
 from .identifiers import checked_focus_names, focus_identifier
 from .operations import build_focus_name_lookup
-from .parse import NO_CONTINUOUS_POSITION_KEY, TREE_COMMENTS_KEY
+from .parse import FOCUS_BLOCK_KEY, NO_CONTINUOUS_POSITION_KEY, TREE_COMMENTS_KEY
 
 
 def _country_raw_lines(country_raw):
@@ -73,10 +73,14 @@ class _Comments:
         for line in self._left.pop(anchor, ()):
             out.append(f"{indent}{line}")
 
-    def put_rest(self, out, indent):
-        """Write comments whose anchor is gone, such as a renamed focus."""
+    def put_rest(self, out, indent, later=()):
+        """Write comments whose anchor is gone, such as a renamed focus.
+
+        ``later`` holds the focuses still to be written.
+        """
+        keep = {"tail", *(f"focus:{focus.name}" for focus in later)}
         for anchor in list(self._left):
-            if anchor != "tail":
+            if anchor not in keep:
                 self.put(out, anchor, indent)
 
 
@@ -124,6 +128,40 @@ def _emit_tree_extras(out, info, comments=None):
         out.append("")
 
 
+def _outer_keyword(focus):
+    """``shared_focus`` or ``joint_focus`` for a block outside the wrapper."""
+    return (getattr(focus, "_script_extras", None) or {}).get(FOCUS_BLOCK_KEY)
+
+
+def _split_outer_blocks(focuses):
+    """``(before, inside, after)`` the ``focus_tree`` wrapper, in file order.
+
+    Shared and joint blocks that lead the list stay above the wrapper, any
+    later ones go below it.
+    """
+    lead = 0
+    while lead < len(focuses) and _outer_keyword(focuses[lead]):
+        lead += 1
+    rest = focuses[lead:]
+    return (
+        focuses[:lead],
+        [focus for focus in rest if not _outer_keyword(focus)],
+        [focus for focus in rest if _outer_keyword(focus)],
+    )
+
+
+def _put_bare_blocks(out, focuses, comments, render_body, default="shared_focus"):
+    """Write blocks outside a wrapper; a new focus follows its neighbour's keyword."""
+    keyword = default
+    for focus in focuses:
+        keyword = _outer_keyword(focus) or keyword
+        comments.put(out, f"focus:{focus.name}", "")
+        out.append(f"{keyword} = {{")
+        out.extend(place_focus_comments(render_body(focus, "\t"), focus, "\t"))
+        out.append("}")
+        out.append("")
+
+
 def export_focus_tree(
     focuses_in_tree,
     info,
@@ -160,8 +198,10 @@ def export_focus_tree(
         else focus_name_lookup
     )
 
-    def write_focus_body(focus, out, indent):
-        out.extend(
+    def render_body(focus, indent):
+        body = [f"{indent}id = {emit_scalar(exported_names[focus.name])}"]
+        body.extend(render_focus_icon(focus, indent))
+        body.extend(
             render_focus_body(
                 focus,
                 focus_lookup=focus_lookup,
@@ -173,6 +213,7 @@ def export_focus_tree(
                 include_joint_extra=True,
             )
         )
+        return body
 
     comments = _Comments(info)
     out = _file_preamble(info, comments)
@@ -181,20 +222,15 @@ def export_focus_tree(
         # Bare blocks without a focus_tree wrapper:
         #   joint trees               -> joint_focus = { ... }
         #   shared trees (no wrapper) -> shared_focus = { ... }
-        block_kw = "joint_focus" if is_joint else "shared_focus"
-        for f in focuses_in_tree:
-            comments.put(out, f"focus:{f.name}", "")
-            out.append(f"{block_kw} = {{")
-            body = [f"\tid = {emit_scalar(exported_names[f.name])}"]
-            body.extend(render_focus_icon(f, "\t"))
-            write_focus_body(f, body, "\t")
-            out.extend(place_focus_comments(body, f, "\t"))
-            out.append("}")
-            out.append("")
+        # A focus that was read from such a block keeps its own keyword.
+        default = "joint_focus" if is_joint else "shared_focus"
+        _put_bare_blocks(out, focuses_in_tree, comments, render_body, default)
         comments.put_rest(out, "")
         comments.put(out, "tail", "")
     else:
         # Shared tree with focus_tree = { } wrapper -> focus = { } blocks inside.
+        before, inside, after = _split_outer_blocks(focuses_in_tree)
+        _put_bare_blocks(out, before, comments, render_body)
         comments.put(out, "head", "")
         out.append("focus_tree = {")
         comments.put(out, "key:id", "\t")
@@ -233,18 +269,18 @@ def export_focus_tree(
             out.append(f"\tcontinuous_focus_position = {{ x = {cfp_x} y = {cfp_y} }}")
             out.append("")
         _emit_tree_extras(out, info, comments)
-        for f in focuses_in_tree:
+        for f in inside:
             comments.put(out, f"focus:{f.name}", "\t")
             out.append("\tfocus = {")
-            body = [f"\t\tid = {emit_scalar(exported_names[f.name])}"]
-            body.extend(render_focus_icon(f, "\t\t"))
-            write_focus_body(f, body, "\t\t")
-            out.extend(place_focus_comments(body, f, "\t\t"))
+            out.extend(place_focus_comments(render_body(f, "\t\t"), f, "\t\t"))
             out.append("\t}")
             out.append("")
         comments.put(out, "end", "\t")
-        comments.put_rest(out, "\t")
+        comments.put_rest(out, "\t", later=after)
         out.append("}")
+        if after:
+            out.append("")
+            _put_bare_blocks(out, after, comments, render_body)
         comments.put(out, "tail", "")
     return "\n".join(out)
 
@@ -287,8 +323,33 @@ def export_main_tree(
         else focus_name_lookup
     )
 
+    def render_body(focus, indent):
+        body = [f"{indent}id = {emit_scalar(exported_names[focus.name])}"]
+        body.extend(render_focus_icon(focus, indent))
+        body.extend(
+            render_focus_body(
+                focus,
+                focus_lookup=focus_lookup,
+                focus_name_lookup=name_to_focus,
+                indent=indent,
+                effect_renderer=effect_renderer,
+                coordinate_policy="canvas",
+                completion_reward_policy="main",
+                include_joint_extra=True,
+            )
+        )
+        return body
+
     comments = _Comments(info)
     out = _file_preamble(info, comments)
+    if not info.get("had_wrapper", True) and any(map(_outer_keyword, focuses_in_tree)):
+        # A shared or joint file opened as the main tree stays one.
+        _put_bare_blocks(out, focuses_in_tree, comments, render_body)
+        comments.put_rest(out, "")
+        comments.put(out, "tail", "")
+        return "\n".join(out)
+    before, inside, after = _split_outer_blocks(focuses_in_tree)
+    _put_bare_blocks(out, before, comments, render_body)
     comments.put(out, "head", "")
     out.append("focus_tree = {")
     comments.put(out, "key:id", "\t")
@@ -331,29 +392,18 @@ def export_main_tree(
         out.append("")
     _emit_tree_extras(out, info, comments)
 
-    for f in focuses_in_tree:
+    for f in inside:
         comments.put(out, f"focus:{f.name}", "\t")
         out.append("\tfocus = {")
-        body = [f"\t\tid = {emit_scalar(exported_names[f.name])}"]
-        body.extend(render_focus_icon(f, "\t\t"))
-        body.extend(
-            render_focus_body(
-                f,
-                focus_lookup=focus_lookup,
-                focus_name_lookup=name_to_focus,
-                indent="\t\t",
-                effect_renderer=effect_renderer,
-                coordinate_policy="canvas",
-                completion_reward_policy="main",
-                include_joint_extra=True,
-            )
-        )
-        out.extend(place_focus_comments(body, f, "\t\t"))
+        out.extend(place_focus_comments(render_body(f, "\t\t"), f, "\t\t"))
         out.append("\t}")
         out.append("")
 
     comments.put(out, "end", "\t")
-    comments.put_rest(out, "\t")
+    comments.put_rest(out, "\t", later=after)
     out.append("}")
+    if after:
+        out.append("")
+        _put_bare_blocks(out, after, comments, render_body)
     comments.put(out, "tail", "")
     return "\n".join(out)

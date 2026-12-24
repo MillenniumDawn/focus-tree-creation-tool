@@ -55,6 +55,21 @@ def test_default_tree_type_prefix_boundaries(fname: str, expected: str) -> None:
     assert default_tree_type(fname) == expected
 
 
+@pytest.mark.parametrize(
+    ("fname", "text", "expected"),
+    [
+        ("03_a_shared.txt", "# note\njoint_focus = {\n\tid = A\n}\n", "joint"),
+        ("03_a_joint.txt", "shared_focus = {\n\tid = A\n}\n", "shared"),
+        ("03_a.txt", "focus_tree = {\n\tjoint_focus = A\n}\n", "shared"),
+        ("05_a.txt", "joint_focus = {\n\tid = A\n}\n", "main"),
+    ],
+)
+def test_default_tree_type_reads_joint_files(tmp_path, fname, text, expected) -> None:
+    path = tmp_path / fname
+    path.write_text(text, encoding="utf-8")
+    assert default_tree_type(fname, str(path)) == expected
+
+
 def test_is_loadable_truth_table() -> None:
     # (checked, already, type) -> batch-loadable; main trees and
     # already-loaded rows are never loadable

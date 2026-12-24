@@ -94,20 +94,19 @@ def test_load_extra_tree_parses_off_the_tk_thread(tmp_path, monkeypatch):
     assert len(app.focuses) == 1
     assert next(iter(app.focuses.values())).name == "TST_alpha"
     assert app._extra_trees[0].metadata.tree_id == "TST_shared"
-    assert app._shared_focuses == ["TST_shared"]
+    assert app._shared_focuses == [], "the main tree gains no refs"
     app._fit_all.assert_called_once()
 
     app._undo()
 
     assert not app.focuses
     assert app._extra_trees == []
-    assert app._shared_focuses == []
 
     app._redo()
 
     assert len(app.focuses) == 1
     assert app._extra_trees[0].metadata.tree_id == "TST_shared"
-    assert app._shared_focuses == ["TST_shared"]
+    assert app._shared_focuses == [], "the main tree gains no refs"
 
     app._undo()
     m.App._load_extra_tree(cast(m.App, app), "shared")

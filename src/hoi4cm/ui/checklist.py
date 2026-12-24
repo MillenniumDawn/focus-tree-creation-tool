@@ -23,13 +23,26 @@ class ChecklistItem:
     type_var: tk.StringVar
 
 
-def default_tree_type(fname: str) -> str:
-    """Filename prefix convention: `NN_` prefixes with NN >= 5 are main trees."""
+def default_tree_type(fname: str, path: str = "") -> str:
+    """Filename prefix convention: `NN_` prefixes with NN >= 5 are main trees.
+
+    Among the others, ``path`` tells a joint tree by the first block in the file.
+    """
     m = re.match(r"^(\d+)_", fname)
-    if m:
-        # group(1) is all digits by the regex, so int() cannot fail
-        return "main" if int(m.group(1)) >= 5 else "shared"
-    return "shared"
+    # group(1) is all digits by the regex, so int() cannot fail
+    if m and int(m.group(1)) >= 5:
+        return "main"
+    return "joint" if path and _starts_with_joint_focus(path) else "shared"
+
+
+def _starts_with_joint_focus(path: str) -> bool:
+    try:
+        with open(path, "rb") as file:
+            head = file.read(8192)
+    except OSError:
+        return False
+    block = re.search(rb"^\s*(joint_focus|shared_focus|focus_tree)\s*=", head, re.M)
+    return block is not None and block.group(1) == b"joint_focus"
 
 
 def is_loadable(item: ChecklistItem) -> bool:

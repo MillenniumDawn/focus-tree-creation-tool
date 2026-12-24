@@ -62,6 +62,9 @@ TREE_COMMENTS_KEY = "#comments"
 # tree_extras key set when the source focus_tree had no continuous_focus_position,
 # so export leaves it out instead of inventing one (#569).
 NO_CONTINUOUS_POSITION_KEY = "#no_continuous_focus_position"
+# Key of a focus written as a shared_focus or joint_focus block outside the
+# focus_tree wrapper; the value is that keyword, so export writes it back.
+FOCUS_BLOCK_KEY = "#block"
 
 
 class EmptyFocusTreeError(ValueError):
@@ -231,12 +234,34 @@ def _extract_raw_key_blocks(scan_source, source, raw_source, cancelled, budget):
     return {key: text for key, text in found.items() if text}
 
 
+_BLOCK_KEYWORD_RE = re.compile(r"\b(shared_focus|joint_focus)\s*=\s*$")
 _FOCUS_BLOCK_RE = re.compile(r"\b(?:shared_focus|joint_focus|focus)\s*=\s*\{")
 
 
 def focus_block_starts(txt):
     """Return the ``{`` index of every ``focus``/``shared_focus`` block."""
     return [m.end() - 1 for m in _FOCUS_BLOCK_RE.finditer(_mask_quoted(txt))]
+
+
+def _mark_outer_blocks(txt, starts, focuses):
+    """Store the keyword of each shared or joint block outside ``focus_tree``.
+
+    ``starts`` and ``focuses`` run in step: the ``{`` index and its parsed block.
+    """
+    scan = None
+    wrapper_open = wrapper_close = -1
+    for start, focus in zip(starts, focuses, strict=True):
+        keyword = _BLOCK_KEYWORD_RE.search(txt, max(0, start - 200), start)
+        if keyword is None:
+            continue
+        if scan is None:
+            scan = _mask_quoted(txt)
+            wrapper = _WRAPPER_RE.search(scan)
+            if wrapper:
+                wrapper_open = wrapper.end() - 1
+                wrapper_close = match_brace(scan, wrapper_open)
+        if not wrapper_open < start < wrapper_close:
+            focus[FOCUS_BLOCK_KEY] = keyword.group(1)
 
 
 def block_to_str(block, depth=1):
@@ -656,6 +681,7 @@ def parse_focus_tree(raw, path, cancelled=None):
     # brace-walk entirely on well-formed files (the common case).
     if len(focuses_data) < len(block_starts) and not rescan_budget.exhausted:
         per_block_focuses = []
+        per_block_starts = []
         fallback_complete = True
         for bs in block_starts:  # each is the index of a block's '{'
             _check_cancelled(cancelled)
@@ -675,8 +701,12 @@ def parse_focus_tree(raw, path, cancelled=None):
             _check_cancelled(cancelled)
             if isinstance(bdict, dict) and "id" in bdict:
                 per_block_focuses.append(bdict)
+                per_block_starts.append(bs)
         if fallback_complete and len(per_block_focuses) > len(focuses_data):
             focuses_data = per_block_focuses
+            _mark_outer_blocks(txt, per_block_starts, focuses_data)
+    elif len(focuses_data) == len(block_starts):
+        _mark_outer_blocks(txt, block_starts, focuses_data)
 
     _raise_if_budget_exhausted(path, rescan_budget)
 
