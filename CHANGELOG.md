@@ -27,6 +27,11 @@ the version by hand. See `AGENTS.md`.
   Issue #599.
 - Editing a focus no longer trims blank lines from the end of its description
   in the localisation file.
+- With a menu open, hovering **File**, **Import**, **Edit** or **Help** now
+  switches to it. The arrow keys, `Enter` and `Esc` work in menus too, and a
+  tip no longer covers the rows below it.
+- The **File** menu is half as long: the wizards, the view options and recent
+  mods are now submenus that open when you hover over them.
 
 ---
 

@@ -1236,14 +1236,9 @@ def test_keyboard_shortcuts_window_opens_from_the_menu_and_its_key(app, opened):
     help_menu = app._menu_controller.buttons["help"]
     help_menu.invoke()
     app.update()
-    dropdown = opened()[-1]
-    item = next(
-        w
-        for w in theming.walk(dropdown)
-        if isinstance(w, tk.Button)
-        and w.cget("text") == tr("menu.keyboard_shortcuts", "Keyboard Shortcuts")
-    )
-    item.invoke()
+    panel = app._menu_controller._panel
+    label = tr("menu.keyboard_shortcuts", "Keyboard Shortcuts")
+    panel.activate([item.label for item in panel.items].index(label))
     app.update()
     app.after(50)
     time.sleep(0.05)
@@ -2714,7 +2709,85 @@ def test_import_menu_holds_the_importers_and_file_holds_the_tools(app):
     rows = menus.show_preview("file", ("decision_maker", "validate_tree", "settings"))
     assert len(rows) == 3
     menus.close()
-    assert "tools" not in menus._openers and "view" not in menus._openers
+    assert menus.menu_keys == ("file", "import", "edit", "help")
+
+
+def _menu_labels(panel):
+    return [item.label for item in panel.items]
+
+
+def test_hovering_another_menu_button_switches_to_it(app):
+    menus = app._menu_controller
+    menus.buttons["import"].event_generate("<Enter>")
+    app.update()
+    assert not menus.is_open, "hover alone opens nothing"
+
+    menus.buttons["file"].invoke()
+    app.update()
+    menus.buttons["edit"].event_generate("<Enter>")
+    app.update()
+    assert menus._open_key == "edit"
+    lit = [
+        key
+        for key, button in menus.buttons.items()
+        if str(button.cget("bg")) == theme.BG_HOVER
+    ]
+    assert lit == ["edit"]
+    menus.close()
+
+
+def test_resting_on_a_submenu_row_opens_it_and_leaving_closes_it(app):
+    menus = app._menu_controller
+    menus.buttons["file"].invoke()
+    app.update()
+    panel = menus._panel
+    panel._resting = None  # as if the pointer had moved onto the rows
+    tools = _menu_labels(panel).index(tr("menu.tools", "Tools"))
+    panel.rows[tools].frame.event_generate("<Enter>")
+    _pump(app, 2, until=lambda: panel.child is not None)
+    assert tr("menu.event_maker", "Event Maker") in _menu_labels(panel.child)
+
+    panel.rows[0].frame.event_generate("<Enter>")
+    _pump(app, 2, until=lambda: panel.child is None)
+    assert panel.child is None and menus.is_open
+    menus.close()
+
+
+def test_a_pointer_at_rest_leaves_the_menu_to_the_keys(app):
+    menus = app._menu_controller
+    menus.open("file")
+    app.update()
+    panel = menus._panel
+    menus._move(1)
+    panel.rows[2].frame.event_generate("<Enter>")
+    assert panel.active == 0
+
+    panel._resting = (-1, -1)  # the pointer was elsewhere, so it moved
+    panel.rows[2].frame.event_generate("<Motion>")
+    assert panel.active == 2
+    menus.close()
+
+
+def test_arrow_keys_move_through_the_menus(app):
+    menus = app._menu_controller
+    menus.buttons["file"].invoke()
+    app.update()
+    menus._move(1)
+    menus._move(1)
+    panel = menus._panel
+    assert panel.active == 1
+
+    panel.set_active(_menu_labels(panel).index(tr("menu.view", "View")))
+    menus._key_right()
+    assert panel.child is not None and panel.child.active == 0
+    menus._key_left()
+    assert panel.child is None and menus.is_open
+    menus._key_left()
+    assert menus._open_key == "help"
+    menus._key_right()
+    assert menus._open_key == "file"
+    menus._key_escape()
+    assert not menus.is_open
 
 
 def test_radio_and_check_indicators_are_theme_images_without_a_pale_ring(app):

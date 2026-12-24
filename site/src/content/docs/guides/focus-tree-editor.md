@@ -10,6 +10,8 @@ The Focus Tree Editor is the main screen. It has five parts:
 - **Header row** at the top. The sidebar toggle, the **File**, **Import**,
   **Edit** and **Help** menus, the page you are on with its save and
   validation state, then the theme dropdown, the Settings gear and the log.
+  With one menu open, hover over another to switch to it. **Tools**, **View**
+  and **Recent Mods** in the File menu open to the side.
 - **Content sidebar** on the left. Switch between Focus Trees, Decisions,
   Events, Ideas, Dynamic Modifiers and Character Editor, and browse your
   project. Hide or restore it with the toggle at the left of the header, or

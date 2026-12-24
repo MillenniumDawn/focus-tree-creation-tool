@@ -105,7 +105,8 @@
   spirit, event and dynamic-modifier wizards' picture fields),
   `settings_dialog.py` (`open_settings`), `menubar.py`/`toolbar.py`
   (`build_menubar`/`build_toolbar_row2`, the one-shot builders behind
-  `App`'s top bar), `shortcuts.py` (the keyboard shortcut table, see
+  `App`'s top bar), `dropdown.py` (`MenuController`: the header menus, hover
+  switching, submenus and arrow keys), `shortcuts.py` (the keyboard shortcut table, see
   "Keyboard shortcuts" below), `editor_chrome.py` (content navigation and save/validation
   status), `project_sidebar.py` (resizable/collapsible content navigation and
   native project Treeview), `project_index.py` (read-only ownership snapshots,
@@ -113,7 +114,7 @@
   settings), `focus_actions.py` (captured-target canvas actions),
   `tutorial.py` (the first-launch teaching controller
   and widget highlights; it drives preview-only dropdowns through
-  `menubar.MenuController`), `tasks.py` (the `run_bg`/`progress_modal`
+  `dropdown.MenuController`), `tasks.py` (the `run_bg`/`progress_modal`
   background-worker plumbing, see "Threading model" below), the color themes
   (`theme.py` roles and presets, `theming.py` live recolor; see "Color themes"
   below), live language switching (`retranslate.py`), and small shared widgets (`Tooltip`, `_safe_after`,

@@ -46,6 +46,17 @@ These work while the canvas has keyboard focus, not while you type in a field.
 | `F` | Collapse or restore the sidebar |
 | `0` | Fit every focus on screen |
 
+## Menus
+
+These work while a menu is open.
+
+| Shortcut | Action |
+| --- | --- |
+| `Up` / `Down` | Move between the rows |
+| `Left` / `Right` | Open or close a submenu, or go to the next menu |
+| `Enter` or `Space` | Run the highlighted row |
+| `Esc` | Close the menu |
+
 ## Help
 
 | Shortcut | Action |
