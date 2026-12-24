@@ -91,6 +91,69 @@ def test_an_edited_focus_is_the_only_block_rewritten(tree):
     assert text.endswith("}\n")
 
 
+LAID_OUT = """focus_tree = {
+    id = TST_focus_tree
+    country = { factor = 0 }
+
+    focus = {
+        id = TST_a
+        icon = GFX_a
+
+        # Keep it next to the capital
+        x = 0
+        y = 0
+
+        cost = 5 # quick
+
+        available = { has_war = no }
+
+        completion_reward = {
+            # Paid once
+            add_political_power = 50
+
+            add_stability = 0.05
+        }
+    }
+}
+"""
+
+
+def _edited(tmp_path, edit):
+    path = tmp_path / "05_TST.txt"
+    path.write_text(LAID_OUT, encoding="utf-8")
+    parsed = parse_focus_tree(LAID_OUT, str(path))
+    focuses = build_focuses(parsed, tree_idx=0)
+    edit(focuses[0])
+    return _written(path, focuses, parsed)
+
+
+def test_an_edited_focus_keeps_its_blank_lines_and_comments(tmp_path):
+    text = _edited(tmp_path, lambda focus: setattr(focus, "cost", 7))
+
+    assert text == LAID_OUT.replace("cost = 5", "cost = 7")
+
+
+def test_a_cleared_condition_takes_only_its_own_line_out(tmp_path):
+    text = _edited(tmp_path, lambda focus: setattr(focus, "available_cond", ""))
+
+    assert text == LAID_OUT.replace("\n\n        available = { has_war = no }", "")
+
+
+def test_a_one_line_block_that_grows_is_spread_over_lines(tmp_path):
+    text = _edited(
+        tmp_path,
+        lambda focus: setattr(
+            focus, "available_cond", "has_war = no\nhas_stability > 0.5"
+        ),
+    )
+
+    before, after = LAID_OUT.split("available = { has_war = no }")
+    assert text.startswith(before)
+    assert text.endswith(after)
+    assert "has_war = no\n" in text
+    assert "{ has_war" not in text
+
+
 def test_a_removed_focus_takes_its_block_and_blank_line_with_it(tree):
     path, parsed, focuses = tree
     focuses.remove(_by_name(focuses, "TST_c"))

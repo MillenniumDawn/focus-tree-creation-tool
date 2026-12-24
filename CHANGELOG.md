@@ -57,6 +57,8 @@ the version by hand. See `AGENTS.md`.
   mod already has it. Issue #604.
 - Importing events no longer adds the wizard's sample event to them.
   Issue #602.
+- Exporting a focus you edited changes only the lines you edited. Before, the
+  whole focus was rewritten without its blank lines and in the app's layout.
 
 ---
 

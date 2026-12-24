@@ -112,6 +112,11 @@ def _swap_value(written: _Statement, old: _Statement, new: _Statement) -> bool:
     return count > 0
 
 
+def _breaks_line(written: str, merged: str) -> bool:
+    """True when a block written on one line no longer fits on it."""
+    return "\n" not in written and "\n" in merged
+
+
 class _Merge:
     """The statements of one written block while an edit is applied to them."""
 
@@ -124,9 +129,11 @@ class _Merge:
     def _replace(self, written: _Statement, old: _Statement, new: _Statement) -> None:
         if written.key in self._nested and written.body and old.body and new.body:
             merged = merge_block(written.text, old.text, new.text, nested=self._nested)
-            if merged is not None:
+            if merged is not None and not _breaks_line(written.text, merged):
                 written.text = merged
                 return
+            written.text = new.text
+            return
         if not (written.body and _swap_value(written, old, new)):
             written.text = new.text
 
