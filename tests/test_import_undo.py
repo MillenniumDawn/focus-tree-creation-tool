@@ -6,6 +6,7 @@ from typing import Any, cast
 from unittest.mock import Mock
 
 import pytest
+from tree_fakes import extra_tree
 
 import hoi4_content_maker as m
 from hoi4cm.core.undo import UndoStack
@@ -66,7 +67,7 @@ def test_import_txt_pushes_undo_before_replacing_document(
         _undo_stack=UndoStack(),
         _tree_undo_history=ExtraTreeUndoHistory(),
         _snapshot_extra_tree_state=Mock(return_value=None),
-        _extra_trees=[{"tree_id": "existing_shared"}],
+        _extra_trees=[extra_tree("existing_shared")],
         cv=Mock(),
         _delete_focus_bundle=Mock(),
         _reset_canvas_bounds=Mock(),

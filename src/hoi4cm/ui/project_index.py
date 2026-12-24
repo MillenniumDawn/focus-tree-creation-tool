@@ -73,12 +73,7 @@ def project_items(app, mod) -> tuple[ExplorerItem, ...]:
     ]
     trees = [(0, app._tree_id.get(), source, "main")] if started else []
     trees.extend(
-        (
-            index,
-            tree.get("tree_id", ""),
-            tree.get("file_path", ""),
-            tree.get("type", ""),
-        )
+        (index, tree.metadata.tree_id, tree.file_path, tree.tree_type)
         for index, tree in enumerate(app._extra_trees, 1)
     )
     known = {tree[0] for tree in trees}

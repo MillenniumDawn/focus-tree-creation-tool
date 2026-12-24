@@ -1694,9 +1694,8 @@ class CanvasMixin(_CanvasState):
             for idx in range(first, len(extra)):
                 et = extra[idx]
                 badge, col = self._get_tree_badge(idx + 1)
-                rows.append(
-                    (f"■ [{badge}] {et['type'].capitalize()}: {et['tree_id']}", col)
-                )
+                label = f"{et.tree_type.capitalize()}: {et.metadata.tree_id}"
+                rows.append((f"■ [{badge}] {label}", col))
             rows.append(("· · ·  cross-tree prereq", theme.TEXT_MUTED))
 
         key = (ch, tuple(rows))
@@ -1809,16 +1808,16 @@ class CanvasMixin(_CanvasState):
 
         # Extra tree CFPs
         for idx, et in enumerate(self._extra_trees, start=1):
-            if et.get("cfp_x") is not None and et.get("cfp_y") is not None:
+            cfp_x, cfp_y = et.metadata.cfp_x, et.metadata.cfp_y
+            if cfp_x is not None and cfp_y is not None:
                 badge, _ = self._get_tree_badge(idx)
-                tree_type = et.get("type", "shared")
-                if tree_type == "joint":
+                if et.tree_type == "joint":
                     col = theme.PURPLE_DEEP
                 else:
                     col = theme.AMBER
                 _draw_box(
-                    et["cfp_x"] / XGRID,
-                    et["cfp_y"] / YGRID,
+                    cfp_x / XGRID,
+                    cfp_y / YGRID,
                     col,
                     tr(
                         "canvas.cfp_label_extra_tree",
@@ -2005,7 +2004,7 @@ class CanvasMixin(_CanvasState):
         cfp_key = (
             self._cfp_x,
             self._cfp_y,
-            tuple((et.get("cfp_x"), et.get("cfp_y")) for et in self._extra_trees),
+            tuple((et.metadata.cfp_x, et.metadata.cfp_y) for et in self._extra_trees),
         )
         bounds_key = (self._scene_index.revision, cfp_key)
         if self._mm_bounds_key != bounds_key:
@@ -2016,10 +2015,10 @@ class CanvasMixin(_CanvasState):
             if self._cfp_y is not None:
                 all_ys.append(self._cfp_y / YGRID)
             for et in self._extra_trees:
-                if et.get("cfp_x") is not None:
-                    all_xs.append(et["cfp_x"] / XGRID)
-                if et.get("cfp_y") is not None:
-                    all_ys.append(et["cfp_y"] / YGRID)
+                if et.metadata.cfp_x is not None:
+                    all_xs.append(et.metadata.cfp_x / XGRID)
+                if et.metadata.cfp_y is not None:
+                    all_ys.append(et.metadata.cfp_y / YGRID)
             self._mm_world_bounds = (
                 min(all_xs) - 1,
                 min(all_ys) - 1,
@@ -2078,9 +2077,10 @@ class CanvasMixin(_CanvasState):
         if self._cfp_x is not None and self._cfp_y is not None:
             _mm_cfp(self._cfp_x / XGRID, self._cfp_y / YGRID, theme.CYAN)
         for idx, et in enumerate(self._extra_trees, start=1):
-            if et.get("cfp_x") is not None and et.get("cfp_y") is not None:
+            cfp_x, cfp_y = et.metadata.cfp_x, et.metadata.cfp_y
+            if cfp_x is not None and cfp_y is not None:
                 _, col = self._get_tree_badge(idx)
-                _mm_cfp(et["cfp_x"] / XGRID, et["cfp_y"] / YGRID, col)
+                _mm_cfp(cfp_x / XGRID, cfp_y / YGRID, col)
 
         # Draw viewport rectangle
         try:

@@ -8,6 +8,7 @@ from collections.abc import Callable
 from unittest.mock import Mock
 
 import pytest
+from tree_fakes import extra_tree
 
 import hoi4_content_maker as m
 import hoi4cm.core.logger as logmod
@@ -178,9 +179,18 @@ def test_is_dirty_after_cfp_change():
 
 def test_is_dirty_after_extra_tree_append():
     app = _fake_app()
-    app._extra_trees.append(
-        {"type": "shared", "file_path": "a.txt", "tree_id": "t", "focus_ids": {1}}
-    )
+    app._extra_trees.append(extra_tree("t", file_path="a.txt", focus_ids={1}))
+    assert app._workspace_fingerprint() != app._saved_fingerprint
+    assert app._is_dirty() is True
+
+
+def test_is_dirty_after_extra_tree_edit_in_place():
+    app = _fake_app()
+    tree = extra_tree("t", file_path="a.txt", shared_focuses=["TAG_a"])
+    app._extra_trees.append(tree)
+    app._mark_clean()
+    assert app._is_dirty() is False
+    tree.metadata.shared_focuses.append("TAG_b")
     assert app._is_dirty() is True
 
 
@@ -214,30 +224,12 @@ def test_mark_clean_resets_dirty():
 def test_workspace_fingerprint_changes_with_extra_tree_focus_ids_order():
     app = _fake_app()
     fp1 = app._workspace_fingerprint()
-    app._extra_trees = [
-        {
-            "type": "shared",
-            "file_path": "a.txt",
-            "tree_id": "t",
-            "focus_ids": {2, 1},
-            "shared_focuses": [],
-            "joint_focuses": [],
-        }
-    ]
+    app._extra_trees = [extra_tree("t", file_path="a.txt", focus_ids=[2, 1])]
     fp2 = app._workspace_fingerprint()
     assert fp1 != fp2
-    # Order of focus_ids must not matter (sorted)
+    # Order of focus_ids must not matter
     app2 = _fake_app()
-    app2._extra_trees = [
-        {
-            "type": "shared",
-            "file_path": "a.txt",
-            "tree_id": "t",
-            "focus_ids": {1, 2},
-            "shared_focuses": [],
-            "joint_focuses": [],
-        }
-    ]
+    app2._extra_trees = [extra_tree("t", file_path="a.txt", focus_ids=[1, 2])]
     assert fp2 == app2._workspace_fingerprint()
 
 

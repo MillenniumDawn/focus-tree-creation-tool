@@ -152,8 +152,8 @@ def test_real_file_load_installs_document_and_resets_history(project_case, histo
     assert (app._cfp_x_var.value, app._cfp_y_var.value) == ("4", "")
     assert app._shared_focuses == ["shared_loaded"]
     assert app._joint_focuses == ["joint_loaded"]
-    assert app._extra_trees[0]["tree_id"] == "shared_loaded"
-    assert app._extra_trees[0]["custom"] == "kept"
+    assert app._extra_trees[0].metadata.tree_id == "shared_loaded"
+    assert app._extra_trees[0].extras == {"custom": "kept"}
     assert app._canvas_min == [-2, -3]
     assert app._canvas_max == [20, 30]
     assert app._default_focus_prefix == "FILE_"

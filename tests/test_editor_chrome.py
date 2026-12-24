@@ -1,7 +1,10 @@
 """Headless tests for editor state, navigation, and selected-form tracking."""
 
 from types import SimpleNamespace
+from typing import Any, cast
 from unittest.mock import Mock
+
+from tree_fakes import extra_tree
 
 from hoi4cm.models.document import FocusDocument
 from hoi4cm.ui.editor_chrome import (
@@ -69,8 +72,13 @@ def test_signature_snapshots_metadata_and_ignores_membership_iteration():
             raise AssertionError("status must not walk focus IDs")
 
     app = app_state()
-    app._extra_trees = [{"focus_ids": UnreadableIds(), "tree_id": "shared"}]
+    tree = extra_tree("shared")
+    tree.focus_ids = cast(Any, UnreadableIds())
+    app._extra_trees = [tree]
     app._shared_focuses = ["shared"]
+    initial = validation_signature(app)
+    tree.metadata.country_raw = "factor = 0"
+    assert validation_signature(app) != initial
     initial = validation_signature(app)
     app._shared_focuses.append("another")
     assert validation_signature(app) != initial

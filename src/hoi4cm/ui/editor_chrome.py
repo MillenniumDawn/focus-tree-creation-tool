@@ -73,11 +73,7 @@ def validation_signature(app):
         )
     )
     extras = tuple(
-        {
-            key: value
-            for key, value in tree.items()
-            if key not in ("focus_ids", "focuses")
-        }
+        {key: value for key, value in vars(tree).items() if key != "focus_ids"}
         for tree in getattr(app, "_extra_trees", ())
     )
     return (
@@ -355,7 +351,7 @@ class EditorChrome:
         selected = getattr(app, "selected", None)
         index = selected.tree_idx if selected is not None else 0
         if 0 < index <= len(app._extra_trees):
-            tree_id = app._extra_trees[index - 1].get("tree_id", tree_id)
+            tree_id = app._extra_trees[index - 1].metadata.tree_id
         title = self.titles.get(self.active_content, self.active_content)
         app._editor_context_lbl.config(text=f"{title}  /  {tree_id}")
         app._editor_zoom_lbl.config(text=f"{int(app.zoom * 100)}%")

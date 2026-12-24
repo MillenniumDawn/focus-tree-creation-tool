@@ -38,6 +38,9 @@ the version by hand. See `AGENTS.md`.
   time on export. The wizards skip keys written that way too. Issue #583.
 - Saving a project without a loaded mod keeps the main focus tree's relative
   export path. Issue #513.
+- A saved project now keeps the `country` block of a loaded shared or joint tree
+  with that tree's other details, as it does for the main tree. Older projects
+  still open, and older versions can open new ones.
 - Loading a mod and importing a tree no longer stop you with an OK dialog. A
   short note shows in the status bar, and a dialog appears only when something
   went wrong. Hover the mod name for what the mod contains. Issues #536 and

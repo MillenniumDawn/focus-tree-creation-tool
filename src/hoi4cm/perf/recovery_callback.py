@@ -62,7 +62,12 @@ def run_recovery_callback_benchmark(argv: list[str] | None = None) -> None:
     import hoi4_content_maker as app_module
     from hoi4cm.editor.project_codec import decode_project, encode_project
     from hoi4cm.focus_tree.batch_load import batch_load_trees
-    from hoi4cm.models import EditorWorkspace, FocusDocument
+    from hoi4cm.models import (
+        EditorWorkspace,
+        FocusDocument,
+        TreeDocument,
+        TreeMetadata,
+    )
     from hoi4cm.ui.lifecycle import ApplicationLifecycle
 
     try:
@@ -86,12 +91,12 @@ def run_recovery_callback_benchmark(argv: list[str] | None = None) -> None:
             focus.tree_idx = index + 1
             focuses.append(focus)
         trees.append(
-            {
-                "type": "shared",
-                "file_path": f"tree_{index}.txt",
-                "tree_id": row["parsed"].tree_id,
-                "focus_ids": {focus.id for focus in row["new_focuses"]},
-            }
+            TreeDocument(
+                metadata=TreeMetadata(tree_id=row["parsed"].tree_id),
+                tree_type="shared",
+                file_path=f"tree_{index}.txt",
+                focus_ids={focus.id for focus in row["new_focuses"]},
+            )
         )
     workspace = EditorWorkspace(focuses=FocusDocument(focuses))
 

@@ -22,6 +22,7 @@ from types import SimpleNamespace
 from typing import cast
 
 import pytest
+from tree_fakes import extra_tree
 from ui_fakes import AppFake
 
 import hoi4_content_maker as main_mod
@@ -160,12 +161,9 @@ def test_project_explorer_search_expansion_selection_and_keyboard(app, monkeypat
     app._populate(second)
     second.tree_idx = 1
     app._extra_trees.append(
-        {
-            "tree_id": "joint_explorer",
-            "type": "joint",
-            "file_path": "joint.txt",
-            "focus_ids": {second.id},
-        }
+        extra_tree(
+            "joint_explorer", "joint", file_path="joint.txt", focus_ids={second.id}
+        )
     )
     app.focuses.touch()
     app._invalidate_focus_list_structure()
@@ -2217,7 +2215,7 @@ def test_real_app_recovers_a_populated_canvas_after_external_delete(monkeypatch)
         child.prereqs = [[parent.id]]
         root.focuses.extend([parent, child])
         root._extra_trees = [
-            {"type": "shared", "tree_id": "EXTRA", "focus_ids": {child.id}}
+            extra_tree("EXTRA", focus_ids={child.id}, cfp_x=96, cfp_y=260)
         ]
         root.update_idletasks()
         root._redraw_now(RedrawChannel.VIEW | RedrawChannel.SCENE, reason="test")
@@ -2582,6 +2580,10 @@ def test_pending_raw_key_entry_is_flagged_until_it_resolves(app):
     assert key_entry.cget("highlightbackground") == theme.BORDER_G
     assert list(_effect_fields(focus)) == ["freename", "taken"]
 
+    # The form never showed this focus, so the next selection would refuse it.
+    app.selected = None
+    app._refresh_effects()
+
 
 def test_raw_list_and_dict_values_are_read_only(app):
     """Dict/list raw values cannot be typed into a flat string on a raw row."""
@@ -2938,7 +2940,7 @@ def rename_dialog(app, opened, monkeypatch, tmp_path):
     monkeypatch.setattr(app.index, "root", str(tmp_path))
     header = {"initial_show_position": {"focus": "TAG_old"}}
     monkeypatch.setattr(app, "_tree_extras", header, raising=False)
-    app._select(old)
+    assert app._select(old), "an earlier test left a draft that blocks selection"
 
     app._rename_focus_everywhere()
     (win,) = opened()

@@ -8,6 +8,7 @@ from unittest.mock import Mock
 
 import pytest
 from test_document_reset_undo import _DocumentApp, _Var
+from tree_fakes import extra_tree
 
 import hoi4_content_maker as app_module
 from hoi4cm.editor.project_codec import (
@@ -60,7 +61,7 @@ def test_capture_saves_destinations_relative_and_reopen_resolves_them(tmp_path):
     _make_mod(mod)
     saver = _app(mod)
     saver.edit_focus_file = str(mod / _MAIN)
-    saver._extra_trees = [{"type": "shared", "file_path": str(mod / _EXTRA)}]
+    saver._extra_trees = [extra_tree(file_path=str(mod / _EXTRA))]
     project = tmp_path / "project.json"
 
     write_project(project, _capture(saver))
@@ -78,7 +79,7 @@ def test_capture_saves_destinations_relative_and_reopen_resolves_them(tmp_path):
 
         assert opener.edit_focus_file == str((root / _MAIN).resolve())
         assert vars(opener)["_navigation_source"] == opener.edit_focus_file
-        assert opener._extra_trees[0]["file_path"] == str((root / _EXTRA).resolve())
+        assert opener._extra_trees[0].file_path == str((root / _EXTRA).resolve())
 
 
 def test_capture_drops_destinations_outside_the_mod(tmp_path):
@@ -87,7 +88,7 @@ def test_capture_drops_destinations_outside_the_mod(tmp_path):
     saver = _app(mod)
     saver.edit_focus_file = str(tmp_path / "elsewhere" / "main.txt")
     saver._extra_trees = [
-        {"type": "shared", "file_path": str(tmp_path / "elsewhere" / "extra.txt")}
+        extra_tree(file_path=str(tmp_path / "elsewhere" / "extra.txt"))
     ]
     project = tmp_path / "project.json"
 
@@ -101,8 +102,8 @@ def test_capture_without_a_mod_root_saves_no_absolute_destinations(tmp_path):
     saver = _app(None)
     saver.edit_focus_file = str(tmp_path / "main.txt")
     saver._extra_trees = [
-        {"type": "shared", "file_path": str(tmp_path / "extra.txt")},
-        {"type": "shared", "file_path": _EXTRA},
+        extra_tree(file_path=str(tmp_path / "extra.txt")),
+        extra_tree(file_path=_EXTRA),
     ]
 
     workspace = _capture(saver)
@@ -116,7 +117,7 @@ def test_offline_resave_preserves_destinations_until_the_mod_reopens(tmp_path):
     _make_mod(mod)
     saver = _app(mod)
     saver.edit_focus_file = str(mod / _MAIN)
-    saver._extra_trees = [{"type": "shared", "file_path": str(mod / _EXTRA)}]
+    saver._extra_trees = [extra_tree(file_path=str(mod / _EXTRA))]
     project = tmp_path / "project.json"
     write_project(project, _capture(saver))
     opener = _app(None)
@@ -126,7 +127,7 @@ def test_offline_resave_preserves_destinations_until_the_mod_reopens(tmp_path):
 
     assert opener.edit_focus_file == ""
     assert vars(opener)["_navigation_source"] == _MAIN
-    assert opener._extra_trees[0]["file_path"] == _EXTRA
+    assert opener._extra_trees[0].file_path == _EXTRA
 
     offline_copy = tmp_path / "offline.json"
     write_project(offline_copy, _capture(opener))
@@ -136,7 +137,7 @@ def test_offline_resave_preserves_destinations_until_the_mod_reopens(tmp_path):
     restored = _app(mod)
     restored._install_workspace(read_project(offline_copy))
     assert restored.edit_focus_file == str((mod / _MAIN).resolve())
-    assert restored._extra_trees[0]["file_path"] == str((mod / _EXTRA).resolve())
+    assert restored._extra_trees[0].file_path == str((mod / _EXTRA).resolve())
 
     # Opening a different, destination-less project does not inherit the first.
     opener._install_workspace(_capture(_app(None)))

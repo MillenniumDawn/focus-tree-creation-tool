@@ -526,8 +526,7 @@ class ProjectSidebar:
             app.index.root,
             app.edit_focus_file,
             tuple(
-                (t.get("tree_id"), t.get("file_path"), t.get("type"))
-                for t in app._extra_trees
+                (t.metadata.tree_id, t.file_path, t.tree_type) for t in app._extra_trees
             ),
         )
         rebuild = signature != self._signature

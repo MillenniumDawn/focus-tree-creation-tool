@@ -14,7 +14,7 @@ from collections.abc import Iterable
 from copy import deepcopy
 from textwrap import dedent
 
-from hoi4cm.models import Focus, FocusDocument
+from hoi4cm.models import Focus, FocusDocument, TreeDocument, TreeMetadata
 from hoi4cm.models.focus import imported_focus_cost
 from hoi4cm.script import dict_to_raw
 
@@ -211,6 +211,27 @@ def _resolve_positions(
             resolved[path_name] = position
 
     return resolved
+
+
+def build_tree_document(
+    parsed: ParsedFocusTree, tree_type: str, file_path: str
+) -> TreeDocument:
+    """Return the record of a loaded shared or joint tree, before it owns focuses."""
+    return TreeDocument(
+        metadata=TreeMetadata(
+            tree_id=parsed.tree_id,
+            country_tag=parsed.country_tag,
+            country_raw=parsed.country_raw,
+            cfp_x=parsed.cfp_x,
+            cfp_y=parsed.cfp_y,
+            shared_focuses=parsed.shared_refs,
+            joint_focuses=parsed.joint_refs,
+        ),
+        tree_type=tree_type,
+        file_path=file_path,
+        had_wrapper=parsed.had_wrapper,
+        extras={"tree_extras": parsed.tree_extras},
+    )
 
 
 def build_focuses(

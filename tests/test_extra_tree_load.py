@@ -93,7 +93,7 @@ def test_load_extra_tree_parses_off_the_tk_thread(tmp_path, monkeypatch):
     assert calls and calls[0]["scope"] == "document"
     assert len(app.focuses) == 1
     assert next(iter(app.focuses.values())).name == "TST_alpha"
-    assert app._extra_trees[0]["tree_id"] == "TST_shared"
+    assert app._extra_trees[0].metadata.tree_id == "TST_shared"
     assert app._shared_focuses == ["TST_shared"]
     app._fit_all.assert_called_once()
 
@@ -106,14 +106,14 @@ def test_load_extra_tree_parses_off_the_tk_thread(tmp_path, monkeypatch):
     app._redo()
 
     assert len(app.focuses) == 1
-    assert app._extra_trees[0]["tree_id"] == "TST_shared"
+    assert app._extra_trees[0].metadata.tree_id == "TST_shared"
     assert app._shared_focuses == ["TST_shared"]
 
     app._undo()
     m.App._load_extra_tree(cast(m.App, app), "shared")
 
     assert len(app.focuses) == 1
-    assert app._extra_trees[0]["tree_id"] == "TST_shared"
+    assert app._extra_trees[0].metadata.tree_id == "TST_shared"
 
 
 def test_later_extra_tree_adoption_reconciles_live_indexes_and_undo_redo(

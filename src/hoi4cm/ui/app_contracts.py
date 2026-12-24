@@ -15,7 +15,7 @@ from hoi4cm.core.app_config import AppConfig
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.focus_tree.validate import Severity
 from hoi4cm.mod.index import ModIndex
-from hoi4cm.models import Focus, FocusDocument
+from hoi4cm.models import Focus, FocusDocument, TreeDocument
 from hoi4cm.ui.canvas_renderer import FocusCanvasBundle
 from hoi4cm.ui.canvas_scheduler import DirtyRedrawState
 from hoi4cm.ui.image_broker import ImageBroker
@@ -66,7 +66,7 @@ class CanvasHost(Protocol):
     mutex_mode: bool
     _canvas_min: list[int]
     _canvas_max: list[int]
-    _extra_trees: list[dict[str, Any]]
+    _extra_trees: list[TreeDocument]
     _grid_on: bool
     _validation_worst: dict[int, Severity]
     _lifecycle: ApplicationLifecycle | None

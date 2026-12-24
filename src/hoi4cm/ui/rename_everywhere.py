@@ -45,7 +45,7 @@ def problem_text(problem: str) -> str:
 def loaded_tree_paths(app: Any) -> list[str]:
     """Files the editor exports itself, which the file scan leaves alone."""
     paths = [getattr(app, "edit_focus_file", "") or ""]
-    paths.extend(tree.get("file_path") or "" for tree in app._extra_trees)
+    paths.extend(tree.file_path for tree in app._extra_trees)
     return [path for path in paths if path]
 
 
@@ -80,7 +80,7 @@ def _rename_loaded_trees(app: Any, old: str, new: str, *, keep_text: bool) -> No
         old,
         new,
     )
-    extra = [tree_changes(tree, old, new) for tree in app._extra_trees]
+    extra = [tree_changes(tree.script_info(), old, new) for tree in app._extra_trees]
     app._push_undo(
         "rename everywhere",
         touched_ids=set(focuses),
@@ -96,7 +96,11 @@ def _rename_loaded_trees(app: Any, old: str, new: str, *, keep_text: bool) -> No
     app._shared_focuses[:] = main.get("shared_focuses", app._shared_focuses)
     app._joint_focuses[:] = main.get("joint_focuses", app._joint_focuses)
     for tree, changes in zip(app._extra_trees, extra, strict=True):
-        tree.update(changes)
+        for field, value in changes.items():
+            if field == "tree_extras":
+                tree.extras[field] = value
+            else:
+                setattr(tree.metadata, field, value)
     app.focuses.touch()
     app._redraw()
     app._invalidate_focus_list_structure()

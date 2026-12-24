@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping, MutableMapping
 from dataclasses import dataclass, field
@@ -59,6 +60,30 @@ class TreeDocument:
     metadata_extras: dict[str, Any] = field(default_factory=dict)
     extras: dict[str, Any] = field(default_factory=dict)
     destination_specified: bool = field(default=False, compare=False, repr=False)
+
+    def copy(self) -> TreeDocument:
+        """Return a copy that later edits to this tree do not reach."""
+        metadata = dataclasses.replace(
+            self.metadata,
+            shared_focuses=list(self.metadata.shared_focuses),
+            joint_focuses=list(self.metadata.joint_focuses),
+        )
+        return dataclasses.replace(
+            self,
+            metadata=metadata,
+            focus_ids=set(self.focus_ids),
+            metadata_extras=dict(self.metadata_extras),
+            extras=dict(self.extras),
+        )
+
+    def script_info(self) -> dict[str, Any]:
+        """Return the tree-level fields that the exporters and renames read."""
+        return {
+            **dataclasses.asdict(self.metadata),
+            "type": self.tree_type,
+            "had_wrapper": self.had_wrapper,
+            "tree_extras": self.extras.get("tree_extras", {}),
+        }
 
 
 class FocusDocument(MutableMapping[int, Focus]):

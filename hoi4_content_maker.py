@@ -108,7 +108,10 @@ from hoi4cm.editor import (  # noqa: E402
     workspace_autosave_path,
     write_project,
 )
-from hoi4cm.focus_tree import FocusTreeParseBudgetExceeded  # noqa: E402
+from hoi4cm.focus_tree import (  # noqa: E402
+    FocusTreeParseBudgetExceeded,
+    build_tree_document,
+)
 from hoi4cm.mod import (  # noqa: E402
     DEFAULT_FOCUS_ICON,
     build_focus_sprite_entries,
@@ -279,7 +282,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     mutex_mode: bool
     _canvas_min: list[int]
     _canvas_max: list[int]
-    _extra_trees: list[dict[str, Any]]
+    _extra_trees: list[TreeDocument]
     _grid_on: bool
     _validation_worst: dict[int, Severity]
     _focus_bundles: dict[int, FocusCanvasBundle]
@@ -360,8 +363,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._shared_focuses = self.workspace.main_tree.metadata.shared_focuses
         self._joint_focuses = self.workspace.main_tree.metadata.joint_focuses
         self._tree_badge_table = None  # rebuilt by _get_tree_badge
-        # Extra loaded shared/joint tree metadata, populated during UI setup.
-        self._extra_trees: list[dict[str, Any]] = []
+        # Loaded shared/joint trees. File paths here are absolute; the copies in
+        # self.workspace.extra_trees hold the mod-relative paths a save needs.
+        self._extra_trees: list[TreeDocument] = []
         self._eb_win = None
         self._effects_sig = None
         self._config_write_warned = False
@@ -471,22 +475,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             cfp_y = int(self._cfp_y_var.get())
         except TypeError, ValueError, AttributeError:
             cfp_y = self._cfp_y
-        extra_fp = []
-        for tree in self._extra_trees:
-            extra_fp.append(
-                (
-                    tree.get("type", ""),
-                    tree.get("file_path", ""),
-                    tree.get("tree_id", ""),
-                    tree.get("cfp_x"),
-                    tree.get("cfp_y"),
-                    tree.get("country_tag", ""),
-                    tree.get("had_wrapper", True),
-                    tuple(sorted(tree.get("focus_ids", set()))),
-                    tuple(tree.get("shared_focuses", [])),
-                    tuple(tree.get("joint_focuses", [])),
-                )
-            )
         return (
             self._tree_id.get() if hasattr(self, "_tree_id") else "TAG_focus_tree",
             getattr(self, "_tree_country_tag", ""),
@@ -504,7 +492,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             tuple(self._canvas_min),
             tuple(self._canvas_max),
             self._default_focus_prefix,
-            tuple(extra_fp),
+            tuple(tree.copy() for tree in self._extra_trees),
         )
 
     def _is_dirty(self) -> bool:
@@ -2729,8 +2717,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             if hasattr(self, "_tree_src_lbl"):
                 self._tree_src_lbl.config(
                     text=(
-                        f"[{badge_txt}] {et['type']}  "
-                        f"{os.path.basename(et['file_path'])}"
+                        f"[{badge_txt}] {et.tree_type}  "
+                        f"{os.path.basename(et.file_path)}"
                     ),
                     fg=badge_col,
                 )
@@ -4782,21 +4770,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
     def _install_extra_tree(self, parsed, new_focuses, path, tree_type):
         """Register a parsed extra tree and adopt its focuses. Tk-thread only."""
-        tree_info = {
-            "type": tree_type,
-            "file_path": path,
-            "tree_id": parsed.tree_id,
-            "cfp_x": parsed.cfp_x,
-            "cfp_y": parsed.cfp_y,
-            "shared_focuses": parsed.shared_refs,
-            "joint_focuses": parsed.joint_refs,
-            "country_tag": parsed.country_tag,
-            "country_raw": parsed.country_raw,
-            "tree_extras": parsed.tree_extras,
-            "had_wrapper": parsed.had_wrapper,
-            "focus_ids": set(),
-        }
-        self._extra_trees.append(tree_info)
+        tree = build_tree_document(parsed, tree_type, path)
+        self._extra_trees.append(tree)
         self._invalidate_tree_badges()
         if tree_type == "shared" and parsed.tree_id not in self._shared_focuses:
             self._shared_focuses.append(parsed.tree_id)
@@ -4810,8 +4785,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         BuildContext(self.focuses.values(), id_floor=self.focuses.last_allocated_id)
         self.focuses.touch()
         self._undo_stack.preserve_on_redo({f.id: f for f in new_focuses})
-        for f in new_focuses:
-            tree_info["focus_ids"].add(f.id)
+        tree.focus_ids.update(f.id for f in new_focuses)
         self._refresh_loaded_trees_panel()
         self._redraw()
         self._invalidate_focus_list_structure()
@@ -4841,7 +4815,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             return
         # Duplicate check
         for et in self._extra_trees:
-            if os.path.normpath(et["file_path"]) == os.path.normpath(path):
+            if os.path.normpath(et.file_path) == os.path.normpath(path):
                 messagebox.showwarning(
                     tr("dialog.already_loaded.title", "Already Loaded"),
                     tr(
@@ -4941,37 +4915,36 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         """Remove all focuses belonging to an extra tree from the canvas."""
         if tree_idx <= 0 or tree_idx > len(self._extra_trees):
             return
-        info = self._extra_trees[tree_idx - 1]
-        focus_count = len(info["focus_ids"])
+        tree = self._extra_trees[tree_idx - 1]
+        tid = tree.metadata.tree_id
         if not messagebox.askyesno(
             tr("dialog.unload_extra_tree.title", "Unload Tree"),
             tr(
                 "dialog.unload_extra_tree.body",
                 "Unload {tree} and remove its {count} focus(es) from the canvas?",
-                tree=info["tree_id"],
-                count=focus_count,
+                tree=tid,
+                count=len(tree.focus_ids),
             ),
             parent=self,
         ):
             return
-        touched_ids = set(info["focus_ids"])
+        touched_ids = set(tree.focus_ids)
         for later_tree in self._extra_trees[tree_idx:]:
-            touched_ids.update(later_tree["focus_ids"])
+            touched_ids.update(later_tree.focus_ids)
         self._push_undo(
             "unload extra tree",
             touched_ids=touched_ids,
             tree_state=True,
         )
-        tid = info["tree_id"]
-        if info["type"] == "shared" and tid in self._shared_focuses:
+        if tree.tree_type == "shared" and tid in self._shared_focuses:
             self._shared_focuses.remove(tid)
-        elif info["type"] == "joint" and tid in self._joint_focuses:
+        elif tree.tree_type == "joint" and tid in self._joint_focuses:
             self._joint_focuses.remove(tid)
         # Delete canvas items and focus objects
-        for fid in list(info["focus_ids"]):
+        for fid in list(tree.focus_ids):
             if fid in self.focuses:
                 self.cv.delete("F" + str(fid))
-        self.focuses.delete_many(info["focus_ids"], clean_references=False)
+        self.focuses.delete_many(tree.focus_ids, clean_references=False)
         self.cv.delete("line")
         self._lines.clear()
         self._lines_used = 0
@@ -4984,7 +4957,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         tree_updates = {}
         for new_idx, et in enumerate(self._extra_trees, start=1):
             if new_idx >= tree_idx:
-                for fid in et["focus_ids"]:
+                for fid in et.focus_ids:
                     if fid in self.focuses:
                         tree_updates[fid] = new_idx
         self.focuses.set_trees(tree_updates)
@@ -5011,12 +4984,12 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                     tree_idx=idx,
                     badge_text=badge_txt,
                     badge_color=badge_col,
-                    tree_id=et["tree_id"],
+                    tree_id=et.metadata.tree_id,
                     summary=tr(
                         "sidebar.loaded_tree_summary",
                         "  {file}  -  {count} focuses",
-                        file=os.path.basename(et["file_path"]),
-                        count=len(et["focus_ids"]),
+                        file=os.path.basename(et.file_path),
+                        count=len(et.focus_ids),
                     ),
                 )
             )
@@ -5058,13 +5031,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             if failures:
                 return
             if show_dialog:
-                info = self._extra_trees[tree_idx - 1]
+                tree = self._extra_trees[tree_idx - 1]
                 messagebox.showinfo(
                     tr("dialog.saved.title", "Saved"),
                     tr(
                         "dialog.extra_tree_saved",
                         "{type} tree saved:\n{file}",
-                        type=info["type"].capitalize(),
+                        type=tree.tree_type.capitalize(),
                         file=os.path.basename(plan.focus_path),
                     ),
                 )
@@ -5133,7 +5106,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             return
 
         # Already-loaded paths for duplicate detection
-        loaded_paths = {os.path.normpath(et["file_path"]) for et in self._extra_trees}
+        loaded_paths = {os.path.normpath(et.file_path) for et in self._extra_trees}
 
         # ── Checklist dialog ────────────────────────────────────────
         win = tk.Toplevel(self)
@@ -5341,21 +5314,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                         pushed_undo = True
                     ok.append(fname)
                     parsed = r["parsed"]
-                    tree_info = {
-                        "type": r["type"],
-                        "file_path": r["path"],
-                        "tree_id": parsed.tree_id,
-                        "cfp_x": parsed.cfp_x,
-                        "cfp_y": parsed.cfp_y,
-                        "shared_focuses": parsed.shared_refs,
-                        "joint_focuses": parsed.joint_refs,
-                        "country_tag": parsed.country_tag,
-                        "country_raw": parsed.country_raw,
-                        "tree_extras": parsed.tree_extras,
-                        "had_wrapper": parsed.had_wrapper,
-                        "focus_ids": set(),
-                    }
-                    self._extra_trees.append(tree_info)
+                    tree = build_tree_document(parsed, r["type"], r["path"])
+                    self._extra_trees.append(tree)
                     self._invalidate_tree_badges()
                     if (
                         r["type"] == "shared"
@@ -5369,7 +5329,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                         self._joint_focuses.append(parsed.tree_id)
                     for f in r["new_focuses"]:
                         pending_focuses.append(f)
-                        tree_info["focus_ids"].add(f.id)
+                        tree.focus_ids.add(f.id)
 
                 self.focuses.extend(pending_focuses)
                 if pending_focuses:
@@ -5521,9 +5481,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                     add_error(f"Write failed: {result.plan.focus_path}: {result.error}")
                 continue
             if result.plan.extra_tree_idx is not None:
-                self._extra_trees[result.plan.extra_tree_idx - 1][
-                    "file_path"
-                ] = result.plan.focus_path
+                tree = self._extra_trees[result.plan.extra_tree_idx - 1]
+                tree.file_path = result.plan.focus_path
             if self.index.loaded and self.index.root:
                 for path in result.written_paths:
                     self.note_mod_file_written(path)
@@ -5821,7 +5780,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         """Resolve one extra tree destination and snapshot its export plan."""
         if tree_idx <= 0 or tree_idx > len(self._extra_trees):
             return None
-        info = self._extra_trees[tree_idx - 1]
+        tree = self._extra_trees[tree_idx - 1]
         if not focuses_in_tree:
             if show_dialog:
                 messagebox.showwarning(
@@ -5835,7 +5794,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             else None
         )
         focus_path = (
-            validate_project_file_path(info["file_path"], mod_root) if mod_root else ""
+            validate_project_file_path(tree.file_path, mod_root) if mod_root else ""
         )
         if focus_path and os.path.isfile(focus_path):
             path = focus_path
@@ -5846,27 +5805,27 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                     (tr("filetype.hoi4_focus_tree", "HOI4 Focus Tree"), "*.txt"),
                     (tr("filetype.all", "All"), "*.*"),
                 ],
-                initialfile=os.path.basename(info["file_path"]),
+                initialfile=os.path.basename(tree.file_path),
                 title=tr(
                     "filedialog.save_extra_tree",
                     "Save {type} Tree .txt",
-                    type=info["type"].capitalize(),
+                    type=tree.tree_type.capitalize(),
                 ),
             )
         if not path:
             return None
         country_tag = sanitize_component(
-            str(info.get("country_tag", "TAG")).upper(), fallback="TAG"
+            str(tree.metadata.country_tag).upper(), fallback="TAG"
         )
         if show_dialog:
             gfx_path, gfx_entries = self._focus_gfx_export(focuses_in_tree, country_tag)
         else:
             gfx_path, gfx_entries = None, ()
         return make_extra_export_plan(
-            label=f"{info['type'].capitalize()}: {info['tree_id']}",
+            label=f"{tree.tree_type.capitalize()}: {tree.metadata.tree_id}",
             focus_path=path,
             focuses=focuses_in_tree,
-            tree_info=dict(info),
+            tree_info=tree.script_info(),
             focus_lookup=focus_lookup,
             focus_name_lookup=focus_name_lookup,
             extra_tree_idx=tree_idx,
@@ -5910,44 +5869,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             focus_ids=set(self.focuses.tree_membership.get(0, ())),
             extras=main_extras,
         )
-        self.workspace.extra_trees = []
-        for tree in self._extra_trees:
-            known_tree_keys = {
-                "type",
-                "file_path",
-                "tree_id",
-                "cfp_x",
-                "cfp_y",
-                "shared_focuses",
-                "joint_focuses",
-                "country_tag",
-                "had_wrapper",
-                "focus_ids",
-            }
-            tree_meta = TreeMetadata(
-                tree_id=tree.get("tree_id", ""),
-                country_tag=tree.get("country_tag", ""),
-                cfp_x=tree.get("cfp_x"),
-                cfp_y=tree.get("cfp_y"),
-                shared_focuses=list(tree.get("shared_focuses", [])),
-                joint_focuses=list(tree.get("joint_focuses", [])),
-            )
-            self.workspace.extra_trees.append(
-                TreeDocument(
-                    metadata=tree_meta,
-                    tree_type=tree.get("type", "shared"),
-                    file_path=project_relative_path(
-                        tree.get("file_path", ""), self.index.root
-                    ),
-                    had_wrapper=tree.get("had_wrapper", True),
-                    focus_ids=set(tree.get("focus_ids", ())),
-                    extras={
-                        key: value
-                        for key, value in tree.items()
-                        if key not in known_tree_keys
-                    },
-                )
-            )
+        self.workspace.extra_trees = [tree.copy() for tree in self._extra_trees]
+        for tree in self.workspace.extra_trees:
+            tree.file_path = project_relative_path(tree.file_path, self.index.root)
         self.workspace.canvas_min = (self._canvas_min[0], self._canvas_min[1])
         self.workspace.canvas_max = (self._canvas_max[0], self._canvas_max[1])
         self.workspace.default_focus_prefix = self._default_focus_prefix
@@ -5996,28 +5920,10 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._cfp_y_var.set("" if meta.cfp_y is None else str(meta.cfp_y))
         self._shared_focuses = meta.shared_focuses
         self._joint_focuses = meta.joint_focuses
-        self._extra_trees = []
-        for tree in workspace.extra_trees:
-            tree_meta = tree.metadata
-            self._extra_trees.append(
-                {
-                    **tree.extras,
-                    "type": tree.tree_type,
-                    "file_path": (
-                        validate_project_file_path(tree.file_path, mod_root)
-                        if mod_root
-                        else tree.file_path
-                    ),
-                    "tree_id": tree_meta.tree_id,
-                    "cfp_x": tree_meta.cfp_x,
-                    "cfp_y": tree_meta.cfp_y,
-                    "shared_focuses": tree_meta.shared_focuses,
-                    "joint_focuses": tree_meta.joint_focuses,
-                    "country_tag": tree_meta.country_tag,
-                    "had_wrapper": tree.had_wrapper,
-                    "focus_ids": tree.focus_ids,
-                }
-            )
+        self._extra_trees = [tree.copy() for tree in workspace.extra_trees]
+        if mod_root:
+            for tree in self._extra_trees:
+                tree.file_path = validate_project_file_path(tree.file_path, mod_root)
         self._invalidate_tree_badges()
         self._canvas_min = list(workspace.canvas_min)
         self._canvas_max = list(workspace.canvas_max)
