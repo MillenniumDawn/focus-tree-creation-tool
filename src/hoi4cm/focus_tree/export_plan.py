@@ -158,6 +158,11 @@ def _export_of_source(plan: ExportPlan, source: str) -> str | None:
     return export(focuses, info, focus_lookup=lookup, focus_name_lookup=names)
 
 
+def _lines(text: str) -> list[str]:
+    """The lines of ``text`` that aren't blank, without their indentation."""
+    return [line.strip() for line in text.splitlines() if line.strip()]
+
+
 def _focus_file_text(
     plan: ExportPlan,
     out_text: str,
@@ -167,9 +172,10 @@ def _focus_file_text(
     """The text to write for the plan's focus file, or None to leave it as is.
 
     When the file on disk already exports to ``out_text``, it is left byte for
-    byte as it is (#547). Otherwise only the focus blocks that changed are
-    rewritten and the rest keep the file's own layout (#587), as long as the
-    result exports to ``out_text`` again. In any other case ``out_text`` is
+    byte as it is (#547). Otherwise only the statements that changed are
+    rewritten, or failing that the focus blocks that changed, and the rest keeps
+    the file's own layout (#587), as long as the result exports to ``out_text``
+    again, apart from blank lines and indentation. In any other case ``out_text`` is
     written whole.
     """
     if not is_file(plan.focus_path):
@@ -186,9 +192,13 @@ def _focus_file_text(
         return out_text
     if source_export == out_text:
         return None
-    spliced = splice_changed_focuses(source, source_export, out_text)
-    if spliced is not None and _export_of_source(plan, spliced) == out_text:
-        return spliced
+    for merge in (True, False):
+        spliced = splice_changed_focuses(source, source_export, out_text, merge=merge)
+        if spliced is None:
+            break
+        exported = _export_of_source(plan, spliced)
+        if exported is not None and _lines(exported) == _lines(out_text):
+            return spliced
     return out_text
 
 

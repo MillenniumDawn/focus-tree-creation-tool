@@ -3,8 +3,8 @@
 An export writes the whole tree in the tool's layout. For an imported file that
 rewrites every block, so a one-focus edit shows up as thousands of changed
 lines. :func:`splice_changed_focuses` instead takes the file as it is on disk
-and swaps in only the focus blocks whose export changed, removes the deleted
-ones and adds the new ones after their neighbour.
+and edits only the focus blocks whose export changed, removes the deleted ones
+and adds the new ones after their neighbour.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 
 from hoi4cm.core.paths import convert_newlines, newline_style
+from hoi4cm.script.merge import merge_block
 
 _BLOCK_KEYS = ("focus", "shared_focus", "joint_focus")
 _TOKEN = re.compile(
@@ -20,6 +21,7 @@ _TOKEN = re.compile(
     r"|[{}]"
     r"|(?<![A-Za-z0-9_.])(?P<key>" + "|".join(_BLOCK_KEYS) + r"|id)\s*=\s*"
 )
+_BLOCK_NAME = re.compile(r"([^\s{}=\"#]+)\s*=\s*\{")
 _VALUE = re.compile(r'"([^"]*)"|([^\s{}#"]+)')
 
 Span = tuple[str, int, int]
@@ -81,13 +83,27 @@ def _texts(text: str, spans: list[Span]) -> dict[str, str]:
     return {focus_id: text[start:end] for focus_id, start, end in spans}
 
 
-def splice_changed_focuses(source: str, old: str, new: str) -> str | None:
+def _merged_focus(written: str, old: str, new: str, newline: str) -> str | None:
+    """``written`` with only the statements that differ from ``old`` to ``new``."""
+    text = convert_newlines(written, "\n")
+    merged = merge_block(text, old, new, nested=set(_BLOCK_NAME.findall(new)))
+    if merged is None or ("\n" in merged and "\n" not in text):
+        return None
+    indent = text[: len(text) - len(text.lstrip())]
+    return convert_newlines(indent + merged, newline)
+
+
+def splice_changed_focuses(
+    source: str, old: str, new: str, *, merge: bool = True
+) -> str | None:
     """``source`` with ``new``'s changed, new and removed focus blocks applied.
 
     ``old`` is the tool's export of ``source`` as it is on disk and ``new`` the
     export being written. A block whose text is the same in both keeps the text
-    it has in ``source``. Returns None when the three don't line up, such as a
-    changed tree header, so the caller can write ``new`` as it is.
+    it has in ``source``. With ``merge``, a changed block keeps the text of every
+    statement that is the same in both; otherwise it is rewritten. Returns None
+    when the three don't line up, such as a changed tree header, so the caller can
+    write ``new`` as it is.
     """
     source_spans = focus_blocks(source)
     old_spans = focus_blocks(old)
@@ -135,7 +151,15 @@ def splice_changed_focuses(source: str, old: str, new: str) -> str | None:
         if new_text[focus_id] == old_text[focus_id]:
             pieces.append(source[start:end])
         else:
-            pieces.append(block(focus_id))
+            merged = None
+            if merge:
+                merged = _merged_focus(
+                    source[start:end],
+                    old_text[focus_id],
+                    new_text[focus_id],
+                    newline,
+                )
+            pieces.append(block(focus_id) if merged is None else merged)
         for added in added_after.get(focus_id, ()):
             pieces.append(newline + newline + block(added))
         position = end

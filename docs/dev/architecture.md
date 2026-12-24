@@ -48,7 +48,7 @@
   `operations.py` hold the tree-script codec and focus operations, and
   `export_plan.py` owns the plain-data export plans the Tk shells submit to
   a sequential worker. When a plan writes back to an existing file,
-  `source_layout.py` splices only the changed focus blocks into the file on
+  `source_layout.py` splices only the changed statements into the file on
   disk (#587). The result is used only if it exports to the same text again;
   otherwise the whole tree is written. `validate.py` is the pure validator (#132):
   `validate_document` takes the focus map plus caller-supplied sprite and
