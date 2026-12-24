@@ -74,7 +74,7 @@ def test_unload_extra_tree_prompts_and_undo_restores_canvas(monkeypatch):
     focus.tree_idx = 1
     app = _app([focus])
     app._extra_trees = [extra_tree("shared_tree", focus_ids={focus.id})]
-    app._shared_focuses = ["shared_tree"]
+    app._shared_focuses = ["USoE001"]
     confirm = Mock(return_value=True)
     monkeypatch.setattr(m.messagebox, "askyesno", confirm)
 
@@ -90,14 +90,14 @@ def test_unload_extra_tree_prompts_and_undo_restores_canvas(monkeypatch):
     assert focus.id in app.focuses
     assert app.focuses[focus.id].tree_idx == 1
     assert app._extra_trees[0].metadata.tree_id == "shared_tree"
-    assert app._shared_focuses == ["shared_tree"]
+    assert app._shared_focuses == ["USoE001"]
     assert app._redraw.call_count == 2  # unload and undo each redraw the canvas
 
     app._redo()
 
     assert not app.focuses
     assert app._extra_trees == []
-    assert app._shared_focuses == []
+    assert app._shared_focuses == ["USoE001"], "the main tree keeps its refs"
 
 
 def test_unload_extra_tree_cancel_does_not_change_state_or_push_undo(monkeypatch):
@@ -395,6 +395,7 @@ def test_direct_tree_adoption_preserves_earlier_redo_and_allocator():
         country_raw="",
         tree_extras={},
         had_wrapper=True,
+        focuses_data=[],
     )
     imported = app.focuses.new_focus()
     imported.tree_idx = 1
@@ -512,6 +513,7 @@ def test_batch_load_is_one_undo_redo_action(monkeypatch, tmp_path):
             country_raw="",
             tree_extras={},
             had_wrapper=True,
+            focuses_data=[],
         )
 
     payload = (

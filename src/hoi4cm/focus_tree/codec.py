@@ -13,7 +13,7 @@ from hoi4cm.script.syntax import emit_scalar, serialize_block, strip_comments
 
 from .build import build_focuses
 from .identifiers import focus_identifier
-from .parse import TREE_COMMENTS_KEY, parse_focus_tree
+from .parse import FOCUS_BLOCK_KEY, TREE_COMMENTS_KEY, parse_focus_tree
 
 __all__ = [
     "apply_focus_code",
@@ -185,7 +185,7 @@ def render_focus_body(
     extras = {
         key: value
         for key, value in (getattr(focus, "_script_extras", None) or {}).items()
-        if key != TREE_COMMENTS_KEY
+        if key not in (TREE_COMMENTS_KEY, FOCUS_BLOCK_KEY)
     }
     if extras:
         rendered_extras = serialize_block(
@@ -414,6 +414,11 @@ def apply_focus_code(
             offset["trigger"] = trigger.strip()
 
     _preserve_raw_coordinates(focus, candidate, focus_lookup)
+    # The Code tab shows every block as ``focus``, so its text can't tell.
+    keyword = (getattr(focus, "_script_extras", None) or {}).get(FOCUS_BLOCK_KEY)
+    if keyword:
+        extras = getattr(candidate, "_script_extras", None) or {}
+        candidate._script_extras = {FOCUS_BLOCK_KEY: keyword, **extras}
 
     values = {
         field: deepcopy(getattr(candidate, field))

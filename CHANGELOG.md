@@ -13,6 +13,13 @@ the version by hand. See `AGENTS.md`.
   shape no longer run together, shapes with the same label get different IDs,
   and the label becomes the focus title. The Focus ID field spells accents the
   same way instead of putting `_` in their place.
+- Loading or unloading a shared or joint tree next to your tree no longer
+  adds or removes `shared_focus` and `joint_focus` lines in your tree's file.
+  Issue #597.
+- Joint trees stay joint when exported. **Load All Trees** used to treat them
+  as shared, and **Save All** then turned an edited `joint_focus` into a
+  `shared_focus`. Files that hold both kinds, or a country tree with shared
+  focuses beside it, keep each focus in its own kind of block. Issue #597.
 
 ---
 
