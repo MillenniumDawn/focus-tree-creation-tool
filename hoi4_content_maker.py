@@ -68,7 +68,6 @@ from hoi4cm.core import (  # noqa: E402
     build_drawio_focuses,
     build_focus_name_lookup,
     build_focuses,
-    collect_loc_keys_from_file,
     drawio_to_focus_data,
     execute_export_plans,
     get_error_entries,
@@ -111,11 +110,13 @@ from hoi4cm.editor import (  # noqa: E402
 from hoi4cm.focus_tree import (  # noqa: E402
     FocusTreeParseBudgetExceeded,
     build_tree_document,
+    focus_loc_keys,
 )
 from hoi4cm.mod import (  # noqa: E402
     DEFAULT_FOCUS_ICON,
     build_focus_sprite_entries,
     detect_loc_file,
+    hydrate_focuses_from_mod,
     resolve_focus_image_paths,
 )
 from hoi4cm.mod.index import ModIndex  # noqa: E402
@@ -1188,7 +1189,12 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         return None
 
     def _validation_loc_keys(self):
-        return collect_loc_keys_from_file(self.edit_loc_file)
+        return self._validation.loc_finder.known_keys(
+            self.index.root if self.index.loaded else None,
+            self.edit_loc_file,
+            focus_loc_keys(self.focuses.values()),
+            language=self.app_config.loc_language,
+        )
 
     def _schedule_validation(self):
         self._validation.schedule()
@@ -4645,6 +4651,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 if loc_text is None or loc_encoding is None:
                     raise OSError("localisation file could not be read")
                 hydrate_focus_localization(loc_text, new_focuses)
+            hydrate_focuses_from_mod(
+                mod_root, new_focuses, language=loc_language, exclude=loc_path
+            )
             t2 = time.perf_counter()
             log.debug(
                 "import main tree %s: parse %.1fms build %.1fms (%d focuses)",
@@ -5751,6 +5760,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             },
             focus_lookup=focus_lookup,
             focus_name_lookup=focus_name_lookup,
+            mod_root=mod_root,
             loc_language=self.app_config.loc_language,
             gfx_path=gfx_path,
             gfx_entries=gfx_entries,

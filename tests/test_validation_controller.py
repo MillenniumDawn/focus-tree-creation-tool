@@ -58,10 +58,10 @@ def dispatch(monkeypatch):
     host = _Host()
     tasks = []
     captures = Mock(wraps=validation_ui.capture_validation_snapshot)
-    loc_reads = Mock(wraps=validation_ui.collect_loc_keys_from_file)
+    loc_reads = Mock(wraps=host.controller.loc_finder.known_keys)
     validations = Mock(wraps=validation_ui.validate_document)
     monkeypatch.setattr(validation_ui, "capture_validation_snapshot", captures)
-    monkeypatch.setattr(validation_ui, "collect_loc_keys_from_file", loc_reads)
+    monkeypatch.setattr(host.controller.loc_finder, "known_keys", loc_reads)
     monkeypatch.setattr(validation_ui, "validate_document", validations)
 
     def submit(_owner, work, on_done, *, on_error, **_kwargs):

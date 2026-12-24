@@ -145,7 +145,9 @@ def apply_sidebar_values(focus: Focus, values: FocusSidebarValues) -> bool:
     focus.ai_will_do_raw = values.ai_will_do_raw
     focus.ai_will_do = values.ai_will_do
     focus.loc_name = values.loc_name
-    focus.desc = values.desc
+    # The form strips the text. Stored stripped, it would export as an edit.
+    if focus.desc.strip() != values.desc:
+        focus.desc = values.desc
     focus.search_filters = values.search_filters
     focus.available_cond = values.available_cond
     focus.bypass_cond = values.bypass_cond

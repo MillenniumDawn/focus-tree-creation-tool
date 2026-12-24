@@ -27,6 +27,9 @@ from hoi4cm.mod.graphics_catalog import (
 )
 from hoi4cm.mod.index import ModIndex, ScanSettings
 from hoi4cm.mod.localisation import (
+    LocDefinition,
+    LocFinder,
+    hydrate_focuses_from_mod,
     lookup_localisation,
     read_import_localisation,
     read_localisation,
@@ -38,6 +41,9 @@ from hoi4cm.mod.workspace_files import (
 )
 
 __all__ = [
+    "LocDefinition",
+    "LocFinder",
+    "hydrate_focuses_from_mod",
     "AssetRef",
     "DEFAULT_FOCUS_ICON",
     "GraphicsCatalog",

@@ -8,13 +8,19 @@ from dataclasses import dataclass
 
 from hoi4cm.core.logger import get_logger
 from hoi4cm.core.paths import read_file
-from hoi4cm.mod import append_sprite_types
+from hoi4cm.mod import LocFinder, append_sprite_types
 from hoi4cm.mod.workspace_files import WriteEntry
 from hoi4cm.models import Focus
+from hoi4cm.script.loc_lines import loc_keys
 
 from .build import build_focuses
 from .export import export_focus_tree, export_main_tree
-from .loc import build_loc_yml
+from .loc import (
+    build_loc_yml,
+    changed_loc_values,
+    focus_loc_keys,
+    rewrite_loc_values,
+)
 from .parse import parse_focus_tree
 from .source_layout import splice_changed_focuses
 
@@ -37,6 +43,7 @@ class ExportPlan:
     focus_name_lookup: Mapping[str, Focus]
     loc_path: str | None = None
     loc_language: str = "english"
+    mod_root: str | None = None
     extra_tree_idx: int | None = None
     gfx_path: str | None = None
     gfx_entries: tuple[tuple[str, str], ...] = ()
@@ -66,6 +73,7 @@ def make_main_export_plan(
     focus_lookup: Mapping[int, Focus],
     focus_name_lookup: Mapping[str, Focus],
     loc_language: str = "english",
+    mod_root: str | None = None,
     gfx_path: str | None = None,
     gfx_entries: Iterable[tuple[str, str]] = (),
 ) -> ExportPlan:
@@ -80,6 +88,7 @@ def make_main_export_plan(
         focus_lookup=focus_lookup,
         focus_name_lookup=focus_name_lookup,
         loc_language=loc_language,
+        mod_root=mod_root,
         gfx_path=gfx_path,
         gfx_entries=tuple(gfx_entries),
     )
@@ -183,6 +192,57 @@ def _focus_file_text(
     return out_text
 
 
+def _read_loc(path: str, read_text: Callable[[str], str | None]) -> str:
+    try:
+        text = read_text(path)
+    except OSError as error:
+        raise OSError(
+            f"Could not read existing localisation file {path}: {error}"
+        ) from error
+    if text is None:
+        raise OSError(f"Could not read existing localisation file: {path}")
+    return text
+
+
+def _loc_writes(
+    plan: ExportPlan,
+    read_text: Callable[[str], str | None],
+    is_file: Callable[[str], bool],
+) -> tuple[list[WriteEntry], int]:
+    """The localisation files to write, and how many keys change.
+
+    Text that another file of the mod defines is not repeated in the tree's own
+    file. When it was edited, that other file is updated.
+    """
+    if plan.loc_path is None:
+        return [], 0
+    existing = _read_loc(plan.loc_path, read_text) if is_file(plan.loc_path) else None
+    missing = focus_loc_keys(plan.focuses) - loc_keys(existing or "")
+    elsewhere = LocFinder().find(
+        plan.mod_root, missing, language=plan.loc_language, exclude=plan.loc_path
+    )
+    new_text, changed = build_loc_yml(
+        existing,
+        plan.focuses,
+        str(plan.tree_info["country_tag"]),
+        language=plan.loc_language,
+        defined_elsewhere=elsewhere,
+    )
+    writes: list[WriteEntry] = []
+    if new_text is not None:
+        writes.append((plan.loc_path, new_text, "utf-8-sig"))
+    edits = changed_loc_values(
+        plan.focuses, {key: found.value for key, found in elsewhere.items()}
+    )
+    by_path: dict[str, dict[str, str]] = {}
+    for key, value in edits.items():
+        by_path.setdefault(elsewhere[key].path, {})[key] = value
+    for path, values in by_path.items():
+        text = rewrite_loc_values(_read_loc(path, read_text), values)
+        writes.append((path, text, "utf-8-sig"))
+    return writes, changed + len(edits)
+
+
 def render_export_plan(
     plan: ExportPlan,
     *,
@@ -197,35 +257,12 @@ def render_export_plan(
             focus_lookup=plan.focus_lookup,
             focus_name_lookup=plan.focus_name_lookup,
         )
-        if plan.loc_path is not None and is_file(plan.loc_path):
-            try:
-                existing_loc_text = read_text(plan.loc_path)
-            except OSError as error:
-                raise OSError(
-                    f"Could not read existing localisation file "
-                    f"{plan.loc_path}: {error}"
-                ) from error
-            if existing_loc_text is None:
-                raise OSError(
-                    f"Could not read existing localisation file: {plan.loc_path}"
-                )
-            new_loc_text, added_count = build_loc_yml(
-                existing_loc_text,
-                plan.focuses,
-                str(plan.tree_info["country_tag"]),
-                language=plan.loc_language,
-            )
-        else:
-            new_loc_text, added_count = build_loc_yml(
-                None,
-                plan.focuses,
-                str(plan.tree_info["country_tag"]),
-                language=plan.loc_language,
-            )
+        loc_writes, added_count = _loc_writes(plan, read_text, is_file)
         focus_text = _focus_file_text(plan, out_text, read_text, is_file)
-        writes = [] if focus_text is None else [(plan.focus_path, focus_text, "utf-8")]
-        if new_loc_text is not None and plan.loc_path is not None:
-            writes.append((plan.loc_path, new_loc_text, "utf-8-sig"))
+        writes: list[WriteEntry] = []
+        if focus_text is not None:
+            writes.append((plan.focus_path, focus_text, "utf-8"))
+        writes.extend(loc_writes)
     else:
         out_text = export_focus_tree(
             plan.focuses,

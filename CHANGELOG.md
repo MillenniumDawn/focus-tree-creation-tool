@@ -20,6 +20,13 @@ the version by hand. See `AGENTS.md`.
   as shared, and **Save All** then turned an edited `joint_focus` into a
   `shared_focus`. Files that hold both kinds, or a country tree with shared
   focuses beside it, keep each focus in its own kind of block. Issue #597.
+- Focus names and descriptions kept in another localisation file, such as one
+  in the `replace` folder, now show in the editor. Validation no longer calls
+  them missing, and export no longer adds a made-up copy to your tree's own
+  file. If you edit such a text, export updates the file that holds it.
+  Issue #599.
+- Editing a focus no longer trims blank lines from the end of its description
+  in the localisation file.
 
 ---
 

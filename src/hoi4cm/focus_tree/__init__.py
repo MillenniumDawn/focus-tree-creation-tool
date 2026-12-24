@@ -28,6 +28,7 @@ from .loc import (
     LOC_LANGUAGE_NAMES,
     LocTarget,
     build_loc_yml,
+    focus_loc_keys,
     hydrate_focus_localization,
     parse_loc_values,
 )
@@ -80,6 +81,7 @@ __all__ = [
     "render_focus_block",
     "render_focus_body",
     "build_loc_yml",
+    "focus_loc_keys",
     "checked_focus_names",
     "focus_identifier",
     "hydrate_focus_localization",
