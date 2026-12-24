@@ -219,3 +219,48 @@ def test_build_drawio_focuses_does_not_run_on_cancelled_preview():
     assert len(document) == 0
     imported = build_drawio_focuses(drawio_to_focus_data(graph, "TAG_"), document)
     assert [f.id for f in imported] == [1, 2]
+
+
+def _shapes(*labels):
+    return _cell_xml(
+        [
+            f'<mxCell id="{cid}" value="{label}" vertex="1" parent="1">'
+            f'<mxGeometry x="{cid * 200}" y="0" width="120" height="60"/></mxCell>'
+            for cid, label in enumerate(labels, start=2)
+        ]
+    )
+
+
+def _imported(*labels):
+    result = drawio_to_focus_data(parse_drawio_graph(_shapes(*labels)), "FRA_")
+    return [(focus.name, focus.loc_name) for focus in build_drawio_focuses(result)]
+
+
+@pytest.mark.parametrize(
+    ("label", "expected"),
+    [
+        ("Ünion européenne", "Union_europeenne"),
+        ("L'&#339;uvre d'&Eacute;tat", "Loeuvre_dEtat"),
+        ("Air<br>Force", "Air_Force"),
+        ("<div>Air</div><div>Force</div>", "Air_Force"),
+        ("Союз", ""),
+    ],
+)
+def test_clean_label_keeps_letters_and_words(label, expected):
+    assert clean_label(label) == expected
+
+
+def test_a_label_becomes_the_focus_title():
+    assert _imported("Union européenne", "FRA_airbus") == [
+        ("FRA_Union_europeenne", "Union européenne"),
+        ("FRA_airbus", ""),
+    ]
+
+
+def test_a_label_with_no_latin_letters_still_gives_a_title():
+    assert _imported("Союз") == [("FRA_focus_2", "Союз")]
+
+
+def test_repeated_labels_get_their_own_ids():
+    names = [name for name, _title in _imported("Reform", "Reform", "Reform 2")]
+    assert names == ["FRA_Reform", "FRA_Reform_3", "FRA_Reform_2"]

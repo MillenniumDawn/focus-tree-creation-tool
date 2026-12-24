@@ -10,6 +10,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from hoi4cm.core.ascii_fold import fold_accents
 from hoi4cm.script.syntax import parse_script
 
 from .focus import Focus, FocusCost, parse_focus_cost
@@ -33,11 +34,12 @@ def form_focus_id(raw: str, current: str | None) -> str:
     """The focus id the sidebar writes for the name field's ``raw`` text.
 
     An untouched field keeps an imported id verbatim; sanitizing it would
-    read the untouched form as a rename on every select-away.
+    read the untouched form as a rename on every select-away. An accented
+    letter becomes the plain one, anything else an ID can't hold a ``_``.
     """
     if current is not None and raw == current:
         return raw
-    return _ID_SANITIZE_RE.sub("_", raw)
+    return _ID_SANITIZE_RE.sub("_", fold_accents(raw))
 
 
 def parse_ai_will_do_status(raw_ai: str) -> tuple[int, bool]:

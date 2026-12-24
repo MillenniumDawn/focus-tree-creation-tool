@@ -8,6 +8,12 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Draw.io import keeps accented letters in focus IDs as plain ones, so
+  `Élysée` becomes `Elysee` instead of `lyse`. Words on separate lines of a
+  shape no longer run together, shapes with the same label get different IDs,
+  and the label becomes the focus title. The Focus ID field spells accents the
+  same way instead of putting `_` in their place.
+
 ---
 
 ## [0.4.9] — 2026-12-24

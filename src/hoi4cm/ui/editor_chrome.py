@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import copy
-import re
 import tkinter as tk
 from dataclasses import dataclass
 from tkinter import ttk
@@ -12,6 +11,7 @@ from hoi4cm.core.i18n import tr
 from hoi4cm.core.logger import add_error, get_logger
 from hoi4cm.models.sidebar_form import (
     FocusSidebarValues,
+    form_focus_id,
     parse_ai_will_do,
     parse_focus_cost,
     sidebar_values_match_focus,
@@ -135,7 +135,7 @@ def pending_editor_changes(app):
     try:
         raw_ai = app._fv_ai_raw.get("1.0", "end").strip()
         values = FocusSidebarValues(
-            name=re.sub(r"[^A-Za-z0-9_]", "_", app._fv_name.get().strip()),
+            name=form_focus_id(app._fv_name.get().strip(), focus.name),
             icon=app._fv_icon.get(),
             gfx=app._fv_gfx.get().strip() or "GFX_goal_generic_political_pressure",
             cost=parse_focus_cost(app._fv_cost.get(), focus.cost),

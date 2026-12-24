@@ -42,7 +42,8 @@
   resolve each header, directory, and filename suffix,
   `drawio.py` walks a draw.io mxGraph XML export into the same `Focus`
   shape (`parse_drawio_graph`, `drawio_to_focus_data`,
-  `build_drawio_focuses`), `batch_load.py` walks a file list into parsed
+  `build_drawio_focuses`; `core/ascii_fold.py` spells accented letters in
+  plain ASCII for the IDs), `batch_load.py` walks a file list into parsed
   trees (`batch_load_trees`, `make_cancel_handle`), `codec.py`/
   `operations.py` hold the tree-script codec and focus operations, and
   `export_plan.py` owns the plain-data export plans the Tk shells submit to
