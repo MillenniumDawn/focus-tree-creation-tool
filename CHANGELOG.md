@@ -8,6 +8,10 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+---
+
+## [0.4.9] — 2026-12-24
+
 - Keep symbolic focus costs and file-level script constants when editing and exporting a tree.
 - Exporting an imported tree that has no continuous focus position no longer
   adds one, so the continuous focus panel stays where the game puts it.
