@@ -5,6 +5,8 @@ from types import SimpleNamespace
 from typing import cast
 from unittest.mock import Mock
 
+from tree_fakes import extra_tree
+
 import hoi4_content_maker as m
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.editor.extra_tree_undo import ExtraTreeUndoHistory
@@ -71,9 +73,7 @@ def test_unload_extra_tree_prompts_and_undo_restores_canvas(monkeypatch):
     focus = Focus(id=1)
     focus.tree_idx = 1
     app = _app([focus])
-    app._extra_trees = [
-        {"tree_id": "shared_tree", "type": "shared", "focus_ids": {focus.id}}
-    ]
+    app._extra_trees = [extra_tree("shared_tree", focus_ids={focus.id})]
     app._shared_focuses = ["shared_tree"]
     confirm = Mock(return_value=True)
     monkeypatch.setattr(m.messagebox, "askyesno", confirm)
@@ -89,7 +89,7 @@ def test_unload_extra_tree_prompts_and_undo_restores_canvas(monkeypatch):
 
     assert focus.id in app.focuses
     assert app.focuses[focus.id].tree_idx == 1
-    assert app._extra_trees[0]["tree_id"] == "shared_tree"
+    assert app._extra_trees[0].metadata.tree_id == "shared_tree"
     assert app._shared_focuses == ["shared_tree"]
     assert app._redraw.call_count == 2  # unload and undo each redraw the canvas
 
@@ -104,29 +104,21 @@ def test_unload_extra_tree_cancel_does_not_change_state_or_push_undo(monkeypatch
     focus = Focus(id=1)
     focus.tree_idx = 1
     app = _app([focus])
-    app._extra_trees = [
-        {"tree_id": "shared_tree", "type": "shared", "focus_ids": {focus.id}}
-    ]
+    app._extra_trees = [extra_tree("shared_tree", focus_ids={focus.id})]
     monkeypatch.setattr(m.messagebox, "askyesno", Mock(return_value=False))
 
     m.App._unload_extra_tree(cast(m.App, app), 1)
 
     assert app.focuses[focus.id] is focus
     assert len(app._undo_stack) == 0
-    assert app._extra_trees[0]["tree_id"] == "shared_tree"
+    assert app._extra_trees[0].metadata.tree_id == "shared_tree"
 
 
 def test_clear_all_undo_restores_extra_tree_registry_and_focuses(monkeypatch):
     focus = Focus(id=1)
     focus.tree_idx = 1
     app = _app([focus])
-    app._extra_trees = [
-        {
-            "tree_id": "shared_tree",
-            "type": "shared",
-            "focus_ids": {focus.id},
-        }
-    ]
+    app._extra_trees = [extra_tree("shared_tree", focus_ids={focus.id})]
     app._shared_focuses = ["shared_tree"]
     app._focus_bundles = {}
     app._reclaim_focus_bundles = m.App._reclaim_focus_bundles.__get__(app)
@@ -143,8 +135,8 @@ def test_clear_all_undo_restores_extra_tree_registry_and_focuses(monkeypatch):
 
     assert focus.id in app.focuses
     assert app.focuses[focus.id].tree_idx == 1
-    assert app._extra_trees[0]["tree_id"] == "shared_tree"
-    assert app._extra_trees[0]["focus_ids"] == {focus.id}
+    assert app._extra_trees[0].metadata.tree_id == "shared_tree"
+    assert app._extra_trees[0].focus_ids == {focus.id}
     assert app._shared_focuses == ["shared_tree"]
 
 
@@ -153,9 +145,7 @@ def test_extra_tree_actions_do_not_roll_back_identity_or_destinations(monkeypatc
     focus = Focus(id=1)
     focus.tree_idx = 1
     app = _app([focus])
-    app._extra_trees = [
-        {"tree_id": "shared_tree", "type": "shared", "focus_ids": {focus.id}}
-    ]
+    app._extra_trees = [extra_tree("shared_tree", focus_ids={focus.id})]
     app._shared_focuses = ["shared_tree"]
     monkeypatch.setattr(m.messagebox, "askyesno", Mock(return_value=True))
 
@@ -170,7 +160,7 @@ def test_extra_tree_actions_do_not_roll_back_identity_or_destinations(monkeypatc
     assert app.edit_focus_file == "common/national_focus/C.txt"
     assert app.edit_loc_file == "localisation/english/C_l_english.yml"
     assert app._default_focus_prefix == "C_"
-    assert app._extra_trees[0]["tree_id"] == "shared_tree"
+    assert app._extra_trees[0].metadata.tree_id == "shared_tree"
     assert app._shared_focuses == ["shared_tree"]
 
 
@@ -181,33 +171,30 @@ def test_unload_first_of_two_restores_save_all_tree_assignments(monkeypatch):
     joint_focus.tree_idx = 2
     app = _app([shared_focus, joint_focus])
     app._extra_trees = [
-        {
-            "tree_id": "shared_tree",
-            "type": "shared",
-            "file_path": "shared.txt",
-            "focus_ids": {shared_focus.id},
-            "shared_focuses": ["SHARED_ref"],
-            "joint_focuses": [],
-        },
-        {
-            "tree_id": "joint_tree",
-            "type": "joint",
-            "file_path": "joint.txt",
-            "focus_ids": {joint_focus.id},
-            "shared_focuses": [],
-            "joint_focuses": ["JOINT_ref"],
-        },
+        extra_tree(
+            "shared_tree",
+            file_path="shared.txt",
+            focus_ids={shared_focus.id},
+            shared_focuses=["SHARED_ref"],
+        ),
+        extra_tree(
+            "joint_tree",
+            "joint",
+            file_path="joint.txt",
+            focus_ids={joint_focus.id},
+            joint_focuses=["JOINT_ref"],
+        ),
     ]
     app._shared_focuses = ["SHARED_ref"]
     app._joint_focuses = ["JOINT_ref"]
     monkeypatch.setattr(m.messagebox, "askyesno", Mock(return_value=True))
     m.App._unload_extra_tree(cast(m.App, app), 1)
 
-    assert app._extra_trees[0]["tree_id"] == "joint_tree"
+    assert app._extra_trees[0].metadata.tree_id == "joint_tree"
     assert app.focuses[joint_focus.id].tree_idx == 1
     app._undo()
 
-    assert [tree["file_path"] for tree in app._extra_trees] == [
+    assert [tree.file_path for tree in app._extra_trees] == [
         "shared.txt",
         "joint.txt",
     ]
@@ -224,11 +211,11 @@ def test_unload_first_of_two_restores_save_all_tree_assignments(monkeypatch):
         def make_extra_plan(tree_idx, tree_focuses, *_args, **_kwargs):
             plans.append(
                 (
-                    app._extra_trees[tree_idx - 1]["file_path"],
+                    app._extra_trees[tree_idx - 1].file_path,
                     {focus.id for focus in tree_focuses},
                 )
             )
-            return (app._extra_trees[tree_idx - 1]["file_path"],)
+            return (app._extra_trees[tree_idx - 1].file_path,)
 
         app._make_extra_export_plan = make_extra_plan
         app._run_export_plans = lambda *_a, **_k: None
@@ -242,7 +229,7 @@ def test_unload_first_of_two_restores_save_all_tree_assignments(monkeypatch):
 
     app._redo()
     assert len(app._extra_trees) == 1
-    assert app._extra_trees[0]["file_path"] == "joint.txt"
+    assert app._extra_trees[0].file_path == "joint.txt"
     assert app.focuses[joint_focus.id].tree_idx == 1
 
 
@@ -251,12 +238,7 @@ def test_extra_tree_metadata_history_tracks_dirty_fingerprint(monkeypatch):
     focus.tree_idx = 1
     app = _app([focus])
     app._extra_trees = [
-        {
-            "tree_id": "shared_tree",
-            "type": "shared",
-            "file_path": "shared.txt",
-            "focus_ids": {focus.id},
-        }
+        extra_tree("shared_tree", file_path="shared.txt", focus_ids={focus.id})
     ]
     app._shared_focuses = ["shared_tree"]
     baseline = app._workspace_fingerprint()
@@ -276,7 +258,7 @@ def test_sidecar_stays_aligned_across_eviction_clear_and_redo_branch():
     app._undo_stack = UndoStack(maxlen=2)
     app._tree_undo_history = ExtraTreeUndoHistory(maxlen=2)
     app._push_undo("load tree", touched_ids=(), tree_state=True)
-    app._extra_trees.append({"tree_id": "tree", "type": "shared", "focus_ids": set()})
+    app._extra_trees.append(extra_tree("tree"))
     app._push_undo("ordinary edit", touched_ids=())
     app._push_undo("another edit", touched_ids=())
 
@@ -288,7 +270,7 @@ def test_sidecar_stays_aligned_across_eviction_clear_and_redo_branch():
     app._redo()
 
     assert app._hint.call_args.args == ("Nothing to redo.",)
-    assert app._extra_trees[0]["tree_id"] == "tree"
+    assert app._extra_trees[0].metadata.tree_id == "tree"
     assert app._tree_undo_history.is_aligned(len(app._undo_stack))
 
 
@@ -297,9 +279,7 @@ def _load_for_history(app):
     focus = app.focuses.new_focus()
     focus.tree_idx = 1
     app.focuses.add(focus)
-    app._extra_trees.append(
-        {"tree_id": "tree", "type": "shared", "focus_ids": {focus.id}}
-    )
+    app._extra_trees.append(extra_tree("tree", focus_ids={focus.id}))
     app._shared_focuses.append("tree")
     return focus
 
@@ -315,14 +295,14 @@ def test_tree_history_coalesces_typing_with_focus_entries():
     assert len(app._undo_stack) == len(app._tree_undo_history) == 2
     app._undo()
     assert app.focuses[focus.id].cost == before
-    assert app._extra_trees[0]["focus_ids"] == {focus.id}
+    assert app._extra_trees[0].focus_ids == {focus.id}
     app._undo()
     assert not app.focuses
     assert not app._extra_trees
     app._redo()
     app._redo()
     assert app.focuses[focus.id].cost == before + 3
-    assert app._extra_trees[0]["focus_ids"] == {focus.id}
+    assert app._extra_trees[0].focus_ids == {focus.id}
 
 
 def test_code_records_keep_tree_history_and_no_op_redo_aligned(monkeypatch):
@@ -395,7 +375,7 @@ def test_code_commit_at_capacity_keeps_retained_tree_snapshot(monkeypatch):
     app._redo()
     app._redo()
     assert app.focuses[focus.id].cost == 7
-    assert app._extra_trees[0]["focus_ids"] == {focus.id}
+    assert app._extra_trees[0].focus_ids == {focus.id}
 
 
 def test_direct_tree_adoption_preserves_earlier_redo_and_allocator():
@@ -425,7 +405,7 @@ def test_direct_tree_adoption_preserves_earlier_redo_and_allocator():
     app._redo()
     assert app.focuses[focus.id].cost == 7
     assert imported.id in app.focuses
-    assert app._extra_trees[0]["focus_ids"] == {imported.id}
+    assert app._extra_trees[0].focus_ids == {imported.id}
     app._undo()
     assert app.focuses[focus.id].cost == before
     assert imported.id in app.focuses
@@ -435,26 +415,26 @@ def test_direct_tree_adoption_preserves_earlier_redo_and_allocator():
 def test_sidecar_discards_stale_history_after_undo_stack_clear():
     app = _app()
     app._push_undo("load tree", touched_ids=(), tree_state=True)
-    app._extra_trees.append({"tree_id": "tree", "type": "shared", "focus_ids": set()})
+    app._extra_trees.append(extra_tree("tree"))
     app._undo_stack.clear()
 
     app._push_undo("new document action", touched_ids=())
     app._undo()
 
-    assert app._extra_trees[0]["tree_id"] == "tree"
+    assert app._extra_trees[0].metadata.tree_id == "tree"
     assert app._tree_undo_history.is_aligned(len(app._undo_stack))
 
 
 def test_sidecar_label_guard_ignores_untracked_stack_entries():
     app = _app()
     app._push_undo("load tree", touched_ids=(), tree_state=True)
-    app._extra_trees.append({"tree_id": "tree", "type": "shared", "focus_ids": set()})
+    app._extra_trees.append(extra_tree("tree"))
     app._undo_stack.clear()
     app._undo_stack.push("untracked test entry", app.focuses, touched_ids=())
 
     app._undo()
 
-    assert app._extra_trees[0]["tree_id"] == "tree"
+    assert app._extra_trees[0].metadata.tree_id == "tree"
     assert len(app._tree_undo_history) == 0
 
 
@@ -593,7 +573,7 @@ def test_batch_load_is_one_undo_redo_action(monkeypatch, tmp_path):
     assert len(app.focuses) == 3
     assert (app.focuses[pending.id].x, app.focuses[pending.id].y) == (11, 0)
     assert app.focuses.reverse_prerequisites == {shared_focus.id: {pending.id}}
-    assert [tree["tree_id"] for tree in app._extra_trees] == [
+    assert [tree.metadata.tree_id for tree in app._extra_trees] == [
         "shared_tree",
         "joint_tree",
     ]

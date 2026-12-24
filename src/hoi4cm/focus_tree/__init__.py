@@ -6,7 +6,7 @@ parse_focus_tree (text -> ParsedFocusTree) -> build_focuses (-> Focus objects)
 """
 
 from .batch_load import batch_load_trees, make_cancel_handle
-from .build import BuildContext, build_focuses
+from .build import BuildContext, build_focuses, build_tree_document
 from .codec import apply_focus_code, render_focus_block, render_focus_body
 from .drawio import (
     EmptyDrawioGraphError,
@@ -65,6 +65,7 @@ __all__ = [
     "BuildContext",
     "apply_focus_code",
     "build_focuses",
+    "build_tree_document",
     "build_focus_name_lookup",
     "prefix_rename_problem",
     "export_focus_tree",

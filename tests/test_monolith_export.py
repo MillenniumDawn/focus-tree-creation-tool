@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from tree_fakes import extra_tree
 
 import hoi4_content_maker as m
 import hoi4cm.core.logger as logmod
@@ -209,16 +210,12 @@ def test_extra_export_reprompts_without_a_mod_root(dialogs, mod_files, monkeypat
     focus.tree_idx = 1
     app = _App([focus], mod_files=mod_files)
     app._extra_trees = [
-        {
-            "type": "shared",
-            "file_path": str(mod_files.focus),
-            "tree_id": "TST_shared_focuses",
-            "country_tag": "TST",
-            "country_raw": "",
-            "cfp_x": None,
-            "cfp_y": None,
-            "had_wrapper": False,
-        }
+        extra_tree(
+            "TST_shared_focuses",
+            file_path=str(mod_files.focus),
+            country_tag="TST",
+            had_wrapper=False,
+        )
     ]
     chosen = mod_files.root / "new_shared.txt"
     prompts = []
@@ -412,16 +409,7 @@ def test_failed_extra_tree_export_keeps_the_source_file(
     focus.tree_idx = 1
     app = _App([focus], mod_files=mod_files)
     app._extra_trees = [
-        {
-            "type": "shared",
-            "file_path": str(shared),
-            "tree_id": "",
-            "country_tag": "TST",
-            "country_raw": "",
-            "cfp_x": None,
-            "cfp_y": None,
-            "had_wrapper": False,
-        }
+        extra_tree(file_path=str(shared), country_tag="TST", had_wrapper=False)
     ]
     app.index.loaded = False
     app.index.root = str(tmp_path)
@@ -485,16 +473,12 @@ def test_save_all_uses_one_plan_per_loaded_tree(dialogs, mod_files, tmp_path):
     extra.tree_idx = 1
     app = _App([main, extra], mod_files=mod_files)
     app._extra_trees = [
-        {
-            "type": "shared",
-            "file_path": str(shared),
-            "tree_id": "TST_shared_focuses",
-            "country_tag": "TST",
-            "country_raw": "",
-            "cfp_x": None,
-            "cfp_y": None,
-            "had_wrapper": False,
-        }
+        extra_tree(
+            "TST_shared_focuses",
+            file_path=str(shared),
+            country_tag="TST",
+            had_wrapper=False,
+        )
     ]
     _bind_export_shells(app)
 
@@ -513,16 +497,12 @@ def test_save_all_shares_one_lookup_across_plans(dialogs, mod_files, tmp_path):
     extra.tree_idx = 1
     app = _App([main, extra], mod_files=mod_files)
     app._extra_trees = [
-        {
-            "type": "shared",
-            "file_path": str(shared),
-            "tree_id": "TST_shared_focuses",
-            "country_tag": "TST",
-            "country_raw": "",
-            "cfp_x": None,
-            "cfp_y": None,
-            "had_wrapper": False,
-        }
+        extra_tree(
+            "TST_shared_focuses",
+            file_path=str(shared),
+            country_tag="TST",
+            had_wrapper=False,
+        )
     ]
     captured = []
 

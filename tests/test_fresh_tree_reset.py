@@ -6,6 +6,7 @@ from typing import Any
 from unittest.mock import Mock
 
 import pytest
+from tree_fakes import extra_tree
 
 import hoi4_content_maker as m
 from hoi4cm.core.app_config import AppConfig
@@ -41,8 +42,8 @@ def _populated_app(tmp_path: Path) -> tuple[Any, Path, Path]:
         edit_loc_file=str(old_loc),
         focuses=FocusDocument([old_focus]),
         _extra_trees=[
-            {"type": "shared", "file_path": "S.txt", "tree_id": "OLD_shared"},
-            {"type": "joint", "file_path": "J.txt", "tree_id": "OLD_joint"},
+            extra_tree("OLD_shared", file_path="S.txt"),
+            extra_tree("OLD_joint", "joint", file_path="J.txt"),
         ],
         _shared_focuses=["OLD_shared"],
         _joint_focuses=["OLD_joint"],
@@ -184,7 +185,7 @@ def test_reset_is_undoable_through_document_state(tmp_path: Path, monkeypatch) -
     assert plan.focus_path == str(a_path)
     assert plan.loc_path == str(old_loc)
     assert plan.tree_info["country_raw"] == "base = 5"
-    assert [tree["tree_id"] for tree in app._extra_trees] == [
+    assert [tree.metadata.tree_id for tree in app._extra_trees] == [
         "OLD_shared",
         "OLD_joint",
     ]

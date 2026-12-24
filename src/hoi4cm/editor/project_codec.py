@@ -56,7 +56,11 @@ def encode_project(workspace: EditorWorkspace) -> dict[str, Any]:
             "workspace": {
                 **workspace.workspace_extras,
                 "main_tree": _encode_tree(workspace.main_tree),
-                "extra_trees": [_encode_tree(tree) for tree in workspace.extra_trees],
+                # Versions that kept extra trees as dicts read country_raw only here.
+                "extra_trees": [
+                    {**_encode_tree(tree), "country_raw": tree.metadata.country_raw}
+                    for tree in workspace.extra_trees
+                ],
                 "focuses": [
                     _encode_focus(focus) for focus in workspace.focuses.values()
                 ],
@@ -223,7 +227,16 @@ def _decode_tree(
     metadata = TreeMetadata(
         **{key: value for key, value in metadata_data.items() if key in metadata_fields}
     )
-    known = {"metadata", "tree_type", "file_path", "had_wrapper", "focus_ids"}
+    # Older projects keep an extra tree's country block beside its metadata.
+    metadata.country_raw = metadata.country_raw or data.get("country_raw") or ""
+    known = {
+        "metadata",
+        "tree_type",
+        "file_path",
+        "had_wrapper",
+        "focus_ids",
+        "country_raw",
+    }
     raw_file_path = data.get("file_path", "")
     file_path = validate_project_file_path(raw_file_path)
     if raw_file_path and not file_path:

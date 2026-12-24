@@ -5,12 +5,14 @@ asked about, so the thing worth pinning is that it still numbers and colours
 trees exactly the way that scan did.
 """
 
+from tree_fakes import extra_tree
+
 from hoi4cm.ui import theme
 from hoi4cm.ui.tree_badges import JOINT_COLORS, SHARED_COLORS, build_tree_badges
 
 
 def _trees(*types):
-    return [{"type": kind, "tree_id": f"tree_{i}"} for i, kind in enumerate(types)]
+    return [extra_tree(f"tree_{i}", kind) for i, kind in enumerate(types)]
 
 
 def _color(roles, n):
@@ -19,11 +21,10 @@ def _color(roles, n):
 
 def _reference(extra_trees, tree_idx):
     """The pre-table derivation, kept as the oracle for these tests."""
-    info = extra_trees[tree_idx - 1]
-    if info["type"] == "shared":
-        n = sum(1 for t in extra_trees[: tree_idx - 1] if t["type"] == "shared")
+    if extra_trees[tree_idx - 1].tree_type == "shared":
+        n = sum(1 for t in extra_trees[: tree_idx - 1] if t.tree_type == "shared")
         return ("S" if n == 0 else f"S{n + 1}"), _color(SHARED_COLORS, n)
-    n = sum(1 for t in extra_trees[: tree_idx - 1] if t["type"] == "joint")
+    n = sum(1 for t in extra_trees[: tree_idx - 1] if t.tree_type == "joint")
     return ("J" if n == 0 else f"J{n + 1}"), _color(JOINT_COLORS, n)
 
 

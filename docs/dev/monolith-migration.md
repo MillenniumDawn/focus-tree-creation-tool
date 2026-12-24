@@ -148,6 +148,10 @@
   catalogue and picker (#151: `data/triggers.py` + `open_trigger_picker`
   in `wizards/_shared.py`), and the sidebar-form snapshot layer (#73,
   issue #25: `models/sidebar_form.py`).
+- **#164 (in progress)**: `App._extra_trees` holds `TreeDocument`s instead of
+  dicts, built by `focus_tree/build.py`'s `build_tree_document`. The main tree
+  still lives in loose `App` attributes, so `_capture_workspace` and
+  `_install_workspace` remain.
 
 What's left in `hoi4_content_maker.py` today is essentially: the `sys.path`
 shim and import block (lines ~40-166), two Windows-DPI helpers (~172-222),

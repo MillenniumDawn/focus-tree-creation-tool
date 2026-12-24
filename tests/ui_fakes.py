@@ -11,7 +11,7 @@ from hoi4cm.core.app_config import AppConfig
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.editor.extra_tree_undo import ExtraTreeUndoHistory
 from hoi4cm.mod.index import ModIndex
-from hoi4cm.models import Focus
+from hoi4cm.models import Focus, TreeDocument
 from hoi4cm.models.document import FocusDocument
 from hoi4cm.ui.canvas import CanvasMixin
 from hoi4cm.ui.effects_panel import EffectsMixin
@@ -43,7 +43,7 @@ class AppFake(CanvasMixin, ModLoadingMixin, EffectsMixin):
         self.offset = [0, 0]
         self.zoom = 1.0
         self.selected = None
-        self._extra_trees: list[dict[str, Any]] = []
+        self._extra_trees: list[TreeDocument] = []
         self._shared_focuses: list[Focus] = []
         self._joint_focuses: list[Focus] = []
         self._lifecycle = None

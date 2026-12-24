@@ -2,6 +2,7 @@ from types import MethodType, SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from tree_fakes import extra_tree
 from ui_fakes import AppFake
 
 from hoi4cm.models.document import FocusDocument
@@ -224,7 +225,7 @@ def test_extra_tree_child_registry_is_included_in_undo_and_redo():
     from hoi4cm.editor.extra_tree_undo import ExtraTreeUndoHistory
 
     actions, app, parent = make_actions()
-    app._extra_trees = [{"focus_ids": set()}, {"focus_ids": {parent.id}}]
+    app._extra_trees = [extra_tree(), extra_tree(focus_ids={parent.id})]
     app._shared_focuses = []
     app._joint_focuses = []
     app._undo_stack = UndoStack()
@@ -249,12 +250,12 @@ def test_extra_tree_child_registry_is_included_in_undo_and_redo():
     actions.invoke("add_child")
     child = app.selected
     assert len(app._undo_stack) == 1
-    assert app._extra_trees[1]["focus_ids"] == {parent.id, child.id}
+    assert app._extra_trees[1].focus_ids == {parent.id, child.id}
     assert app.focuses.tree_membership[2] == {parent.id, child.id}
     app._undo()
     app._delete_focus_bundle.assert_called_with(child.id)
     assert child.id not in app.focuses
-    assert app._extra_trees[1]["focus_ids"] == {parent.id}
+    assert app._extra_trees[1].focus_ids == {parent.id}
     app._redo()
     assert child.id in app.focuses
-    assert app._extra_trees[1]["focus_ids"] == {parent.id, child.id}
+    assert app._extra_trees[1].focus_ids == {parent.id, child.id}

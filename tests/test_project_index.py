@@ -3,6 +3,8 @@
 import copy
 from types import SimpleNamespace
 
+from tree_fakes import extra_tree
+
 from hoi4cm.models import EditorWorkspace, FocusDocument
 from hoi4cm.ui.project_index import (
     ExplorerItem,
@@ -30,12 +32,12 @@ def test_project_uses_existing_ownership_and_searches_labels_ids_and_paths():
         _last_project_path="my-project.json",
         _tree_id=SimpleNamespace(get=lambda: "main_tree"),
         _extra_trees=[
-            {
-                "tree_id": "shared_registry",
-                "file_path": "common/shared.txt",
-                "type": "joint",
-                "focus_ids": {second.id},
-            }
+            extra_tree(
+                "shared_registry",
+                "joint",
+                file_path="common/shared.txt",
+                focus_ids={second.id},
+            )
         ],
     )
     mod = SimpleNamespace(root=None, edit_focus_file="", mod_name="")

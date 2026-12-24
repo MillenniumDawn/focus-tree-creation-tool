@@ -22,6 +22,7 @@ from types import SimpleNamespace
 from typing import cast
 
 import pytest
+from tree_fakes import extra_tree
 from ui_fakes import AppFake
 
 import hoi4_content_maker as main_mod
@@ -160,12 +161,9 @@ def test_project_explorer_search_expansion_selection_and_keyboard(app, monkeypat
     app._populate(second)
     second.tree_idx = 1
     app._extra_trees.append(
-        {
-            "tree_id": "joint_explorer",
-            "type": "joint",
-            "file_path": "joint.txt",
-            "focus_ids": {second.id},
-        }
+        extra_tree(
+            "joint_explorer", "joint", file_path="joint.txt", focus_ids={second.id}
+        )
     )
     app.focuses.touch()
     app._invalidate_focus_list_structure()
@@ -2217,7 +2215,7 @@ def test_real_app_recovers_a_populated_canvas_after_external_delete(monkeypatch)
         child.prereqs = [[parent.id]]
         root.focuses.extend([parent, child])
         root._extra_trees = [
-            {"type": "shared", "tree_id": "EXTRA", "focus_ids": {child.id}}
+            extra_tree("EXTRA", focus_ids={child.id}, cfp_x=96, cfp_y=260)
         ]
         root.update_idletasks()
         root._redraw_now(RedrawChannel.VIEW | RedrawChannel.SCENE, reason="test")

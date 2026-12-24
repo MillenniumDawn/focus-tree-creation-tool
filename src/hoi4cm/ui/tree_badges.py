@@ -10,9 +10,9 @@ and index into it.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
-from typing import Any
+from collections.abc import Iterable
 
+from hoi4cm.models import TreeDocument
 from hoi4cm.ui import theme
 
 # Theme roles cycled per tree of that type, so adjacent trees stay
@@ -22,7 +22,7 @@ JOINT_COLORS = ("PURPLE_DEEP", "INDIGO", "PURPLE_LIGHT", "BLUE_LIGHT")
 
 
 def build_tree_badges(
-    extra_trees: Iterable[Mapping[str, Any]],
+    extra_trees: Iterable[TreeDocument],
 ) -> list[tuple[str, str]]:
     """Return ``(badge_text, color)`` per extra tree, in ``tree_idx - 1`` order.
 
@@ -32,8 +32,8 @@ def build_tree_badges(
     badges: list[tuple[str, str]] = []
     shared = 0
     joint = 0
-    for info in extra_trees:
-        if info.get("type") == "shared":
+    for tree in extra_trees:
+        if tree.tree_type == "shared":
             label = "S" if shared == 0 else f"S{shared + 1}"
             role = SHARED_COLORS[shared % len(SHARED_COLORS)]
             badges.append((label, getattr(theme, role)))

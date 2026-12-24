@@ -4,38 +4,36 @@ main tree's identity/destinations around a document-replacing import."""
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from hoi4cm.core.undo import UndoStack
+    from hoi4cm.models import TreeDocument
 
 
 @dataclass(frozen=True, slots=True)
 class ExtraTreeState:
     """Shallow snapshot of the registry needed to describe extra trees."""
 
-    trees: tuple[dict[str, Any], ...]
+    trees: tuple[TreeDocument, ...]
     shared_focuses: tuple[str, ...]
     joint_focuses: tuple[str, ...]
 
     @classmethod
     def capture(
         cls,
-        trees: Sequence[Mapping[str, Any]],
+        trees: Sequence[TreeDocument],
         shared_focuses: Sequence[str],
         joint_focuses: Sequence[str],
     ) -> ExtraTreeState:
-        records = []
-        for tree in trees:
-            record = dict(tree)
-            record["focus_ids"] = set(tree.get("focus_ids", ()))
-            record["shared_focuses"] = list(tree.get("shared_focuses", ()))
-            record["joint_focuses"] = list(tree.get("joint_focuses", ()))
-            records.append(record)
-        return cls(tuple(records), tuple(shared_focuses), tuple(joint_focuses))
+        return cls(
+            tuple(tree.copy() for tree in trees),
+            tuple(shared_focuses),
+            tuple(joint_focuses),
+        )
 
 
 @dataclass(frozen=True, slots=True)
