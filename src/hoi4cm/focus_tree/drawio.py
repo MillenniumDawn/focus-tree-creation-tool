@@ -14,12 +14,14 @@ import does not consume IDs from the active document).
 from __future__ import annotations
 
 import base64
+import html
 import re
 import urllib.parse
 import xml.etree.ElementTree as ET
 import zlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
+from hoi4cm.core.ascii_fold import fold_accents
 from hoi4cm.core.safe_xml import bounded_inflate, safe_fromstring
 from hoi4cm.models import FocusDocument
 
@@ -36,6 +38,7 @@ class DrawioVertex:
     label: str
     x: float
     y: float
+    title: str = ""  # the label as written, or "" when it is already an ID
 
 
 @dataclass
@@ -54,6 +57,7 @@ class DrawioFocus:
     label: str
     x: int
     y: int
+    title: str = ""
 
 
 @dataclass
@@ -106,21 +110,38 @@ def _get_graph_root(xml_text):
     return root
 
 
+def label_text(raw):
+    """The words of a draw.io shape label, on one line and without its HTML."""
+    s = re.sub(r"<(?:br|/?(?:div|p|li))\b[^>]*>", " ", raw or "", flags=re.IGNORECASE)
+    s = html.unescape(re.sub(r"<[^>]+>", "", s))
+    return " ".join(s.split())
+
+
 def clean_label(raw):
     """Strip a draw.io shape label down to an HOI4-safe identifier fragment."""
-    s = re.sub(r"<[^>]+>", "", raw or "")
-    for ent, ch in [
-        ("&amp;", "&"),
-        ("&lt;", "<"),
-        ("&gt;", ">"),
-        ("&nbsp;", " "),
-        ("&#xa;", ""),
-    ]:
-        s = s.replace(ent, ch)
-    s = s.strip()
-    s = re.sub(r"[\s\-]+", "_", s)
-    s = re.sub(r"[^A-Za-z0-9_]", "", s)
-    return s
+    s = re.sub(r"[\s\-]+", "_", label_text(raw))
+    return re.sub(r"[^A-Za-z0-9_]", "", fold_accents(s))
+
+
+def _label_title(raw):
+    """The focus title a shape label gives: "" when the label is an ID."""
+    text = label_text(raw)
+    return "" if "_" in text and " " not in text else text
+
+
+def _unique_labels(labels):
+    """``labels`` with ``_2``, ``_3``... on the repeats, so every ID differs."""
+    taken = set(labels)
+    seen = set()
+    unique = []
+    for label in labels:
+        name, count = label, 2
+        while name in seen or (name != label and name in taken):
+            name = f"{label}_{count}"
+            count += 1
+        seen.add(name)
+        unique.append(name)
+    return unique
 
 
 def _read_geometry(geo):
@@ -130,6 +151,17 @@ def _read_geometry(geo):
     except ValueError, TypeError, AttributeError:
         x = y = 0
     return x, y
+
+
+def _vertex(cid, raw_label, geo):
+    x, y = _read_geometry(geo)
+    return DrawioVertex(
+        cid=cid,
+        label=clean_label(raw_label) or f"focus_{cid}",
+        x=x,
+        y=y,
+        title=_label_title(raw_label),
+    )
 
 
 def parse_drawio_graph(xml_text):
@@ -151,9 +183,7 @@ def parse_drawio_graph(xml_text):
         geo = c.find("mxGeometry")
         if geo is None:
             continue
-        label = clean_label(c.get("value", "")) or f"focus_{cid}"
-        x, y = _read_geometry(geo)
-        vertices[cid] = DrawioVertex(cid=cid, label=label, x=x, y=y)
+        vertices[cid] = _vertex(cid, c.get("value", ""), geo)
 
     # UserObject / object wrappers carry the label outside the inner mxCell,
     # which the loop above will already have picked up with a placeholder
@@ -168,12 +198,8 @@ def parse_drawio_graph(xml_text):
         geo = inner.find("mxGeometry")
         if geo is None:
             continue
-        label = (
-            clean_label(obj.get("label") or obj.get("value") or obj.get("name") or "")
-            or f"focus_{cid}"
-        )
-        x, y = _read_geometry(geo)
-        vertices[cid] = DrawioVertex(cid=cid, label=label, x=x, y=y)
+        raw = obj.get("label") or obj.get("value") or obj.get("name") or ""
+        vertices[cid] = _vertex(cid, raw, geo)
 
     if not vertices:
         raise EmptyDrawioGraphError("No shapes found in the diagram.")
@@ -285,12 +311,16 @@ def drawio_to_focus_data(graph, prefix):
     is also the order the code/list preview panes and the eventual
     :func:`build_drawio_focuses` call use.
     """
-    prefixed = {}
-    for cid, v in graph.vertices.items():
-        label = v.label
-        if not label.upper().startswith(prefix.upper()):
-            label = prefix + label
-        prefixed[cid] = DrawioVertex(cid=cid, label=label, x=v.x, y=v.y)
+    labels = [
+        v.label if v.label.upper().startswith(prefix.upper()) else prefix + v.label
+        for v in graph.vertices.values()
+    ]
+    prefixed = {
+        cid: replace(v, label=label)
+        for (cid, v), label in zip(
+            graph.vertices.items(), _unique_labels(labels), strict=True
+        )
+    }
 
     grid_positions, auto_shifted = _assign_grid_positions(prefixed)
 
@@ -303,6 +333,7 @@ def drawio_to_focus_data(graph, prefix):
             label=prefixed[cid].label,
             x=grid_positions[cid][0],
             y=grid_positions[cid][1],
+            title=prefixed[cid].title,
         )
         for cid in sorted_cids
     ]
@@ -324,6 +355,7 @@ def build_drawio_focuses(result, document: FocusDocument | None = None):
     for df in result.focuses:
         f = document.new_focus(df.x, df.y)
         f.name = df.label
+        f.loc_name = df.title
         new_focuses.append(f)
         cid_to_fid[df.cid] = f.id
 

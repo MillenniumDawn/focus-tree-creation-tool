@@ -137,7 +137,8 @@ The project explorer in the sidebar also lists unopened tree files from
 - **Import > Focus Tree (.txt)** reads an existing HOI4 focus tree. Fields the app has no
   form for are kept, so an import and export round-trip doesn't drop them.
 - **Import > Draw.io Diagram** turns a Draw.io diagram into focuses and
-  prerequisite arrows.
+  prerequisite arrows. Each shape's label becomes the focus title and, without
+  its accents, the focus ID.
 
 ## Tips
 

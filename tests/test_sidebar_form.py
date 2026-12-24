@@ -176,6 +176,7 @@ def test_untouched_imported_unsanitized_id_selectaway_is_not_dirty():
         ("untouched", "other", "untouched"),
         # No current id (new focus) still sanitizes.
         ("weird id", None, "weird_id"),
+        ("FRA_Élysée", "FRA_x", "FRA_Elysee"),
     ],
 )
 def test_form_focus_id_sanitizes_edited_or_new_ids(raw, current, expected):
