@@ -192,7 +192,7 @@ into:
   `_rm_mutex`, `_refresh_prereqs`, `_refresh_mutex`, `_ref_name` (resolves
   row targets through `self.focuses`).
 - **View-code / Code-tab**: `_refresh_code_tab`, `_apply_focus_code`,
-  `_build_focus_code`, `_view_code`.
+  `_build_focus_code`. `_view_code` opens the window in `ui/focus_code.py`.
 - **Validation** (#132): `_validate_tree`, `_refresh_validation_dialog`,
   and the debounced background pass (`_schedule_validation`,
   `_run_validation`, `_apply_validation_result` plus

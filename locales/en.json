@@ -458,6 +458,7 @@
   "focus_code.discard": "Discard",
   "focus_code.edit_code": "Edit Code",
   "focus_code.edit_mode": "Edit mode - changes apply to this focus",
+  "focus_code.focus_gone": "This focus was deleted, or its tree is no longer open.",
   "focus_code.no_focus_selected": "No focus selected.\nClick a focus on the canvas first.",
   "focus_code.read_only": "Read-only - press Edit to modify",
   "focus_code.title": "View Code",

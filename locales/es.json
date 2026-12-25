@@ -458,6 +458,7 @@
   "focus_code.discard": "Descartar",
   "focus_code.edit_code": "Editar código",
   "focus_code.edit_mode": "Modo de edición - los cambios se aplican a este foco",
+  "focus_code.focus_gone": "Este foco se ha eliminado o su árbol ya no está abierto.",
   "focus_code.no_focus_selected": "Ningún foco seleccionado.\nHaz clic primero en un foco del lienzo.",
   "focus_code.read_only": "Solo lectura - pulsa Editar para modificar",
   "focus_code.title": "Ver código",

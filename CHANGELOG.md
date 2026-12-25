@@ -8,6 +8,10 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- The window behind **View Focus Code** always works with the focus as it is
+  now. After an undo, edits made there went nowhere. Editing there also took back
+  what you had changed in the form since you opened the window, and **Discard**
+  returned to the version from back then. The code keeps its colors after an edit.
 - An installed copy starts with the `hoi4-content-maker` command or
   `python -m hoi4cm`, and has every interface language. Running
   `hoi4_content_maker.py` from a clone still works. Issue #180.

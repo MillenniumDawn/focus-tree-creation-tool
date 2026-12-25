@@ -458,6 +458,7 @@
   "focus_code.discard": "Verwerfen",
   "focus_code.edit_code": "Code bearbeiten",
   "focus_code.edit_mode": "Bearbeitungsmodus - Änderungen werden auf diesen Fokus angewendet",
+  "focus_code.focus_gone": "Dieser Fokus wurde gelöscht, oder sein Baum ist nicht mehr geöffnet.",
   "focus_code.no_focus_selected": "Kein Fokus ausgewählt.\nKlicke zuerst auf einen Fokus auf der Fläche.",
   "focus_code.read_only": "Nur Lesen - zum Ändern auf Bearbeiten drücken",
   "focus_code.title": "Code anzeigen",

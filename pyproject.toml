@@ -75,6 +75,7 @@ omit = [
   "src/hoi4cm/ui/canvas.py",
   "src/hoi4cm/ui/checklist.py",
   "src/hoi4cm/ui/effects_panel.py",
+  "src/hoi4cm/ui/focus_code.py",
   "src/hoi4cm/ui/focus_list.py",
   "src/hoi4cm/ui/gfx_browser.py",
   "src/hoi4cm/ui/loaded_trees.py",

@@ -458,6 +458,7 @@
   "focus_code.discard": "放弃",
   "focus_code.edit_code": "编辑代码",
   "focus_code.edit_mode": "编辑模式 - 修改会应用到当前国策",
+  "focus_code.focus_gone": "该国策已被删除，或其国策树已关闭。",
   "focus_code.no_focus_selected": "未选择国策。\n请先在画布上点击一个国策。",
   "focus_code.read_only": "只读 - 点击编辑进行修改",
   "focus_code.title": "查看代码",

@@ -5,7 +5,6 @@ delegates into the other modules. Put new code in the module that owns the
 subject and call it from here. See ``docs/dev/monolith-migration.md``.
 """
 
-import bisect
 import os
 import re
 import sys
@@ -148,7 +147,8 @@ from hoi4cm.ui.editor_chrome import (
 )
 from hoi4cm.ui.effects_panel import EffectsMixin
 from hoi4cm.ui.focus_actions import FocusActions
-from hoi4cm.ui.focus_editor import FocusEditor
+from hoi4cm.ui.focus_code import FocusCodeWindow
+from hoi4cm.ui.focus_editor import FocusEditor, flush_pending_editor
 from hoi4cm.ui.focus_list import (
     FocusListItem,
     VirtualFocusList,
@@ -2843,9 +2843,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             ).pack(side="right")
 
     def _view_code(self):
-        """Pop up a window to view AND edit the HOI4 script for the selected focus."""
-        f = self.selected
-        if not f:
+        """Open a window with the script of the selected focus."""
+        if not self.selected:
             messagebox.showinfo(
                 tr("focus_code.title", "View Code"),
                 tr(
@@ -2853,227 +2852,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                     "No focus selected.\nClick a focus on the canvas first.",
                 ),
             )
-            return
-
-        # Use the canonical full builder so condition blocks and the new
-        # preserved fields (will_lead_to_war_with, complete_tooltip, etc.)
-        # all show up in the popup.
-        code = self._build_focus_code(f)
-
-        # ── Popup window ────────────────────────────────────────────────
-        win = tk.Toplevel(self)
-        win.title(tr("focus_code.window_title", "Focus Code - {focus}", focus=f.name))
-        win.configure(bg=theme.BG_DARK)
-        setup_dialog(win, self, 680, 580, modal=False, escape=False)
-        # Escape must not throw away code that is being edited.
-        win.bind("<Escape>", lambda _event: _edit_mode[0] or win.destroy())
-        win.resizable(True, True)
-
-        hdr = tk.Frame(win, bg=theme.BG_PANEL, pady=6)
-        hdr.pack(fill="x")
-        tk.Label(
-            hdr,
-            text=f"  📄  {f.name}",
-            bg=theme.BG_PANEL,
-            fg=theme.TEXT,
-            font=(theme.UI_FONT, 11, "bold"),
-        ).pack(side="left", padx=6)
-        tk.Button(
-            hdr,
-            text="✕",
-            command=win.destroy,
-            bg=theme.BG_PANEL,
-            fg=theme.TEXT_DIM,
-            font=(theme.UI_FONT, 10),
-            relief="flat",
-            cursor="hand2",
-            activebackground=theme.BORDER_G,
-        ).pack(side="right", padx=8)
-
-        btn_row = tk.Frame(win, bg=theme.BG_PANEL, pady=4)
-        btn_row.pack(fill="x", padx=8)
-
-        def copy_code():
-            content = txt.get("1.0", "end")
-            win.clipboard_clear()
-            win.clipboard_append(content)
-            copy_btn.config(text=tr("common.copied", "Copied!"))
-            _safe_after(
-                win, 1600, lambda: copy_btn.config(text=tr("common.copy", "Copy"))
-            )
-
-        copy_btn = tk.Button(
-            btn_row,
-            text=tr("common.copy", "Copy"),
-            command=copy_code,
-            bg=theme.BG_PANEL,
-            fg=theme.BLUE,
-            font=(theme.UI_FONT, 9, "bold"),
-            relief="flat",
-            padx=8,
-            pady=3,
-            cursor="hand2",
-            highlightthickness=1,
-            highlightbackground=theme.BORDER_G,
-        )
-        copy_btn.pack(side="left", padx=(0, 4))
-
-        def toggle_edit():
-            if not _edit_mode[0]:
-                # Enter edit mode
-                _edit_mode[0] = True
-                txt.config(
-                    state="normal",
-                    bg=theme.BG_DARK,
-                    highlightthickness=1,
-                    highlightbackground=theme.BLUE,
-                )
-                edit_btn.config(
-                    text=tr("focus_code.apply_changes", "Apply Changes"),
-                    bg=theme.GREEN_BG,
-                    fg=theme.GREEN_LIGHT,
-                )
-                discard_btn.pack(side="left", padx=4)
-                mode_lbl.config(
-                    text=tr(
-                        "focus_code.edit_mode",
-                        "Edit mode - changes apply to this focus",
-                    )
-                )
-            else:
-                # Apply: parse the edited code back into the focus
-                new_code = txt.get("1.0", "end").strip()
-                ok = self._apply_focus_code(f, new_code)
-                if not ok:
-                    return  # stay in edit mode so user can fix parse error
-                _edit_mode[0] = False
-                txt.config(state="normal")
-                txt.delete("1.0", "end")
-                txt.insert("1.0", self._build_focus_code(f))
-                txt.config(state="disabled", bg=theme.BG_DARK, highlightthickness=0)
-                edit_btn.config(
-                    text=tr("focus_code.edit_code", "Edit Code"),
-                    bg=theme.BG_PANEL,
-                    fg=theme.TEXT,
-                )
-                discard_btn.pack_forget()
-                mode_lbl.config(
-                    text=tr("focus_code.read_only", "Read-only - press Edit to modify")
-                )
-
-        def discard_edit():
-            _edit_mode[0] = False
-            txt.config(state="normal")
-            txt.delete("1.0", "end")
-            txt.insert("1.0", code)
-            txt.config(state="disabled", bg=theme.BG_DARK, highlightthickness=0)
-            edit_btn.config(
-                text=tr("focus_code.edit_code", "Edit Code"),
-                bg=theme.BG_PANEL,
-                fg=theme.TEXT,
-            )
-            discard_btn.pack_forget()
-            mode_lbl.config(
-                text=tr("focus_code.read_only", "Read-only - press Edit to modify")
-            )
-
-        edit_btn = tk.Button(
-            btn_row,
-            text=tr("focus_code.edit_code", "Edit Code"),
-            command=toggle_edit,
-            bg=theme.BG_PANEL,
-            fg=theme.TEXT,
-            font=(theme.UI_FONT, 9, "bold"),
-            relief="flat",
-            padx=8,
-            pady=3,
-            cursor="hand2",
-            highlightthickness=1,
-            highlightbackground=theme.BORDER_G,
-        )
-        edit_btn.pack(side="left", padx=(0, 4))
-        discard_btn = tk.Button(
-            btn_row,
-            text=tr("focus_code.discard", "Discard"),
-            command=discard_edit,
-            bg=theme.RED_BG,
-            fg=theme.RED_LIGHT,
-            font=(theme.UI_FONT, 9),
-            relief="flat",
-            padx=8,
-            pady=3,
-            cursor="hand2",
-        )
-        # discard_btn starts hidden — shown in edit mode
-        mode_lbl = tk.Label(
-            btn_row,
-            text=tr("focus_code.read_only", "Read-only - press Edit to modify"),
-            bg=theme.BG_PANEL,
-            fg=theme.TEXT_DIM,
-            font=(theme.UI_FONT, 8, "italic"),
-        )
-        mode_lbl.pack(side="right", padx=4)
-
-        frm = tk.Frame(win, bg=theme.BG_PANEL)
-        frm.pack(fill="both", expand=True, padx=8, pady=(0, 8))
-        sb_y = ThemedScrollbar(frm, orient="vertical")
-        sb_y.pack(side="right", fill="y")
-        sb_x = ThemedScrollbar(frm, orient="horizontal")
-        sb_x.pack(side="bottom", fill="x")
-        _edit_mode = [False]
-        txt = tk.Text(
-            frm,
-            bg=theme.BG_DARK,
-            fg=theme.TEXT_SOFT,
-            font=(theme.MONO_FONT, 10),
-            relief="flat",
-            yscrollcommand=sb_y.set,
-            xscrollcommand=sb_x.set,
-            wrap="none",
-            state="normal",
-            insertbackground=theme.BLUE_LIGHT,
-            selectbackground=theme.FC_SEL,
-        )
-        txt.pack(fill="both", expand=True)
-        sb_y.config(command=txt.yview)
-        sb_x.config(command=txt.xview)
-
-        txt.insert("1.0", code)
-
-        txt.tag_configure(
-            "kw", foreground=theme.BLUE_LIGHT, font=(theme.MONO_FONT, 10, "bold")
-        )
-        txt.tag_configure("val", foreground=theme.YELLOW)
-        txt.tag_configure("brace", foreground=theme.TEXT_DIM)
-        txt.tag_configure(
-            "comment", foreground=theme.GREEN, font=(theme.MONO_FONT, 10, "italic")
-        )
-        txt.tag_configure("str_val", foreground=theme.ORANGE)
-
-        # Precompute line-start offsets once so each match's line/col is an
-        # O(log n) bisect instead of four O(n) string scans.
-        line_starts = [0]
-        for _idx, _ch in enumerate(code):
-            if _ch == "\n":
-                line_starts.append(_idx + 1)
-
-        def _pos(off):
-            ln = bisect.bisect_right(line_starts, off) - 1
-            return ln + 1, off - line_starts[ln]
-
-        for tag, pat in [
-            ("comment", r"(?m)#.*$"),
-            ("kw", r"(?m)^\s{0,8}[a-z_]+ (?==)"),
-            ("brace", r"[{}]"),
-            ("str_val", r"=\s*[A-Z_][A-Z0-9_]+"),
-            ("val", r"=\s*\d[\d.]*"),
-        ]:
-            for m in re.finditer(pat, code):
-                n0, c0 = _pos(m.start())
-                n1, c1 = _pos(m.end())
-                txt.tag_add(tag, f"{n0}.{c0}", f"{n1}.{c1}")
-
-        txt.config(state="disabled")  # starts read-only; Edit button unlocks
+        elif flush_pending_editor(self):
+            FocusCodeWindow(self, self.selected)
 
     # ── FOCUS CRUD ──────────────────────────────────────────────
     def _update_title(self):

@@ -952,16 +952,29 @@ def test_escape_does_what_the_title_bar_close_does(app, opened):
     assert dialog.winfo_exists()
 
 
-def test_escape_keeps_focus_code_open_while_it_is_edited(app, opened):
-    app._new_focus_at(75, 75)
+def _open_focus_code(app, opened, at: int) -> tuple[Focus, tk.Toplevel, tk.Text]:
+    """Open the script of a new focus."""
+    app._new_focus_at(at, 75)
     app._view_code()
     (window,) = opened()
-    edit = next(
-        widget
-        for widget in _descendants(window)
-        if isinstance(widget, tk.Button)
-        and widget.cget("text") == tr("focus_code.edit_code", "Edit Code")
-    )
+    (text,) = [w for w in _descendants(window) if isinstance(w, tk.Text)]
+    return app.selected, window, text
+
+
+def _edit_code(window, text, old: str, new: str) -> None:
+    """Replace a part of the script in the Focus Code window, and apply that."""
+    edit = _wizard_button(window, tr("focus_code.edit_code", "Edit Code"))
+    edit.invoke()
+    assert edit["text"] == tr("focus_code.apply_changes", "Apply Changes")
+    start = text.search(old, "1.0")
+    assert start, f"{old} is not in {text.get('1.0', 'end')}"
+    text.replace(start, f"{start}+{len(old)}c", new)
+    edit.invoke()
+
+
+def test_escape_keeps_focus_code_open_while_it_is_edited(app, opened):
+    _focus, window, _text = _open_focus_code(app, opened, 75)
+    edit = _wizard_button(window, tr("focus_code.edit_code", "Edit Code"))
     # Tk sends keys to the focused window, which can still be the app itself.
     window.focus_force()
     app.update()
@@ -973,6 +986,75 @@ def test_escape_keeps_focus_code_open_while_it_is_edited(app, opened):
     edit.invoke()  # applies the code and goes back to read-only
     window.event_generate("<Escape>")
     assert not opened()
+
+
+def test_focus_code_edits_reach_the_tree_after_an_undo(app, opened):
+    focus, window, text = _open_focus_code(app, opened, 180)
+    _edit_code(window, text, "cost = 10", "cost = 3")
+    assert focus.cost == 3
+    app._undo()  # puts a new object in the place of the focus
+    _edit_code(window, text, "cost = 10", "cost = 5")
+    assert app.focuses[focus.id].cost == 5
+    assert "cost = 5" in text.get("1.0", "end")
+
+
+def test_focus_code_keeps_what_the_form_changed(app, opened):
+    focus, window, text = _open_focus_code(app, opened, 190)
+    app._fv_cost.set("7")  # the window still shows the old cost
+    _edit_code(window, text, "base = 1", "base = 4")
+    assert (focus.cost, focus.ai_will_do) == (7, 4)
+
+
+def test_focus_code_shows_and_colors_the_script_the_focus_has_now(app, opened):
+    app._new_focus_at(200, 75)
+    app._fv_name.set("TAG_first_name")
+    app._view_code()
+    (window,) = opened()
+    (text,) = [w for w in _descendants(window) if isinstance(w, tk.Text)]
+    assert "id = TAG_first_name" in text.get("1.0", "end")
+
+    _edit_code(window, text, "TAG_first_name", "TAG_second_name")
+    assert "TAG_second_name" in window.title()
+    assert text["state"] == "disabled"
+    colored = {
+        tag: text.get(*text.tag_nextrange(tag, "1.0"))
+        for tag in ("key", "number", "name", "comment", "brace")
+    }
+    assert colored == {
+        "key": "focus",
+        "number": "= 200",
+        "name": "= TAG_second_name",
+        "comment": "# add effects here",
+        "brace": "{",
+    }
+
+    _wizard_button(window, tr("focus_code.edit_code", "Edit Code")).invoke()
+    text.delete("1.0", "end")
+    _wizard_button(window, tr("focus_code.discard", "Discard")).invoke()
+    assert "id = TAG_second_name" in text.get("1.0", "end")
+    assert _wizard_button(window, tr("focus_code.edit_code", "Edit Code"))
+
+
+def test_focus_code_says_when_its_focus_is_gone(app, opened, monkeypatch):
+    warned: list[str] = []
+    monkeypatch.setattr(
+        "tkinter.messagebox.showwarning",
+        lambda _title, text, **_kw: warned.append(text),
+    )
+    focus, window, _text = _open_focus_code(app, opened, 210)
+    edit = _wizard_button(window, tr("focus_code.edit_code", "Edit Code"))
+    apply = tr("focus_code.apply_changes", "Apply Changes")
+    app._delete_focus()
+    edit.invoke()
+    assert len(warned) == 1 and edit["text"] != apply
+    app._undo()
+    edit.invoke()
+    assert len(warned) == 1 and edit["text"] == apply
+    # The next tree can have a focus with the same ID.
+    app._lifecycle.begin("document")
+    edit.invoke()
+    assert len(warned) == 2 and edit["text"] == apply
+    assert focus.id in app.focuses
 
 
 def test_search_list_filters_and_picks_the_first_match(app, opened):

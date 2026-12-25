@@ -443,6 +443,7 @@
   "focus_code.discard": "Abandonner",
   "focus_code.edit_code": "Modifier le code",
   "focus_code.edit_mode": "Mode édition - les modifications s'appliquent à ce focus",
+  "focus_code.focus_gone": "Ce focus a été supprimé, ou son arbre n'est plus ouvert.",
   "focus_code.no_focus_selected": "Aucun focus sélectionné.\nCliquez d'abord sur un focus du canevas.",
   "focus_code.read_only": "Lecture seule - appuyez sur Modifier pour changer",
   "focus_code.title": "Voir le code",

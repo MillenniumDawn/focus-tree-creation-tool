@@ -120,7 +120,8 @@
   status), `project_sidebar.py` (resizable/collapsible content navigation and
   native project Treeview), `project_index.py` (read-only ownership snapshots,
   ancestor-preserving name/ID/path filtering and resource discovery), `focus_editor.py` (the persistent contextual focus editor and tree
-  settings), `focus_actions.py` (captured-target canvas actions),
+  settings), `focus_code.py` (the window with the script of one focus),
+  `focus_actions.py` (captured-target canvas actions),
   `tutorial.py` (the first-launch teaching controller
   and widget highlights; it drives preview-only dropdowns through
   `dropdown.MenuController`), `tasks.py` (the `run_bg`/`progress_modal`
