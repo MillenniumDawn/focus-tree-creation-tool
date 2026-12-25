@@ -1,18 +1,22 @@
 from pathlib import Path
+from typing import cast
 
 import pytest
 
-from hoi4cm.mod.graphics_catalog import AssetRef, FileStamp
+from hoi4cm.mod.graphics_catalog import AssetRef, FileStamp, GraphicsCatalog
+from hoi4cm.mod.index import ModIndex
 from hoi4cm.wizards._graphics import (
     browser_folders,
     collect_image_pairs,
+    event_picture_path,
     find_catalog_image,
 )
 
 
 class FakeCatalog:
-    def __init__(self, paths):
+    def __init__(self, paths, sprites=None):
         self.paths = tuple(paths)
+        self.sprites = sprites or {}
         self.queries = []
 
     def query(self, *, under=None, search=""):
@@ -25,6 +29,9 @@ class FakeCatalog:
 
     def path_for(self, asset):
         return self.paths[int(asset.relative_path)]
+
+    def sprite_name(self, path, prefix):
+        return self.sprites.get(path, prefix + Path(path).stem)
 
 
 def test_collect_image_pairs_uses_catalog_and_filters_filename(tmp_path):
@@ -40,6 +47,24 @@ def test_collect_image_pairs_uses_catalog_and_filters_filename(tmp_path):
 
     assert pairs == [("GFX_idea_matching", paths[2])]
     assert catalog.queries == [(str(root), "")]
+
+
+def test_collect_image_pairs_offers_the_sprites_of_the_mod(tmp_path):
+    root = tmp_path / "gfx" / "event_pictures"
+    paths = (str(root / "summit.dds"), str(root / "parade.dds"))
+    catalog = FakeCatalog(paths, {paths[0]: "GFX_politics_talks"})
+
+    def pairs(search):
+        return collect_image_pairs(
+            str(root), "GFX_report_event_", search=search, catalog=catalog
+        )
+
+    assert pairs("") == [
+        ("GFX_politics_talks", paths[0]),
+        ("GFX_report_event_parade", paths[1]),
+    ]
+    # Both the sprite and the file name find the picture.
+    assert pairs("talks") == pairs("SUMMIT") == [("GFX_politics_talks", paths[0])]
 
 
 def test_collect_image_pairs_falls_back_to_recursive_folder_scan(tmp_path):
@@ -136,6 +161,23 @@ def test_find_catalog_image_prefers_flat_path_and_extension_order(tmp_path):
     result = find_catalog_image(FakeCatalog(paths), str(root), "ICON")
 
     assert result == str(root / "icon.tga")
+
+
+def test_event_picture_path_prefers_the_sprite_of_the_mod(tmp_path):
+    pictures = tmp_path / "gfx" / "event_pictures"
+    index = ModIndex()
+    index.decision_sprites = {"GFX_politics_talks": str(tmp_path / "talks.dds")}
+    catalog = FakeCatalog((str(pictures / "parade.dds"),))
+    index.graphics_catalog = cast(GraphicsCatalog, catalog)
+
+    def shown(key):
+        return event_picture_path(index, str(pictures), key)
+
+    assert shown("GFX_politics_talks") == str(tmp_path / "talks.dds")
+    for prefix in ("GFX_report_event_", "GFX_news_event_", "GFX_"):
+        assert shown(prefix + "parade") == str(pictures / "parade.dds")
+    assert shown("GFX_missing") is None
+    assert shown("parade") is None
 
 
 class _GenerationCatalog(FakeCatalog):

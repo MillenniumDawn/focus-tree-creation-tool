@@ -15,32 +15,33 @@ from hoi4cm.ui.gfx_browser import (
 
 
 class FakeCatalog:
-    def __init__(self, paths):
+    def __init__(self, paths, sprites=None):
         self._paths = tuple(paths)
+        self._sprites = sprites or {}
         self.queries = []
 
-    def query(self, *, under=None, search=""):
-        self.queries.append((under, search))
+    def query(self, *, under=None):
+        self.queries.append(under)
         return tuple(
             AssetRef("fake", str(index), FileStamp(0, 0, 0), 1)
             for index, path in enumerate(self._paths)
-            if (under is None or Path(path).is_relative_to(under))
-            and search.casefold() in path.casefold()
+            if under is None or Path(path).is_relative_to(under)
         )
 
     def path_for(self, asset):
         return self._paths[int(asset.relative_path)]
 
+    def sprite_name(self, path, prefix):
+        return self._sprites.get(path, prefix + Path(path).stem)
+
 
 def test_catalog_image_paths_uses_in_memory_query(tmp_path):
     root = tmp_path / "gfx"
-    paths = (str(root / "a.dds"), str(root / "nested" / "b.png"))
+    paths = (str(root / "nested" / "b.png"), str(tmp_path / "other" / "a.dds"))
     catalog = FakeCatalog(paths)
 
-    result = _catalog_image_paths(catalog, under=str(root), search="b")
-
-    assert result == (paths[1],)
-    assert catalog.queries == [(str(root), "b")]
+    assert _catalog_image_paths(catalog, under=str(root)) == paths[:1]
+    assert catalog.queries == [str(root)]
 
 
 def test_catalog_folder_groups_include_event_pictures_when_scanned(tmp_path):
@@ -66,6 +67,18 @@ def test_catalog_folder_groups_include_event_pictures_when_scanned(tmp_path):
         ("  ideas/nested", str(gfx / "ideas" / "nested"), "GFX_idea_", True),
         ("event pictures", str(event_pics), "GFX_event_", True),
     ]
+
+
+def test_pairs_from_paths_offers_the_sprites_of_the_mod(tmp_path):
+    paths = (str(tmp_path / "bomber.dds"), str(tmp_path / "tank.dds"))
+    catalog = FakeCatalog(paths, {paths[0]: "advanced_planes"})
+
+    def pairs(search):
+        return _pairs_from_paths(paths, "GFX_focus_", search=search, catalog=catalog)
+
+    assert pairs("") == [("advanced_planes", paths[0]), ("GFX_focus_tank", paths[1])]
+    # Both the sprite and the file name find the icon.
+    assert pairs("Planes") == pairs("bomber") == [("advanced_planes", paths[0])]
 
 
 def test_pairs_from_paths_preserves_first_stem_after_sorting(tmp_path):

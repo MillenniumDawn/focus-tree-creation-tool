@@ -863,7 +863,6 @@
   "dialog.focus_icons.generate": "Générer les entrées spriteType dans interface/{tag}_focus.gfx ?",
   "dialog.focus_icons.title": "Générer les déclarations d'icônes de focus ?",
   "dialog.focus_icons.undeclared": "L'export utilise des clés d'icônes de focus non déclarées dans le mod chargé :",
-  "dialog.focus_icons.unresolved": "Aucune déclaration ne sera générée pour les icônes dont la texture est introuvable sous le mod :",
   "dialog.load_project.title": "Charger un projet",
   "dialog.load_project_error.body": "Impossible de charger le projet :\n{error}",
   "dialog.load_project_error.title": "Erreur de chargement du projet",

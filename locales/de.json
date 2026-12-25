@@ -879,7 +879,6 @@
   "dialog.focus_icons.generate": "spriteType-Einträge in interface/{tag}_focus.gfx erzeugen?",
   "dialog.focus_icons.title": "Fokus-Icon-Deklarationen erzeugen?",
   "dialog.focus_icons.undeclared": "Der Export verwendet Fokus-Icon-Schlüssel, die im geladenen Mod nicht deklariert sind:",
-  "dialog.focus_icons.unresolved": "Für Icons, deren Textur im Mod nicht aufgelöst werden kann, wird keine Deklaration erzeugt:",
   "dialog.load_project.title": "Projekt laden",
   "dialog.load_project_error.body": "Projekt konnte nicht geladen werden:\n{error}",
   "dialog.load_project_error.title": "Fehler beim Laden des Projekts",

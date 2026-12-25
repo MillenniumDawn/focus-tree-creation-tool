@@ -13,6 +13,16 @@ the version by hand. See `AGENTS.md`.
   shape no longer run together, shapes with the same label get different IDs,
   and the label becomes the focus title. The Focus ID field spells accents the
   same way instead of putting `_` in their place.
+- The picture browsers insert the name your mod gives a picture in its `.gfx`
+  files. Before, they made a name up from the file, so the game showed nothing
+  for most focus icons, event pictures and decision icons picked there. You can
+  search by either name.
+- Validation points out focus icons that no `.gfx` file declares, and export
+  offers to declare them. Neither lists icons any more that your mod does
+  declare, and export no longer asks the same question about base-game icons
+  every time.
+- New national spirits write their picture without the `GFX_idea_` prefix, which
+  the game adds itself.
 - Loading or unloading a shared or joint tree next to your tree no longer
   adds or removes `shared_focus` and `joint_focus` lines in your tree's file.
   Issue #597.
@@ -54,7 +64,8 @@ the version by hand. See `AGENTS.md`.
   written to a second file without its nested blocks, and edits to a spirit
   were skipped. Issue #604.
 - Saving a dynamic modifier no longer declares its icon a second time when the
-  mod already has it. Issue #604.
+  mod already has it, and a new declaration names the folder the picture is
+  really in. Issue #604.
 - Importing events no longer adds the wizard's sample event to them.
   Issue #602.
 - Exporting a focus you edited changes only the lines you edited. Before, the

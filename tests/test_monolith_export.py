@@ -12,7 +12,7 @@ import hoi4_content_maker as m
 import hoi4cm.core.logger as logmod
 from hoi4cm.core.app_config import AppConfig
 from hoi4cm.focus_tree.export_plan import execute_export_plans
-from hoi4cm.mod.index import ModIndex
+from hoi4cm.mod.index import ModIndex, ScanSettings
 from hoi4cm.mod.workspace_files import WorkspaceFiles
 from hoi4cm.models import FocusDocument
 from hoi4cm.ui.sprite_images import SpriteImageCache
@@ -94,24 +94,6 @@ class _App:
         self._cfp_y_var = SimpleNamespace(get=lambda: "")
 
 
-class _Catalog:
-    def __init__(self, paths):
-        self.paths = paths
-        self.written = []
-
-    def resolve(self, _name):
-        return None
-
-    def query(self, *, under):
-        return [path for path in self.paths if str(path).startswith(under)]
-
-    def path_for(self, path):
-        return str(path)
-
-    def note_written(self, path, *, read_text):
-        self.written.append(path)
-
-
 _focus_document = FocusDocument()
 
 
@@ -122,12 +104,15 @@ def _focus(name, x=0, y=0):
     return focus
 
 
-def _configure_custom_focus_gfx(monkeypatch, mod_files, image=None):
-    mod_files.index.loaded = True
-    mod_files.index.sprites = {}
-    catalog = _Catalog([image] if image is not None else [])
-    mod_files.index.graphics_catalog = catalog
-    return catalog
+def _custom_icon(mod_files):
+    """Add the icon ``custom`` to the mod, without a sprite that declares it."""
+    image = mod_files.root / "gfx" / "interface" / "goals" / "custom.dds"
+    image.parent.mkdir(parents=True)
+    image.write_bytes(b"image")
+
+
+def _scan_graphics(mod_files):
+    mod_files.index.scan(str(mod_files.root), ScanSettings(use_cache=False))
 
 
 def _bind_export_shells(app):
@@ -261,30 +246,37 @@ def test_default_localisation_filename_is_generic(mod_files, monkeypatch):
 
 
 def test_export_accepts_custom_focus_icon_declaration(dialogs, mod_files, monkeypatch):
-    image = mod_files.root / "gfx" / "interface" / "goals" / "custom.dds"
-    image.parent.mkdir(parents=True)
-    image.write_bytes(b"image")
-    catalog = _configure_custom_focus_gfx(monkeypatch, mod_files, image)
-    monkeypatch.setattr(m.messagebox, "askyesno", lambda *_args, **_kwargs: True)
+    _custom_icon(mod_files)
+    _scan_graphics(mod_files)
+    questions = []
+
+    def accept(_title, question, **_kwargs):
+        questions.append(question)
+        return True
+
+    monkeypatch.setattr(m.messagebox, "askyesno", accept)
 
     focus = _focus("TST_root")
     focus.gfx = "GFX_focus_custom"
-    _export(_App([focus], mod_files=mod_files))
+    vanilla = _focus("TST_child")
+    vanilla.gfx = "GFX_focus_of_the_base_game"
+    _export(_App([focus, vanilla], mod_files=mod_files))
 
     gfx = mod_files.root / "interface" / "TST_focus.gfx"
     assert gfx.exists()
     assert 'name = "GFX_focus_custom"' in gfx.read_text()
     assert 'texturefile = "gfx/interface/goals/custom.dds"' in gfx.read_text()
-    assert str(gfx) in catalog.written
+    assert mod_files.index.graphics_catalog.declares("GFX_focus_custom")
+    (question,) = questions
+    assert "GFX_focus_custom" in question
+    assert "GFX_focus_of_the_base_game" not in question
 
 
 def test_noninteractive_export_does_not_prompt_for_custom_focus_icon(
     dialogs, mod_files, monkeypatch
 ):
-    image = mod_files.root / "gfx" / "interface" / "goals" / "custom.dds"
-    image.parent.mkdir(parents=True)
-    image.write_bytes(b"image")
-    _configure_custom_focus_gfx(monkeypatch, mod_files, image)
+    _custom_icon(mod_files)
+    _scan_graphics(mod_files)
     monkeypatch.setattr(
         m.messagebox,
         "askyesno",
@@ -301,10 +293,8 @@ def test_noninteractive_export_does_not_prompt_for_custom_focus_icon(
 def test_export_declining_custom_focus_icon_declaration_leaves_no_gfx_file(
     dialogs, mod_files, monkeypatch
 ):
-    image = mod_files.root / "gfx" / "interface" / "goals" / "custom.dds"
-    image.parent.mkdir(parents=True)
-    image.write_bytes(b"image")
-    _configure_custom_focus_gfx(monkeypatch, mod_files, image)
+    _custom_icon(mod_files)
+    _scan_graphics(mod_files)
     monkeypatch.setattr(m.messagebox, "askyesno", lambda *_args, **_kwargs: False)
 
     focus = _focus("TST_root")
@@ -314,12 +304,34 @@ def test_export_declining_custom_focus_icon_declaration_leaves_no_gfx_file(
     assert not (mod_files.root / "interface" / "TST_focus.gfx").exists()
 
 
-def test_export_deduplicates_existing_custom_focus_icon(
+def test_export_does_not_prompt_for_an_icon_the_mod_declares(
     dialogs, mod_files, monkeypatch
 ):
-    image = mod_files.root / "gfx" / "interface" / "goals" / "custom.dds"
-    image.parent.mkdir(parents=True)
-    image.write_bytes(b"image")
+    gfx = mod_files.root / "interface" / "flags.gfx"
+    gfx.parent.mkdir(parents=True)
+    gfx.write_text(
+        'spriteTypes = { spriteType = { name = "a_flag" '
+        'texturefile = "gfx/flags/a.dds" } }\n'
+    )
+    _scan_graphics(mod_files)
+    monkeypatch.setattr(
+        m.messagebox,
+        "askyesno",
+        lambda *_args, **_kwargs: pytest.fail("prompted for a declared icon"),
+    )
+
+    focus = _focus("TST_root")
+    focus.gfx = "a_flag"
+    _export(_App([focus], mod_files=mod_files))
+
+    assert not (mod_files.root / "interface" / "TST_focus.gfx").exists()
+
+
+def test_export_deduplicates_an_icon_declared_since_the_scan(
+    dialogs, mod_files, monkeypatch
+):
+    _custom_icon(mod_files)
+    _scan_graphics(mod_files)
     gfx = mod_files.root / "interface" / "TST_focus.gfx"
     gfx.parent.mkdir(parents=True)
     gfx.write_text(
@@ -328,7 +340,6 @@ def test_export_deduplicates_existing_custom_focus_icon(
         'texturefile = "gfx/interface/goals/custom.dds" }\n'
         "}\n"
     )
-    _configure_custom_focus_gfx(monkeypatch, mod_files, image)
     monkeypatch.setattr(m.messagebox, "askyesno", lambda *_args, **_kwargs: True)
 
     focus = _focus("TST_root")
@@ -338,14 +349,18 @@ def test_export_deduplicates_existing_custom_focus_icon(
     assert gfx.read_text().count('name = "GFX_focus_custom"') == 1
 
 
-def test_export_does_not_generate_unresolved_custom_focus_icon(
+def test_export_does_not_ask_about_an_icon_without_a_file(
     dialogs, mod_files, monkeypatch
 ):
-    _configure_custom_focus_gfx(monkeypatch, mod_files)
-    monkeypatch.setattr(m.messagebox, "askyesno", lambda *_args, **_kwargs: True)
+    _scan_graphics(mod_files)
+    monkeypatch.setattr(
+        m.messagebox,
+        "askyesno",
+        lambda *_args, **_kwargs: pytest.fail("there is nothing to declare"),
+    )
 
     focus = _focus("TST_root")
-    focus.gfx = "GFX_focus_missing"
+    focus.gfx = "GFX_focus_of_the_base_game"
     _export(_App([focus], mod_files=mod_files))
 
     assert not (mod_files.root / "interface" / "TST_focus.gfx").exists()

@@ -1438,3 +1438,81 @@ def test_declared_alias_follows_its_active_dds_fallback(graphics_tree):
     assert maps is not None
     assert "GFX_custom_alias" in maps.sprites
     assert catalog.resolve("GFX_custom_alias").stamp == FileStamp(0, 0, 0)
+
+
+def _declare(root, *sprites):
+    """Write a .gfx file that declares ``(name, texture path)`` sprites."""
+    path = root / "interface" / "named.gfx"
+    path.write_text(
+        "spriteTypes = {\n"
+        + "".join(
+            f'\tspriteType = {{ name = "{name}" texturefile = "{texture}" }}\n'
+            for name, texture in sprites
+        )
+        + "}\n"
+    )
+    return path
+
+
+@pytest.mark.parametrize(
+    ("declared", "prefix", "expected"),
+    [
+        ([], "GFX_focus_", "GFX_focus_icon"),
+        (["GFX_focus_icon", "a_name"], "GFX_focus_", "GFX_focus_icon"),
+        (["icon", "icon_shine"], "GFX_focus_", "icon"),
+        (["GFX_icon", "GFX_goal_icon"], "GFX_focus_", "GFX_icon"),
+        (["GFX_politics", "GFX_news_event_x"], "GFX_news_event_", "GFX_news_event_x"),
+        (["zeta", "alpha"], "GFX_", "alpha"),
+        (["only_shine"], "GFX_", "only_shine"),
+    ],
+)
+def test_sprite_name_prefers_a_sprite_the_mod_declares(
+    graphics_tree, declared, prefix, expected
+):
+    texture = "gfx/interface/goals/icon.dds"
+    (graphics_tree / texture).write_bytes(b"icon")
+    _declare(graphics_tree, *((name, texture) for name in declared))
+    catalog = GraphicsCatalog()
+    catalog.refresh(str(graphics_tree), _config(), read_text=read_file)
+
+    assert catalog.sprite_name(str(graphics_tree / texture), prefix) == expected
+
+
+@pytest.mark.parametrize(
+    "texture",
+    [
+        "gfx/interface/goals/Icon.DDS",  # the game ignores case
+        "gfx//interface//goals//icon.dds",
+        "gfx/interface/goals/icon.png",  # the game loads the .dds next to it
+    ],
+)
+def test_sprite_name_matches_a_texture_path_like_the_game(graphics_tree, texture):
+    (graphics_tree / "gfx/interface/goals/icon.dds").write_bytes(b"icon")
+    _declare(graphics_tree, ("my_icon", texture))
+    catalog = GraphicsCatalog()
+    catalog.refresh(str(graphics_tree), _config(), read_text=read_file)
+
+    path = str(graphics_tree / "gfx/interface/goals/icon.dds")
+    assert catalog.sprite_name(path, "GFX_focus_") == "my_icon"
+
+
+def test_declares_knows_only_names_from_gfx_files(graphics_tree):
+    catalog = GraphicsCatalog()
+    maps = catalog.refresh(str(graphics_tree), _config(), read_text=read_file)
+
+    # The image shows in the browsers under this name, but the game has no sprite.
+    assert "GFX_focus_disk_focus" in maps.sprites
+    assert not catalog.declares("GFX_focus_disk_focus")
+    assert catalog.declared_names() == {"GFX_focus_declared"}
+
+    before = catalog.declared_names()
+    gfx = _declare(
+        graphics_tree, ("GFX_focus_disk_focus", "gfx/interface/goals/disk_focus.dds")
+    )
+    catalog.note_written(str(gfx), read_text=read_file)
+    assert catalog.declares("GFX_focus_disk_focus")
+    assert "GFX_focus_disk_focus" not in before
+
+    gfx.unlink()
+    catalog.note_deleted(str(gfx))
+    assert not catalog.declares("GFX_focus_disk_focus")

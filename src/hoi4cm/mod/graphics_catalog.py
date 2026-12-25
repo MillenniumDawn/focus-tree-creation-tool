@@ -523,6 +523,38 @@ class GraphicsCatalog:
             generation=self.generation,
         )
 
+    def declares(self, name: str) -> bool:
+        """Whether a ``.gfx`` file of the mod declares this sprite.
+
+        ``GraphicsMaps`` also has names made from image files, which a wizard can
+        show but the game does not know.
+        """
+        return name in self._last_declarer
+
+    def declared_names(self) -> frozenset[str]:
+        return frozenset(self._last_declarer)
+
+    def sprite_name(self, path: str, prefix: str) -> str:
+        """The name that shows the image at ``path`` when script uses it.
+
+        Of the sprites declared for the image, that is the one closest to ``prefix``
+        plus the file name. An image without a sprite gets exactly that name.
+        """
+        stem = os.path.splitext(os.path.basename(path))[0]
+        usual = prefix + stem
+        declared = self._declared_names_at(path)
+        if not declared or usual in declared:
+            return usual
+        return min(
+            declared,
+            key=lambda name: (
+                name.endswith("_shine"),
+                not name.startswith(prefix),
+                name not in (stem, "GFX_" + stem),
+                name,
+            ),
+        )
+
     def directory_paths(self) -> tuple[str, ...]:
         paths: list[str] = []
         for record in self._directories.values():
@@ -847,11 +879,11 @@ class GraphicsCatalog:
                 self._declared_names_by_texture.pop(key, None)
 
     def _texture_key(self, declaration: SpriteDeclaration) -> str:
-        return _absolute_key(declaration.texture_path.resolve(self._source_roots))
+        return _query_key(declaration.texture_path.resolve(self._source_roots))
 
     def _declared_names_at(self, absolute_path: str) -> set[str]:
         names: set[str] = set()
-        for key in _absolute_candidates(absolute_path):
+        for key in _texture_keys(absolute_path):
             names.update(self._declared_names_by_texture.get(key, ()))
         return names
 
@@ -1451,14 +1483,15 @@ def _path_prefix_range(prefix: str) -> tuple[str, str]:
     return normalized_prefix, normalized_prefix + "\uffff"
 
 
-def _absolute_candidates(path: str) -> tuple[str, ...]:
-    keys = [_absolute_key(path)]
-    stem = os.path.splitext(path)[0]
-    if path.lower().endswith(".dds"):
-        keys.extend(_absolute_key(stem + extension) for extension in (".png", ".tga"))
-    else:
-        keys.append(_absolute_key(stem + ".dds"))
-    return tuple(keys)
+def _texture_keys(path: str) -> tuple[str, ...]:
+    """Keys of the texture paths the image at ``path`` can stand for.
+
+    That is its own path, and the same name in another format.
+    """
+    key = _query_key(path)
+    stem, extension = os.path.splitext(key)
+    others = (".png", ".tga") if extension == ".dds" else (".dds",)
+    return (key, *(stem + other for other in others))
 
 
 def _configured_path(root: str, configured_path: str) -> str:

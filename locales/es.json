@@ -879,7 +879,6 @@
   "dialog.focus_icons.generate": "¿Generar entradas spriteType en interface/{tag}_focus.gfx?",
   "dialog.focus_icons.title": "¿Generar declaraciones de iconos de foco?",
   "dialog.focus_icons.undeclared": "La exportación usa claves de icono de foco que no están declaradas en el mod cargado:",
-  "dialog.focus_icons.unresolved": "No se generará ninguna declaración para los iconos cuya textura no se pueda resolver en el mod:",
   "dialog.load_project.title": "Cargar proyecto",
   "dialog.load_project_error.body": "No se pudo cargar el proyecto:\n{error}",
   "dialog.load_project_error.title": "Error al cargar el proyecto",

@@ -803,7 +803,8 @@ def build_national_spirit_output(
     """
     sid = (mod_id or "").strip() or "TAG_my_spirit"
     namekey = (name_key or "").strip() or sid
-    pic = (picture or "").strip() or f"GFX_idea_{sid}"
+    # The game puts "GFX_idea_" in front of an idea's picture itself.
+    pic = (picture or "").strip().removeprefix("GFX_idea_") or sid
     slot = (slot or "").strip() or "country"
     cost = (cost or "").strip()
     removal = (removal_cost or "").strip()
@@ -1133,7 +1134,7 @@ def build_income_spirit_snippet(
         f"\t{idea_id} = {{\n"
         f"\t\tname = {idea_id}\n"
         f"\t\tallowed_civil_war = {{ always = yes }}\n"
-        f"\t\tpicture = GFX_idea_{idea_id}\n"
+        f"\t\tpicture = {idea_id}\n"
         f"\t\tcancel = {{\n"
         f"\t\t\tNOT = {{ original_tag = {country_tag} }}\n"
         f"\t\t}}\n"

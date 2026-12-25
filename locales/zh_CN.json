@@ -879,7 +879,6 @@
   "dialog.focus_icons.generate": "是否在 interface/{tag}_focus.gfx 中生成 spriteType 条目？",
   "dialog.focus_icons.title": "生成国策图标声明？",
   "dialog.focus_icons.undeclared": "导出使用了已加载 mod 中未声明的国策图标键：",
-  "dialog.focus_icons.unresolved": "对于贴图无法在 mod 中解析的图标，不会生成声明：",
   "dialog.load_project.title": "加载项目",
   "dialog.load_project_error.body": "无法加载项目：\n{error}",
   "dialog.load_project_error.title": "加载项目错误",

@@ -44,7 +44,7 @@ from hoi4cm.wizards import _generators
 from hoi4cm.wizards._graphics import (
     browser_folders,
     collect_image_pairs,
-    find_catalog_image,
+    event_picture_path,
 )
 from hoi4cm.wizards._image_loader import TkImageLoader
 from hoi4cm.wizards._layout import WizardLayout, button, on_text_change
@@ -455,21 +455,11 @@ def open_event_wizard(app):
             return app.wiz_img_caches.event_gfx[gfx_name]
         path = None
         if app.index.loaded:
-            # 1. Exact match from scanned sprites dict
-            if gfx_name in app.index.sprites:
-                path = app.index.sprites[gfx_name]
-            else:
-                ev_dir = os.path.join(
-                    app.index.root or "",
-                    app.app_config.path_event_pictures,
-                )
-                for prefix in ("GFX_report_event_", "GFX_news_event_", "GFX_"):
-                    if gfx_name.startswith(prefix):
-                        stem = gfx_name[len(prefix) :]
-                        path = find_catalog_image(
-                            app.index.graphics_catalog, ev_dir, stem
-                        )
-                        break
+            path = event_picture_path(
+                app.index,
+                os.path.join(app.index.root or "", app.app_config.path_event_pictures),
+                gfx_name,
+            )
         app.wiz_img_caches.event_gfx[gfx_name] = path
         return path
 
