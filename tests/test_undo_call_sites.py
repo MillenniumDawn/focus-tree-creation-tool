@@ -595,7 +595,7 @@ def test_add_focus_picks_first_free_cell_without_repairing_indexes():
 def test_new_focus_at_keeps_indexes_exact_without_a_rebuild():
     existing = Focus(id=32, x=0, y=0)
     app = AppFake([existing])
-    app._default_focus_prefix = "tag_"
+    app.workspace.default_focus_prefix = "tag_"
     app.focuses.rebuild_indexes = Mock()  # type: ignore[method-assign]
 
     app_module.App._new_focus_at(_as_app(app), 2, 0)

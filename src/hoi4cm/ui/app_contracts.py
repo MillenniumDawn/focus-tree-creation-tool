@@ -15,7 +15,7 @@ from hoi4cm.core.app_config import AppConfig
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.focus_tree.validate import Severity
 from hoi4cm.mod.index import ModIndex
-from hoi4cm.models import Focus, FocusDocument, TreeDocument
+from hoi4cm.models import EditorWorkspace, Focus, FocusDocument
 from hoi4cm.ui.canvas_renderer import FocusCanvasBundle
 from hoi4cm.ui.canvas_scheduler import DirtyRedrawState
 from hoi4cm.ui.image_broker import ImageBroker
@@ -50,13 +50,16 @@ class CanvasHost(Protocol):
     satisfy them.
     """
 
+    @property
+    def focuses(self) -> FocusDocument: ...
+
     # Host sizing constants every subclass carries.
     CANVAS_MIN_SIZE: int
     CANVAS_EXPAND_STEP: int
 
     index: ModIndex
     cv: tk.Canvas
-    focuses: FocusDocument
+    workspace: EditorWorkspace
     offset: list[float]
     zoom: float
     selected: Focus | None
@@ -64,9 +67,6 @@ class CanvasHost(Protocol):
     _multisel_mode: bool
     mutex_src: Focus | None
     mutex_mode: bool
-    _canvas_min: list[int]
-    _canvas_max: list[int]
-    _extra_trees: list[TreeDocument]
     _grid_on: bool
     _validation_worst: dict[int, Severity]
     _lifecycle: ApplicationLifecycle | None
@@ -100,9 +100,6 @@ class CanvasHost(Protocol):
     _legend_used: int
     _legend_key: LegendKey | None
     _legend_stack_key: LegendStackKey | None
-    # Host-owned document values the canvas draws (None = not set).
-    _cfp_x: int | None
-    _cfp_y: int | None
     _mm_visible: bool
     # Optional Tk handle until first show; pooled minimap content.
     _mm_canvas: tk.Canvas | None
@@ -141,7 +138,10 @@ class EffectsHost(Protocol):
 
     index: ModIndex
     app_config: AppConfig
-    focuses: FocusDocument
+
+    @property
+    def focuses(self) -> FocusDocument: ...
+
     _undo_stack: UndoStack
     selected: Focus | None
     _eb_win: tk.Toplevel | None
@@ -154,7 +154,6 @@ class ModLoadingHost(Protocol):
     index: ModIndex
     app_config: AppConfig
     images: SpriteImageCache
-    edit_focus_file: str
     edit_loc_file: str
     edit_ideas_file: str
     edit_events_file: str

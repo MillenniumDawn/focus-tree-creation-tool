@@ -1,9 +1,17 @@
 import random
 from collections import defaultdict
+from dataclasses import fields
+from typing import Any
 
 import pytest
 
-from hoi4cm.models import Focus, FocusDocument
+from hoi4cm.models import (
+    EditorWorkspace,
+    Focus,
+    FocusDocument,
+    TreeDocument,
+    TreeMetadata,
+)
 
 
 def _focus(focus_id, *, name=None, x=0, y=0, tree_idx=0):
@@ -752,3 +760,69 @@ def test_structure_revision_advances_for_everything_but_a_move(mutate):
 
     assert document.structure_revision > structure
     assert document.content_revision > content
+
+
+def _changed(value: Any) -> Any:
+    """A different value of the same kind."""
+    if isinstance(value, bool):
+        return not value
+    if isinstance(value, dict):
+        return {**value, "new": 1}
+    if isinstance(value, list):
+        return [*value, "new"]
+    if isinstance(value, tuple):
+        return (*value[:-1], value[-1] + 1)
+    return "new" if isinstance(value, str) else 1
+
+
+def _signature_cases() -> list[tuple[str, str]]:
+    """Every field that is compared, which is every field that is saved."""
+    own = {"focuses", "main_tree", "extra_trees"}
+    tree = {"metadata", "focus_ids"}
+    names = [
+        ("workspace", f.name)
+        for f in fields(EditorWorkspace)
+        if f.compare and f.name not in own
+    ]
+    for owner in ("main_tree", "extra_tree"):
+        names += [
+            (owner, f.name)
+            for f in fields(TreeDocument)
+            if f.compare and f.name not in tree
+        ]
+        names += [(f"{owner}.metadata", f.name) for f in fields(TreeMetadata)]
+    return names
+
+
+@pytest.mark.parametrize(("owner", "name"), _signature_cases())
+def test_the_signature_notices_a_change_of_every_saved_field(owner, name):
+    workspace = EditorWorkspace(extra_trees=[TreeDocument(tree_type="shared")])
+    target = {
+        "workspace": workspace,
+        "main_tree": workspace.main_tree,
+        "main_tree.metadata": workspace.main_tree.metadata,
+        "extra_tree": workspace.extra_trees[0],
+        "extra_tree.metadata": workspace.extra_trees[0].metadata,
+    }[owner]
+    before = workspace.signature()
+    assert workspace.signature() == before
+
+    setattr(target, name, _changed(getattr(target, name)))
+
+    assert workspace.signature() != before
+
+
+def test_the_signature_notices_an_edit_inside_a_nested_value():
+    workspace = EditorWorkspace()
+    workspace.main_tree.tree_extras = {"shortcut": [{"name": "a"}]}
+    before = workspace.signature()
+
+    workspace.main_tree.tree_extras["shortcut"][0]["name"] = "b"
+
+    assert workspace.signature() != before
+
+
+def test_a_relative_destination_is_no_export_target(tmp_path):
+    absolute = str(tmp_path / "tree.txt")
+    assert TreeDocument(file_path=absolute).export_path == absolute
+    assert TreeDocument(file_path="common/tree.txt").export_path == ""

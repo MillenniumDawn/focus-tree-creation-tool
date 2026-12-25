@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import copy
 import dataclasses
+import os
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping, MutableMapping
 from dataclasses import dataclass, field
@@ -37,6 +39,15 @@ class _FocusNameMap(Mapping[str, Focus]):
         return len(self._document.first_by_name)
 
 
+def _settings(item: Any, *skip: str) -> dict[str, Any]:
+    """The compared dataclass fields of ``item``, by name, without ``skip``."""
+    return {
+        entry.name: getattr(item, entry.name)
+        for entry in dataclasses.fields(item)
+        if entry.compare and entry.name not in skip
+    }
+
+
 @dataclass
 class TreeMetadata:
     tree_id: str = "TAG_focus_tree"
@@ -52,6 +63,13 @@ class TreeMetadata:
 
 @dataclass
 class TreeDocument:
+    """One focus tree without its focuses: identity, script and destination.
+
+    ``file_path`` is absolute while the file belongs to the loaded mod. A
+    relative path was read without a mod: a save keeps it, an export of the main
+    tree does not write to it.
+    """
+
     metadata: TreeMetadata = field(default_factory=TreeMetadata)
     tree_type: str = "main"
     file_path: str = ""
@@ -60,6 +78,24 @@ class TreeDocument:
     metadata_extras: dict[str, Any] = field(default_factory=dict)
     extras: dict[str, Any] = field(default_factory=dict)
     destination_specified: bool = field(default=False, compare=False, repr=False)
+
+    @property
+    def tree_extras(self) -> dict[str, Any]:
+        """Tree-level script that no other field holds."""
+        return self.extras.get("tree_extras", {})
+
+    @tree_extras.setter
+    def tree_extras(self, value: dict[str, Any]) -> None:
+        self.extras["tree_extras"] = value
+
+    @property
+    def export_path(self) -> str:
+        """The file an export writes back to, or "" when there is none."""
+        return self.file_path if os.path.isabs(self.file_path) else ""
+
+    def settings(self) -> dict[str, Any]:
+        """Every saved field except the focus ownership."""
+        return _settings(self, "focus_ids")
 
     def copy(self) -> TreeDocument:
         """Return a copy that later edits to this tree do not reach."""
@@ -82,7 +118,7 @@ class TreeDocument:
             **dataclasses.asdict(self.metadata),
             "type": self.tree_type,
             "had_wrapper": self.had_wrapper,
-            "tree_extras": self.extras.get("tree_extras", {}),
+            "tree_extras": self.tree_extras,
         }
 
 
@@ -582,6 +618,8 @@ class FocusDocument(MutableMapping[int, Focus]):
 
 @dataclass
 class EditorWorkspace:
+    """The open project. The app edits this object and saves it as it is."""
+
     focuses: FocusDocument = field(default_factory=FocusDocument)
     main_tree: TreeDocument = field(default_factory=TreeDocument)
     extra_trees: list[TreeDocument] = field(default_factory=list)
@@ -593,6 +631,20 @@ class EditorWorkspace:
     extras: dict[str, Any] = field(default_factory=dict)
     # Decoder-only: a stored empty prefix is an explicit preference, not missing.
     infer_focus_prefix: bool = field(default=False, repr=False, compare=False)
+
+    def signature(self) -> tuple[Any, ...]:
+        """Detached copy of everything a project saves besides the focuses.
+
+        ``FocusDocument.content_revision`` covers the focuses and which tree owns
+        them. A new field on one of the dataclasses is part of this by itself.
+        """
+        return copy.deepcopy(
+            (
+                _settings(self, "focuses", "main_tree", "extra_trees"),
+                self.main_tree.settings(),
+                [tree.settings() for tree in self.extra_trees],
+            )
+        )
 
 
 __all__ = ["EditorWorkspace", "FocusDocument", "TreeDocument", "TreeMetadata"]

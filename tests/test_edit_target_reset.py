@@ -20,7 +20,6 @@ from hoi4cm.wizards import _saves as saves
 TARGET_FILES = {
     "edit_ideas_file": "common/ideas/a.txt",
     "edit_events_file": "events/a.txt",
-    "edit_focus_file": "common/national_focus/a.txt",
     "edit_decisions_file": "common/decisions/a.txt",
     "edit_decisions_cat_file": "common/decisions/categories/a.txt",
     "edit_loc_file": "localisation/english/a_l_english.yml",
@@ -92,10 +91,10 @@ def test_reloading_the_same_root_keeps_everything(tmp_path):
 def test_first_load_drops_paths_outside_the_new_root(tmp_path):
     mod_b = tmp_path / "b"
     mod_b.mkdir()
-    imported = {"edit_focus_file": str(tmp_path / "elsewhere" / "tree.txt")}
+    imported = {"edit_ideas_file": str(tmp_path / "elsewhere" / "ideas.txt")}
 
     assert retain_edit_targets(imported, None, str(mod_b)) == {
-        "edit_focus_file": "",
+        "edit_ideas_file": "",
         "edit_events_ns": "",
     }
 
@@ -159,11 +158,14 @@ def _app_in_mod_a(mod_a: Path) -> AppFake:
     for attr, value in _make_mod(mod_a).items():
         setattr(app, attr, value)
     app.edit_events_ns = "ns_a"
+    tree = mod_a / "common" / "national_focus" / "a.txt"
+    app.workspace.main_tree.file_path = str(tree)
     return app
 
 
 def _targets(app: AppFake) -> dict[str, str]:
-    return {attr: getattr(app, attr) for attr in (*TARGET_FILES, "edit_events_ns")}
+    targets = {attr: getattr(app, attr) for attr in (*TARGET_FILES, "edit_events_ns")}
+    return {**targets, "focus_file": app.workspace.main_tree.file_path}
 
 
 def test_loading_another_mod_clears_targets_so_skip_leaves_them_cleared(

@@ -44,8 +44,6 @@ def _contract_defaults() -> dict[str, object]:
         "_legend_used": 0,
         "_legend_key": None,
         "_legend_stack_key": None,
-        "_cfp_x": None,
-        "_cfp_y": None,
         "_mm_visible": False,
         "_mm_canvas": None,
         "_mm_line_pool": [],
@@ -273,15 +271,15 @@ def test_focus_bounds_cache_is_keyed_on_document_identity():
     assert first.revision == second.revision
     fake = AppFake()
 
-    fake.focuses = first
+    fake.workspace.focuses = first
     assert fake._focus_bounds() == (0, 0, 5, 5)
     cached = fake._focus_bounds_cache
     assert fake._focus_bounds() == (0, 0, 5, 5)
     assert fake._focus_bounds_cache is cached  # same document: no recompute
 
-    fake.focuses = second
+    fake.workspace.focuses = second
     assert fake._focus_bounds() == (-20, -10, 40, 30)
-    fake.focuses = FocusDocument()
+    fake.workspace.focuses = FocusDocument()
     fake.focuses.geometry_revision = second.revision
     assert fake._focus_bounds() is None
 

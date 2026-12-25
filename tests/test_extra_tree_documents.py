@@ -1,12 +1,13 @@
 """Loaded shared and joint trees keep their script through save, rename and export."""
 
+from dataclasses import replace
 from typing import Any, cast
 
 import pytest
-from test_project_destinations import _app, _capture
+from test_project_destinations import _app, _encode
 
 import hoi4_content_maker as m
-from hoi4cm.editor.project_codec import decode_project, encode_project
+from hoi4cm.editor.project_codec import decode_project
 from hoi4cm.focus_tree import build_focuses, build_tree_document, parse_focus_tree
 from hoi4cm.focus_tree.export_plan import render_export_plan
 from hoi4cm.ui.rename_everywhere import _rename_loaded_trees
@@ -41,7 +42,7 @@ def loaded(tmp_path):
         tree = build_tree_document(parsed, tree_type, str(path))
         focuses = build_focuses(parsed, tree_idx=1)
         tree.focus_ids.update(focus.id for focus in focuses)
-        app._extra_trees.append(tree)
+        app.workspace.extra_trees.append(tree)
         app.focuses.extend(focuses)
         return app
 
@@ -65,7 +66,7 @@ def _export(app: Any) -> str:
 def _reopen(data: dict[str, Any], root: str) -> Any:
     app: Any = _app(None)
     app.index.root = root
-    app._install_workspace(decode_project(data))
+    app._open_workspace(decode_project(data))
     return app
 
 
@@ -75,17 +76,17 @@ def test_saved_extra_tree_exports_the_same_script(loaded):
     assert "has_completed_focus = TST_old" in before
     assert "initial_show_position" in before
 
-    reopened = _reopen(encode_project(_capture(app)), app.index.root)
+    reopened = _reopen(_encode(app), app.index.root)
 
     assert _export(reopened) == before
-    assert reopened._extra_trees == app._extra_trees
+    assert reopened.workspace.extra_trees == app.workspace.extra_trees
 
 
 def test_country_block_is_shared_with_older_versions(loaded):
     """They keep it beside the metadata, and leave the metadata's own field empty."""
     app = loaded(_SHARED)
     before = _export(app)
-    data = encode_project(_capture(app))
+    data = _encode(app)
     saved = data["workspace"]["extra_trees"][0]
     assert "has_completed_focus" in saved["country_raw"]
     assert saved["metadata"]["country_raw"] == saved["country_raw"]
@@ -94,34 +95,54 @@ def test_country_block_is_shared_with_older_versions(loaded):
     reopened = _reopen(data, app.index.root)
 
     assert _export(reopened) == before
-    assert reopened._extra_trees == app._extra_trees
+    assert reopened.workspace.extra_trees == app.workspace.extra_trees
 
 
 def test_unknown_saved_fields_survive_an_open_and_save(loaded):
     app = loaded(_SHARED)
-    data = encode_project(_capture(app))
+    data = _encode(app)
     saved = data["workspace"]["extra_trees"][0]
     saved["future_field"] = 1
     saved["metadata"]["future_metadata"] = 2
 
     reopened = _reopen(data, app.index.root)
 
-    resaved = encode_project(_capture(reopened))["workspace"]["extra_trees"][0]
+    resaved = _encode(reopened)["workspace"]["extra_trees"][0]
     assert resaved == saved
+
+
+def test_the_main_tree_round_trips_like_a_loaded_tree(loaded):
+    """Both kinds of tree keep the same fields, unknown ones included."""
+    app = loaded(_SHARED)
+    app.workspace.main_tree = app.workspace.extra_trees[0].copy()
+    app.workspace.main_tree.tree_type = "main"
+    app.workspace.main_tree.metadata.focus_prefix = "TST_"
+    data = _encode(app)
+    saved = data["workspace"]["main_tree"]
+    assert "has_completed_focus" in saved["metadata"]["country_raw"]
+    saved["future_field"] = 1
+    saved["metadata"]["future_metadata"] = 2
+
+    reopened = _reopen(data, app.index.root)
+
+    main, extra = reopened.workspace.main_tree, reopened.workspace.extra_trees[0]
+    assert _encode(reopened)["workspace"]["main_tree"] == saved
+    assert replace(main.metadata, focus_prefix="") == extra.metadata
+    assert (main.tree_extras, main.file_path) == (extra.tree_extras, extra.file_path)
 
 
 def test_saving_twice_leaves_the_loaded_trees_alone(loaded):
     app = loaded(_SHARED)
-    path = app._extra_trees[0].file_path
+    path = app.workspace.extra_trees[0].file_path
 
-    first = encode_project(_capture(app))
-    second = encode_project(_capture(app))
+    first = _encode(app)
+    second = _encode(app)
 
     assert first == second
     assert first["workspace"]["extra_trees"][0]["file_path"] == (
         "common/national_focus/extra.txt"
     )
-    assert [tree.file_path for tree in app._extra_trees] == [path]
+    assert [tree.file_path for tree in app.workspace.extra_trees] == [path]
 
 
 def test_undo_of_a_rename_restores_the_extra_tree_script(loaded):

@@ -216,16 +216,18 @@ def _resolve_positions(
 def build_tree_document(
     parsed: ParsedFocusTree, tree_type: str, file_path: str
 ) -> TreeDocument:
-    """Return the record of a loaded shared or joint tree, before it owns focuses.
+    """Return the record of a loaded tree, before it owns focuses.
 
-    A file whose blocks are all ``joint_focus`` or all ``shared_focus`` decides
-    the type itself; ``tree_type`` is the choice for any other file.
+    A ``main`` tree stays one. For the others, a file whose blocks are all
+    ``joint_focus`` or all ``shared_focus`` decides the type itself;
+    ``tree_type`` is the choice for any other file.
     """
-    keywords = {focus.get(FOCUS_BLOCK_KEY) for focus in parsed.focuses_data}
-    if keywords == {"joint_focus"}:
-        tree_type = "joint"
-    elif keywords == {"shared_focus"}:
-        tree_type = "shared"
+    if tree_type != "main":
+        keywords = {focus.get(FOCUS_BLOCK_KEY) for focus in parsed.focuses_data}
+        if keywords == {"joint_focus"}:
+            tree_type = "joint"
+        elif keywords == {"shared_focus"}:
+            tree_type = "shared"
     return TreeDocument(
         metadata=TreeMetadata(
             tree_id=parsed.tree_id,

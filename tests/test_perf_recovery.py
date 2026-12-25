@@ -120,7 +120,6 @@ def test_recovery_probe_exercises_callback_without_building_widgets(
             "callback_ms",
             "total_ms",
             "dirty_ms",
-            "metadata_capture_ms",
             "snapshot_encode_ms",
             "write_ms",
             "timer_p95_ms",

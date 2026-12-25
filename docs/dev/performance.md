@@ -260,7 +260,7 @@ with the viewport. Five rules now hold on the frame path:
   used to be derived by counting the same-typed trees ahead of it, once per
   visible focus per frame plus once per minimap dot and legend row.
   `ui/tree_badges.py` builds the whole table in one pass;
-  `_get_tree_badge` rebuilds it when `_extra_trees` changes length and every
+  `_get_tree_badge` rebuilds it when the number of extra trees changes and every
   structural mutation site calls `_invalidate_tree_badges()`. The legend
   additionally draws only the rows that fit in the canvas height — with
   hundreds of trees loaded, the rest were laid out above the top edge.

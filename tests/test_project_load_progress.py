@@ -53,7 +53,7 @@ class LoadShell(SimpleNamespace):
             _confirm_discard=Mock(return_value=True),
             cv=Mock(),
             _lines={},
-            _install_workspace=Mock(),
+            _open_workspace=Mock(),
             _mark_clean=Mock(),
             _detect_and_apply_tag=Mock(),
             _refresh_tree_meta_panel=Mock(),
@@ -124,7 +124,7 @@ def test_pending_load_releases_modal_without_reading_or_installing(
 
     modal.close.assert_called_once()
     read.assert_not_called()
-    shell._install_workspace.assert_not_called()
+    shell._open_workspace.assert_not_called()
     errors.assert_not_called()
 
 
@@ -158,7 +158,7 @@ def test_running_superseded_load_releases_modal_without_stale_result(
 
     modal.close.assert_called_once()
     assert not modal.grabbed
-    shell._install_workspace.assert_not_called()
+    shell._open_workspace.assert_not_called()
     errors.assert_not_called()
 
 
@@ -177,7 +177,7 @@ def test_load_outcome_closes_modal_before_install_or_error(
     def assert_closed(*_args, **_kwargs):
         modal.close.assert_called_once()
 
-    shell._install_workspace.side_effect = assert_closed
+    shell._open_workspace.side_effect = assert_closed
     errors.side_effect = assert_closed
     monkeypatch.setattr(app_module, "read_project", read)
     app_module.App._load(cast(app_module.App, shell))
@@ -189,10 +189,10 @@ def test_load_outcome_closes_modal_before_install_or_error(
     modal.close.assert_called_once()
     if fails:
         errors.assert_called_once()
-        shell._install_workspace.assert_not_called()
+        shell._open_workspace.assert_not_called()
     else:
         errors.assert_not_called()
-        shell._install_workspace.assert_called_once_with(workspace)
+        shell._open_workspace.assert_called_once_with(workspace)
         assert shell._last_project_path == "p.json"
 
 
@@ -223,7 +223,7 @@ def test_running_load_cannot_be_cancelled_and_cleans_up_when_finished(
     shell.drain()
 
     modal.close.assert_called_once()
-    shell._install_workspace.assert_called_once_with(workspace)
+    shell._open_workspace.assert_called_once_with(workspace)
     errors.assert_not_called()
 
 
@@ -239,7 +239,7 @@ def test_completed_load_superseded_before_delivery_still_closes_modal(
     shell.drain()
 
     modal.close.assert_called_once()
-    shell._install_workspace.assert_not_called()
+    shell._open_workspace.assert_not_called()
     errors.assert_not_called()
 
 
@@ -259,7 +259,7 @@ def test_finished_load_skips_cleanup_and_outcome_after_app_close_or_destroy(
     shell.drain()
 
     modal.close.assert_not_called()
-    shell._install_workspace.assert_not_called()
+    shell._open_workspace.assert_not_called()
     errors.assert_not_called()
 
 
@@ -273,4 +273,4 @@ def test_raising_discard_guard_blocks_the_load(load_case, monkeypatch):
         app_module.App._load(cast(app_module.App, shell))
 
     picker.assert_not_called()
-    shell._install_workspace.assert_not_called()
+    shell._open_workspace.assert_not_called()

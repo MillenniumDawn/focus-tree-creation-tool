@@ -12,11 +12,10 @@ Hard rules for anything that runs inside ``work`` (i.e. on a worker thread):
 - Never call ``SpriteImageCache.get_image`` or anything else that
   constructs a ``PhotoImage``. That is Tk-thread-only.
 - A mod scan receives a ``ModIndex`` and a settings snapshot, not the App.
-- Never mutate ``App`` state (``self.focuses``, ``self._extra_trees``,
-  ``self._shared_focuses``, ...). Read a snapshot taken on the Tk thread
-  before submitting, compute against it, and hand the result to ``on_done``.
-  All mutation happens in ``on_done``, which ``run_bg`` always runs on the
-  Tk thread.
+- Never mutate ``App`` state (``self.workspace`` and its focuses and trees).
+  Read a snapshot taken on the Tk thread before submitting, compute against it,
+  and hand the result to ``on_done``. All mutation happens in ``on_done``,
+  which ``run_bg`` always runs on the Tk thread.
 
 A worker is allowed to construct plain-data objects that aren't Tk-bound --
 ``Focus`` instances, ``ParsedFocusTree`` results, etc. -- since ``App`` only

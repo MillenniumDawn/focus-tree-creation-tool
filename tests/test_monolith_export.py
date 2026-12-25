@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from tree_fakes import extra_tree
+from tree_fakes import extra_tree, live_workspace
 
 import hoi4_content_maker as m
 import hoi4cm.core.logger as logmod
@@ -77,21 +77,17 @@ class _App:
         self.index = mod_files.index
         self.app_config = AppConfig()
         self.images = SpriteImageCache()
-        self.edit_focus_file = mod_files.focus_target
+        self.workspace = live_workspace(
+            focuses, tree_id="TST_focus_tree", file_path=mod_files.focus_target
+        )
         self.edit_loc_file = mod_files.loc_target
         self.note_mod_file_written = m.App.note_mod_file_written.__get__(self)
         self.selected = None
-        self.focuses = {focus.id: focus for focus in focuses}
-        self._tree_id = SimpleNamespace(get=lambda: "TST_focus_tree")
-        self._extra_trees = []
-        self._shared_focuses = []
-        self._joint_focuses = []
         self._tree_badge_table = None
-        # Continuous focus position defaults mirror App.__init__.
-        self._cfp_x = None
-        self._cfp_y = None
-        self._cfp_x_var = SimpleNamespace(get=lambda: "")
-        self._cfp_y_var = SimpleNamespace(get=lambda: "")
+
+    @property
+    def focuses(self):
+        return self.workspace.focuses
 
 
 class _Catalog:
@@ -209,7 +205,7 @@ def test_extra_export_reprompts_without_a_mod_root(dialogs, mod_files, monkeypat
     focus = _focus("TST_shared")
     focus.tree_idx = 1
     app = _App([focus], mod_files=mod_files)
-    app._extra_trees = [
+    app.workspace.extra_trees = [
         extra_tree(
             "TST_shared_focuses",
             file_path=str(mod_files.focus),
@@ -408,7 +404,7 @@ def test_failed_extra_tree_export_keeps_the_source_file(
     focus = _focus("TST_shared")
     focus.tree_idx = 1
     app = _App([focus], mod_files=mod_files)
-    app._extra_trees = [
+    app.workspace.extra_trees = [
         extra_tree(file_path=str(shared), country_tag="TST", had_wrapper=False)
     ]
     app.index.loaded = False
@@ -472,7 +468,7 @@ def test_save_all_uses_one_plan_per_loaded_tree(dialogs, mod_files, tmp_path):
     extra = _focus("TST_shared")
     extra.tree_idx = 1
     app = _App([main, extra], mod_files=mod_files)
-    app._extra_trees = [
+    app.workspace.extra_trees = [
         extra_tree(
             "TST_shared_focuses",
             file_path=str(shared),
@@ -496,7 +492,7 @@ def test_save_all_shares_one_lookup_across_plans(dialogs, mod_files, tmp_path):
     extra = _focus("TST_shared")
     extra.tree_idx = 1
     app = _App([main, extra], mod_files=mod_files)
-    app._extra_trees = [
+    app.workspace.extra_trees = [
         extra_tree(
             "TST_shared_focuses",
             file_path=str(shared),
@@ -540,7 +536,7 @@ def test_export_to_mod_writes_a_new_tree_without_a_file_dialog(
     _export(app, to_mod=True)
 
     assert "TST_root" in mod_files.focus.read_text(encoding="utf-8")
-    assert os.path.samefile(app.edit_focus_file, mod_files.focus)
+    assert os.path.samefile(app.workspace.main_tree.file_path, mod_files.focus)
     assert dialogs.error == []
 
 

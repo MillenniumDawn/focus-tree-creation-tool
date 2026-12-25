@@ -6,25 +6,14 @@ from typing import Any, cast
 from unittest.mock import Mock
 
 import pytest
-from tree_fakes import extra_tree
+from tree_fakes import WorkspaceApp, extra_tree, live_workspace
 
 import hoi4_content_maker as m
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.editor.extra_tree_undo import ExtraTreeUndoHistory
 from hoi4cm.focus_tree.loc import LocTarget
 from hoi4cm.mod.index import ModIndex
-from hoi4cm.models import Focus, FocusDocument
-
-
-class _Var:
-    def __init__(self, value: str = "") -> None:
-        self.value = value
-
-    def set(self, value):
-        self.value = value
-
-    def get(self):
-        return self.value
+from hoi4cm.models import Focus
 
 
 def test_import_txt_cancel_stops_before_file_dialog(monkeypatch):
@@ -57,17 +46,18 @@ def test_import_txt_pushes_undo_before_replacing_document(
     old_focus.name = "existing_focus"
     new_focus = Focus(id=2)
     new_focus.name = "imported_focus"
-    app = SimpleNamespace(
+    app = WorkspaceApp(
+        live_workspace(
+            [old_focus],
+            tree_id="existing_tree",
+            extra_trees=[extra_tree("existing_shared")],
+        ),
         index=ModIndex(),
-        edit_focus_file="",
         _confirm_discard=Mock(return_value=True),
         _begin_document_generation=Mock(),
         _import_generation=0,
-        focuses=FocusDocument([old_focus]),
         _undo_stack=UndoStack(),
         _tree_undo_history=ExtraTreeUndoHistory(),
-        _snapshot_extra_tree_state=Mock(return_value=None),
-        _extra_trees=[extra_tree("existing_shared")],
         cv=Mock(),
         _delete_focus_bundle=Mock(),
         _reset_canvas_bounds=Mock(),
@@ -80,21 +70,7 @@ def test_import_txt_pushes_undo_before_replacing_document(
         _refresh_loaded_trees_panel=Mock(),
         _hide_form=Mock(),
         _clear_interaction_state=Mock(),
-        _tree_id=_Var("existing_tree"),
         _update_title=Mock(),
-        _cfp_x=None,
-        _cfp_y=None,
-        _cfp_x_var=_Var(),
-        _cfp_y_var=_Var(),
-        _tree_country_tag="",
-        _tree_country_name="",
-        _tree_country_raw="",
-        _tree_focus_prefix="",
-        _tree_extras={},
-        _tree_had_wrapper=True,
-        _shared_focuses=[],
-        _joint_focuses=[],
-        _default_focus_prefix="",
         _detect_and_apply_tag=Mock(),
         _refresh_tree_meta_panel=Mock(),
         _redraw=Mock(),
@@ -116,6 +92,7 @@ def test_import_txt_pushes_undo_before_replacing_document(
         shared_refs=[],
         joint_refs=[],
         country_tag="",
+        focuses_data=[],
     )
     calls: list[dict[str, Any]] = []
 
@@ -146,7 +123,7 @@ def test_import_txt_pushes_undo_before_replacing_document(
 
     assert calls and calls[0]["scope"] == "document"
     assert list(app.focuses.values()) == [new_focus]
-    assert app._extra_trees == []
+    assert app.workspace.extra_trees == []
 
     result = app._undo_stack.undo(app.focuses, Focus.from_dict)
 
@@ -203,22 +180,33 @@ def _a_to_b_app(tmp_path: Path, monkeypatch):
 
     old_focus = Focus(id=1)
     old_focus.name = "OLD_focus"
-    app = SimpleNamespace(
+    app = WorkspaceApp(
+        live_workspace(
+            [old_focus],
+            tree_id="OLD_tree",
+            country_tag="OLD",
+            country_name="Oldland",
+            country_raw="base = 5",
+            focus_prefix="OLD_",
+            cfp_x=300,
+            cfp_y=400,
+            shared_focuses=["OLD_shared"],
+            joint_focuses=["OLD_joint"],
+            file_path=str(a_path),
+            tree_extras={"reset_on_civilwar": "yes"},
+            had_wrapper=False,
+            default_focus_prefix="OLD_",
+        ),
         index=SimpleNamespace(loaded=True, root=str(mod_root)),
         app_config=SimpleNamespace(loc_language="english"),
-        edit_focus_file=str(a_path),
         edit_loc_file=str(old_loc),
         _navigation_started=True,
         _navigation_source="original.txt",
         _confirm_discard=Mock(return_value=True),
         _begin_document_generation=Mock(),
         _import_generation=0,
-        focuses=FocusDocument([old_focus]),
         _undo_stack=UndoStack(),
         _tree_undo_history=ExtraTreeUndoHistory(),
-        _extra_trees=[],
-        _shared_focuses=["OLD_shared"],
-        _joint_focuses=["OLD_joint"],
         cv=Mock(),
         _delete_focus_bundle=Mock(),
         _reset_canvas_bounds=Mock(),
@@ -231,19 +219,7 @@ def _a_to_b_app(tmp_path: Path, monkeypatch):
         _refresh_loaded_trees_panel=Mock(),
         _hide_form=Mock(),
         _clear_interaction_state=Mock(),
-        _tree_id=_Var("OLD_tree"),
         _update_title=Mock(),
-        _cfp_x=300,
-        _cfp_y=400,
-        _cfp_x_var=_Var("300"),
-        _cfp_y_var=_Var("400"),
-        _tree_country_tag="OLD",
-        _tree_country_name="Oldland",
-        _tree_country_raw="base = 5",
-        _tree_focus_prefix="OLD_",
-        _tree_extras={"reset_on_civilwar": "yes"},
-        _tree_had_wrapper=False,
-        _default_focus_prefix="OLD_",
         _last_project_path="projectA.json",
         _refresh_tree_meta_panel=Mock(),
         _redraw=Mock(),
@@ -257,7 +233,6 @@ def _a_to_b_app(tmp_path: Path, monkeypatch):
         note_mod_file_written=Mock(),
     )
     app._push_undo = m.App._push_undo.__get__(app)
-    app._snapshot_extra_tree_state = m.App._snapshot_extra_tree_state.__get__(app)
     app._restore_extra_tree_state = m.App._restore_extra_tree_state.__get__(app)
     app._detect_and_apply_tag = m.App._detect_and_apply_tag.__get__(app)
     app._undo = m.App._undo.__get__(app)
@@ -284,75 +259,46 @@ def test_import_undo_restores_identity_and_export_destinations(tmp_path, monkeyp
 
     m.App._import_txt(cast(m.App, app))
 
-    assert app.edit_focus_file == str(b_path)
+    assert app.workspace.main_tree.file_path == str(b_path)
     assert app.edit_loc_file == str(b_loc)
-    assert app._tree_id.value == "NEW_tree"
-    assert app._tree_country_tag == "NEW"
-    assert app._default_focus_prefix == "NEW_"
+    assert app.workspace.main_tree.metadata.tree_id == "NEW_tree"
+    assert app.workspace.main_tree.metadata.country_tag == "NEW"
+    assert app.workspace.default_focus_prefix == "NEW_"
 
     app._update_title.reset_mock()
     app._undo()
 
-    assert app.edit_focus_file == str(a_path)
+    assert app.workspace.main_tree.file_path == str(a_path)
     assert app.edit_loc_file == str(old_loc)
     assert app._navigation_source == "original.txt"
-    assert app._tree_id.value == "OLD_tree"
-    assert app._tree_country_tag == "OLD"
-    assert app._tree_country_name == "Oldland"
-    assert app._tree_country_raw == "base = 5"
-    assert app._tree_focus_prefix == "OLD_"
-    assert app._default_focus_prefix == "OLD_"
-    assert app._cfp_x == 300
-    assert app._cfp_y == 400
-    assert app._cfp_x_var.get() == "300"
-    assert app._cfp_y_var.get() == "400"
-    assert app._tree_had_wrapper is False
-    assert app._tree_extras == {"reset_on_civilwar": "yes"}
+    assert app.workspace.main_tree.metadata.tree_id == "OLD_tree"
+    assert app.workspace.main_tree.metadata.country_tag == "OLD"
+    assert app.workspace.main_tree.metadata.country_name == "Oldland"
+    assert app.workspace.main_tree.metadata.country_raw == "base = 5"
+    assert app.workspace.main_tree.metadata.focus_prefix == "OLD_"
+    assert app.workspace.default_focus_prefix == "OLD_"
+    assert app.workspace.main_tree.metadata.cfp_x == 300
+    assert app.workspace.main_tree.metadata.cfp_y == 400
+    assert app._tree_fields.show.call_count == 2  # the import and its undo
+    assert app.workspace.main_tree.had_wrapper is False
+    assert app.workspace.main_tree.tree_extras == {"reset_on_civilwar": "yes"}
     assert app._last_project_path == "projectA.json"
     assert [focus.name for focus in app.focuses.values()] == ["OLD_focus"]
-    assert app._shared_focuses == ["OLD_shared"]
-    assert app._joint_focuses == ["OLD_joint"]
+    assert app.workspace.main_tree.metadata.shared_focuses == ["OLD_shared"]
+    assert app.workspace.main_tree.metadata.joint_focuses == ["OLD_joint"]
     assert app._update_title.called
 
     app._redo()
 
-    assert app.edit_focus_file == str(b_path)
+    assert app.workspace.main_tree.file_path == str(b_path)
     assert app._navigation_source == str(b_path)
     assert app.edit_loc_file == str(b_loc)
-    assert app._tree_id.value == "NEW_tree"
-    assert app._tree_country_tag == "NEW"
-    assert app._default_focus_prefix == "NEW_"
-    assert app._tree_had_wrapper is True
+    assert app.workspace.main_tree.metadata.tree_id == "NEW_tree"
+    assert app.workspace.main_tree.metadata.country_tag == "NEW"
+    assert app.workspace.default_focus_prefix == "NEW_"
+    assert app.workspace.main_tree.had_wrapper is True
     assert app._last_project_path is None
     assert [focus.name for focus in app.focuses.values()] == ["NEW_alpha", "NEW_beta"]
-
-
-def test_first_import_on_fresh_app_restores_missing_identity_defaults(
-    tmp_path, monkeypatch
-):
-    """A fresh App has no lazy identity attrs yet (see _workspace_fingerprint)."""
-    app, _a_path, _b_path, _old_loc, _b_loc = _a_to_b_app(tmp_path, monkeypatch)
-    for attr in (
-        "_tree_country_tag",
-        "_tree_country_name",
-        "_tree_country_raw",
-        "_tree_focus_prefix",
-        "_tree_extras",
-        "_tree_had_wrapper",
-    ):
-        delattr(app, attr)
-    app._last_project_path = None  # fresh App initializes it to None
-
-    m.App._import_txt(cast(m.App, app))
-    app._undo()
-
-    assert app._tree_country_tag == ""
-    assert app._tree_country_name == ""
-    assert app._tree_country_raw == ""
-    assert app._tree_focus_prefix == ""
-    assert app._tree_extras == {}
-    assert app._tree_had_wrapper is True
-    assert app._last_project_path is None
 
 
 def test_export_after_import_undo_writes_restored_file_and_spares_import(
@@ -406,7 +352,7 @@ def test_import_without_loc_match_drops_previous_loc_target(tmp_path, monkeypatc
 
     m.App._import_txt(cast(m.App, app))
 
-    assert app.edit_focus_file == str(b_path)
+    assert app.workspace.main_tree.file_path == str(b_path)
     assert app.edit_loc_file == ""
     plan = app._make_main_export_plan(
         list(app.focuses.values()),
@@ -423,9 +369,9 @@ def test_import_without_loc_match_drops_previous_loc_target(tmp_path, monkeypatc
     assert "NEW_alpha" in Path(plan.loc_path).read_text(encoding="utf-8-sig")
 
     app._undo()
-    assert app.edit_focus_file == str(a_path)
+    assert app.workspace.main_tree.file_path == str(a_path)
     assert app.edit_loc_file == str(old_loc)
 
     app._redo()
-    assert app.edit_focus_file == str(b_path)
+    assert app.workspace.main_tree.file_path == str(b_path)
     assert app.edit_loc_file == ""

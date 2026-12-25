@@ -518,15 +518,15 @@ class ProjectSidebar:
         signature = (
             id(app.focuses),
             app.focuses.structure_revision,
-            app._tree_id.get(),
+            app.workspace.main_tree.metadata.tree_id,
             app._last_project_path,
             getattr(app, "_navigation_started", False),
             getattr(app, "_navigation_source", ""),
             app.workspace.main_tree.file_path,
             app.index.root,
-            app.edit_focus_file,
             tuple(
-                (t.metadata.tree_id, t.file_path, t.tree_type) for t in app._extra_trees
+                (t.metadata.tree_id, t.file_path, t.tree_type)
+                for t in app.workspace.extra_trees
             ),
         )
         rebuild = signature != self._signature

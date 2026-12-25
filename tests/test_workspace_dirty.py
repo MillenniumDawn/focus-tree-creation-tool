@@ -5,6 +5,7 @@
 import os
 import tkinter as tk
 from collections.abc import Callable
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -101,7 +102,6 @@ def _fake_app(**overrides):
     fake = type("Fake", (), {})()
     for name in (
         "_log_error",
-        "_workspace_fingerprint",
         "_is_dirty",
         "_mark_clean",
         "_confirm_discard",
@@ -113,28 +113,10 @@ def _fake_app(**overrides):
         "_export",
     ):
         setattr(fake, name, getattr(m.App, name).__get__(fake))
-    # Required attributes for fingerprint
-    fake.edit_focus_file = ""
-    fake._tree_id = _Var("TAG_focus_tree")
-    fake._tree_country_tag = ""
-    fake._tree_country_name = ""
-    fake._tree_country_raw = ""
-    fake._tree_focus_prefix = ""
-    fake._tree_extras = {}
-    fake._tree_had_wrapper = True
-    fake._cfp_x = None
-    fake._cfp_y = None
-    fake._cfp_x_var = _Var("")
-    fake._cfp_y_var = _Var("")
-    fake._shared_focuses = []
-    fake._joint_focuses = []
-    fake._canvas_min = [0, 0]
-    fake._canvas_max = [9, 9]
-    fake._default_focus_prefix = ""
-    fake._extra_trees = []
-    fake.focuses = FocusDocument()
-    fake._saved_revision = fake.focuses.content_revision
-    fake._saved_fingerprint = fake._workspace_fingerprint()
+    fake.workspace = EditorWorkspace()
+    # The real app reads its focuses through the workspace.
+    type(fake).focuses = m.App.focuses
+    fake.index = SimpleNamespace(root="")
     fake._autosave_job = None
     fake._autosave_interval_ms = 60000
     fake._last_project_path = None
@@ -144,13 +126,12 @@ def _fake_app(**overrides):
     fake.winfo_exists = lambda: True
     fake.title = lambda t: setattr(fake, "_title", t)
     fake._update_statusbar = lambda: None
-    fake._capture_workspace = lambda: None
-    fake.workspace = EditorWorkspace()
     fake._lifecycle = ApplicationLifecycle(None)
     fake._recovery = recovery_ui.RecoveryController(fake)
     fake._hint = lambda msg: setattr(fake, "_hint_msg", msg)
     for k, v in overrides.items():
         setattr(fake, k, v)
+    fake._mark_clean()
     return fake
 
 
@@ -165,29 +146,28 @@ def test_is_dirty_after_focus_added():
     assert app._is_dirty() is True
 
 
-def test_is_dirty_after_fingerprint_change_tree_id():
+def test_is_dirty_after_tree_id_change():
     app = _fake_app()
-    app._tree_id.set("OTHER_tree")
+    app.workspace.main_tree.metadata.tree_id = "OTHER_tree"
     assert app._is_dirty() is True
 
 
 def test_is_dirty_after_cfp_change():
     app = _fake_app()
-    app._cfp_x_var.set("5")
+    app.workspace.main_tree.metadata.cfp_x = "5"
     assert app._is_dirty() is True
 
 
 def test_is_dirty_after_extra_tree_append():
     app = _fake_app()
-    app._extra_trees.append(extra_tree("t", file_path="a.txt", focus_ids={1}))
-    assert app._workspace_fingerprint() != app._saved_fingerprint
+    app.workspace.extra_trees.append(extra_tree("t", file_path="a.txt", focus_ids={1}))
     assert app._is_dirty() is True
 
 
 def test_is_dirty_after_extra_tree_edit_in_place():
     app = _fake_app()
     tree = extra_tree("t", file_path="a.txt", shared_focuses=["TAG_a"])
-    app._extra_trees.append(tree)
+    app.workspace.extra_trees.append(tree)
     app._mark_clean()
     assert app._is_dirty() is False
     tree.metadata.shared_focuses.append("TAG_b")
@@ -196,19 +176,19 @@ def test_is_dirty_after_extra_tree_edit_in_place():
 
 def test_is_dirty_after_canvas_change():
     app = _fake_app()
-    app._canvas_max = [20, 20]
+    app.workspace.canvas_max = (20, 20)
     assert app._is_dirty() is True
 
 
 def test_is_dirty_after_tree_extras_change():
     app = _fake_app()
-    app._tree_extras = {"custom": 1}
+    app.workspace.main_tree.tree_extras = {"custom": 1}
     assert app._is_dirty() is True
 
 
-def test_is_dirty_after_edit_focus_file_change(monkeypatch):
+def test_is_dirty_after_destination_change(monkeypatch):
     app = _fake_app()
-    app.edit_focus_file = "new/path.txt"
+    app.workspace.main_tree.file_path = "new/path.txt"
     assert app._is_dirty() is True
 
 
@@ -218,19 +198,6 @@ def test_mark_clean_resets_dirty():
     assert app._is_dirty() is True
     app._mark_clean()
     assert app._is_dirty() is False
-    assert app._saved_revision == app.focuses.content_revision
-
-
-def test_workspace_fingerprint_changes_with_extra_tree_focus_ids_order():
-    app = _fake_app()
-    fp1 = app._workspace_fingerprint()
-    app._extra_trees = [extra_tree("t", file_path="a.txt", focus_ids=[2, 1])]
-    fp2 = app._workspace_fingerprint()
-    assert fp1 != fp2
-    # Order of focus_ids must not matter
-    app2 = _fake_app()
-    app2._extra_trees = [extra_tree("t", file_path="a.txt", focus_ids=[1, 2])]
-    assert fp2 == app2._workspace_fingerprint()
 
 
 def test_confirm_discard_no_dirty_returns_true_without_prompt(monkeypatch):
@@ -241,33 +208,6 @@ def test_confirm_discard_no_dirty_returns_true_without_prompt(monkeypatch):
     )
     assert app._confirm_discard("loading") is True
     assert called == []
-
-
-def test_confirm_discard_fingerprint_error_prompts(monkeypatch):
-    app = _fake_app()
-    app._workspace_fingerprint = lambda: (_ for _ in ()).throw(
-        RuntimeError("fingerprint failed")
-    )
-    called = []
-    monkeypatch.setattr(
-        m.messagebox, "askyesnocancel", lambda *a, **kw: called.append(1) or False
-    )
-    assert app._is_dirty() is True
-    assert app._confirm_discard("loading") is True
-    assert called == [1]
-
-
-def test_mark_clean_fingerprint_error_reports(monkeypatch):
-    app = _fake_app()
-    app._workspace_fingerprint = lambda: (_ for _ in ()).throw(
-        RuntimeError("fingerprint failed")
-    )
-    errors = []
-    monkeypatch.setattr(m, "add_error", errors.append)
-
-    app._mark_clean()
-
-    assert errors == ["Failed to update workspace fingerprint: fingerprint failed"]
 
 
 def test_confirm_discard_dirty_cancel_returns_false(monkeypatch):
@@ -313,8 +253,6 @@ def test_autosave_tick_writes_when_dirty(monkeypatch, tmp_path):
     monkeypatch.setattr(
         m, "workspace_autosave_path", lambda: str(tmp_path / "autosave.json")
     )
-    app._capture_workspace = lambda: None
-    app.workspace = EditorWorkspace(focuses=app.focuses)
     app._schedule_autosave = lambda: None
     app._autosave_tick()
     assert len(writes) == 1
@@ -350,8 +288,6 @@ def test_autosave_tick_writes_sibling_when_last_path(monkeypatch, tmp_path):
     monkeypatch.setattr(
         m, "sibling_autosave_path", lambda p: p.replace(".json", ".autosave.json")
     )
-    app._capture_workspace = lambda: None
-    app.workspace = EditorWorkspace(focuses=app.focuses)
     app._schedule_autosave = lambda: None
     app._autosave_tick()
     assert len(writes) == 2
@@ -381,7 +317,6 @@ def test_autosave_timer_persists_sidebar_cost_and_description_edits(
     app.focuses.add(first)
     app.focuses.add(second)
     app.selected = first
-    app.workspace = EditorWorkspace(focuses=app.focuses)
     app._push_undo = lambda *_args, **_kwargs: None
     app._redraw = app._show_form = app._update_focus_list_selection = lambda: None
     app._invalidate_focus_list_structure = lambda: None
@@ -488,7 +423,7 @@ def test_autosave_timer_persists_sidebar_cost_and_description_edits(
 
 
 def _sidebar_read_app(focus):
-    app = type("Fake", (), {})()
+    app = type("Fake", (), {"focuses": m.App.focuses})()
     for name in (
         "_autosave",
         "_read_sidebar_values",
@@ -498,7 +433,7 @@ def _sidebar_read_app(focus):
     ):
         setattr(app, name, getattr(m.App, name).__get__(app))
     app.selected = focus
-    app.focuses = FocusDocument([focus])
+    app.workspace = EditorWorkspace(focuses=FocusDocument([focus]))
     app._push_undo = Mock()
     app._offset_entries = []
     app._log_error = lambda _message: None
@@ -576,7 +511,6 @@ def test_selection_recomputes_sidebar_validation_borders():
     valid = Focus(id=2, x=1)
     app = _sidebar_read_app(invalid)
     app.focuses.add(valid)
-    app._extra_trees = []
     for name in ("_select", "_populate"):
         setattr(app, name, getattr(m.App, name).__get__(app))
     for name in (
@@ -646,7 +580,6 @@ def test_autosave_tick_swallows_write_error(monkeypatch, tmp_path, errors):
     monkeypatch.setattr(
         m, "workspace_autosave_path", lambda: str(tmp_path / "autosave.json")
     )
-    app._capture_workspace = lambda: None
     app.workspace = EditorWorkspace()
     app._schedule_autosave = lambda: setattr(app, "_scheduled", True)
     app._autosave_tick()
@@ -700,7 +633,6 @@ def test_autosave_tick_sibling_failure_records_path_once(monkeypatch, tmp_path, 
     monkeypatch.setattr(
         m, "workspace_autosave_path", lambda: str(tmp_path / "workspace.json")
     )
-    app.workspace = EditorWorkspace(focuses=app.focuses)
 
     app._autosave_tick()
     app._autosave_tick()
@@ -784,7 +716,6 @@ def test_real_sibling_write_failure_keeps_primary_recovery(
     focus = app.focuses.new_focus(2, 3)
     focus.name = "TST_autosaved"
     app.focuses.add(focus)
-    app.workspace = EditorWorkspace(focuses=app.focuses)
     app._last_project_path = str(tmp_path / "project.json")
     primary = tmp_path / "workspace.json"
     sibling = tmp_path / "project.autosave.json"
@@ -962,7 +893,7 @@ def test_maybe_offer_restore_yes_restores(monkeypatch, tmp_path):
     app._grid_item = None
     app._grid_key = None
     app._grid_img = None
-    app._install_workspace = lambda ws: setattr(app, "_installed", ws)
+    app._open_workspace = lambda ws: setattr(app, "_installed", ws)
     app._detect_and_apply_tag = lambda: None
     app._refresh_tree_meta_panel = lambda: None
     app._refresh_loaded_trees_panel = lambda: None
@@ -1019,7 +950,7 @@ def test_maybe_offer_restore_cancel_keeps_file(monkeypatch, tmp_path):
     cleared = []
     monkeypatch.setattr(m, "clear_workspace_autosave", lambda p: cleared.append(p))
     installed = []
-    app._install_workspace = lambda ws: installed.append(ws)
+    app._open_workspace = lambda ws: installed.append(ws)
     app._maybe_offer_autosave_restore()
     assert cleared == []
     assert installed == []

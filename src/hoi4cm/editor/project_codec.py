@@ -45,7 +45,10 @@ _SEMANTIC_FOCUS_ATTRS = (
 )
 
 
-def encode_project(workspace: EditorWorkspace) -> dict[str, Any]:
+def encode_project(
+    workspace: EditorWorkspace, mod_root: str | None = None
+) -> dict[str, Any]:
+    """Encode the live workspace, with file paths relative to ``mod_root``."""
     data = {
         key: value for key, value in workspace.extras.items() if key != RECOVERY_KEY
     }
@@ -55,10 +58,16 @@ def encode_project(workspace: EditorWorkspace) -> dict[str, Any]:
             "version": PROJECT_VERSION,
             "workspace": {
                 **workspace.workspace_extras,
-                "main_tree": _encode_tree(workspace.main_tree),
+                "main_tree": {
+                    **_encode_tree(workspace.main_tree, mod_root),
+                    "focus_ids": sorted(workspace.focuses.tree_membership.get(0, ())),
+                },
                 # Versions that kept extra trees as dicts read country_raw only here.
                 "extra_trees": [
-                    {**_encode_tree(tree), "country_raw": tree.metadata.country_raw}
+                    {
+                        **_encode_tree(tree, mod_root),
+                        "country_raw": tree.metadata.country_raw,
+                    }
                     for tree in workspace.extra_trees
                 ],
                 "focuses": [
@@ -116,14 +125,16 @@ def choose_project_save_path(
     return choose_path()
 
 
-def write_project(path: str | Path, workspace: EditorWorkspace) -> None:
+def write_project(
+    path: str | Path, workspace: EditorWorkspace, mod_root: str | None = None
+) -> None:
     """Save the project atomically — a failed write leaves the old file intact."""
-    write_project_text(path, serialize_project(workspace))
+    write_project_text(path, serialize_project(workspace, mod_root))
 
 
-def serialize_project(workspace: EditorWorkspace) -> str:
+def serialize_project(workspace: EditorWorkspace, mod_root: str | None = None) -> str:
     """Encode once for identical primary and sibling recovery files."""
-    return json.dumps(encode_project(workspace), indent=2)
+    return json.dumps(encode_project(workspace, mod_root), indent=2)
 
 
 def write_project_text(path: str | Path, text: str) -> None:
@@ -144,13 +155,13 @@ def _encode_focus(focus: Focus) -> dict[str, Any]:
     return data
 
 
-def _encode_tree(tree: TreeDocument) -> dict[str, Any]:
+def _encode_tree(tree: TreeDocument, mod_root: str | None) -> dict[str, Any]:
     data = dict(tree.extras)
     data.update(
         {
             "metadata": {**tree.metadata_extras, **asdict(tree.metadata)},
             "tree_type": tree.tree_type,
-            "file_path": tree.file_path,
+            "file_path": project_relative_path(tree.file_path, mod_root),
             "had_wrapper": tree.had_wrapper,
             "focus_ids": sorted(tree.focus_ids),
         }
@@ -304,6 +315,16 @@ def project_relative_path(path: object, root: str | None) -> str:
     return "" if relative == os.curdir else PurePath(relative).as_posix()
 
 
+def resolve_project_paths(workspace: EditorWorkspace, mod_root: str | None) -> None:
+    """Point the trees of an opened project at the files of the loaded mod.
+
+    Without a mod the relative paths stay, so saving again keeps them.
+    """
+    if mod_root:
+        for tree in (workspace.main_tree, *workspace.extra_trees):
+            tree.file_path = validate_project_file_path(tree.file_path, mod_root)
+
+
 def _pair(value: object, default: tuple[int, int]) -> tuple[int, int]:
     if isinstance(value, (list, tuple)) and len(value) == 2:
         return int(value[0]), int(value[1])
@@ -318,5 +339,6 @@ __all__ = [
     "encode_project",
     "project_relative_path",
     "read_project",
+    "resolve_project_paths",
     "write_project",
 ]

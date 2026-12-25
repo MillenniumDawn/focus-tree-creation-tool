@@ -4,6 +4,7 @@ from typing import cast
 from unittest.mock import Mock
 
 import pytest
+from tree_fakes import live_workspace
 
 import hoi4_content_maker as app_module
 from hoi4cm.core.app_config import AppConfig
@@ -17,7 +18,7 @@ from hoi4cm.ui.lifecycle import ApplicationLifecycle
 
 class _Host:
     def __init__(self):
-        self.focuses = FocusDocument([Focus(id=1, x=0, y=0)])
+        self.workspace = live_workspace([Focus(id=1, x=0, y=0)], tree_id="old_tree")
         self.index = ModIndex()
         self.app_config = AppConfig()
         self.edit_loc_file = ""
@@ -31,6 +32,10 @@ class _Host:
         self._invalidate_focus_list_structure = Mock()
         self.applied = []
         self.controller = validation_ui.ValidationController(self)
+
+    @property
+    def focuses(self):
+        return self.workspace.focuses
 
     def after(self, delay, callback):
         self._next_job += 1
@@ -119,7 +124,7 @@ def test_relevant_inputs_refresh_even_without_geometry_changes(
     elif change == "geometry":
         doc.move(1, 4, 5)
     elif change == "document":
-        host.focuses = FocusDocument([Focus(id=1, x=0, y=0)])
+        host.workspace.focuses = FocusDocument([Focus(id=1, x=0, y=0)])
         assert host.focuses.content_revision == doc.content_revision
     elif change == "catalog_generation":
         host.index.graphics_catalog.generation += 1
@@ -166,12 +171,8 @@ def test_localisation_file_changes_are_polled_without_content_reads_on_tk(
 def test_late_result_does_not_mark_edited_tree_metadata_current(dispatch):
     host, tasks, *_ = dispatch
     host._editor_chrome = Mock()
-    host._tree_id = Mock()
-    host._tree_id.get.return_value = "old_tree"
-    host._cfp_x_var = Mock()
-    host._cfp_y_var = Mock()
     host.controller.run()
-    host._tree_id.get.return_value = "new_tree"
+    host.workspace.main_tree.metadata.tree_id = "new_tree"
     _finish(tasks)
 
     status = vars(host)["_editor_status"]

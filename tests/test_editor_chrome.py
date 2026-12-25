@@ -4,9 +4,8 @@ from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import Mock
 
-from tree_fakes import extra_tree
+from tree_fakes import WorkspaceApp, extra_tree, live_workspace
 
-from hoi4cm.models.document import FocusDocument
 from hoi4cm.ui.editor_chrome import (
     EditorChrome,
     EditorStatus,
@@ -29,14 +28,7 @@ class Value:
 
 
 def app_state():
-    return SimpleNamespace(
-        focuses=FocusDocument(),
-        _tree_id=Value("test_tree"),
-        _cfp_x_var=Value(),
-        _cfp_y_var=Value(),
-        _extra_trees=[],
-        selected=None,
-    )
+    return WorkspaceApp(live_workspace(tree_id="test_tree"), selected=None)
 
 
 def test_save_and_validation_have_independent_boundaries():
@@ -74,16 +66,16 @@ def test_signature_snapshots_metadata_and_ignores_membership_iteration():
     app = app_state()
     tree = extra_tree("shared")
     tree.focus_ids = cast(Any, UnreadableIds())
-    app._extra_trees = [tree]
-    app._shared_focuses = ["shared"]
+    app.workspace.extra_trees = [tree]
+    app.workspace.main_tree.metadata.shared_focuses = ["shared"]
     initial = validation_signature(app)
     tree.metadata.country_raw = "factor = 0"
     assert validation_signature(app) != initial
     initial = validation_signature(app)
-    app._shared_focuses.append("another")
+    app.workspace.main_tree.metadata.shared_focuses.append("another")
     assert validation_signature(app) != initial
     initial = validation_signature(app)
-    app._cfp_x_var.value = "12"
+    app.workspace.main_tree.metadata.cfp_x = 12
     assert validation_signature(app) != initial
 
 
@@ -285,7 +277,7 @@ def test_committed_observation_invalidates_recovery_only_for_unrecorded_edits():
 def test_export_target_and_nonselected_edits_dirty_the_project():
     app = app_state()
     mark_editor_saved(app)
-    app.edit_focus_file = "other.txt"
+    app.workspace.main_tree.file_path = "other.txt"
     assert editor_is_dirty(app)
     mark_editor_saved(app)
     app.focuses.mark_content_changed()
@@ -312,9 +304,8 @@ def test_editor_dirty_tracks_pending_committed_and_saved_form():
 
 def test_clearing_a_remembered_offline_destination_marks_the_live_editor_dirty():
     app = app_state()
-    app.edit_focus_file = ""
-    app._deferred_focus_destination = "common/national_focus/offline.txt"
+    app.workspace.main_tree.file_path = "common/national_focus/offline.txt"
     mark_editor_saved(app)
     assert not editor_is_dirty(app)
-    app._deferred_focus_destination = ""
+    app.workspace.main_tree.file_path = ""
     assert editor_is_dirty(app)

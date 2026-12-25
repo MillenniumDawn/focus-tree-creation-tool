@@ -98,29 +98,15 @@ def run_recovery_callback_benchmark(argv: list[str] | None = None) -> None:
                 focus_ids={focus.id for focus in row["new_focuses"]},
             )
         )
-    workspace = EditorWorkspace(focuses=FocusDocument(focuses))
-
-    def variable(value):
-        return SimpleNamespace(get=lambda: value)
+    workspace = EditorWorkspace(
+        focuses=FocusDocument(focuses),
+        main_tree=TreeDocument(metadata=TreeMetadata(tree_id="benchmark")),
+        extra_trees=trees,
+    )
 
     app = SimpleNamespace(
         workspace=workspace,
         focuses=workspace.focuses,
-        _saved_revision=-1,
-        _saved_fingerprint=None,
-        _tree_id=variable("benchmark"),
-        _tree_extras={},
-        _cfp_x_var=variable(""),
-        _cfp_y_var=variable(""),
-        _cfp_x=None,
-        _cfp_y=None,
-        _shared_focuses=[],
-        _joint_focuses=[],
-        _extra_trees=trees,
-        _canvas_min=[0, 0],
-        _canvas_max=[9, 9],
-        _default_focus_prefix="",
-        edit_focus_file="",
         index=SimpleNamespace(root=None),
         _autosave_job=None,
         _autosave_interval_ms=60000,
@@ -133,8 +119,6 @@ def run_recovery_callback_benchmark(argv: list[str] | None = None) -> None:
         master=None,
     )
     for name in (
-        "_capture_workspace",
-        "_workspace_fingerprint",
         "_is_dirty",
         "_autosave_tick",
         "_schedule_autosave",
@@ -160,7 +144,6 @@ def run_recovery_callback_benchmark(argv: list[str] | None = None) -> None:
         setattr(owner, name, measured)
 
     measure(app, "_is_dirty", "dirty_ms")
-    measure(app, "_capture_workspace", "metadata_capture_ms")
     if recovery_ui is app_module:
         writer_module = importlib.import_module("hoi4cm.editor.autosave_writer")
         measure(writer_module, "serialize_project", "snapshot_encode_ms")

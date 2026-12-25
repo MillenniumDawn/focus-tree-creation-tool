@@ -23,9 +23,17 @@
   and `document.py` (`FocusDocument`/`TreeDocument`/`EditorWorkspace`, the
   revision-tracked document the canvas caches key off, see "Revision
   discipline"). `to_dict`/`from_dict` for JSON round-trips (autosave, tree
-  files). `App._extra_trees` holds one `TreeDocument` per loaded shared or
-  joint tree, with absolute file paths; `_capture_workspace` copies them into
-  `workspace.extra_trees` with mod-relative ones. Snapshot a tree with
+  files). `App.workspace` is the open project: the main tree, one
+  `TreeDocument` per loaded shared or joint tree, and the focuses, which
+  `App.focuses` returns. Read and change the project there and keep no second
+  copy in an `App` attribute. File paths are absolute while a mod is loaded;
+  `encode_project` writes them relative to the mod and
+  `resolve_project_paths` turns them back. A path that is still relative comes
+  from a project opened without its mod, and an export does not write to it.
+  `EditorWorkspace.signature()` covers every saved field besides the focuses,
+  so a new field on one of the dataclasses counts as an unsaved change without
+  further code. `ui/tree_fields.py` ties the tree id and continuous focus
+  position entries to the workspace. Snapshot a tree with
   `TreeDocument.copy()`, since `dataclasses.replace` shares its metadata and
   lists with the original. `sidebar_form.py` holds the pure sidebar-form
   snapshot helpers (`FocusSidebarValues`, `sidebar_values_match_focus`) the
@@ -477,7 +485,7 @@ The hard rule for anything inside `work`: **never touch Tk** (widgets,
 `StringVar`/`BooleanVar`, canvas items, dialogs; Tkinter isn't
 thread-safe), **never call `SpriteImageCache.get_image`** (`PhotoImage` construction is
 Tk-thread-only), and **never mutate `App` state** (`self.focuses`,
-`self._extra_trees`, ...). The pattern every call site follows: take a
+`self.workspace`, ...). The pattern every call site follows: take a
 snapshot of whatever `self` state the computation needs *on the Tk thread*
 before calling `run_bg`, compute against that snapshot inside `work`, and
 apply the result to `self` inside `on_done`, which always runs on the Tk

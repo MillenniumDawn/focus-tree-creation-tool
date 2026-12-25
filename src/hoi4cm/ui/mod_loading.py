@@ -24,9 +24,11 @@ from hoi4cm.core.app_config import AppConfig
 from hoi4cm.core.config import CONFIG_PATH
 from hoi4cm.core.logger import add_error, get_logger
 from hoi4cm.core.paths import separate_line_append
+from hoi4cm.editor import validate_project_file_path
 from hoi4cm.mod import find_loc_files, notifying_workspace_files
 from hoi4cm.mod.discovery import script_paths
 from hoi4cm.mod.index import ModIndex
+from hoi4cm.models import EditorWorkspace
 from hoi4cm.ui import theme
 from hoi4cm.ui.canvas_renderer import FocusCanvasBundle
 from hoi4cm.ui.chrome_style import ThemedScrollbar
@@ -75,7 +77,6 @@ def format_mod_label(base: str, targets: Mapping[str, str]) -> str:
 EDIT_TARGET_PATH_ATTRS = (
     "edit_ideas_file",
     "edit_events_file",
-    "edit_focus_file",
     "edit_decisions_file",
     "edit_decisions_cat_file",
     "edit_loc_file",
@@ -102,8 +103,8 @@ def retain_edit_targets(
     kept = dict(targets)
     if previous_root and os.path.realpath(previous_root) == os.path.realpath(new_root):
         return kept
-    for attr in EDIT_TARGET_PATH_ATTRS:
-        if kept.get(attr) and not _inside(kept[attr], new_root):
+    for attr in kept.keys() - {"edit_events_ns"}:
+        if kept[attr] and not _inside(kept[attr], new_root):
             kept[attr] = ""
     kept["edit_events_ns"] = ""
     return kept
@@ -127,8 +128,7 @@ class ModLoadingMixin:
     edit_ideas_file: str
     edit_events_file: str
     edit_events_ns: str
-    edit_focus_file: str
-    _deferred_focus_destination: str
+    workspace: EditorWorkspace
     edit_decisions_file: str
     edit_decisions_cat_file: str
     edit_loc_file: str
@@ -160,7 +160,12 @@ class ModLoadingMixin:
             attr: getattr(self, attr, "")
             for attr in (*EDIT_TARGET_PATH_ATTRS, "edit_events_ns")
         }
-        for attr, value in retain_edit_targets(current, previous_root, root).items():
+        main_tree = self.workspace.main_tree
+        current["focus_file"] = main_tree.export_path
+        kept = retain_edit_targets(current, previous_root, root)
+        if not kept.pop("focus_file") and main_tree.export_path:
+            main_tree.file_path = ""
+        for attr, value in kept.items():
             setattr(self, attr, value)
 
     def _load_mod_path(self, root):
@@ -515,7 +520,7 @@ class ModLoadingMixin:
 
         ideas_path_var = tk.StringVar(value=self.edit_ideas_file)
         events_path_var = tk.StringVar(value=self.edit_events_file)
-        focus_path_var = tk.StringVar(value=self.edit_focus_file)
+        focus_path_var = tk.StringVar(value=self.workspace.main_tree.export_path)
         loc_path_var = tk.StringVar(value=self.edit_loc_file)
         scripted_loc_path_var = tk.StringVar(value=self.edit_scripted_loc_file)
 
@@ -803,8 +808,12 @@ class ModLoadingMixin:
         def _confirm():
             self.edit_ideas_file = ideas_path_var.get().strip()
             self.edit_events_file = events_path_var.get().strip()
-            self.edit_focus_file = focus_path_var.get().strip()
-            self._deferred_focus_destination = ""
+            focus_path = focus_path_var.get().strip()
+            self.workspace.main_tree.file_path = (
+                validate_project_file_path(focus_path, self.index.root) or focus_path
+                if self.index.root
+                else focus_path
+            )
             self.edit_loc_file = loc_path_var.get().strip()
             self.edit_scripted_loc_file = scripted_loc_path_var.get().strip()
             # Auto-detect namespace from events file
@@ -843,7 +852,7 @@ class ModLoadingMixin:
                         {
                             "ideas": self.edit_ideas_file,
                             "events": self.edit_events_file,
-                            "focus": self.edit_focus_file,
+                            "focus": self.workspace.main_tree.export_path,
                             "loc": self.edit_loc_file,
                             "sloc": self.edit_scripted_loc_file,
                         },

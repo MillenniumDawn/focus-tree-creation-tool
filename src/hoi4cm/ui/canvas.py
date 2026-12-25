@@ -299,8 +299,8 @@ class CanvasMixin(_CanvasState):
 
     def _reset_canvas_bounds(self):
         """Shrink the usable canvas back to the minimum CANVAS_MIN_SIZE square."""
-        self._canvas_min = [0, 0]
-        self._canvas_max = [self.CANVAS_MIN_SIZE - 1, self.CANVAS_MIN_SIZE - 1]
+        self.workspace.canvas_min = (0, 0)
+        self.workspace.canvas_max = (self.CANVAS_MIN_SIZE - 1, self.CANVAS_MIN_SIZE - 1)
 
     def _ensure_canvas_contains(self, gx, gy):
         """Grow the canvas by CANVAS_EXPAND_STEP toward (gx, gy) until it fits.
@@ -311,19 +311,22 @@ class CanvasMixin(_CanvasState):
         keeps the room earlier placements created. Returns True if bounds changed.
         """
         step = self.CANVAS_EXPAND_STEP
-        changed = False
-        while gx <= self._canvas_min[0]:
-            self._canvas_min[0] -= step
-            changed = True
-        while gx >= self._canvas_max[0]:
-            self._canvas_max[0] += step
-            changed = True
-        while gy <= self._canvas_min[1]:
-            self._canvas_min[1] -= step
-            changed = True
-        while gy >= self._canvas_max[1]:
-            self._canvas_max[1] += step
-            changed = True
+        min_x, min_y = self.workspace.canvas_min
+        max_x, max_y = self.workspace.canvas_max
+        while gx <= min_x:
+            min_x -= step
+        while gx >= max_x:
+            max_x += step
+        while gy <= min_y:
+            min_y -= step
+        while gy >= max_y:
+            max_y += step
+        changed = (min_x, min_y) != self.workspace.canvas_min or (
+            max_x,
+            max_y,
+        ) != self.workspace.canvas_max
+        self.workspace.canvas_min = (min_x, min_y)
+        self.workspace.canvas_max = (max_x, max_y)
         return changed
 
     def _focus_bounds(self):
@@ -383,8 +386,10 @@ class CanvasMixin(_CanvasState):
         self.cv.delete("canvas_mask")
         W = max(1, self.cv.winfo_width())
         H = max(1, self.cv.winfo_height())
-        x0, y0 = self.w2c(self._canvas_min[0] - 0.5, self._canvas_min[1] - 0.5)
-        x1, y1 = self.w2c(self._canvas_max[0] + 0.5, self._canvas_max[1] + 0.5)
+        min_x, min_y = self.workspace.canvas_min
+        max_x, max_y = self.workspace.canvas_max
+        x0, y0 = self.w2c(min_x - 0.5, min_y - 0.5)
+        x1, y1 = self.w2c(max_x + 0.5, max_y + 0.5)
         outside = theme.BG_DEEP
 
         def _mask(a, b, c, d):
@@ -600,8 +605,8 @@ class CanvasMixin(_CanvasState):
         key = (
             on,
             round(z, 4),
-            tuple(self._canvas_min),
-            tuple(self._canvas_max),
+            self.workspace.canvas_min,
+            self.workspace.canvas_max,
             round(self.offset[0], 1),
             round(self.offset[1], 1),
             W,
@@ -616,8 +621,8 @@ class CanvasMixin(_CanvasState):
             self._hide_grid_surplus(0)
             return
 
-        minx, miny = self._canvas_min
-        maxx, maxy = self._canvas_max
+        minx, miny = self.workspace.canvas_min
+        maxx, maxy = self.workspace.canvas_max
         stepy = YGRID * z
         # Cell boundaries sit at each g - 0.5, so boundary g maps to canvas
         # pixel g*step + offset - step/2. Invert that for the viewport edges,
@@ -1679,7 +1684,7 @@ class CanvasMixin(_CanvasState):
         ch = cv.winfo_height()
         x, y = 8, ch - 8
         row_height = 14
-        extra = self._extra_trees
+        extra = self.workspace.extra_trees
         rows: list[tuple[str, str]] = []
         if extra:
             # Rows that fit between the bottom margin and the top of the canvas,
@@ -1798,16 +1803,17 @@ class CanvasMixin(_CanvasState):
             )
 
         # Main tree CFP
-        if self._cfp_x is not None and self._cfp_y is not None:
+        main = self.workspace.main_tree.metadata
+        if main.cfp_x is not None and main.cfp_y is not None:
             _draw_box(
-                self._cfp_x / XGRID,
-                self._cfp_y / YGRID,
+                main.cfp_x / XGRID,
+                main.cfp_y / YGRID,
                 theme.CYAN,
                 tr("canvas.cfp_label", "Continuous\nFocus Position"),
             )
 
         # Extra tree CFPs
-        for idx, et in enumerate(self._extra_trees, start=1):
+        for idx, et in enumerate(self.workspace.extra_trees, start=1):
             cfp_x, cfp_y = et.metadata.cfp_x, et.metadata.cfp_y
             if cfp_x is not None and cfp_y is not None:
                 badge, _ = self._get_tree_badge(idx)
@@ -2001,20 +2007,24 @@ class CanvasMixin(_CanvasState):
             MM_H = self._MM_HEIGHT
         margin = 10
 
+        main = self.workspace.main_tree.metadata
         cfp_key = (
-            self._cfp_x,
-            self._cfp_y,
-            tuple((et.metadata.cfp_x, et.metadata.cfp_y) for et in self._extra_trees),
+            main.cfp_x,
+            main.cfp_y,
+            tuple(
+                (et.metadata.cfp_x, et.metadata.cfp_y)
+                for et in self.workspace.extra_trees
+            ),
         )
         bounds_key = (self._scene_index.revision, cfp_key)
         if self._mm_bounds_key != bounds_key:
             all_xs: list[float] = [f.x for f in self.focuses.values()]
             all_ys: list[float] = [f.y for f in self.focuses.values()]
-            if self._cfp_x is not None:
-                all_xs.append(self._cfp_x / XGRID)
-            if self._cfp_y is not None:
-                all_ys.append(self._cfp_y / YGRID)
-            for et in self._extra_trees:
+            if main.cfp_x is not None:
+                all_xs.append(main.cfp_x / XGRID)
+            if main.cfp_y is not None:
+                all_ys.append(main.cfp_y / YGRID)
+            for et in self.workspace.extra_trees:
                 if et.metadata.cfp_x is not None:
                     all_xs.append(et.metadata.cfp_x / XGRID)
                 if et.metadata.cfp_y is not None:
@@ -2074,9 +2084,9 @@ class CanvasMixin(_CanvasState):
                 tags="mm_overlay",
             )
 
-        if self._cfp_x is not None and self._cfp_y is not None:
-            _mm_cfp(self._cfp_x / XGRID, self._cfp_y / YGRID, theme.CYAN)
-        for idx, et in enumerate(self._extra_trees, start=1):
+        if main.cfp_x is not None and main.cfp_y is not None:
+            _mm_cfp(main.cfp_x / XGRID, main.cfp_y / YGRID, theme.CYAN)
+        for idx, et in enumerate(self.workspace.extra_trees, start=1):
             cfp_x, cfp_y = et.metadata.cfp_x, et.metadata.cfp_y
             if cfp_x is not None and cfp_y is not None:
                 _, col = self._get_tree_badge(idx)

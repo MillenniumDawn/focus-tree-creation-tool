@@ -148,10 +148,10 @@
   catalogue and picker (#151: `data/triggers.py` + `open_trigger_picker`
   in `wizards/_shared.py`), and the sidebar-form snapshot layer (#73,
   issue #25: `models/sidebar_form.py`).
-- **#164 (in progress)**: `App._extra_trees` holds `TreeDocument`s instead of
-  dicts, built by `focus_tree/build.py`'s `build_tree_document`. The main tree
-  still lives in loose `App` attributes, so `_capture_workspace` and
-  `_install_workspace` remain.
+- **#164**: `App.workspace` (`models/document.py`'s `EditorWorkspace`) is the
+  only home of the open project. The loose `App` attributes for the main tree,
+  the extra trees and the canvas bounds are gone, and so are the functions that
+  copied them into a workspace and back.
 
 What's left in `hoi4_content_maker.py` today is essentially: the `sys.path`
 shim and import block (lines ~40-166), two Windows-DPI helpers (~172-222),
@@ -175,8 +175,7 @@ and `class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk)`
   extracted: `_read_sidebar_values` builds `models/sidebar_form.py`'s
   `FocusSidebarValues`, with `_coerce_numeric`/`_set_field_error` handling
   per-field numeric fallbacks.
-- **Autosave / dirty-state** (#96): `_workspace_fingerprint`, `_is_dirty`,
-  `_mark_clean`, `_confirm_discard`, `_schedule_autosave`,
+- **Autosave / dirty-state** (#96): `_is_dirty`, `_mark_clean`, `_confirm_discard`, `_schedule_autosave`,
   `_cancel_autosave`, `_autosave_tick`, `_maybe_offer_autosave_restore`,
   and `_autosave` (the select-away save that snapshots through
   `_read_sidebar_values`).
@@ -199,9 +198,8 @@ and `class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk)`
 - **New-tree dialog**: `_new_tree_dialog`.
 - **Bulk rename**: `_bulk_rename_dialog`.
 - **Save/load (project + mod)**: `_save`, `_load`, `_detect_and_apply_tag`,
-  `_apply_md_visibility`, `_update_title`, and the workspace snapshot
-  build/apply pair (`_capture_workspace`, `_install_workspace`) shared by
-  save, load, and autosave restore.
+  `_apply_md_visibility`, `_update_title`, and `_open_workspace`, shared by load
+  and autosave restore.
 - **Export**: `_export`, the plan pipeline (`_make_main_export_plan`,
   `_make_extra_export_plan`, `_run_export_plans`, `_apply_export_results`),
   and the GFX-export helper (`_focus_gfx_export`).
@@ -210,7 +208,7 @@ and `class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk)`
   already moved).
 - **Multi-tree** (shared/joint trees loaded alongside the main one):
   `_get_tree_badge`/`_invalidate_tree_badges` (the badge table comes from
-  `ui/tree_badges.py`, rebuilt when `_extra_trees` changes),
+  `ui/tree_badges.py`, rebuilt when the extra trees change),
   `_install_extra_tree`, `_load_extra_tree`,
   `_unload_extra_tree`, `_refresh_loaded_trees_panel` (rows rendered by
   `ui/loaded_trees.py`'s `VirtualLoadedTreesList`),

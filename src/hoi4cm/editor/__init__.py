@@ -12,6 +12,7 @@ from .project_codec import (
     encode_project,
     project_relative_path,
     read_project,
+    resolve_project_paths,
     validate_project_file_path,
     write_project,
 )
@@ -53,6 +54,7 @@ __all__ = [
     "project_relative_path",
     "read_project",
     "recapture_like",
+    "resolve_project_paths",
     "sibling_autosave_path",
     "validate_project_file_path",
     "workspace_autosave_path",

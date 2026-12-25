@@ -6,15 +6,15 @@ from unittest.mock import MagicMock
 
 import hoi4_content_maker as app_module
 from hoi4cm.editor.project_codec import choose_project_save_path
+from hoi4cm.models import EditorWorkspace
 
 
 def _fake_app():
     app = SimpleNamespace(
         _last_project_path="/saved/project.json",
-        _saved_revision=7,
-        _saved_fingerprint=("dirty",),
+        workspace=EditorWorkspace(),
+        index=SimpleNamespace(root="/mod"),
     )
-    app._capture_workspace = MagicMock(return_value=object())
     app._mark_clean = MagicMock()
     return app
 
@@ -59,7 +59,7 @@ def test_app_quick_save_writes_existing_path_without_picker(monkeypatch):
 
     assert cast(Any, app_module.App)._save(app) is True
 
-    write.assert_called_once_with("/saved/project.json", app._capture_workspace())
+    write.assert_called_once_with("/saved/project.json", app.workspace, "/mod")
     app._mark_clean.assert_called_once_with()
     assert app._last_project_path == "/saved/project.json"
 
@@ -79,7 +79,7 @@ def test_first_save_prompts_then_remembers_selected_path(monkeypatch):
     assert cast(Any, app_module.App)._save(app) is True
 
     dialog.assert_called_once()
-    write.assert_called_once_with("/saved/first-project.json", app._capture_workspace())
+    write.assert_called_once_with("/saved/first-project.json", app.workspace, "/mod")
     assert app._last_project_path == "/saved/first-project.json"
     app._mark_clean.assert_called_once_with()
 
@@ -98,7 +98,7 @@ def test_save_as_uses_new_path_after_success(monkeypatch):
     assert cast(Any, app_module.App)._save(app, save_as=True) is True
 
     dialog.assert_called_once()
-    write.assert_called_once_with("/saved/copy.json", app._capture_workspace())
+    write.assert_called_once_with("/saved/copy.json", app.workspace, "/mod")
     assert app._last_project_path == "/saved/copy.json"
     app._mark_clean.assert_called_once_with()
 
@@ -116,8 +116,6 @@ def test_cancelled_save_as_preserves_current_path_and_dirty_state(monkeypatch):
     assert cast(Any, app_module.App)._save(app, save_as=True) is False
 
     assert app._last_project_path == "/saved/project.json"
-    assert app._saved_revision == 7
-    assert app._saved_fingerprint == ("dirty",)
     app._mark_clean.assert_not_called()
     write.assert_not_called()
 
@@ -140,16 +138,12 @@ def test_failed_save_as_preserves_current_path_and_dirty_state(monkeypatch):
     assert cast(Any, app_module.App)._save(app, save_as=True) is False
 
     assert app._last_project_path == "/saved/project.json"
-    assert app._saved_revision == 7
-    assert app._saved_fingerprint == ("dirty",)
     app._mark_clean.assert_not_called()
     report_failure.assert_called_once()
 
 
 def test_failed_quick_save_preserves_path_and_dirty_state(monkeypatch):
     app = _fake_app()
-    saved_revision = app._saved_revision
-    saved_fingerprint = app._saved_fingerprint
     report_failure = MagicMock()
     monkeypatch.setattr(
         app_module,
@@ -166,7 +160,5 @@ def test_failed_quick_save_preserves_path_and_dirty_state(monkeypatch):
     assert cast(Any, app_module.App)._save(app) is False
 
     assert app._last_project_path == "/saved/project.json"
-    assert app._saved_revision == saved_revision
-    assert app._saved_fingerprint == saved_fingerprint
     app._mark_clean.assert_not_called()
     report_failure.assert_called_once()

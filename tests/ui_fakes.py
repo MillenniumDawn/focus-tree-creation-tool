@@ -11,7 +11,7 @@ from hoi4cm.core.app_config import AppConfig
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.editor.extra_tree_undo import ExtraTreeUndoHistory
 from hoi4cm.mod.index import ModIndex
-from hoi4cm.models import Focus, TreeDocument
+from hoi4cm.models import EditorWorkspace, Focus
 from hoi4cm.models.document import FocusDocument
 from hoi4cm.ui.canvas import CanvasMixin
 from hoi4cm.ui.effects_panel import EffectsMixin
@@ -36,28 +36,26 @@ class AppFake(CanvasMixin, ModLoadingMixin, EffectsMixin):
     CANVAS_MIN_SIZE = 10
     CANVAS_EXPAND_STEP = 5
 
+    @property
+    def focuses(self) -> FocusDocument:
+        return self.workspace.focuses
+
     def __init__(self, focuses=(), cv: Any = None) -> None:
         super().__init__()
-        self.focuses = FocusDocument(focuses)
+        self.workspace = EditorWorkspace(focuses=FocusDocument(focuses))
+        self._tree_fields = Mock()
         self.cv = cv if cv is not None else Mock()
         self.offset = [0, 0]
         self.zoom = 1.0
         self.selected = None
-        self._extra_trees: list[TreeDocument] = []
-        self._shared_focuses: list[Focus] = []
-        self._joint_focuses: list[Focus] = []
         self._lifecycle = None
         self._validation_worst: dict[int, Any] = {}
-        self._cfp_x = None
-        self._cfp_y = None
         # Canvas-owned state comes from the shared mixin initializer so the
         # headless contract matches production (canvas.py._init_canvas_state).
         self._init_canvas_state()
-        self._default_focus_prefix = ""
         self.app_config = AppConfig()
         self.index = ModIndex()
         self.images = SpriteImageCache()
-        self.edit_focus_file = ""
         self.edit_loc_file = ""
         self.edit_ideas_file = ""
         self.edit_events_file = ""
@@ -71,7 +69,6 @@ class AppFake(CanvasMixin, ModLoadingMixin, EffectsMixin):
         self._effects_sig = None
         self._undo_stack = UndoStack()
         self._tree_undo_history = ExtraTreeUndoHistory()
-        self._snapshot_extra_tree_state = Mock(return_value=None)
         # Data-member callbacks (the mixin declares them Callable-style), so
         # the override shapes match the host protocols.
         self.__dict__["_schedule_validation"] = Mock(side_effect=self._count_validation)

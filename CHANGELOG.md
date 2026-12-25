@@ -104,6 +104,13 @@ the version by hand. See `AGENTS.md`.
 - A saved project now keeps the `country` block of a loaded shared or joint tree
   with that tree's other details, as it does for the main tree. Older projects
   still open, and older versions can open new ones.
+- A project saved after **New Tree** or a Draw.io import no longer holds script
+  blocks of the tree that was open before, and importing a tree no longer keeps
+  the previous tree's country name. Project fields added by a newer version
+  survive opening and saving for the main tree too, as they did for loaded ones.
+  Issue #164.
+- Clearing a continuous focus position box now removes that value. Before, the
+  old number stayed in the export.
 - Loading a mod and importing a tree no longer stop you with an OK dialog. A
   short note shows in the status bar, and a dialog appears only when something
   went wrong. Hover the mod name for what the mod contains. Issues #536 and

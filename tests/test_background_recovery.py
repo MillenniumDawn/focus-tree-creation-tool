@@ -5,6 +5,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from queue import Queue
+from types import SimpleNamespace
 from typing import cast
 from unittest.mock import Mock
 
@@ -29,7 +30,7 @@ class _Owner:
         self._autosave_job = None
         self._last_project_path = str(tmp_path / "project.json")
         self._lifecycle = ApplicationLifecycle(None)
-        self._capture_workspace = lambda: self.workspace
+        self.index = SimpleNamespace(root="")
         self._is_dirty = lambda: self.dirty
         self._schedule_autosave = Mock()
         self._cancel_autosave = Mock()

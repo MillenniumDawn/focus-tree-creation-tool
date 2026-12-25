@@ -2,27 +2,25 @@ from types import MethodType, SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from tree_fakes import extra_tree
+from tree_fakes import WorkspaceApp, extra_tree, live_workspace
 from ui_fakes import AppFake
 
-from hoi4cm.models.document import FocusDocument
 from hoi4cm.ui.canvas import CanvasMixin
 from hoi4cm.ui.focus_actions import ACTIONS, FocusActions, action_labels
 from hoi4cm.ui.focus_spotlight import spotlight_layout
 
 
 def make_actions():
-    document = FocusDocument()
+    workspace = live_workspace(default_focus_prefix="TAG_")
+    document = workspace.focuses
     parent = document.new_focus(3, 4)
     parent.tree_idx = 2
     document.add(parent)
-    app = SimpleNamespace(
-        focuses=document,
+    app = WorkspaceApp(
+        workspace,
         selected=parent,
         mutex_mode=False,
         cv=SimpleNamespace(focus_force=Mock()),
-        _extra_trees=[],
-        _default_focus_prefix="TAG_",
         _focus_editor=SimpleNamespace(open=Mock(), flush=Mock(return_value=True)),
         _push_undo=Mock(),
         _redraw=Mock(),
@@ -225,14 +223,11 @@ def test_extra_tree_child_registry_is_included_in_undo_and_redo():
     from hoi4cm.editor.extra_tree_undo import ExtraTreeUndoHistory
 
     actions, app, parent = make_actions()
-    app._extra_trees = [extra_tree(), extra_tree(focus_ids={parent.id})]
-    app._shared_focuses = []
-    app._joint_focuses = []
+    app.workspace.extra_trees = [extra_tree(), extra_tree(focus_ids={parent.id})]
     app._undo_stack = UndoStack()
     app._tree_undo_history = ExtraTreeUndoHistory()
     for name in (
         "_push_undo",
-        "_snapshot_extra_tree_state",
         "_restore_extra_tree_state",
         "_undo",
         "_redo",
@@ -250,12 +245,12 @@ def test_extra_tree_child_registry_is_included_in_undo_and_redo():
     actions.invoke("add_child")
     child = app.selected
     assert len(app._undo_stack) == 1
-    assert app._extra_trees[1].focus_ids == {parent.id, child.id}
+    assert app.workspace.extra_trees[1].focus_ids == {parent.id, child.id}
     assert app.focuses.tree_membership[2] == {parent.id, child.id}
     app._undo()
     app._delete_focus_bundle.assert_called_with(child.id)
     assert child.id not in app.focuses
-    assert app._extra_trees[1].focus_ids == {parent.id}
+    assert app.workspace.extra_trees[1].focus_ids == {parent.id}
     app._redo()
     assert child.id in app.focuses
-    assert app._extra_trees[1].focus_ids == {parent.id, child.id}
+    assert app.workspace.extra_trees[1].focus_ids == {parent.id, child.id}

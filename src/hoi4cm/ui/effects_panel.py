@@ -170,12 +170,14 @@ class EffectsMixin:
     index: ModIndex
     app_config: AppConfig
     selected: Focus | None
-    focuses: FocusDocument
     _undo_stack: UndoStack
     _eb_win: tk.Toplevel | None
     _effects_sig: object | None
 
     if TYPE_CHECKING:
+
+        @property
+        def focuses(self) -> FocusDocument: ...
 
         def _get_mod_suggestions(self, etype: str, fname: str) -> list[str]: ...
 

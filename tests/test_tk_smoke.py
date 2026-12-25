@@ -30,7 +30,7 @@ from hoi4cm.core import tr
 from hoi4cm.editor.project_codec import read_project
 from hoi4cm.editor.workspace_autosave import sibling_autosave_path
 from hoi4cm.mod.index import ModIndex, ScanSettings
-from hoi4cm.models import Focus
+from hoi4cm.models import Focus, TreeDocument, TreeMetadata
 from hoi4cm.ui import canvas as main_canvas
 from hoi4cm.ui import settings_dialog, theme, theming
 from hoi4cm.ui.block_list import Block, VirtualBlockList
@@ -162,7 +162,7 @@ def test_project_explorer_search_expansion_selection_and_keyboard(app, monkeypat
     second.name = "EXPLORER_second"
     app._populate(second)
     second.tree_idx = 1
-    app._extra_trees.append(
+    app.workspace.extra_trees.append(
         extra_tree(
             "joint_explorer", "joint", file_path="joint.txt", focus_ids={second.id}
         )
@@ -213,7 +213,7 @@ def test_project_explorer_search_expansion_selection_and_keyboard(app, monkeypat
     assert "No results" in sidebar.message.cget("text")
     app._lp_search_var.set("")
     sidebar.render()
-    app._extra_trees.pop()
+    app.workspace.extra_trees.pop()
     second.tree_idx = 0
     app.focuses.touch()
     sidebar.refresh()
@@ -495,7 +495,7 @@ def test_all_mod_tree_files_are_cached_searchable_and_open_explicitly(
         str(first),
         str(second),
     }
-    before = app._workspace_fingerprint()
+    before = app.workspace.signature()
     imported = []
     monkeypatch.setattr(app, "_import_txt", lambda *, path: imported.append(path))
     app._lp_search_var.set("beta.TXT")
@@ -506,7 +506,7 @@ def test_all_mod_tree_files_are_cached_searchable_and_open_explicitly(
     assert len(scans) == 1
     sidebar.activate()
     assert imported == [str(second)]
-    assert app._workspace_fingerprint() == before
+    assert app.workspace.signature() == before
     app._lp_search_var.set("")
     sidebar.render()
     sidebar.new_tree_button.invoke()
@@ -1890,6 +1890,29 @@ def test_edit_targets_prompt_opens_with_a_loaded_mod(
     _assert_built(opened())
 
 
+def test_tree_fields_write_to_the_open_project_and_show_a_replaced_one(
+    app, monkeypatch
+):
+    monkeypatch.setattr(app.workspace, "main_tree", TreeDocument())
+    fields = app._tree_fields
+    fields.show()
+
+    fields.tree_id.set("TST_tree")
+    fields.cfp_x.set("120")
+    fields.cfp_x.set("-")  # half typed, so the last number stays
+    metadata = app.workspace.main_tree.metadata
+    assert (metadata.tree_id, metadata.cfp_x, metadata.cfp_y) == ("TST_tree", 120, None)
+    fields.cfp_x.set("")
+    assert metadata.cfp_x is None
+
+    replacement = TreeMetadata(tree_id="NEW_tree", cfp_y=7)
+    monkeypatch.setattr(app.workspace, "main_tree", TreeDocument(metadata=replacement))
+    fields.show()
+    shown = (fields.tree_id.get(), fields.cfp_x.get(), fields.cfp_y.get())
+    assert shown == ("NEW_tree", "", "7")
+    assert replacement == TreeMetadata(tree_id="NEW_tree", cfp_y=7)
+
+
 @pytest.mark.parametrize(("action", "keep"), [("Skip", True), ("Confirm", False)])
 def test_edit_targets_retains_offline_destination_only_on_skip(
     app, opened, tmp_path, monkeypatch, action, keep
@@ -1897,15 +1920,14 @@ def test_edit_targets_retains_offline_destination_only_on_skip(
     relative = "common/national_focus/TST.txt"
     monkeypatch.setattr(app.index, "loaded", True)
     monkeypatch.setattr(app.index, "root", str(tmp_path))
-    monkeypatch.setattr(app, "edit_focus_file", "")
-    monkeypatch.setattr(app, "_deferred_focus_destination", relative)
+    monkeypatch.setattr(app.workspace.main_tree, "file_path", relative)
 
     app._show_post_load_prompt()
     (win,) = opened()
     _wizard_button(win, tr(f"common.{action.lower()}", action)).invoke()
 
-    assert app.edit_focus_file == ""
-    assert app._capture_workspace().main_tree.file_path == (relative if keep else "")
+    assert app.workspace.main_tree.export_path == ""
+    assert app.workspace.main_tree.file_path == (relative if keep else "")
 
 
 @pytest.mark.parametrize("picker", [open_effect_picker, open_trigger_picker])
@@ -2178,7 +2200,10 @@ def test_canvas_state_initializes_and_pools_recover(app):
         ):
             assert hasattr(fake, attribute), attribute
         assert fake._mm_visible is False and fake._mm_canvas is None
-        assert fake._cfp_x is None and fake._cfp_y is None
+        assert (
+            fake.workspace.main_tree.metadata.cfp_x is None
+            and fake.workspace.main_tree.metadata.cfp_y is None
+        )
 
         # Immediate first render: schedulers, scene index and pools all live.
         CanvasMixin._redraw_now(
@@ -2271,7 +2296,10 @@ def test_minimap_toggle_and_cfp_are_optional_handles(app):
         assert fake._mm_visible is False
 
         # CFP values are host-owned document state drawn only when set.
-        fake._cfp_x, fake._cfp_y = 96, 260
+        (
+            fake.workspace.main_tree.metadata.cfp_x,
+            fake.workspace.main_tree.metadata.cfp_y,
+        ) = (96, 260)
         fake.zoom = 1.0
         fake._draw_cfp_markers()
         assert cv.find_withtag("cfp_marker")
@@ -2289,7 +2317,7 @@ def test_real_app_recovers_a_populated_canvas_after_external_delete(monkeypatch)
         child.tree_idx = 1
         child.prereqs = [[parent.id]]
         root.focuses.extend([parent, child])
-        root._extra_trees = [
+        root.workspace.extra_trees = [
             extra_tree("EXTRA", focus_ids={child.id}, cfp_x=96, cfp_y=260)
         ]
         root.update_idletasks()
@@ -3091,8 +3119,9 @@ def rename_dialog(app, opened, monkeypatch, tmp_path):
     app.focuses.add(child)
     monkeypatch.setattr(app.index, "loaded", True)
     monkeypatch.setattr(app.index, "root", str(tmp_path))
-    header = {"initial_show_position": {"focus": "TAG_old"}}
-    monkeypatch.setattr(app, "_tree_extras", header, raising=False)
+    main_tree = app.workspace.main_tree.copy()
+    main_tree.tree_extras = {"initial_show_position": {"focus": "TAG_old"}}
+    monkeypatch.setattr(app.workspace, "main_tree", main_tree)
     assert app._select(old), "an earlier test left a draft that blocks selection"
 
     app._rename_focus_everywhere()
@@ -3118,11 +3147,15 @@ def test_rename_everywhere_renames_the_tree_and_mod_files_and_undoes(
     assert "= TAG_new }" in dialog.event.read_text(encoding="utf-8")
     assert dialog.old.name == "TAG_new"
     assert dialog.child.available_cond == "has_completed_focus = TAG_new"
-    assert app._tree_extras == {"initial_show_position": {"focus": "TAG_new"}}
+    assert app.workspace.main_tree.tree_extras == {
+        "initial_show_position": {"focus": "TAG_new"}
+    }
     app._undo()
     assert app.focuses[dialog.old.id].name == "TAG_old"
     assert "TAG_old" in app.focuses[dialog.child.id].available_cond
-    assert app._tree_extras == {"initial_show_position": {"focus": "TAG_old"}}
+    assert app.workspace.main_tree.tree_extras == {
+        "initial_show_position": {"focus": "TAG_old"}
+    }
 
 
 def test_rename_everywhere_does_not_overwrite_a_file_edited_since_the_search(

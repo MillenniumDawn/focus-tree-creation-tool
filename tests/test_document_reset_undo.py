@@ -3,6 +3,8 @@
 from typing import Any, cast
 from unittest.mock import Mock
 
+from tree_fakes import live_workspace
+
 import hoi4_content_maker as app_module
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.editor.extra_tree_undo import ExtraTreeUndoHistory
@@ -16,21 +18,12 @@ from hoi4cm.models import (
 )
 
 
-class _Var:
-    def __init__(self, value=""):
-        self.value = value
-
-    def set(self, value):
-        self.value = value
-
-
 class _DocumentApp:
     """Headless App double binding the real undo plumbing.
 
     Tk-facing collaborators are mocked out.
     """
 
-    focuses: FocusDocument
     workspace: EditorWorkspace
     selected: Any
     cv: Mock
@@ -38,23 +31,6 @@ class _DocumentApp:
     _grid_item: Any
     _grid_key: Any
     _grid_img: Any
-    _extra_trees: list
-    _shared_focuses: list
-    _joint_focuses: list
-    _tree_id: _Var
-    _tree_country_tag: str
-    _tree_country_name: str
-    _tree_country_raw: str
-    _tree_focus_prefix: str
-    _tree_extras: dict
-    _tree_had_wrapper: bool
-    _cfp_x: Any
-    _cfp_y: Any
-    _cfp_x_var: _Var
-    _cfp_y_var: _Var
-    _canvas_min: list
-    _canvas_max: list
-    _default_focus_prefix: str
     _last_project_path: Any
     _import_generation: int
     _undo_stack: UndoStack
@@ -82,43 +58,30 @@ class _DocumentApp:
 
     def __init__(self, focuses=()):
         app = self
-        self.focuses = FocusDocument(focuses)
+        self.workspace = live_workspace(
+            focuses,
+            tree_id="OLD_tree",
+            country_tag="OLD",
+            focus_prefix="OLD_",
+            default_focus_prefix="OLD_",
+        )
+        self._tree_fields = Mock()
         self.index = ModIndex()
-        self.edit_focus_file = ""
         self.edit_loc_file = ""
-        self.workspace = EditorWorkspace(focuses=self.focuses)
         self.selected = None
         self.cv = Mock()
         self._lines = []
         self._grid_item = None
         self._grid_key = None
         self._grid_img = None
-        self._extra_trees = []
-        self._shared_focuses = []
-        self._joint_focuses = []
-        self._tree_id = _Var("OLD_tree")
-        self._tree_country_tag = "OLD"
-        self._tree_country_name = ""
-        self._tree_country_raw = ""
-        self._tree_focus_prefix = "OLD_"
-        self._tree_extras = {}
-        self._tree_had_wrapper = True
-        self._cfp_x = None
-        self._cfp_y = None
-        self._cfp_x_var = _Var("")
-        self._cfp_y_var = _Var("")
-        self._canvas_min = [0, 0]
-        self._canvas_max = [9, 9]
-        self._default_focus_prefix = "OLD_"
         self._last_project_path = None
         self._import_generation = 0
         self._undo_stack = UndoStack()
         self._tree_undo_history = ExtraTreeUndoHistory()
-        self._snapshot_extra_tree_state = Mock(return_value=None)
         self._push_undo = lambda *args, **kwargs: app_module.App._push_undo(
             cast(app_module.App, app), *args, **kwargs
         )
-        self._install_workspace = lambda workspace: app_module.App._install_workspace(
+        self._open_workspace = lambda workspace: app_module.App._open_workspace(
             cast(app_module.App, app), workspace
         )
         self._is_dirty = Mock(return_value=False)
@@ -141,6 +104,10 @@ class _DocumentApp:
         self._hint = Mock()
         self._detect_and_apply_tag = Mock()
         self._mark_clean = Mock()
+
+    @property
+    def focuses(self) -> FocusDocument:
+        return self.workspace.focuses
 
 
 def _headless_app(monkeypatch, focuses=()):
@@ -187,10 +154,10 @@ def _assert_new_focus_survives_undo_and_redo(app, new_focus):
     assert app.focuses[new_focus.id] is new_focus
 
 
-# ── _install_workspace (Load Project + autosave restore) ────────────
+# ── _open_workspace (Load Project + autosave restore) ────────────
 
 
-def test_install_workspace_clears_undo_and_redo_history(monkeypatch):
+def test_open_workspace_clears_undo_and_redo_history(monkeypatch):
     old = Focus(id=1)
     old.name = "OLD_focus"
     app = _headless_app(monkeypatch, [old])
@@ -198,7 +165,7 @@ def test_install_workspace_clears_undo_and_redo_history(monkeypatch):
     new_ws = _workspace(focuses=[Focus(id=1)])
     new_focus = next(iter(new_ws.focuses.values()))
 
-    app_module.App._install_workspace(cast(app_module.App, app), new_ws)
+    app_module.App._open_workspace(cast(app_module.App, app), new_ws)
 
     assert app.workspace is new_ws
     assert app.focuses is new_ws.focuses
@@ -208,7 +175,7 @@ def test_install_workspace_clears_undo_and_redo_history(monkeypatch):
 
 def test_undo_tracks_edits_again_after_install(monkeypatch):
     app = _headless_app(monkeypatch)
-    app_module.App._install_workspace(
+    app_module.App._open_workspace(
         cast(app_module.App, app), _workspace(focuses=[Focus(id=1)])
     )
     new_focus = next(iter(app.focuses.values()))
@@ -225,7 +192,7 @@ def test_undo_tracks_edits_again_after_install(monkeypatch):
     assert app.focuses[new_focus.id].name == "renamed_after_install"
 
 
-# ── Load Project (_load → _install_workspace) ───────────────────────
+# ── Load Project (_load → _open_workspace) ───────────────────────
 
 
 def _patch_load_infrastructure(monkeypatch):

@@ -99,9 +99,9 @@ from hoi4cm.editor import (  # noqa: E402
     choose_project_save_path,
     clear_workspace_autosave,
     fresh_document_state,
-    project_relative_path,
     read_project,
     recapture_like,
+    resolve_project_paths,
     sibling_autosave_path,
     validate_project_file_path,
     workspace_autosave_path,
@@ -124,8 +124,6 @@ from hoi4cm.mod.workspace_files import WorkspaceFiles  # noqa: E402
 from hoi4cm.models import (  # noqa: E402
     EditorWorkspace,
     FocusSidebarValues,
-    TreeDocument,
-    TreeMetadata,
     apply_sidebar_values,
     form_focus_id,
     parse_ai_will_do_status,
@@ -197,6 +195,7 @@ from hoi4cm.ui.sprite_images import SpriteImageCache  # noqa: E402
 from hoi4cm.ui.theming import switch_theme  # noqa: E402
 from hoi4cm.ui.toolbar import build_toolbar_row2  # noqa: E402
 from hoi4cm.ui.tree_badges import build_tree_badges  # noqa: E402
+from hoi4cm.ui.tree_fields import TreeFields  # noqa: E402
 from hoi4cm.ui.undo_labels import undo_label_text  # noqa: E402
 from hoi4cm.wizards._shared import WizardImageCaches, open_trigger_picker  # noqa: E402
 
@@ -273,7 +272,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     _msel_btn: tk.Button
     _mutex_btn: tk.Button
     cv: tk.Canvas
-    focuses: FocusDocument
+    workspace: EditorWorkspace
     offset: list[float]
     zoom: float
     selected: Focus | None
@@ -281,17 +280,12 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     _multisel_mode: bool
     mutex_src: Focus | None
     mutex_mode: bool
-    _canvas_min: list[int]
-    _canvas_max: list[int]
-    _extra_trees: list[TreeDocument]
     _grid_on: bool
     _validation_worst: dict[int, Severity]
     _focus_bundles: dict[int, FocusCanvasBundle]
     _lifecycle: ApplicationLifecycle | None
     _eb_win: tk.Toplevel | None
     _effects_sig: object | None
-    _cfp_x: int | None
-    _cfp_y: int | None
     _editor_chrome: EditorChrome
     _config_write_warned: bool
     _mod_image_resource_registered: bool
@@ -304,7 +298,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     edit_ideas_file: str
     edit_events_file: str
     edit_events_ns: str
-    edit_focus_file: str
     edit_decisions_file: str
     edit_decisions_cat_file: str
     edit_loc_file: str
@@ -337,8 +330,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self.edit_ideas_file = ""
         self.edit_events_file = ""
         self.edit_events_ns = ""
-        self.edit_focus_file = ""
-        self._deferred_focus_destination = ""
         self.edit_decisions_file = ""
         self.edit_decisions_cat_file = ""
         self.edit_loc_file = ""
@@ -358,24 +349,12 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._navigation_started = False
         self._navigation_source = ""
         self.workspace = EditorWorkspace()
-        self.focuses = self.workspace.focuses
-        # shared_focus/joint_focus lines preserved from import; these are the
-        # metadata's own list objects (rebound wholesale on project install).
-        self._shared_focuses = self.workspace.main_tree.metadata.shared_focuses
-        self._joint_focuses = self.workspace.main_tree.metadata.joint_focuses
         self._tree_badge_table = None  # rebuilt by _get_tree_badge
-        # Loaded shared/joint trees. File paths here are absolute; the copies in
-        # self.workspace.extra_trees hold the mod-relative paths a save needs.
-        self._extra_trees: list[TreeDocument] = []
         self._eb_win = None
         self._effects_sig = None
         self._config_write_warned = False
         self._mod_image_resource_registered = False
-        # Inclusive cell bounds of the usable canvas (grid indices).
-        self._canvas_min = [0, 0]
-        self._canvas_max = [self.CANVAS_MIN_SIZE - 1, self.CANVAS_MIN_SIZE - 1]
         self.selected = None
-        self._default_focus_prefix = ""  # set by tag detection
         self.offset = [80, 60]
         self.zoom = 1.5
         self._grid_img = None
@@ -383,13 +362,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._validation_worst = {}
         self._validation = ValidationController(self)
         self._validation_win = None
-        # Continuous focus position — stored as integers when read from file.
-        self._cfp_x = None  # None = no value read; use fallback on export
-        self._cfp_y = None
         self._undo_stack = UndoStack(maxlen=60)
         self._tree_undo_history = ExtraTreeUndoHistory(maxlen=60)
-        self._saved_revision = self.focuses.content_revision
-        self._saved_fingerprint = self._workspace_fingerprint()
         self._autosave_job = None
         self._autosave_interval_ms = _AUTOSAVE_INTERVAL_MS
         self._last_project_path = None
@@ -467,56 +441,15 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._invalidate_canvas_sprites(names)
         return self.images.evict(names)
 
-    def _workspace_fingerprint(self):
-        try:
-            cfp_x = int(self._cfp_x_var.get())
-        except TypeError, ValueError, AttributeError:
-            cfp_x = self._cfp_x
-        try:
-            cfp_y = int(self._cfp_y_var.get())
-        except TypeError, ValueError, AttributeError:
-            cfp_y = self._cfp_y
-        return (
-            self._tree_id.get() if hasattr(self, "_tree_id") else "TAG_focus_tree",
-            getattr(self, "_tree_country_tag", ""),
-            getattr(self, "_tree_country_name", ""),
-            getattr(self, "_tree_country_raw", ""),
-            getattr(self, "_tree_focus_prefix", ""),
-            getattr(self, "_tree_extras", {}),
-            self.edit_focus_file or "",
-            self.__dict__.get("_deferred_focus_destination", ""),
-            getattr(self, "_tree_had_wrapper", True),
-            cfp_x,
-            cfp_y,
-            tuple(self._shared_focuses),
-            tuple(self._joint_focuses),
-            tuple(self._canvas_min),
-            tuple(self._canvas_max),
-            self._default_focus_prefix,
-            tuple(tree.copy() for tree in self._extra_trees),
-        )
+    @property
+    def focuses(self) -> FocusDocument:
+        return self.workspace.focuses
 
     def _is_dirty(self) -> bool:
-        if self.__dict__.get("_editor_chrome") is not None:
-            return editor_is_dirty(self)
-        if self.focuses is None:
-            return False
-        if self.focuses.content_revision != self._saved_revision:
-            return True
-        try:
-            return self._workspace_fingerprint() != self._saved_fingerprint
-        except Exception:
-            return True
+        return editor_is_dirty(self)
 
     def _mark_clean(self) -> None:
-        self._saved_revision = self.focuses.content_revision
-        try:
-            self._saved_fingerprint = self._workspace_fingerprint()
-        except Exception as e:
-            add_error(f"Failed to update workspace fingerprint: {e}")
-            self._saved_fingerprint = None
-        if self.__dict__.get("_editor_chrome") is not None:
-            mark_editor_saved(self)
+        mark_editor_saved(self)
         self._update_title()
 
     def _confirm_discard(self, action: str = "close") -> bool:
@@ -633,7 +566,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 self._grid_item = None
                 self._grid_key = None
                 self._grid_img = None
-                self._install_workspace(autosaved)
+                self._open_workspace(autosaved)
                 self._update_title()
                 self._refresh_tree_meta_panel()
                 self._refresh_loaded_trees_panel()
@@ -717,10 +650,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         """Orchestrate full UI construction."""
         chrome_style.install(self)
         self._init_error_log()
-        self._tree_id = tk.StringVar(value="TAG_focus_tree")
-        # Continuous focus position widgets (values initialized in __init__)
-        self._cfp_x_var = tk.StringVar(value="")
-        self._cfp_y_var = tk.StringVar(value="")
+        self._tree_fields = TreeFields(self)
         toolbar = tk.Frame(self, bg=theme.BG_DARK)
         toolbar.pack(fill="x")
         self._menu_controller = build_menubar(
@@ -1050,17 +980,11 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         if document_state:
             state = DocumentState.capture_from(self)
         elif tree_state:
-            state = self._snapshot_extra_tree_state()
+            state = ExtraTreeState.capture_from(self.workspace)
         else:
             state = None
         with history.track(self._undo_stack, label, state):
             self._undo_stack.push(label, self.focuses, touched_ids, run=run)
-
-    def _snapshot_extra_tree_state(self):
-        """Capture the registry metadata needed to restore loaded extra trees."""
-        return ExtraTreeState.capture(
-            self._extra_trees, self._shared_focuses, self._joint_focuses
-        )
 
     def _reset_to_fresh_tree(self, *, tree_id, tag, name, prefix):
         """Drop every trace of the previous tree once a replacement is confirmed."""
@@ -1073,12 +997,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
     def _restore_extra_tree_state(self, state):
         """Restore extra-tree metadata and refresh its panels before redraw."""
-        restored = ExtraTreeState.capture(
-            state.trees, state.shared_focuses, state.joint_focuses
-        )
-        self._extra_trees[:] = restored.trees
-        self._shared_focuses[:] = restored.shared_focuses
-        self._joint_focuses[:] = restored.joint_focuses
+        state.restore_into(self.workspace)
         self._invalidate_tree_badges()
         self._refresh_tree_meta_panel()
         self._refresh_loaded_trees_panel()
@@ -1288,10 +1207,14 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         for w in self._tree_meta_jf_box.winfo_children():
             w.destroy()
         self._fill_tree_meta_box(
-            self._tree_meta_sf_box, self._shared_focuses, theme.GREEN_LIGHT
+            self._tree_meta_sf_box,
+            self.workspace.main_tree.metadata.shared_focuses,
+            theme.GREEN_LIGHT,
         )
         self._fill_tree_meta_box(
-            self._tree_meta_jf_box, self._joint_focuses, theme.YELLOW
+            self._tree_meta_jf_box,
+            self.workspace.main_tree.metadata.joint_focuses,
+            theme.YELLOW,
         )
 
     def _fill_tree_meta_box(self, box, refs, color):
@@ -2717,8 +2640,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     def _populate(self, f):
         # Update tree source label in header
         t_idx = getattr(f, "tree_idx", 0)
-        if t_idx > 0 and t_idx <= len(self._extra_trees):
-            et = self._extra_trees[t_idx - 1]
+        if t_idx > 0 and t_idx <= len(self.workspace.extra_trees):
+            et = self.workspace.extra_trees[t_idx - 1]
             badge_txt, badge_col = self._get_tree_badge(t_idx)
             if hasattr(self, "_tree_src_lbl"):
                 self._tree_src_lbl.config(
@@ -3185,7 +3108,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     # ── FOCUS CRUD ──────────────────────────────────────────────
     def _update_title(self):
         """Reflect current tree ID in the window title bar."""
-        tid = self._tree_id.get() or "untitled"
+        tid = self.workspace.main_tree.metadata.tree_id or "untitled"
         self.title(
             tr(
                 "app.title.tree",
@@ -3430,7 +3353,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             report_error(str(e), e)
             return
         self._push_undo("add focus", touched_ids=())
-        pfx = self._default_focus_prefix
+        pfx = self.workspace.default_focus_prefix
         if pfx:
             f.name = f"{pfx}focus_{f.id:d}"
         if not getattr(self, "_navigation_started", False):
@@ -3627,10 +3550,10 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._grid_item = None
         self._grid_key = None
         self._grid_img = None
-        self._extra_trees.clear()
+        self.workspace.extra_trees.clear()
         self._invalidate_tree_badges()
-        self._shared_focuses.clear()
-        self._joint_focuses.clear()
+        self.workspace.main_tree.metadata.shared_focuses.clear()
+        self.workspace.main_tree.metadata.joint_focuses.clear()
         self._refresh_loaded_trees_panel()
         self._refresh_tree_meta_panel()
         self._hide_form()
@@ -4667,8 +4590,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             parsed, new_focuses, detected_loc_path = result
             # Capture the old export targets before assigning the new ones.
             self._push_undo("import tree", document_state=True)
-            self.edit_focus_file = path
-            self._deferred_focus_destination = ""
             self._navigation_started = True
             self._navigation_source = path
             # An unmatched tree must not inherit the previous tree's loc file.
@@ -4685,41 +4606,30 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             self._grid_item = None
             self._grid_key = None
             self._grid_img = None
-            self._extra_trees.clear()
+            self.workspace.extra_trees.clear()
             self._invalidate_tree_badges()
             self._refresh_loaded_trees_panel()
             self._hide_form()
-            self._tree_id.set(parsed.tree_id)
+            # A whole new record, so nothing carries over from the last tree
+            # except its country tag when this file does not name one.
+            tree = build_tree_document(parsed, "main", path)
+            if parsed.country_tag in ("", "TAG"):
+                tree.metadata.country_tag = (
+                    self.workspace.main_tree.metadata.country_tag
+                )
+            self.workspace.main_tree = tree
+            self._tree_fields.show()
             self._update_title()
             # tag detection happens AFTER all focuses are loaded (see below)
-
-            # Reset per-import metadata so values don't carry over from a
-            # prior load
-            self._cfp_x = parsed.cfp_x
-            self._cfp_y = parsed.cfp_y
-            self._cfp_x_var.set("" if self._cfp_x is None else str(self._cfp_x))
-            self._cfp_y_var.set("" if self._cfp_y is None else str(self._cfp_y))
-            self._tree_country_raw = parsed.country_raw
-            self._tree_extras = parsed.tree_extras
-            self._tree_had_wrapper = parsed.had_wrapper
-            self._shared_focuses = parsed.shared_refs
-            self._joint_focuses = parsed.joint_refs
-            # Only overwrite the country tag when one was actually detected in
-            # the country block, matching the old behaviour of leaving a
-            # prior tag alone.
-            if parsed.country_tag and parsed.country_tag != "TAG":
-                self._tree_country_tag = parsed.country_tag
-
             self.focuses.load(new_focuses)
             self._last_project_path = None
 
             self._detect_and_apply_tag()  # scan IDs now all focuses are loaded
             # If explicit tag was read from original_tag, ensure prefix is
             # set correctly
-            if not self._default_focus_prefix and getattr(
-                self, "_tree_country_tag", ""
-            ):
-                self._default_focus_prefix = self._tree_country_tag + "_"
+            country_tag = tree.metadata.country_tag
+            if not self.workspace.default_focus_prefix and country_tag:
+                self.workspace.default_focus_prefix = country_tag + "_"
             self._refresh_tree_meta_panel()
             self._redraw()
             self._invalidate_focus_list_structure()
@@ -4750,7 +4660,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     # ── MULTI-TREE HELPERS ───────────────────────────────────────
 
     def _invalidate_tree_badges(self):
-        """Drop the cached badge table after _extra_trees changes shape."""
+        """Drop the cached badge table after the extra trees change."""
         self._tree_badge_table = None
 
     def _get_tree_badge(self, tree_idx):
@@ -4760,11 +4670,11 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
         The canvas asks once per visible focus per redraw (plus once per
         minimap dot and legend row), so the whole table is built once per
-        change to _extra_trees instead of counting same-typed trees per call.
+        change to the extra trees instead of counting same-typed trees per call.
         The length check is a backstop for a mutation site that forgot to call
         _invalidate_tree_badges.
         """
-        extra_trees = self._extra_trees
+        extra_trees = self.workspace.extra_trees
         if tree_idx <= 0 or tree_idx > len(extra_trees):
             return "", theme.FC_BORDER
         table = self._tree_badge_table
@@ -4776,7 +4686,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     def _install_extra_tree(self, parsed, new_focuses, path, tree_type):
         """Register a parsed extra tree and adopt its focuses. Tk-thread only."""
         tree = build_tree_document(parsed, tree_type, path)
-        self._extra_trees.append(tree)
+        self.workspace.extra_trees.append(tree)
         self._invalidate_tree_badges()
         self.focuses.extend(new_focuses)
         # A later extra tree may satisfy imports in earlier trees. Reconcile
@@ -4814,7 +4724,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         if not path:
             return
         # Duplicate check
-        for et in self._extra_trees:
+        for et in self.workspace.extra_trees:
             if os.path.normpath(et.file_path) == os.path.normpath(path):
                 messagebox.showwarning(
                     tr("dialog.already_loaded.title", "Already Loaded"),
@@ -4840,10 +4750,10 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             self, tr("dialog.load_tree.title", "Load Tree"), determinate=False
         )
         # Snapshot under the modal's grab so nothing mutates the document after it.
-        tree_idx = len(self._extra_trees) + 1
+        tree_idx = len(self.workspace.extra_trees) + 1
         existing_focuses = list(self.focuses.values())
         allocator_floor = self.focuses.last_allocated_id
-        country_tag = getattr(self, "_tree_country_tag", "")
+        country_tag = self.workspace.main_tree.metadata.country_tag
 
         def work():
             t0 = time.perf_counter()
@@ -4896,7 +4806,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                     "Loaded {count} focuses from {type} tree:\n"
                     "{file}\n\nTree ID: {tree}",
                     count=count,
-                    type=self._extra_trees[-1].tree_type,
+                    type=self.workspace.extra_trees[-1].tree_type,
                     file=os.path.basename(path),
                     tree=tree_id,
                 ),
@@ -4913,9 +4823,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
     def _unload_extra_tree(self, tree_idx):
         """Remove all focuses belonging to an extra tree from the canvas."""
-        if tree_idx <= 0 or tree_idx > len(self._extra_trees):
+        if tree_idx <= 0 or tree_idx > len(self.workspace.extra_trees):
             return
-        tree = self._extra_trees[tree_idx - 1]
+        tree = self.workspace.extra_trees[tree_idx - 1]
         tid = tree.metadata.tree_id
         if not messagebox.askyesno(
             tr("dialog.unload_extra_tree.title", "Unload Tree"),
@@ -4929,7 +4839,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         ):
             return
         touched_ids = set(tree.focus_ids)
-        for later_tree in self._extra_trees[tree_idx:]:
+        for later_tree in self.workspace.extra_trees[tree_idx:]:
             touched_ids.update(later_tree.focus_ids)
         self._push_undo(
             "unload extra tree",
@@ -4948,10 +4858,10 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             self.selected = None
             self._hide_form()
         # Remove from list; re-index tree_idx on focuses belonging to later trees
-        self._extra_trees.pop(tree_idx - 1)
+        self.workspace.extra_trees.pop(tree_idx - 1)
         self._invalidate_tree_badges()
         tree_updates = {}
-        for new_idx, et in enumerate(self._extra_trees, start=1):
+        for new_idx, et in enumerate(self.workspace.extra_trees, start=1):
             if new_idx >= tree_idx:
                 for fid in et.focus_ids:
                     if fid in self.focuses:
@@ -4966,14 +4876,14 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         """Rebuild the Loaded Trees panel list in the sidebar."""
         if not hasattr(self, "_loaded_trees_inner"):
             return
-        if self._extra_trees:
+        if self.workspace.extra_trees:
             self._loaded_trees_empty.pack_forget()
             self._loaded_trees_box.pack(fill="x", before=self._loaded_trees_border)
         else:
             self._loaded_trees_box.pack_forget()
             self._loaded_trees_empty.pack(fill="x", padx=4, pady=2)
         items = []
-        for idx, et in enumerate(self._extra_trees, start=1):
+        for idx, et in enumerate(self.workspace.extra_trees, start=1):
             badge_txt, badge_col = self._get_tree_badge(idx)
             items.append(
                 LoadedTreeRowItem(
@@ -5027,7 +4937,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             if failures:
                 return
             if show_dialog:
-                tree = self._extra_trees[tree_idx - 1]
+                tree = self.workspace.extra_trees[tree_idx - 1]
                 messagebox.showinfo(
                     tr("dialog.saved.title", "Saved"),
                     tr(
@@ -5102,7 +5012,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             return
 
         # Already-loaded paths for duplicate detection
-        loaded_paths = {os.path.normpath(et.file_path) for et in self._extra_trees}
+        loaded_paths = {
+            os.path.normpath(et.file_path) for et in self.workspace.extra_trees
+        }
 
         # ── Checklist dialog ────────────────────────────────────────
         win = tk.Toplevel(self)
@@ -5236,11 +5148,11 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             # Snapshot the Tk-thread state the worker needs to resolve
             # cross-tree relative positions/prereqs, after the modal's grab
             # is in place. The worker must not touch
-            # self.focuses/self._extra_trees directly (ui/tasks.py).
+            # self.focuses/self.workspace.extra_trees directly (ui/tasks.py).
             existing_seed = list(self.focuses.values())
             allocator_floor = self.focuses.last_allocated_id
-            extra_trees_start_idx = len(self._extra_trees)
-            country_tag = getattr(self, "_tree_country_tag", "")
+            extra_trees_start_idx = len(self.workspace.extra_trees)
+            country_tag = self.workspace.main_tree.metadata.country_tag
 
             def _update_progress(i, total, label):
                 modal.set_text(
@@ -5308,7 +5220,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                     ok.append(fname)
                     parsed = r["parsed"]
                     tree = build_tree_document(parsed, r["type"], r["path"])
-                    self._extra_trees.append(tree)
+                    self.workspace.extra_trees.append(tree)
                     self._invalidate_tree_badges()
                     for f in r["new_focuses"]:
                         pending_focuses.append(f)
@@ -5464,7 +5376,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                     add_error(f"Write failed: {result.plan.focus_path}: {result.error}")
                 continue
             if result.plan.extra_tree_idx is not None:
-                tree = self._extra_trees[result.plan.extra_tree_idx - 1]
+                tree = self.workspace.extra_trees[result.plan.extra_tree_idx - 1]
                 tree.file_path = result.plan.focus_path
             if self.index.loaded and self.index.root:
                 for path in result.written_paths:
@@ -5489,7 +5401,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         )
         if main_plan is not None:
             plans.append(main_plan)
-        for idx in range(1, len(self._extra_trees) + 1):
+        for idx in range(1, len(self.workspace.extra_trees) + 1):
             plan = self._make_extra_export_plan(
                 idx,
                 focuses_by_tree.get(idx, []),
@@ -5626,25 +5538,14 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                     ),
                 )
             return None
-        tree_id = self._tree_id.get()
+        main_tree = self.workspace.main_tree
+        tree_id = main_tree.metadata.tree_id
         tid = re.sub(r"[^A-Za-z0-9_]", "_", tree_id.strip()) or "TAG_focus_tree"
         tag_match = re.match(r"^([A-Z]{2,5})_", tid)
         country_tag = (
-            tag_match.group(1)
-            if tag_match
-            else getattr(self, "_tree_country_tag", "TAG")
+            tag_match.group(1) if tag_match else main_tree.metadata.country_tag
         )
         country_tag = sanitize_component(country_tag.upper(), fallback="TAG")
-        cfp_x = self._cfp_x
-        cfp_y = self._cfp_y
-        try:
-            cfp_x = int(self._cfp_x_var.get())
-        except Exception:
-            pass
-        try:
-            cfp_y = int(self._cfp_y_var.get())
-        except Exception:
-            pass
         default_filename = f"05_{country_tag}.txt"
         mod_root = (
             self.index.root
@@ -5652,7 +5553,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             else None
         )
         focus_path = (
-            validate_project_file_path(self.edit_focus_file, mod_root)
+            validate_project_file_path(main_tree.export_path, mod_root)
             if mod_root
             else ""
         )
@@ -5740,17 +5641,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             focus_path=path,
             loc_path=loc_path,
             focuses=main_focuses,
-            tree_info={
-                "tree_id": tree_id,
-                "country_tag": country_tag,
-                "cfp_x": cfp_x,
-                "cfp_y": cfp_y,
-                "country_raw": getattr(self, "_tree_country_raw", ""),
-                "tree_extras": getattr(self, "_tree_extras", {}),
-                "shared_focuses": list(self._shared_focuses),
-                "joint_focuses": list(self._joint_focuses),
-                "had_wrapper": getattr(self, "_tree_had_wrapper", True),
-            },
+            tree_info={**main_tree.script_info(), "country_tag": country_tag},
             focus_lookup=focus_lookup,
             focus_name_lookup=focus_name_lookup,
             mod_root=mod_root,
@@ -5763,9 +5654,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self, tree_idx, focuses_in_tree, focus_lookup, focus_name_lookup, *, show_dialog
     ):
         """Resolve one extra tree destination and snapshot its export plan."""
-        if tree_idx <= 0 or tree_idx > len(self._extra_trees):
+        if tree_idx <= 0 or tree_idx > len(self.workspace.extra_trees):
             return None
-        tree = self._extra_trees[tree_idx - 1]
+        tree = self.workspace.extra_trees[tree_idx - 1]
         if not focuses_in_tree:
             if show_dialog:
                 messagebox.showwarning(
@@ -5819,107 +5710,28 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         )
 
     # ── SAVE / LOAD ─────────────────────────────────────────────
-    def _capture_workspace(self):
-        main_extras = dict(self.workspace.main_tree.extras)
-        tree_extras = getattr(self, "_tree_extras", None)
-        if tree_extras:
-            main_extras["tree_extras"] = tree_extras
-        try:
-            cfp_x = int(self._cfp_x_var.get())
-        except TypeError, ValueError:
-            cfp_x = self._cfp_x
-        try:
-            cfp_y = int(self._cfp_y_var.get())
-        except TypeError, ValueError:
-            cfp_y = self._cfp_y
-        meta = TreeMetadata(
-            tree_id=self._tree_id.get(),
-            country_tag=getattr(self, "_tree_country_tag", ""),
-            country_name=getattr(self, "_tree_country_name", ""),
-            country_raw=getattr(self, "_tree_country_raw", ""),
-            focus_prefix=getattr(self, "_tree_focus_prefix", ""),
-            cfp_x=cfp_x,
-            cfp_y=cfp_y,
-            shared_focuses=list(self._shared_focuses),
-            joint_focuses=list(self._joint_focuses),
-        )
-        self.workspace.main_tree = TreeDocument(
-            metadata=meta,
-            file_path=project_relative_path(
-                self.edit_focus_file
-                or self.__dict__.get("_deferred_focus_destination", ""),
-                self.index.root,
-            ),
-            had_wrapper=getattr(self, "_tree_had_wrapper", True),
-            focus_ids=set(self.focuses.tree_membership.get(0, ())),
-            extras=main_extras,
-        )
-        self.workspace.extra_trees = [tree.copy() for tree in self._extra_trees]
-        for tree in self.workspace.extra_trees:
-            tree.file_path = project_relative_path(tree.file_path, self.index.root)
-        self.workspace.canvas_min = (self._canvas_min[0], self._canvas_min[1])
-        self.workspace.canvas_max = (self._canvas_max[0], self._canvas_max[1])
-        self.workspace.default_focus_prefix = self._default_focus_prefix
-        return self.workspace
-
-    def _install_workspace(self, workspace):
+    def _open_workspace(self, workspace):
+        """Make ``workspace`` the open project."""
+        previous_path = self.workspace.main_tree.export_path
         self._begin_document_generation()
         self.workspace = workspace
         self._navigation_started = True
-        self.focuses = workspace.focuses
         self._undo_stack.clear()
-        meta = workspace.main_tree.metadata
-        self._tree_id.set(meta.tree_id)
-        self._tree_country_tag = meta.country_tag
-        self._tree_country_name = meta.country_name
-        self._tree_country_raw = meta.country_raw
-        self._tree_extras = workspace.main_tree.extras.get("tree_extras", {})
-        self._tree_focus_prefix = meta.focus_prefix
-        self._tree_had_wrapper = workspace.main_tree.had_wrapper
+        main_tree = workspace.main_tree
+        stored_path = main_tree.file_path
+        mod_root = self.index.root or ""
+        resolve_project_paths(workspace, mod_root if os.path.isdir(mod_root) else None)
+        self._navigation_source = main_tree.export_path or stored_path
         # Only a legacy project with no destination field inherits an edit
         # target. Explicitly blank or rejected destinations never do.
-        mod_root = self.index.root or ""
-        mod_root = mod_root if os.path.isdir(mod_root) else None
-        focus_path = (
-            validate_project_file_path(workspace.main_tree.file_path, mod_root)
-            if mod_root
-            else ""
-        )
-        # An offline project can remember a relative destination without
-        # making it a live export target on the current machine.
-        self._deferred_focus_destination = (
-            ""
-            if mod_root
-            else project_relative_path(workspace.main_tree.file_path, None)
-        )
-        self._navigation_source = focus_path or workspace.main_tree.file_path
-        if (
-            focus_path
-            or self._deferred_focus_destination
-            or workspace.main_tree.destination_specified
-        ):
-            self.edit_focus_file = focus_path
-        self._cfp_x = meta.cfp_x
-        self._cfp_y = meta.cfp_y
-        self._cfp_x_var.set("" if meta.cfp_x is None else str(meta.cfp_x))
-        self._cfp_y_var.set("" if meta.cfp_y is None else str(meta.cfp_y))
-        self._shared_focuses = meta.shared_focuses
-        self._joint_focuses = meta.joint_focuses
-        self._extra_trees = [tree.copy() for tree in workspace.extra_trees]
-        if mod_root:
-            for tree in self._extra_trees:
-                tree.file_path = validate_project_file_path(tree.file_path, mod_root)
+        if not (stored_path or main_tree.destination_specified):
+            main_tree.file_path = previous_path
+        self._tree_fields.show()
         self._invalidate_tree_badges()
-        self._canvas_min = list(workspace.canvas_min)
-        self._canvas_max = list(workspace.canvas_max)
-        self._default_focus_prefix = workspace.default_focus_prefix
         if workspace.infer_focus_prefix:
             self._detect_and_apply_tag()
-            workspace.default_focus_prefix = self._default_focus_prefix
             workspace.infer_focus_prefix = False
         if workspace.__dict__.pop("_loaded_from_recovery", False):
-            self._saved_revision = -1
-            self._saved_fingerprint = None
             self._last_project_path = None
 
     def _save(self, *, save_as=False):
@@ -5948,7 +5760,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         if not path:
             return False
         try:
-            write_project(path, self._capture_workspace())
+            write_project(path, self.workspace, self.index.root)
         except Exception as e:
             log.error("project save failed: %s", e, exc_info=True)
             report_write_failure(self, path, e)
@@ -6009,7 +5821,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         # Apply if >=2 focuses and >=30% (handles small trees)
         threshold = count >= 2 and (count / len(names) >= 0.30)
         if threshold and len(most_common) >= 2:
-            self._default_focus_prefix = most_common + "_"
+            self.workspace.default_focus_prefix = most_common + "_"
             self._hint(
                 tr(
                     "hint.tag_detected",
@@ -6018,7 +5830,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 )
             )
         else:
-            self._default_focus_prefix = ""
+            self.workspace.default_focus_prefix = ""
 
     def _load(self):
         if not self._confirm_discard(action="loading"):
@@ -6050,7 +5862,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             self._grid_item = None
             self._grid_key = None
             self._grid_img = None
-            self._install_workspace(workspace)
+            self._open_workspace(workspace)
             self._last_project_path = None if recovered else path
             if recovered:
                 self._update_title()
@@ -6200,7 +6012,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         update_editor_status(self)
         if not hasattr(self, "_sb_focus_lbl"):
             return
-        tid = self._tree_id.get() or tr("status.no_tree", "no tree")
+        tid = self.workspace.main_tree.metadata.tree_id or tr(
+            "status.no_tree", "no tree"
+        )
         fc = len(self.focuses)
         sel = getattr(self.selected, "name", "—") if self.selected else "—"
         if len(self._multi_sel) > 1:
@@ -6830,8 +6644,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             )
             if to_mod and not failures:
                 # The next Export to Mod writes back here instead of asking.
-                self.edit_focus_file = plan.focus_path
-                self._deferred_focus_destination = ""
+                self.workspace.main_tree.file_path = plan.focus_path
             if failures or not show_dialog:
                 return
             result = results[0]

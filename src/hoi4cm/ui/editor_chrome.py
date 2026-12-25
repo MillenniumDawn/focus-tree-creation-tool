@@ -54,35 +54,10 @@ def _state(app) -> EditorStatus:
 def validation_signature(app):
     """Snapshot revisions plus metadata, without serializing focus documents."""
     observe_selected_content(app)
-    metadata = tuple(
-        getattr(app, name, None)
-        for name in (
-            "_tree_country_tag",
-            "_tree_country_name",
-            "_tree_country_raw",
-            "_tree_focus_prefix",
-            "_tree_extras",
-            "edit_focus_file",
-            "_deferred_focus_destination",
-            "_tree_had_wrapper",
-            "_shared_focuses",
-            "_joint_focuses",
-            "_canvas_min",
-            "_canvas_max",
-            "_default_focus_prefix",
-        )
-    )
-    extras = tuple(
-        {key: value for key, value in vars(tree).items() if key != "focus_ids"}
-        for tree in getattr(app, "_extra_trees", ())
-    )
     return (
         id(app.focuses),
         app.focuses.content_revision,
-        app._tree_id.get(),
-        app._cfp_x_var.get(),
-        app._cfp_y_var.get(),
-        copy.deepcopy((metadata, extras)),
+        app.workspace.signature(),
     )
 
 
@@ -347,11 +322,13 @@ class EditorChrome:
 
     def refresh(self):
         app = self.app
-        tree_id = app._tree_id.get() or tr("status.no_tree", "no tree")
+        tree_id = app.workspace.main_tree.metadata.tree_id or tr(
+            "status.no_tree", "no tree"
+        )
         selected = getattr(app, "selected", None)
         index = selected.tree_idx if selected is not None else 0
-        if 0 < index <= len(app._extra_trees):
-            tree_id = app._extra_trees[index - 1].metadata.tree_id
+        if 0 < index <= len(app.workspace.extra_trees):
+            tree_id = app.workspace.extra_trees[index - 1].metadata.tree_id
         title = self.titles.get(self.active_content, self.active_content)
         app._editor_context_lbl.config(text=f"{title}  /  {tree_id}")
         app._editor_zoom_lbl.config(text=f"{int(app.zoom * 100)}%")
