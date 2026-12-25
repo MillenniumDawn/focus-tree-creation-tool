@@ -47,7 +47,8 @@ jobs:
         # local pre-commit hook may use.
         run: pylint -j 0 src/hoi4cm tests scripts
       - name: Lint workflow files
-        uses: rhysd/actionlint@914e7df21a07ef503a81201c76d2b11c789d3fca # v1.7.12
+        # The published image. The action form builds it again on every run.
+        uses: docker://rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
       # Tags build on all three platforms. A PR always builds on Linux, and adds
       # Windows only when it changes packaging inputs.
       - name: Choose the build platforms
