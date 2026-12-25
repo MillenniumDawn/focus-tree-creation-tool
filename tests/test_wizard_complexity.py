@@ -26,18 +26,7 @@ WIZARD_COMPLEXITY_BUDGETS = {
     "src/hoi4cm/wizards/_saves.py:save_dyn_mod": 30,
     "src/hoi4cm/wizards/_shared.py:open_script_picker": 34,
     "src/hoi4cm/wizards/additional_income.py:open_additional_income_wizard": 21,
-    "src/hoi4cm/wizards/decision.py:import_decision_record": 27,
-    "src/hoi4cm/wizards/decision.py:open_decision_wizard": 390,
-    "src/hoi4cm/wizards/decision.py:_collect": 24,
-    "src/hoi4cm/wizards/decision.py:_build_dec_editor": 47,
-    "src/hoi4cm/wizards/decision.py:_rebuild_tgt": 16,
-    "src/hoi4cm/wizards/decision.py:_decode_dec_icon": 14,
-    "src/hoi4cm/wizards/decision.py:_decode_cat_picture": 14,
-    "src/hoi4cm/wizards/decision.py:_hoi4_loc_widget": 14,
-    "src/hoi4cm/wizards/decision.py:_build_code": 27,
-    "src/hoi4cm/wizards/decision.py:_browse_mod_decisions": 12,
-    "src/hoi4cm/wizards/decision.py:_import_scripted_loc": 12,
-    "src/hoi4cm/wizards/decision.py:_save_to_mod": 11,
+    "src/hoi4cm/wizards/decision/records.py:import_decision_record": 19,
     "src/hoi4cm/wizards/dyn_mod.py:open_dyn_mod_wizard": 86,
     "src/hoi4cm/wizards/dyn_mod.py:_dm_save_raw": 30,
     "src/hoi4cm/wizards/dyn_mod.py:_browse_mod_dynmods": 21,
@@ -98,4 +87,4 @@ def test_wizard_c901_has_fixed_function_budgets():
 
 
 def test_complexity_budget_covers_the_existing_wizard_baseline():
-    assert len(WIZARD_COMPLEXITY_BUDGETS) == 33
+    assert len(WIZARD_COMPLEXITY_BUDGETS) == 22

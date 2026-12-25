@@ -90,6 +90,18 @@ the version by hand. See `AGENTS.md`.
   where its fields were.
 - Removed two hints in the Decision Maker for things it can't do: dropping image
   files on an icon field, and the **+ New Chain** button.
+- The Decision Maker's Code tab opens at once, also with a big file. With the
+  decisions of Millennium Dawn's Ukraine, the app froze for over a minute.
+- The Decision Maker's list shows names, costs and tags as you edit them. The
+  preview, Chain View and Code tab stay where you scrolled, instead of jumping
+  back to the top at every click and key press.
+- Every trigger and effect field in the Decision Maker has a button to insert
+  one. The fields for missions, targets and custom costs had none.
+- In the Decision Maker's preview, clicking an icon opens the decision and
+  right-clicking it offers to copy the GFX key. Neither worked on an icon.
+- **Undo** in the Decision Maker takes back imported localisation too, and no
+  longer has steps that change nothing. **+ New Decision** works again after
+  **Apply edits** and after you undo a new category.
 
 ---
 

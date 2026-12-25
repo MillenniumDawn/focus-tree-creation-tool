@@ -67,10 +67,10 @@ _MISSING = object()
 
 
 def _candidate_paths(path: str) -> tuple[str, ...]:
-    if not path.lower().endswith(".dds"):
-        return (path,)
-    stem = os.path.splitext(path)[0]
-    return (path, *(stem + extension for extension in (".png", ".tga", ".jpg")))
+    """The path, then the same image in the other formats a mod may have it in."""
+    stem, own = os.path.splitext(path)
+    others = (".dds", ".png", ".tga", ".jpg")
+    return (path, *(stem + other for other in others if other != own.lower()))
 
 
 def decode_image(path: str, transform: ImageTransform) -> object:

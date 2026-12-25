@@ -6,7 +6,7 @@ import json
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-from hoi4cm.wizards.decision import (
+from hoi4cm.wizards.decision.records import (
     dedup_decision_state,
     restore_decision_autosave,
     restore_decision_state,
@@ -42,7 +42,7 @@ def _lookup_category(
 def test_new_records_after_restored_autosave_get_fresh_uids():
     # Imported per-test so this module also collects on trees without the
     # extracted factories, keeping the pre-fix duplicate-uid failure runnable.
-    from hoi4cm.wizards.decision import (
+    from hoi4cm.wizards.decision.records import (
         new_category_record,
         new_decision_record,
     )
@@ -77,7 +77,7 @@ def test_new_records_after_restored_autosave_get_fresh_uids():
 
 
 def test_new_records_after_undo_restore_get_fresh_uids():
-    from hoi4cm.wizards.decision import (
+    from hoi4cm.wizards.decision.records import (
         new_category_record,
         new_decision_record,
     )
@@ -97,7 +97,7 @@ def test_new_records_after_undo_restore_get_fresh_uids():
 
 
 def test_repeated_creation_never_repeats_a_uid():
-    from hoi4cm.wizards.decision import (
+    from hoi4cm.wizards.decision.records import (
         new_category_record,
         new_decision_record,
     )
@@ -111,7 +111,7 @@ def test_repeated_creation_never_repeats_a_uid():
 
 
 def test_fresh_record_uid_survives_the_autosave_cycle():
-    from hoi4cm.wizards.decision import (
+    from hoi4cm.wizards.decision.records import (
         new_category_record,
         new_decision_record,
     )

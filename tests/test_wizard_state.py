@@ -8,16 +8,16 @@ from typing import Any, cast
 import pytest
 
 from hoi4cm.script.syntax import parse_script
-from hoi4cm.wizards.decision import (
+from hoi4cm.wizards.decision.records import (
     DECISION_UNDO_LIMIT,
     dedup_decision_state,
     push_decision_undo,
-    record_shortcut_applies,
     restore_decision_autosave,
     restore_decision_state,
     serialize_decision_state,
     snapshot_decision_state,
 )
+from hoi4cm.wizards.decision.window import record_shortcut_applies
 from hoi4cm.wizards.event import (
     EVENT_AUTOSAVE_FIELDS,
     _event_text_value,

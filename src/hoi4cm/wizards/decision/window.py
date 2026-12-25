@@ -1,0 +1,679 @@
+"""The Decision Maker window: records, undo, autosave and the record list."""
+
+import copy
+import json
+import os
+import tkinter as tk
+import uuid
+from collections.abc import Callable
+from tkinter import messagebox
+from typing import Any
+
+from hoi4cm.core import autosave_path, tr
+from hoi4cm.core.logger import get_logger
+from hoi4cm.ui import theme
+from hoi4cm.ui.block_list import Block, VirtualBlockList
+from hoi4cm.ui.widgets import Debouncer
+from hoi4cm.wizards._layout import WizardLayout, badge, bind_click, button
+from hoi4cm.wizards.decision.code_tab import DecisionCodeTab
+from hoi4cm.wizards.decision.files import DecisionFileActions
+from hoi4cm.wizards.decision.form import DecisionForm
+from hoi4cm.wizards.decision.images import ImageLabel
+from hoi4cm.wizards.decision.loc_text import strip_loc_codes
+from hoi4cm.wizards.decision.preview import DecisionPreview
+from hoi4cm.wizards.decision.records import (
+    DecisionFiles,
+    decision_has_tags,
+    decision_pp_cost,
+    filter_record_list,
+    forget_missing_files,
+    new_category_record,
+    new_decision_record,
+    push_decision_undo,
+    restore_decision_autosave,
+    restore_decision_state,
+    serialize_decision_state,
+)
+
+_AUTOSAVE_MS = 60_000
+
+
+class RecordRows:
+    """The record list rows that exist now, by record uid.
+
+    The list builds and destroys rows as it scrolls, so each row leaves this
+    registry when its widget is destroyed.
+    """
+
+    def __init__(self) -> None:
+        self.live: dict[str, tuple[tk.Frame, tk.Frame, tk.Frame]] = {}
+
+    def add(self, uid: str, row: tk.Frame, bar: tk.Frame, body: tk.Frame) -> None:
+        widgets = (row, bar, body)
+        self.live[uid] = widgets
+
+        def forget(_event) -> None:
+            # A newer row may already stand for the same record.
+            if self.live.get(uid) is widgets:
+                del self.live[uid]
+
+        row.bind("<Destroy>", forget)
+
+    def highlight(self, selected_uid: object) -> None:
+        """Recolor the rows without rebuilding them."""
+        for uid, (row, bar, body) in self.live.items():
+            background = theme.FC_SEL if uid == selected_uid else theme.BG_PANEL
+            row.config(bg=background)
+            body.config(bg=background)
+            bar.config(bg=theme.GOLD if uid == selected_uid else background)
+
+
+_TEXT_EDITING_WIDGET_CLASSES = frozenset(
+    {"Entry", "Text", "Spinbox", "TEntry", "TCombobox", "TSpinbox"}
+)
+
+
+def record_shortcut_applies(widget_class: str) -> bool:
+    """Return False when the key belongs to native text editing."""
+    return widget_class not in _TEXT_EDITING_WIDGET_CLASSES
+
+
+def _record_key_handler(action: Callable[[], None]) -> Callable[[tk.Event], None]:
+    """Wrap a record shortcut so it yields to a focused text field."""
+
+    def handler(event: tk.Event) -> None:
+        widget = event.widget
+        widget_class = widget.winfo_class() if isinstance(widget, tk.Misc) else ""
+        if record_shortcut_applies(widget_class):
+            action()
+
+    return handler
+
+
+class DecisionWizard:
+    """Own the records and the window, and connect its parts.
+
+    ``form``, ``preview``, ``code`` and ``file_actions`` each build one part of the
+    window. They read and change the records through this class.
+
+    A change other than an edit in the form starts with ``snapshot``, which also saves
+    the form, and ends with ``refresh``, which shows the records anew.
+    """
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+        self.win = tk.Toplevel(app)
+        self.win.title(tr("wizard.decision.title", "Decision Maker"))
+        self.layout = WizardLayout(
+            self.win,
+            tr("wizard.decision.header", "DECISION MAKER"),
+            properties=tr("decision.properties_header", "  DECISION PROPERTIES"),
+        )
+
+        self.autosave_path = autosave_path("decision.json")
+        # Detached (cats, decs, files) snapshots; push_decision_undo caps them.
+        self.undo_stack: list[tuple[Any, ...]] = []
+        self.cats: list[dict[str, Any]] = []
+        self.decs: list[dict[str, Any]] = []
+        # Kind ("cat" or "dec") and uid of the selected record.
+        self.selected: tuple[str | None, str | None] = (None, None)
+        self.files = DecisionFiles()
+        self.cat_expanded: dict[str, bool] = {}
+        # Categories hidden from the preview hold False.
+        self.cat_visible: dict[str, bool] = {}
+        self.tree_rows = RecordRows()
+        self._tree_filter = tk.StringVar(self.win)
+        # Lets the record list and the open tab follow an edit in the form.
+        self.show_edits = Debouncer(self.win, 80, self._show_records)
+
+        self.form = DecisionForm(self)
+        self.preview = DecisionPreview(self)
+        self.code = DecisionCodeTab(self)
+        self.file_actions = DecisionFileActions(self)
+
+        self._build_header()
+        self._build_record_list()
+        self.file_actions.build_buttons()
+        self.layout.actions(
+            save=self.file_actions.save_to_mod,
+            save_hint=tr("common.save_to_mod", "Save to Mod"),
+            generate=self.code.gen_script,
+            close=self.close,
+        )
+        self.refresh()
+        self.win.after(50, self._offer_autosave)
+        self.win.after(_AUTOSAVE_MS, self._periodic_autosave)
+
+    # Records
+
+    def get_record(self, kind: str | None, uid: str | None) -> dict[str, Any] | None:
+        """The category (``"cat"``) or decision (``"dec"``) with this uid."""
+        records = {"cat": self.cats, "dec": self.decs}.get(kind or "", [])
+        return next((record for record in records if record["uid"] == uid), None)
+
+    def set_records(
+        self, cats: list[dict[str, Any]], decs: list[dict[str, Any]]
+    ) -> None:
+        self.cats[:] = cats
+        self.decs[:] = decs
+
+    def decs_for(self, cat_uid: str) -> list[dict[str, Any]]:
+        return [dec for dec in self.decs if dec["cat_uid"] == cat_uid]
+
+    def select(self, kind: str | None, uid: str | None) -> None:
+        self.selected = kind, uid
+
+    def _select_first_category(self) -> None:
+        if self.cats:
+            self.select("cat", self.cats[0]["uid"])
+        else:
+            self.select(None, None)
+
+    def _selected_category(self) -> dict[str, Any] | None:
+        """The selected category, or the one that holds the selected decision."""
+        record = self.get_record(*self.selected)
+        if record is not None and self.selected[0] == "dec":
+            return self.get_record("cat", record["cat_uid"])
+        return record
+
+    def refresh(self) -> None:
+        """Show the records everywhere after a change outside the form."""
+        self.form.show_selected()
+        self._show_records()
+
+    def _show_records(self) -> None:
+        self.rebuild_tree()
+        self.preview.rebuild()
+
+    def show_status(self, text: str) -> None:
+        self.layout.status.config(text=text)
+
+    # Undo, autosave and closing
+
+    def snapshot(self) -> None:
+        """Save the form, then push the current state onto the undo stack."""
+        self.form.save()
+        push_decision_undo(self.undo_stack, self.cats, self.decs, self.files)
+
+    def _undo(self) -> None:
+        if not self.undo_stack:
+            self.show_status(
+                tr("common.status.nothing_to_undo", "  !  Nothing to undo")
+            )
+            return
+        *records, self.files = self.undo_stack.pop()
+        restore_decision_state(self.cats, self.decs, records)
+        self.refresh()
+        self.show_status(tr("common.status.undo_applied", "  undo applied"))
+
+    def autosave(self) -> None:
+        """Save the form and all records to the autosave file."""
+        self.form.save()
+        try:
+            text = json.dumps(
+                serialize_decision_state(self.cats, self.decs),
+                ensure_ascii=False,
+                indent=2,
+            )
+            with open(self.autosave_path, "w", encoding="utf-8") as f:
+                f.write(text)
+        except (OSError, TypeError, ValueError) as exc:
+            get_logger("decision").debug("autosave failed: %s", exc)
+
+    def _periodic_autosave(self) -> None:
+        """Autosave every minute while the window is open."""
+        self.autosave()
+        self.win.after(_AUTOSAVE_MS, self._periodic_autosave)
+
+    def _offer_autosave(self) -> None:
+        if not os.path.isfile(self.autosave_path):
+            return
+        try:
+            with open(self.autosave_path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError) as exc:
+            get_logger("decision").debug("autosave restore failed: %s", exc)
+            return
+        saved = restore_decision_autosave(data)
+        if saved is None:
+            return
+        cats, decs = saved
+        forget_missing_files(cats, self.app.index.root)
+        if messagebox.askyesno(
+            tr("decision.dialog.restore_autosave.title", "Restore autosave"),
+            tr(
+                "decision.dialog.restore_autosave.body",
+                "An autosave was found with {categories} categories "
+                "and {decisions} decisions.\nRestore it?",
+                categories=len(cats),
+                decisions=len(decs),
+            ),
+            parent=self.win,
+        ):
+            restore_decision_state(self.cats, self.decs, saved)
+            self._select_first_category()
+            self.refresh()
+
+    def close(self) -> None:
+        try:
+            self.autosave()
+        finally:
+            self.win.destroy()
+
+    # Header and record list
+
+    def _build_header(self) -> None:
+        header = self.layout.header
+        button(
+            header,
+            tr("decision.new_category", "+ New Category"),
+            self._add_cat,
+            theme.GREEN,
+        )
+        button(
+            header,
+            tr("decision.new_decision", "+ New Decision"),
+            self._add_dec,
+            theme.BLUE,
+        )
+        button(header, tr("common.undo", "Undo"), self._undo)
+        # Bound on the window, not app-wide, so the keys stay inside this wizard and
+        # go away with it. Text fields keep their native Delete, Undo and Ctrl+D.
+        for key, action in (
+            ("<Control-z>", self._undo),
+            ("<Control-Z>", self._undo),
+            ("<Delete>", self.delete_selected),
+            ("<Control-d>", self.duplicate_selected),
+            ("<Control-D>", self.duplicate_selected),
+        ):
+            self.win.bind(key, _record_key_handler(action))
+
+    def _build_record_list(self) -> None:
+        parent = self.layout.records
+        tk.Label(
+            parent,
+            text=tr("decision.tree_header", "  CATEGORIES & DECISIONS"),
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
+            font=(theme.UI_FONT, 8),
+            anchor="w",
+            pady=6,
+        ).pack(fill="x")
+        tk.Frame(parent, bg=theme.BORDER_G, height=1).pack(fill="x")
+        self._build_search(parent)
+        self._build_visibility_buttons(parent)
+        tk.Frame(parent, bg=theme.BORDER_G, height=1).pack(fill="x")
+        self.tree_status = tk.Label(
+            parent,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT_DIM,
+            font=(theme.UI_FONT, 8),
+            anchor="w",
+            pady=3,
+        )
+        self.tree_status.pack(side="bottom", fill="x")
+        self.tree_list = VirtualBlockList(parent, background=theme.BG_PANEL)
+        self.tree_list.pack(fill="both", expand=True)
+
+    def _build_search(self, parent: tk.Frame) -> None:
+        self._tree_filter.trace_add("write", lambda *_: self.rebuild_tree())
+        row = tk.Frame(parent, bg=theme.BG_PANEL)
+        row.pack(fill="x", padx=4, pady=3)
+        tk.Label(
+            row,
+            text="🔍",
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
+            font=(theme.UI_FONT, 9),
+        ).pack(side="left", padx=(2, 0))
+        tk.Entry(
+            row,
+            textvariable=self._tree_filter,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            insertbackground=theme.BLUE,
+            relief="flat",
+            font=(theme.UI_FONT, 9),
+            highlightthickness=1,
+            highlightbackground=theme.BORDER_G,
+        ).pack(side="left", fill="x", expand=True, ipady=3, padx=4)
+        tk.Button(
+            row,
+            text="✕",
+            command=lambda: self._tree_filter.set(""),
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
+            relief="flat",
+            font=(theme.UI_FONT, 8),
+            cursor="hand2",
+            padx=2,
+        ).pack(side="left")
+
+    def _build_visibility_buttons(self, parent: tk.Frame) -> None:
+        """The buttons that choose which categories the preview shows."""
+        row = tk.Frame(parent, bg=theme.BG_PANEL)
+        row.pack(fill="x", padx=4, pady=2)
+        tk.Label(
+            row,
+            text=tr("common.preview", "Preview:"),
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
+            font=(theme.UI_FONT, 8),
+        ).pack(side="left", padx=(2, 4))
+        for label, command, color in (
+            (
+                tr("decision.show_all", "Show All"),
+                lambda: self._show_in_preview(lambda _cat: True),
+                theme.TEAL,
+            ),
+            (
+                tr("decision.hide_all", "Hide All"),
+                lambda: self._show_in_preview(lambda _cat: False),
+                theme.TEXT_DIM,
+            ),
+            (tr("decision.solo", "Solo"), self._show_only_selected, theme.GOLD),
+        ):
+            tk.Button(
+                row,
+                text=label,
+                command=command,
+                bg=theme.BG_CARD,
+                fg=color,
+                relief="flat",
+                font=(theme.UI_FONT, 8),
+                cursor="hand2",
+                padx=6,
+                pady=2,
+            ).pack(side="left", padx=1)
+
+    def _show_in_preview(self, shown: Callable[[dict[str, Any]], bool]) -> None:
+        for cat in self.cats:
+            self.cat_visible[cat["uid"]] = shown(cat)
+        self._show_records()
+
+    def _show_only_selected(self) -> None:
+        selected = self._selected_category()
+        if selected is not None:
+            self._show_in_preview(lambda cat: cat is selected)
+
+    def _toggle_in_preview(self, uid: str) -> None:
+        self.cat_visible[uid] = not self.cat_visible.get(uid, True)
+        self._show_records()
+
+    def rebuild_tree(self) -> None:
+        query = self._tree_filter.get()
+        blocks: list[Block] = []
+        for cat, decs in filter_record_list(self.cats, self.decs_for, query):
+            expanded = bool(query.strip()) or self.cat_expanded.get(cat["uid"], True)
+            blocks.append(self._category_block(cat, len(decs), expanded))
+            if expanded:
+                blocks.extend(map(self._decision_block, decs))
+        self.tree_list.set_blocks(blocks)
+        self.tree_status.config(
+            text=tr(
+                "decision.status.tree_counts",
+                "  {decisions} decisions  ·  {categories} categories",
+                decisions=sum(len(self.decs_for(cat["uid"])) for cat in self.cats),
+                categories=len(self.cats),
+            )
+        )
+
+    def _category_block(self, cat: dict[str, Any], count: int, expanded: bool) -> Block:
+        return Block(
+            lambda parent: self._category_row(parent, cat, count, expanded), "category"
+        )
+
+    def _decision_block(self, dec: dict[str, Any]) -> Block:
+        return Block(
+            lambda parent: self._decision_row(parent, dec),
+            ("decision", decision_has_tags(dec)),
+        )
+
+    def _start_row(
+        self, parent: tk.Misc, uid: str, bar_color: str
+    ) -> tuple[tk.Frame, tk.Frame, tk.Frame]:
+        """A row's outer frame, the part to click and the part to fill."""
+        selected = uid == self.selected[1]
+        bg = theme.FC_SEL if selected else theme.BG_PANEL
+        outer = tk.Frame(parent, bg=theme.BG_PANEL)
+        row = tk.Frame(outer, bg=theme.BG_PANEL, cursor="hand2")
+        row.pack(fill="x")
+        bar = tk.Frame(row, bg=bar_color if selected else theme.BG_PANEL, width=2)
+        bar.pack(side="left", fill="y")
+        body = tk.Frame(row, bg=bg)
+        body.pack(fill="x", expand=True)
+        tk.Frame(outer, bg=theme.BORDER, height=1).pack(fill="x")
+        self.tree_rows.add(uid, row, bar, body)
+        return outer, row, body
+
+    def _row_icon(
+        self, body: tk.Frame, key: str, size: int, otherwise: str
+    ) -> tk.Label:
+        """The record's icon, or an emoji when it has none or the mod lacks it."""
+        image = self.preview.images.icon(key.strip(), size)
+        if image is None:
+            return tk.Label(
+                body, text=otherwise, bg=body["bg"], font=(theme.UI_FONT, size // 2)
+            )
+        return ImageLabel(body, image, bg=body["bg"])
+
+    def _category_row(
+        self, parent: tk.Misc, cat: dict[str, Any], count: int, expanded: bool
+    ) -> tk.Frame:
+        uid = cat["uid"]
+        visible = self.cat_visible.get(uid, True)
+        outer, row, body = self._start_row(parent, uid, theme.GOLD)
+        bg = body["bg"]
+        tk.Label(
+            body,
+            text="▼" if expanded else "▶",
+            bg=bg,
+            fg=theme.TEXT_DIM,
+            font=(theme.UI_FONT, 8),
+            width=2,
+        ).pack(side="left", padx=(6, 2), pady=6)
+        self._row_icon(body, cat.get("icon", ""), 24, "📁").pack(
+            side="left", padx=(0, 2)
+        )
+        names = tk.Frame(body, bg=bg)
+        names.pack(side="left", fill="x", expand=True, padx=6, pady=4)
+        tk.Label(
+            names,
+            text=("" if visible else "🚫 ")
+            + strip_loc_codes(cat["loc_name"] or cat["cat_id"]),
+            bg=bg,
+            fg=theme.GOLD if visible else theme.TEXT_DIM,
+            font=(theme.UI_FONT, 10),
+            anchor="w",
+        ).pack(fill="x")
+        tk.Label(
+            names,
+            text=cat["cat_id"],
+            bg=bg,
+            fg=theme.TEXT_DIM,
+            font=(theme.UI_FONT, 8),
+            anchor="w",
+        ).pack(fill="x")
+        tk.Button(
+            body,
+            text="👁" if visible else "🚫",
+            command=lambda: self._toggle_in_preview(uid),
+            bg=bg,
+            fg=theme.TEAL if visible else theme.RED,
+            relief="flat",
+            font=(theme.UI_FONT, 10),
+            cursor="hand2",
+            padx=4,
+            pady=0,
+            highlightthickness=0,
+            bd=0,
+        ).pack(side="right", padx=(0, 2), pady=4)
+        tk.Label(
+            body,
+            text=str(count),
+            bg=theme.YELLOW_BG if visible else theme.BG_CARD,
+            fg=theme.GOLD if visible else theme.TEXT_DIM,
+            font=(theme.UI_FONT, 9),
+            padx=5,
+            pady=1,
+            highlightthickness=1,
+            highlightbackground=theme.YELLOW_BD if visible else theme.BORDER_G,
+        ).pack(side="right", padx=2, pady=6)
+
+        def open_category(_event: tk.Event) -> None:
+            self.form.save()
+            self.cat_expanded[uid] = not self.cat_expanded.get(uid, True)
+            self.select("cat", uid)
+            self.rebuild_tree()
+            self.form.show_selected()
+
+        bind_click(row, open_category)
+        return outer
+
+    def _decision_row(self, parent: tk.Misc, dec: dict[str, Any]) -> tk.Frame:
+        outer, row, body = self._start_row(parent, dec["uid"], theme.BLUE)
+        bg = body["bg"]
+        # Keeps rows one height whether or not the icon is found.
+        tk.Frame(body, bg=bg, width=1, height=22).pack(side="left", pady=5)
+        self._row_icon(body, dec.get("icon", ""), 20, "📋").pack(
+            side="left", padx=(28, 3), pady=5
+        )
+        info = tk.Frame(body, bg=bg)
+        info.pack(side="left", fill="x", expand=True, pady=4)
+        tk.Label(
+            info,
+            text=strip_loc_codes(dec["loc_name"] or dec["dec_id"]),
+            bg=bg,
+            fg=theme.TEXT,
+            font=(theme.UI_FONT, 10),
+            anchor="w",
+        ).pack(fill="x")
+        tags = tk.Frame(info, bg=bg)
+        tags.pack(fill="x")
+        if dec["targeted"] != "none":
+            badge(tags, "T", theme.TEAL, theme.CYAN_BG, theme.CYAN_BD)
+        cost = decision_pp_cost(dec)
+        if cost:
+            badge(tags, f"{cost}PP", theme.GOLD, theme.YELLOW_BG, theme.YELLOW_BD)
+        if dec["chain"]:
+            chain = dec["chain"][:8]
+            badge(tags, chain, theme.PURPLE, theme.PURPLE_BG, theme.PURPLE_BD)
+        bind_click(row, lambda _event: self.open_decision(dec["uid"]))
+        return outer
+
+    def open_decision(self, uid: str) -> None:
+        """Show a decision in the form, and mark its row without a rebuild."""
+        self.form.save()
+        self.select("dec", uid)
+        self.tree_rows.highlight(uid)
+        self.form.show_selected()
+
+    # Adding, deleting and duplicating
+
+    def _add_cat(self) -> None:
+        self.snapshot()
+        cat = new_category_record()
+        self.cats.append(cat)
+        self.select("cat", cat["uid"])
+        self.refresh()
+
+    def _add_dec(self) -> None:
+        cat = self._selected_category() or next(iter(self.cats), None)
+        if cat is None:
+            messagebox.showwarning(
+                tr("decision.dialog.no_category.title", "No Category"),
+                tr("decision.dialog.no_category.body", "Add a category first."),
+                parent=self.win,
+            )
+            return
+        self.snapshot()
+        dec = new_decision_record(cat["uid"])
+        self.decs.append(dec)
+        self.select("dec", dec["uid"])
+        self.refresh()
+
+    def delete_selected(self) -> None:
+        record = self.get_record(*self.selected)
+        if record is None:
+            return
+        if self.selected[0] == "cat":
+            self._delete_cat(record)
+        else:
+            self._delete_dec(record)
+
+    def _delete_cat(self, cat: dict[str, Any]) -> None:
+        """Delete a category and all its decisions, once the user agrees."""
+        count = len(self.decs_for(cat["uid"]))
+        if count:
+            question = tr(
+                "decision.dialog.delete_category.with_decisions",
+                "Delete category '{name}' and its {count} decision(s)?",
+                name=cat["cat_id"],
+                count=count,
+            )
+        else:
+            question = tr(
+                "decision.dialog.delete_category.empty",
+                "Delete category '{name}'?",
+                name=cat["cat_id"],
+            )
+        title = tr("decision.dialog.delete_category.title", "Delete Category")
+        if not messagebox.askyesno(title, question, parent=self.win):
+            return
+        self.snapshot()
+        self.set_records(
+            [c for c in self.cats if c is not cat],
+            [d for d in self.decs if d["cat_uid"] != cat["uid"]],
+        )
+        self._select_first_category()
+        self.refresh()
+
+    def _delete_dec(self, dec: dict[str, Any]) -> None:
+        if not messagebox.askyesno(
+            tr("decision.dialog.delete_decision.title", "Delete Decision"),
+            tr(
+                "decision.dialog.delete_decision.body",
+                "Delete decision '{name}'?",
+                name=dec["dec_id"],
+            ),
+            parent=self.win,
+        ):
+            return
+        self.snapshot()
+        self.decs[:] = [d for d in self.decs if d is not dec]
+        siblings = self.decs_for(dec["cat_uid"])
+        if siblings:
+            self.select("dec", siblings[0]["uid"])
+        else:
+            self.select("cat", dec["cat_uid"])
+        self.refresh()
+
+    def duplicate_selected(self) -> None:
+        """Copy the selected decision, or the category with all its decisions."""
+        record = self.get_record(*self.selected)
+        if record is None:
+            return
+        self.snapshot()
+        if self.selected[0] == "cat":
+            new = self._add_copy(self.cats, record, "cat_id")
+            for dec in self.decs_for(record["uid"]):
+                self._add_copy(self.decs, dec, "dec_id")["cat_uid"] = new["uid"]
+        else:
+            new = self._add_copy(self.decs, record, "dec_id")
+        self.select(self.selected[0], new["uid"])
+        self.refresh()
+
+    @staticmethod
+    def _add_copy(
+        records: list[dict[str, Any]], record: dict[str, Any], id_key: str
+    ) -> dict[str, Any]:
+        new = copy.deepcopy(record)
+        new["uid"] = str(uuid.uuid4())
+        new[id_key] += "_copy"
+        records.append(new)
+        return new
+
+
+def open_decision_wizard(app: Any) -> None:
+    """Open the Decision Maker."""
+    DecisionWizard(app)

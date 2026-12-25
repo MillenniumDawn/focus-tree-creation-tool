@@ -1,11 +1,14 @@
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from hoi4cm.mod.graphics_catalog import AssetRef, FileStamp
 from hoi4cm.wizards._graphics import (
     browser_folders,
+    category_picture_path,
     collect_image_pairs,
+    decision_icon_path,
     find_catalog_image,
 )
 
@@ -159,3 +162,58 @@ def test_find_catalog_image_lists_a_folder_once_per_generation(tmp_path):
     catalog.generation = 2
     assert find_catalog_image(catalog, str(root), "a") == str(root / "a.dds")
     assert len(catalog.queries) == 3
+
+
+def _decision_index(root, *files):
+    paths = []
+    for name in files:
+        path = root / "gfx" / "interface" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+        paths.append(str(path))
+    return SimpleNamespace(
+        root=str(root),
+        decision_sprites={},
+        idea_sprites={},
+        sprites={},
+        graphics_catalog=FakeCatalog(paths),
+    )
+
+
+@pytest.mark.parametrize("find", [decision_icon_path, category_picture_path])
+def test_a_decision_image_is_its_sprites_before_a_file_of_its_name(tmp_path, find):
+    index = _decision_index(tmp_path, "decisions/oil.dds")
+    named = str(tmp_path / "gfx" / "interface" / "decisions" / "oil.dds")
+
+    assert find(index, "GFX_decision_oil") == named
+    index.sprites["GFX_decision_oil"] = "sprite.dds"
+    index.decision_sprites["GFX_decision_oil"] = "decision.dds"
+    assert find(index, "GFX_decision_oil") == "decision.dds"
+    assert find(index, "GFX_decision_gas") is None
+
+    index.root = None
+    assert find(index, "GFX_decision_gas") is None
+
+
+def test_a_decision_icon_is_found_in_a_folder_below_the_decisions(tmp_path):
+    index = _decision_index(tmp_path, "ideas/oil.dds", "decisions/UKR/oil.dds")
+    folder = tmp_path / "gfx" / "interface"
+
+    assert decision_icon_path(index, "GFX_decision_oil") == str(
+        folder / "ideas" / "oil.dds"
+    )
+    (folder / "ideas" / "oil.dds").unlink()
+    index.graphics_catalog = FakeCatalog([str(folder / "decisions/UKR/oil.dds")])
+    assert decision_icon_path(index, "GFX_decision_category_oil") == str(
+        folder / "decisions" / "UKR" / "oil.dds"
+    )
+
+
+def test_a_category_picture_may_leave_out_its_prefix(tmp_path):
+    index = _decision_index(tmp_path, "decisions/oil.png")
+    index.decision_sprites["GFX_decision_cat_economy"] = "economy.dds"
+
+    assert category_picture_path(index, "economy") == "economy.dds"
+    assert category_picture_path(index, "GFX_decision_cat_oil") == str(
+        tmp_path / "gfx" / "interface" / "decisions" / "oil.png"
+    )

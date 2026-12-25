@@ -47,10 +47,13 @@ from hoi4cm.ui.lifecycle import TkOwner
 from hoi4cm.ui.theme import XGRID, YGRID
 from hoi4cm.ui.thumbnail_grid import ThumbnailItem, VirtualThumbnailGrid
 from hoi4cm.ui.widgets import grab_when_visible
-from hoi4cm.wizards import decision as decision_wizard
 from hoi4cm.wizards import event as event_wizard
 from hoi4cm.wizards._search_list import SearchList
 from hoi4cm.wizards._shared import open_effect_picker, open_trigger_picker
+from hoi4cm.wizards.decision import files as decision_files
+from hoi4cm.wizards.decision import window as decision_window
+from hoi4cm.wizards.decision.images import _bind_cache_release
+from hoi4cm.wizards.decision.records import new_category_record, new_decision_record
 
 ROOT = Path(__file__).resolve().parents[1]
 # CI does not install the package, so a child process needs its path.
@@ -1404,7 +1407,7 @@ def test_decision_cache_release_runs_once_and_not_for_children(app):
     )
     win = tk.Toplevel(app)
     cache = object()
-    decision_wizard._bind_preview_cache_release(win, fake_app, cache)
+    _bind_cache_release(win, fake_app, cache)
     rows = [tk.Frame(win) for _ in range(20)]
     for row in rows:
         tk.Label(row).pack()
@@ -1423,8 +1426,8 @@ def test_decision_cache_release_runs_once_and_not_for_children(app):
 
 
 def _saved_decisions(count: int) -> dict[str, list[dict[str, object]]]:
-    cat = decision_wizard.new_category_record()
-    decs = [decision_wizard.new_decision_record(cat["uid"]) for _ in range(count)]
+    cat = new_category_record()
+    decs = [new_decision_record(cat["uid"]) for _ in range(count)]
     return {"cats": [cat], "decs": decs}
 
 
@@ -1435,7 +1438,7 @@ def _saved_events(count: int) -> list[dict[str, object]]:
 @pytest.mark.parametrize(
     ("module", "command", "sidecar", "saved"),
     [
-        (decision_wizard, "_decision_wizard", "decision.json", _saved_decisions(2000)),
+        (decision_window, "_decision_wizard", "decision.json", _saved_decisions(2000)),
         (event_wizard, "_event_wizard", "event.json", _saved_events(2000)),
     ],
     ids=["decisions", "events"],
@@ -1470,12 +1473,16 @@ def test_a_large_import_builds_only_the_rows_on_screen(
 
     settle(lambda: lists()[0].block_count >= 2000)
     check(lists()[0])
-    if module is decision_wizard:
+    if module is decision_window:
         settle(lambda: len(lists()) == 2 and lists()[1].block_count >= 2000)
         check(lists()[1])
         _wizard_button(win, tr("decision.tab.chain_view", "Chain View")).invoke()
         settle(lambda: len(lists()) == 2 and lists()[1].block_count > 2001)
         check(lists()[1])
+        # Coloring this much code must not take minutes.
+        start = time.monotonic()
+        assert _decision_code(app, win).tag_ranges("kw_block")
+        assert time.monotonic() - start < 30
 
 
 def _open_saved_decisions(app, opened, monkeypatch, tmp_path, *changes):
@@ -1485,11 +1492,12 @@ def _open_saved_decisions(app, opened, monkeypatch, tmp_path, *changes):
         dec.update(dec_id=f"TST_{index}", loc_name=f"Decision {index}", **change)
     (tmp_path / "decision.json").write_text(json.dumps(saved), encoding="utf-8")
     monkeypatch.setattr(
-        decision_wizard, "autosave_path", lambda name: str(tmp_path / name)
+        decision_window, "autosave_path", lambda name: str(tmp_path / name)
     )
     monkeypatch.setattr("tkinter.messagebox.askyesno", lambda *a, **kw: True)
     app._decision_wizard()
     (win,) = opened()
+    _until(app, lambda: _labels_reading(win, "Decision 0"))
     return win
 
 
@@ -1515,6 +1523,13 @@ def _select_decision(app, win, name: str) -> None:
             isinstance(w, tk.Entry) and w.get() == name for w in _descendants(win)
         ),
     )
+
+
+def _decision_preview(win) -> VirtualBlockList:
+    _records, preview = (
+        w for w in _descendants(win) if isinstance(w, VirtualBlockList)
+    )
+    return preview
 
 
 def _decision_code(app, win) -> tk.Text:
@@ -1616,12 +1631,12 @@ def test_a_category_file_fills_in_the_category_open_in_the_form(
     categories.write_text("TST_cat = {\n\tpriority = 7\n}\n", encoding="utf-8")
     picked: list[str] = []
     monkeypatch.setattr(
-        decision_wizard,
+        decision_files,
         "run_bg",
         lambda _widget, work, on_done, _on_error: on_done(work()),
     )
     monkeypatch.setattr(
-        decision_wizard, "autosave_path", lambda name: str(tmp_path / name)
+        decision_window, "autosave_path", lambda name: str(tmp_path / name)
     )
     monkeypatch.setattr("tkinter.filedialog.askopenfilenames", lambda **_kw: picked)
     app._decision_wizard()
@@ -1635,6 +1650,106 @@ def test_a_category_file_fills_in_the_category_open_in_the_form(
     _decision_code(app, win)
     _wizard_button(win, "categories .txt").invoke()
     assert "priority = 7" in _decision_code(app, win).get("1.0", "end")
+
+
+def test_browse_mod_asks_before_it_imports_a_category_twice(
+    app, opened, monkeypatch, tmp_path
+):
+    folder = tmp_path / "common" / "decisions"
+    folder.mkdir(parents=True)
+    for tag in ("AAA", "BBB"):
+        text = f"{tag}_cat = {{\n\t{tag}_buy = {{ }}\n}}\n"
+        (folder / f"{tag}.txt").write_text(text, encoding="utf-8")
+    asked: list[str] = []
+    answers = [False, True]
+
+    def ask(_title, text, **_kw):
+        asked.append(text)
+        return answers.pop(0)
+
+    monkeypatch.setattr("tkinter.messagebox.askyesno", ask)
+    monkeypatch.setattr(app.index, "loaded", True)
+    monkeypatch.setattr(app.index, "root", str(tmp_path))
+    monkeypatch.setattr(
+        decision_window, "autosave_path", lambda name: str(tmp_path / name)
+    )
+    monkeypatch.setattr(
+        decision_files,
+        "run_bg",
+        lambda _widget, work, on_done, _on_error: on_done(work()),
+    )
+    app._decision_wizard()
+    (win,) = opened()
+
+    def pick_first_file() -> tk.Toplevel:
+        _wizard_button(win, tr("common.browse_mod", "Browse Mod")).invoke()
+        (dialog,) = [w for w in _descendants(win) if isinstance(w, tk.Toplevel)]
+        (files,) = [w for w in _descendants(dialog) if isinstance(w, tk.Listbox)]
+        assert files.get(0, "end") == ("  AAA.txt", "  BBB.txt")
+        action = _wizard_button(dialog, tr("common.import_selected", "Import Selected"))
+        action.invoke()  # nothing is selected yet
+        files.selection_set(0)
+        action.invoke()
+        app.update()
+        return dialog
+
+    assert not pick_first_file().winfo_exists()
+    assert len(_labels_reading(win, "AAA_cat")) == 2  # its name and its ID
+    assert asked == []
+
+    dialog = pick_first_file()
+    assert dialog.winfo_exists()
+    assert "AAA_cat" in asked[0] and "AAA_buy" not in asked[0]
+    dialog.destroy()
+    assert not pick_first_file().winfo_exists()
+    assert len(_labels_reading(win, "AAA_cat")) == 4
+
+
+def test_an_edit_shows_in_the_decision_list_and_leaves_the_preview_in_place(
+    app, opened, monkeypatch, tmp_path
+):
+    changes: list[dict[str, str]] = [{} for _ in range(60)]
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, *changes)
+    _select_decision(app, win, "Decision 0")
+    canvas = _decision_preview(win).canvas
+    canvas.yview_moveto(0.5)
+    app.update()
+    before = canvas.yview()
+    assert before[0] > 0
+
+    (name,) = [
+        w
+        for w in _descendants(win)
+        if isinstance(w, tk.Entry) and w.get() == "Decision 0"
+    ]
+    name.insert("end", " renamed")
+    _until(app, lambda: _labels_reading(win, "Decision 0 renamed"))
+    assert canvas.yview() == before
+
+
+def test_a_decision_icon_in_the_preview_opens_it_and_offers_its_key(
+    app, opened, monkeypatch, tmp_path
+):
+    menus: list[tk.Menu] = []
+    monkeypatch.setattr(tk.Menu, "post", lambda menu, _x, _y: menus.append(menu))
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, {}, {"icon": "oil"})
+    (icon,) = [
+        w
+        for w in _descendants(_decision_preview(win))
+        if isinstance(w, tk.Label) and w.bind("<Button-3>")
+    ]
+    icon.event_generate("<Button-3>")
+    (menu,) = menus
+    menu.invoke(0)
+    assert win.clipboard_get() == "GFX_decision_oil"
+
+    icon.event_generate("<Button-1>")
+    app.update()
+    assert [
+        w
+        for w in _descendants(win)
+        if isinstance(w, tk.Entry) and w.get() == "Decision 1"
+    ]
 
 
 def test_an_unticked_option_leaves_no_gap_in_the_decision_form(
@@ -1686,9 +1801,9 @@ def test_decision_code_tab_keeps_its_colors_and_layout(
 def test_decision_list_forgets_rows_that_scroll_out(app, opened, monkeypatch, tmp_path):
     """Selecting recolors every registered row, so scrolling must not pile up rows
     that no longer exist."""
-    registries: list[decision_wizard.RecordRows] = []
+    registries: list[decision_window.RecordRows] = []
 
-    class Recorded(decision_wizard.RecordRows):
+    class Recorded(decision_window.RecordRows):
         def __init__(self) -> None:
             super().__init__()
             registries.append(self)
@@ -1697,9 +1812,9 @@ def test_decision_list_forgets_rows_that_scroll_out(app, opened, monkeypatch, tm
     monkeypatch.setattr(
         app, "report_callback_exception", lambda *exc: errors.append(exc)
     )
-    monkeypatch.setattr(decision_wizard, "RecordRows", Recorded)
+    monkeypatch.setattr(decision_window, "RecordRows", Recorded)
     monkeypatch.setattr(
-        decision_wizard, "autosave_path", lambda name: str(tmp_path / name)
+        decision_window, "autosave_path", lambda name: str(tmp_path / name)
     )
     monkeypatch.setattr("tkinter.messagebox.askyesno", lambda *a, **kw: True)
     saved = _saved_decisions(300)
@@ -1799,10 +1914,10 @@ def test_decision_wizard_record_shortcuts_stay_inside_the_wizard(
     delete_title = tr("decision.dialog.delete_category.title", "Delete Category")
 
     monkeypatch.setattr(
-        decision_wizard, "autosave_path", lambda name: str(tmp_path / name)
+        decision_window, "autosave_path", lambda name: str(tmp_path / name)
     )
-    real_push = decision_wizard.push_decision_undo
-    real_restore = decision_wizard.restore_decision_state
+    real_push = decision_window.push_decision_undo
+    real_restore = decision_window.restore_decision_state
 
     def counting_push(*args, **kwargs):
         wizard_events.append("snapshot")
@@ -1817,8 +1932,8 @@ def test_decision_wizard_record_shortcuts_stay_inside_the_wizard(
             wizard_events.append("delete")
         return False
 
-    monkeypatch.setattr(decision_wizard, "push_decision_undo", counting_push)
-    monkeypatch.setattr(decision_wizard, "restore_decision_state", counting_restore)
+    monkeypatch.setattr(decision_window, "push_decision_undo", counting_push)
+    monkeypatch.setattr(decision_window, "restore_decision_state", counting_restore)
     monkeypatch.setattr("tkinter.messagebox.askyesno", confirm)
     monkeypatch.setattr(app, "_undo", lambda: editor_events.append("undo"))
     monkeypatch.setattr(app, "_key_delete", lambda: editor_events.append("delete"))
@@ -2056,16 +2171,16 @@ def test_decision_import_switches_the_save_target_with_the_records(
     source.write_text("TAG_cat = {\n\tTAG_first = { }\n}\n", encoding="utf-8")
     picked, pending, reported = [], [], []
     monkeypatch.setattr(
-        decision_wizard,
+        decision_files,
         "run_bg",
         lambda _widget, work, on_done, _on_error: pending.append((work, on_done)),
     )
     monkeypatch.setattr(
-        decision_wizard, "autosave_path", lambda name: str(tmp_path / name)
+        decision_window, "autosave_path", lambda name: str(tmp_path / name)
     )
     monkeypatch.setattr("tkinter.filedialog.askopenfilenames", lambda **_kw: picked)
     monkeypatch.setattr(
-        decision_wizard, "report_error", lambda msg, *_a, **_kw: reported.append(msg)
+        decision_files, "report_error", lambda msg, *_a, **_kw: reported.append(msg)
     )
     monkeypatch.setattr(app, "edit_decisions_file", "previous.txt")
     app._decision_wizard()
@@ -3422,7 +3537,7 @@ def test_decision_category_form_shows_and_keeps_its_scripted_gui(
     app, opened, monkeypatch, tmp_path
 ):
     monkeypatch.setattr(
-        decision_wizard, "autosave_path", lambda name: str(tmp_path / name)
+        decision_window, "autosave_path", lambda name: str(tmp_path / name)
     )
     monkeypatch.setattr("tkinter.messagebox.askyesno", lambda *a, **kw: True)
     saved = _saved_decisions(1)

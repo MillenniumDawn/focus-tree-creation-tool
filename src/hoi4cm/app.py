@@ -5934,7 +5934,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
     def _decision_wizard(self):
         """Open the Decision Maker wizard."""
-        from hoi4cm.wizards.decision import open_decision_wizard
+        from hoi4cm.wizards.decision.window import open_decision_wizard
 
         open_decision_wizard(self)
 

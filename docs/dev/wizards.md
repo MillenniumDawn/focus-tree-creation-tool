@@ -1,7 +1,7 @@
 # Wizards
 
-`src/hoi4cm/wizards/` holds the modal builder dialogs, each a single
-`open_*_wizard(app)` entry point re-exported from `wizards/__init__.py`.
+`src/hoi4cm/wizards/` holds the modal builder dialogs. Each has one
+`open_*_wizard(app)` function, which its menu command imports when it runs.
 
 | Wizard | Entry point | Purpose |
 | --- | --- | --- |
@@ -20,11 +20,21 @@ trait, and portrait insertion helpers, and saves through
 `notifying_workspace_files`. Its script editor remains available for
 version-specific character fields the UI does not model.
 
-Event dropped from its original 3,445 lines when `_open_effect_picker`
-moved into `_shared.py` as `open_effect_picker` (issue #45) — decision.py
-had no picker of its own (the bug: its button called a name that was never
-defined anywhere), so it now imports the shared one instead of growing a
-second copy.
+## Parts of a wizard
+
+`wizards/decision/` is the pattern for a large wizard: one class per part of the
+window, not one function for all of it.
+
+- `window.py` has `DecisionWizard`, with the records, the selection, undo,
+  autosave and the record list. The other parts reach the records through it.
+- `form.py`, `preview.py`, `code_tab.py` and `files.py` each build one part.
+  `chain_view.py` and `images.py` belong to the preview.
+- `records.py` and `loc_text.py` hold the rules without Tk. Most tests are here.
+
+An edit in the form goes to the record at once. Any other change starts with
+`wizard.snapshot()`, which saves the form and adds an undo step, and ends with
+`wizard.refresh()`, which shows the records anew. `refresh` drops what the form
+showed, so the old value of a field can't overwrite what an import or undo set.
 
 ## Shared layout
 
@@ -33,6 +43,12 @@ Use `WizardLayout` in `_layout.py` for every authoring wizard. Put fields in
 both panes. Pass a properties heading to put a searchable record list above
 the form, as in Event and Decision. Use `on_text_change` for multiline fields
 so paste and picker insertions also refresh the preview.
+
+`FieldRows` in `_fields.py` adds the form's fields. `entry`, `script`, `toggle`,
+`choice`, `options` and `image` each add a row for one key of a record, and a
+`RecordFields` writes every edit to that record. `part` holds the rows that
+depend on another field and builds them again when it changes. `card` puts rows
+in a bordered box.
 
 Record lists and previews that show one entry per mod record use
 `VirtualBlockList` from `ui/block_list.py`: the Decision Maker's record list,
@@ -87,8 +103,9 @@ Tk-handling block, plus the picker popups shared across wizards:
 - `svar_get(var, default)`: safe variable read — coerces to `str` and
   returns `default` when the variable is missing or its read raises.
 - `SearchList(parent, rows, on_pick)` in `_search_list.py`: a search box over
-  a list, for picking from a mod's files. Open every dialog with `setup_dialog`
-  from `ui/dialogs.py`, which centers it and lets `Escape` close it.
+  a list, for picking from a mod's files. `open_search_dialog` puts it in a dialog
+  of its own. Open every dialog with `setup_dialog` from `ui/dialogs.py`, which
+  centers it and lets `Escape` close it.
 - `make_scrolled_listbox(parent, **options)` and
   `pack_action_footer(dlg, action_text, action_command)`: the themed listbox
   and the action-plus-Cancel footer every "browse mod files" dialog uses.
@@ -107,7 +124,7 @@ still giving the App a single invalidation point.
 ## Wizard complexity ratchet
 
 `tests/test_wizard_complexity.py` runs Ruff C901 over only `src/hoi4cm/wizards/`.
-The fixed function-level budgets record the 33 findings at the 10-point
+The fixed function-level budgets record the 22 findings at the 10-point
 threshold (45 when the ratchet was added); lowering a score is allowed, but growth
 past a recorded score or a newly complex function fails. Do not regenerate the
 budget to make a failure green. When an extraction lowers a score, lower its
@@ -192,7 +209,7 @@ were imported carry the file they came from in their `source` (`tie_events`), so
 imported record replaces the definition the mod already has
 (`_save_edited_texts`). A
 localisation key goes into the output file only if the mod does not already
-have that text. `DecisionFiles` in `decision.py` maps each imported record to
+have that text. `DecisionFiles` in `decision/records.py` maps each imported record to
 the file it came from, so a save updates that file and not a second definition
 elsewhere. New save logic goes here with a test, not back into a closure. The character and additional-income saves are still in their
 dialogs.

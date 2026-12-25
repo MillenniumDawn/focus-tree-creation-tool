@@ -13,18 +13,23 @@ from hoi4cm.wizards._generators import (
     generate_decision_categories_file,
     generate_decisions_file,
 )
-from hoi4cm.wizards.decision import (
+from hoi4cm.wizards.decision.records import (
     DecisionFiles,
     adopt_decision_imports,
     apply_decisions_code,
+    apply_record_texts,
     forget_missing_files,
     import_category_record,
     import_decision_file_blocks,
     import_decision_record,
+    is_category_path,
     new_category_record,
     new_decision_record,
     push_decision_undo,
     read_decision_imports,
+    repeated_category_ids,
+    scripted_loc_blocks,
+    scripted_loc_keys,
 )
 
 
@@ -488,7 +493,7 @@ def test_a_file_that_cannot_be_parsed_does_not_stop_the_others(tmp_path, monkeyp
         return parse(raw, *args)
 
     monkeypatch.setattr(
-        "hoi4cm.wizards.decision.import_decision_file_blocks", parse_or_fail
+        "hoi4cm.wizards.decision.records.import_decision_file_blocks", parse_or_fail
     )
     bad, good = tmp_path / "bad.txt", tmp_path / "good.txt"
     bad.write_text("TAG_bad = { TAG_a = { } }", encoding="utf-8")
@@ -710,3 +715,72 @@ def test_restored_records_forget_files_of_another_mod(tmp_path):
     forget_missing_files(cats, str(tmp_path / "other"))
     assert "_decisions_file" not in cats[0]
     assert "_category_file" not in cats[0]
+
+
+@pytest.mark.parametrize(
+    ("path", "holds_categories"),
+    [
+        ("common/decisions/TAG.txt", False),
+        ("common/decisions/TAG_categories.txt", True),
+        ("common/decisions/Categories/TAG.txt", True),
+        ("categories/decisions/TAG.txt", False),
+    ],
+)
+def test_a_categories_file_is_known_by_its_folder_or_name(path, holds_categories):
+    assert is_category_path(path) is holds_categories
+
+
+def _records(*decision_ids):
+    category = new_category_record()
+    category.update(cat_id="TAG_cat", loc_name="Old", loc_desc="Old text")
+    decisions = [new_decision_record(category["uid"]) for _ in decision_ids]
+    for decision, decision_id in zip(decisions, decision_ids, strict=True):
+        decision.update(dec_id=decision_id, loc_name="Old", loc_desc="Old text")
+    return category, decisions
+
+
+def test_browse_mod_reports_the_loaded_categories_a_file_repeats(tmp_path):
+    category, _ = _records()
+    repeats = tmp_path / "repeats.txt"
+    repeats.write_text("TAG_cat = { TAG_one = { } }", encoding="utf-8")
+    other = tmp_path / "other.txt"
+    other.write_text("TAG_other = { TAG_two = { } }", encoding="utf-8")
+
+    paths = [str(tmp_path / "missing.txt"), str(other)]
+    assert repeated_category_ids(paths, [category]) == []
+    assert repeated_category_ids([*paths, str(repeats)], [category]) == ["TAG_cat"]
+
+
+def test_imported_texts_replace_only_what_they_name():
+    category, (one, two) = _records("TAG_one", "TAG_two")
+    texts = {"TAG_cat": "Category", "TAG_one": "", "TAG_one_desc": "One text"}
+
+    matched = apply_record_texts([category], [one, two], texts, "{id}", "{id}_desc")
+
+    assert matched == 2
+    assert (category["loc_name"], category["loc_desc"]) == ("Category", "Old text")
+    assert (one["loc_name"], one["loc_desc"]) == ("", "One text")
+    assert (two["loc_name"], two["loc_desc"]) == ("Old", "Old text")
+
+
+def test_scripted_localisation_names_a_text_for_every_record():
+    category, (one, blank) = _records("TAG_one", " ")
+    written = scripted_loc_blocks([category], lambda _uid: [one, blank])
+    assert [(b["name"], b["default"]) for b in written] == [
+        ("GET_TAG_cat_name", "TAG_cat"),
+        ("GET_TAG_one_name", "TAG_one"),
+    ]
+
+    source = """
+    defined_text = {
+        name = GET_TAG_one_name
+        text = { localization_key = TAG_one_loc }
+    }
+    defined_text = { name = GET_other text = { localization_key = other } }
+    """
+    keys = scripted_loc_keys(source)
+    assert keys == {"GET_TAG_one_name": "TAG_one_loc", "GET_other": "other"}
+    matched = apply_record_texts(
+        [category], [one], keys, "GET_{id}_name", "GET_{id}_desc"
+    )
+    assert (matched, category["loc_name"], one["loc_name"]) == (1, "Old", "TAG_one_loc")

@@ -1,0 +1,403 @@
+"""Rows of labelled fields for the wizards' forms, tied to a record."""
+
+from __future__ import annotations
+
+import tkinter as tk
+from collections.abc import Callable
+from typing import Any, Literal
+
+from hoi4cm.core import tr
+from hoi4cm.ui import theme
+from hoi4cm.ui.widgets import empty_frame
+from hoi4cm.wizards._layout import badge, on_text_change
+from hoi4cm.wizards._shared import open_effect_picker, open_trigger_picker
+
+
+class RecordFields:
+    """The fields that edit one record, by the key of the value each one shows."""
+
+    def __init__(self, record: dict[str, Any], on_change: Callable[[], object]) -> None:
+        self.record = record
+        self._on_change = on_change
+        self._fields: dict[str, tk.Variable | tk.Text] = {}
+
+    def variable(self, key: str, value: object = None) -> tk.Variable:
+        """The variable of a field, made on first use.
+
+        It starts with ``value``, or else with what the record holds.
+        """
+        field = self._fields.get(key)
+        if isinstance(field, tk.Variable):
+            return field
+        if value is None:
+            value = self.record.get(key, "")
+        variable = (
+            tk.BooleanVar(value=value)
+            if isinstance(value, bool)
+            else tk.StringVar(value=str(value))
+        )
+        variable.trace_add("write", self._changed)
+        self._fields[key] = variable
+        return variable
+
+    def add_text(self, key: str, widget: tk.Text) -> None:
+        """Fill a Text widget with the record's value, and use it as its field."""
+        widget.insert("1.0", self.record.get(key, ""))
+        self._fields[key] = widget
+        on_text_change(widget, self._changed)
+
+    def save(self) -> None:
+        """Write what the fields show to the record."""
+        for key, field in self._fields.items():
+            if isinstance(field, tk.Variable):
+                self.record[key] = field.get()
+            elif field.winfo_exists():
+                self.record[key] = field.get("1.0", "end-1c")
+
+    def _changed(self, *_: object) -> None:
+        self.save()
+        self._on_change()
+
+
+class FieldRows:
+    """Adds rows to one part of a form: the form itself, or a card inside it."""
+
+    def __init__(
+        self, fields: RecordFields, parent: tk.Frame, *, in_card: bool = False
+    ) -> None:
+        self.fields = fields
+        self.parent = parent
+        self.in_card = in_card
+        self.background = theme.BG_CARD if in_card else theme.BG_PANEL
+        self.margin = 6 if in_card else 14
+
+    def value(self, key: str) -> Any:
+        """What the field with this key shows."""
+        return self.fields.variable(key).get()
+
+    def card(self) -> FieldRows:
+        """A bordered box of rows."""
+        frame = tk.Frame(
+            self.parent,
+            bg=theme.BG_CARD,
+            highlightthickness=1,
+            highlightbackground=theme.BORDER_G,
+            pady=4,
+        )
+        frame.pack(fill="x", padx=14, pady=4)
+        return FieldRows(self.fields, frame, in_card=True)
+
+    def part(
+        self, build: Callable[[FieldRows], None], *switches: str | tk.Variable
+    ) -> None:
+        """Rows that ``build`` adds again whenever one of ``switches`` changes.
+
+        A switch is the key of a field, or a variable of its own.
+        """
+        host = tk.Frame(self.parent, bg=self.background)
+        host.pack(fill="x")
+        rows = FieldRows(self.fields, host, in_card=self.in_card)
+
+        def rebuild(*_: object) -> None:
+            if host.winfo_exists():
+                empty_frame(host)
+                build(rows)
+
+        for switch in switches:
+            if isinstance(switch, str):
+                switch = self.fields.variable(switch)
+            switch.trace_add("write", rebuild)
+        rebuild()
+
+    def section(self, title: str, color: str) -> None:
+        """A heading with a line under it."""
+        tk.Label(
+            self._row((12, 4)),
+            text=title.upper(),
+            bg=self.background,
+            fg=color,
+            font=(theme.UI_FONT, 9, "bold"),
+            anchor="w",
+        ).pack(fill="x")
+        tk.Frame(self.parent, bg=color, height=1).pack(
+            fill="x", padx=self.margin, pady=(0, 4)
+        )
+
+    def entry(
+        self,
+        label: str,
+        key: str,
+        *,
+        value: str | None = None,
+        mono: bool = True,
+        hint: str = "",
+    ) -> None:
+        """A one-line text field."""
+        row = self._row(2)
+        self._name(row, label).pack(fill="x")
+        self.fields.variable(key, value)
+        self._entry(row, key, mono=mono).pack(
+            fill="x",
+            ipady=3 if self.in_card else 4,
+            pady=(2, 4) if self.in_card else (2, 0),
+        )
+        if hint:
+            self._hint(row, hint)
+
+    def script(
+        self,
+        label: str,
+        key: str,
+        *,
+        lines: int = 2,
+        picker: Literal["trigger", "effect"] | None = "trigger",
+        note: str = "",
+    ) -> None:
+        """A box for a block of script, with a button to insert a trigger or effect."""
+        row = self._row(2)
+        header = tk.Frame(row, bg=self.background)
+        header.pack(fill="x")
+        text = tk.Text(
+            row,
+            bg=theme.BG_DARK if self.in_card else theme.BG_CARD,
+            fg=theme.GREEN,
+            insertbackground=theme.BLUE,
+            font=(theme.MONO_FONT, 9),
+            relief="flat",
+            highlightthickness=1,
+            highlightbackground=theme.BORDER_G,
+            height=lines,
+            wrap="none",
+            undo=True,
+        )
+        # Packed first, so a long name can't push the button out.
+        if picker:
+            self._picker_button(header, text, picker).pack(side="right")
+        self._name(header, label).pack(side="left")
+        if note:
+            self._note(header, note, theme.TEAL, theme.CYAN_BG, theme.CYAN_BD)
+        text.pack(fill="x", pady=(2, 0))
+        self.fields.add_text(key, text)
+
+    def toggle(
+        self, label: str, key: str, *, value: bool | None = None, note: str = ""
+    ) -> None:
+        """A checkbox for a yes or no value."""
+        wanted = self.fields.record[key] if value is None else value
+        self._checkbox(label, self.fields.variable(key, bool(wanted)), note)
+
+    def choice(
+        self, label: str, key: str, value: str, otherwise: str, *, note: str = ""
+    ) -> None:
+        """A checkbox that sets the field to ``value``, or else to ``otherwise``."""
+        self._checkbox(
+            label, self.fields.variable(key), note, onvalue=value, offvalue=otherwise
+        )
+
+    def options(
+        self, label: str, key: str, values: tuple[str, ...], *, hint: str = ""
+    ) -> None:
+        """A drop-down with fixed values."""
+        row = self._row(2)
+        self._name(row, label).pack(fill="x")
+        variable = self.fields.variable(key)
+        assert isinstance(variable, tk.StringVar)
+        menu = tk.OptionMenu(row, variable, *values)
+        menu.config(
+            bg=theme.BG_DARK,
+            fg=theme.TEXT,
+            activebackground=theme.BORDER_G,
+            relief="flat",
+            highlightthickness=1,
+            highlightbackground=theme.BORDER_G,
+            font=(theme.MONO_FONT, 9),
+        )
+        menu["menu"].config(bg=theme.BG_DARK, fg=theme.TEXT)
+        menu.pack(fill="x", pady=2)
+        if hint:
+            self._hint(row, hint)
+
+    def image(
+        self,
+        label: str,
+        key: str,
+        browse: Callable[[Callable[[str], None]], None],
+        *,
+        note: str = "",
+        warning: str = "",
+    ) -> None:
+        """The GFX key of an image, with a button that lets the user browse for one.
+
+        ``browse`` gets the function to call with the key the user picks.
+        """
+        row = self._row(2)
+        self._name(row, label).pack(fill="x", pady=(0, 2))
+        box = tk.Frame(
+            row,
+            bg=theme.BG_CARD,
+            highlightthickness=1,
+            highlightbackground=theme.BORDER_G,
+        )
+        box.pack(fill="x")
+        tk.Label(
+            box,
+            text="🖼",
+            bg=theme.BG_CARD,
+            fg=theme.TEXT_DIM,
+            font=(theme.UI_FONT, 14),
+        ).pack(side="left", padx=6, pady=5)
+        entry = self._entry(box, key)
+        entry.config(highlightthickness=0)
+        entry.pack(side="left", fill="x", expand=True, ipady=4)
+        tk.Button(
+            box,
+            text=tr("common.browse", "Browse"),
+            command=lambda: browse(self.fields.variable(key).set),
+            bg=theme.BG_CARD,
+            fg=theme.PURPLE,
+            relief="flat",
+            font=(theme.UI_FONT, 8),
+            cursor="hand2",
+            padx=8,
+            pady=4,
+            highlightthickness=1,
+            highlightbackground=theme.PURPLE_BD,
+        ).pack(side="right", padx=4)
+        for sign, text, color in (
+            ("ℹ", note, theme.TEAL),
+            ("⚠", warning, theme.ORANGE),
+        ):
+            if text:
+                tk.Label(
+                    row,
+                    text=f"{sign}  {text}",
+                    bg=self.background,
+                    fg=color,
+                    font=(theme.UI_FONT, 8),
+                    anchor="w",
+                    justify="left",
+                    wraplength=380,
+                ).pack(fill="x")
+
+    def banner(self, text: str, *, danger: bool = False) -> None:
+        """A warning in a colored box."""
+        bg = theme.RED_BG if danger else theme.ORANGE_BG
+        box = tk.Frame(
+            self.parent,
+            bg=bg,
+            highlightthickness=1,
+            highlightbackground=theme.RED_BD if danger else theme.ORANGE_BD,
+        )
+        box.pack(fill="x", padx=self.margin, pady=(2, 4))
+        tk.Label(
+            box,
+            text=text,
+            bg=bg,
+            fg=theme.RED if danger else theme.ORANGE,
+            font=(theme.UI_FONT, 9 if danger else 8),
+            justify="left",
+            padx=6,
+            pady=4,
+        ).pack(fill="x")
+
+    def _row(self, pady: int | tuple[int, int]) -> tk.Frame:
+        row = tk.Frame(self.parent, bg=self.background)
+        row.pack(fill="x", padx=self.margin, pady=pady)
+        return row
+
+    def _name(self, parent: tk.Frame, text: str) -> tk.Label:
+        return tk.Label(
+            parent,
+            text=text.upper(),
+            bg=self.background,
+            fg=theme.TEXT_DIM,
+            font=(theme.UI_FONT, 8),
+            anchor="w",
+            justify="left",
+            wraplength=380,
+        )
+
+    def _hint(self, parent: tk.Frame, text: str) -> None:
+        tk.Label(
+            parent,
+            text=text,
+            bg=self.background,
+            fg=theme.TEXT_DIM,
+            font=(theme.UI_FONT, 8, "italic"),
+        ).pack(fill="x")
+
+    @staticmethod
+    def _note(parent: tk.Frame, text: str, fg: str, bg: str, border: str) -> None:
+        """A small tag beside a field's name."""
+        badge(parent, text, fg, bg, border, padx=4, pady=0, inset=(4, 1))
+
+    def _entry(self, parent: tk.Frame, key: str, *, mono: bool = True) -> tk.Entry:
+        font = theme.MONO_FONT if mono else theme.UI_FONT
+        return tk.Entry(
+            parent,
+            textvariable=self.fields.variable(key),
+            bg=theme.BG_DARK if self.in_card else theme.BG_CARD,
+            fg=theme.TEXT,
+            insertbackground=theme.BLUE,
+            font=(font, 9 if self.in_card else 10),
+            relief="flat",
+            highlightthickness=1,
+            highlightbackground=theme.BORDER_G,
+        )
+
+    def _checkbox(
+        self, label: str, variable: tk.Variable, note: str, **values: Any
+    ) -> None:
+        row = self._row(1 if self.in_card else 3)
+        tk.Checkbutton(
+            row,
+            variable=variable,
+            bg=self.background,
+            activebackground=self.background,
+            selectcolor=theme.GREEN,
+            fg=theme.TEXT_DIM,
+            font=(theme.UI_FONT, 9),
+            cursor="hand2",
+            relief="flat",
+            bd=0,
+            **values,
+        ).pack(side="left")
+        tk.Label(
+            row,
+            text=label,
+            bg=self.background,
+            fg=theme.TEXT_DIM,
+            font=(theme.UI_FONT, 9),
+        ).pack(side="left")
+        if note:
+            self._note(row, note, theme.ORANGE, theme.ORANGE_BG, theme.ORANGE_BD)
+
+    def _picker_button(
+        self, parent: tk.Frame, text: tk.Text, picker: Literal["trigger", "effect"]
+    ) -> tk.Button:
+        if picker == "effect":
+            label, border = tr("effect_picker.button", "+ Effect Picker"), theme.BLUE_BD
+            open_picker = open_effect_picker
+        else:
+            label, border = (
+                tr("trigger_picker.button", "+ Insert trigger"),
+                theme.CYAN_BD,
+            )
+            open_picker = open_trigger_picker
+        return tk.Button(
+            parent,
+            text=label,
+            command=lambda: open_picker(parent.winfo_toplevel(), text),
+            bg=theme.BG_CARD,
+            fg=theme.BLUE,
+            relief="flat",
+            font=(theme.UI_FONT, 8),
+            cursor="hand2",
+            padx=6,
+            pady=1,
+            highlightthickness=1,
+            highlightbackground=border,
+        )
+
+
+__all__ = ["FieldRows", "RecordFields"]

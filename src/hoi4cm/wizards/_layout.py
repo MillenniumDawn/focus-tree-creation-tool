@@ -117,6 +117,32 @@ def button(
     return control
 
 
+def badge(
+    parent,
+    text,
+    fg,
+    bg,
+    border,
+    *,
+    padx=(0, 3),
+    pady=1,
+    font=None,
+    inset: tuple[int, int] = (4, 0),
+):
+    """A small bordered label, packed at the left of its row."""
+    frame = tk.Frame(parent, bg=bg, highlightthickness=1, highlightbackground=border)
+    frame.pack(side="left", padx=padx, pady=pady)
+    tk.Label(
+        frame,
+        text=text,
+        bg=bg,
+        fg=fg,
+        font=font or (theme.UI_FONT, 8),
+        padx=inset[0],
+        pady=inset[1],
+    ).pack()
+
+
 # Where the user left each wizard's record/properties sash, for this session.
 _RECORD_SHARE: dict[str, float] = {}
 

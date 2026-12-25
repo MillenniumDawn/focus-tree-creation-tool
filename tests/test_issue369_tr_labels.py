@@ -8,7 +8,7 @@ from pathlib import Path
 from test_i18n_keys import _tr_calls
 
 ROOT = Path(__file__).parents[1]
-DECISION_PATH = ROOT / "src" / "hoi4cm" / "wizards" / "decision.py"
+DECISION = ROOT / "src" / "hoi4cm" / "wizards" / "decision"
 SETTINGS_PATH = ROOT / "src" / "hoi4cm" / "ui" / "settings_dialog.py"
 
 
@@ -39,13 +39,13 @@ def _is_tr_call(expr: ast.expr, key: str) -> bool:
 
 
 def test_decision_preview_tab_uses_its_own_colonless_key():
-    [call] = _calls_with_key(DECISION_PATH, "decision.tab.preview")
+    [call] = _calls_with_key(DECISION / "preview.py", "decision.tab.preview")
 
     assert _literal_default(call) == "Preview"
 
 
 def test_decision_colon_label_keeps_the_existing_colon_key():
-    [call] = _calls_with_key(DECISION_PATH, "common.preview")
+    [call] = _calls_with_key(DECISION / "window.py", "common.preview")
 
     assert _literal_default(call) == "Preview:"
 
