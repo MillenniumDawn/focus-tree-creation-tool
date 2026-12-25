@@ -227,6 +227,11 @@ def _event_text_lines(ev):
     return lines
 
 
+# The wizard shows these blocks of an event only in part. The rest of them, such
+# as AI modifiers, stays when an edit changes the part it shows.
+EVENT_NESTED_BLOCKS = ("option", "ai_chance", "mean_time_to_happen")
+
+
 def render_event_txt(ev):
     """Render a single HOI4 event block from an event data object.
 
@@ -234,7 +239,9 @@ def render_event_txt(ev):
     parts changed. See :func:`render_event_fields`.
     """
     return keep_source(
-        getattr(ev, "source", None), render_event_fields(ev), nested=("option",)
+        getattr(ev, "source", None),
+        render_event_fields(ev),
+        nested=EVENT_NESTED_BLOCKS,
     )
 
 
@@ -261,7 +268,8 @@ def render_event_fields(ev):
         options         list of dicts with keys: name, text, effects, ai_chance
 
     Optional ``title_key`` / ``desc_key`` pin a custom localisation key; blank
-    or absent means ``<eid>.t`` / ``<eid>.d``.
+    or absent means ``<eid>.t`` / ``<eid>.d``. An option's ``ai_key`` says how its
+    script gives the AI chance: ``base`` when absent, or ``factor``.
     """
 
     def ind(text, n=2):
@@ -313,7 +321,8 @@ def render_event_fields(ev):
             )
         if opt_effects:
             out.append(ind(opt_effects))
-        out.append(f"\t\tai_chance = {{ base = {opt.get('ai_chance', '1')} }}")
+        ai_key, ai_chance = opt.get("ai_key", "base"), opt.get("ai_chance", "1")
+        out.append(f"\t\tai_chance = {{ {ai_key} = {ai_chance} }}")
         out.append("\t}")
     out.append("}")
     return "\n".join(out)

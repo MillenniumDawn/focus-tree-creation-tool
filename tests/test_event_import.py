@@ -293,6 +293,29 @@ def test_an_edited_option_leaves_the_rest_of_the_event():
         assert line in script
 
 
+@pytest.mark.parametrize("key", ["base", "factor"])
+def test_a_new_ai_chance_keeps_the_ai_modifiers(key):
+    source = FULL_EVENT.replace("factor = 5", f"{key} = 5")
+    event = _import_one(source, {})
+    event.options[0]["ai_chance"] = "9"
+    assert render_event_txt(event) == source.replace(f"{key} = 5", f"{key} = 9")
+
+
+def test_a_new_mean_time_to_happen_keeps_its_modifiers():
+    event = _import_one(FULL_EVENT, {})
+    event.mtth_days = "7"
+    assert render_event_txt(event) == FULL_EVENT.replace("days = 5", "days = 7")
+    event.mtth_months = "2"
+    assert "modifier = { factor = 2 }" in render_event_txt(event)
+
+    source = FULL_EVENT.replace("days = 5 modifier", "modifier")
+    event = _import_one(source, {})
+    event.mtth_days = "7"
+    script = render_event_txt(event)
+    assert "days = 7" in script
+    assert "modifier = { factor = 2 }" in script
+
+
 def test_a_new_event_id_keeps_conditional_text():
     event = _import_one(FULL_EVENT, {})
     event.eid = "new.7"

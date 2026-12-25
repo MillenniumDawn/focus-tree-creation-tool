@@ -142,6 +142,14 @@ def test_a_change_made_to_the_file_since_the_import_is_kept(mod):
     assert _script(mod) == changed.replace("GFX_first", "GFX_new")
 
 
+def test_an_ai_chance_and_ai_modifiers_edited_in_two_places_are_both_kept(mod):
+    changed = EVENTS.replace("has_war = yes", "has_war = no")
+    mod.path.write_text(changed, "utf-8")
+    mod.events[0].options[0]["ai_chance"] = "7"
+    _save(mod)
+    assert _script(mod) == changed.replace("{ factor = 1 ", "{ factor = 7 ")
+
+
 def test_a_new_event_is_updated_once_it_was_saved(mod):
     new = copy.deepcopy(mod.events[1])
     new.eid, new.source = "ukr.3", None

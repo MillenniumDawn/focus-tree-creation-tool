@@ -166,7 +166,10 @@ because the forms model only part of what a block can hold. The import stores
 the block as written plus what the generator rendered for it unedited
 (`imported_source`). On save, `keep_source` hands both and the new rendering to
 `script/merge.py`, which changes only the statements that differ. A new field
-in a generator needs nothing extra. A record without a source renders in full.
+in a generator needs nothing extra, unless it shows only part of a block, as the
+AI chance of an event option does with `ai_chance`. Name such a block in
+`EVENT_NESTED_BLOCKS`, or an edit replaces all of it. A record without a source
+renders in full.
 
 The dynamic modifier and national spirit forms hold one record each, so they
 keep that source as a session value. `_loaded.py` builds it on load, applies it

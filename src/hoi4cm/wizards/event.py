@@ -147,15 +147,17 @@ def _import_event_option(option_value, loc):
     code_parts.append(option_body[cursor:])
     effects = textwrap.dedent("".join(code_parts)).strip()
     ai = option_fields.get("ai_chance", {})
-    ai_value = (
-        ai.get("base", ai.get("factor", "1")) if isinstance(ai, dict) else str(ai)
-    )
-    return {
+    if not isinstance(ai, dict):
+        ai = {"base": ai}
+    option = {
         "name": option_name,
         "text": loc.get(option_name, ""),
         "effects": effects,
-        "ai_chance": str(ai_value),
+        "ai_chance": str(ai.get("base", ai.get("factor", "1"))),
     }
+    if "factor" in ai and "base" not in ai:
+        option["ai_key"] = "factor"
+    return option
 
 
 def _event_options(assignments, eid, loc):

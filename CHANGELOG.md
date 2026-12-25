@@ -66,6 +66,9 @@ the version by hand. See `AGENTS.md`.
 - The lists of events, decisions, dynamic modifiers and spirits behind
   **Browse Mod** have a search box. `Enter` opens the first match.
 - Bulk Rename Prefix starts in the **To** field, and `Enter` runs the rename.
+- Changing an option's AI chance in the Event Maker no longer deletes its AI
+  modifiers, and a chance written with `factor` stays one. The modifiers of a
+  mean time to happen stay too when you set its days or months.
 
 ---
 
