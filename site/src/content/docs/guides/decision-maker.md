@@ -121,7 +121,7 @@ the text.
 | --- | --- |
 | `+ New Category` | Create an empty category |
 | `+ New Decision` | Create a decision in the selected category |
-| `Browse Mod` | Pick a decisions file from the loaded mod |
+| `Browse Mod` | Pick a decisions file from the loaded mod. Type to search the list |
 | `Import .txt` | Import a decisions `.txt` file from your mod |
 | `Import .yml loc` | Import a localization `.yml` for display names |
 | `Import scripted_loc` | Import a scripted localization file |

@@ -467,6 +467,7 @@ def test_batch_load_is_one_undo_redo_action(monkeypatch, tmp_path):
     monkeypatch.setattr(m.tk, "BooleanVar", lambda value=False: Variable(value))
     monkeypatch.setattr(m.tk, "StringVar", lambda value="": Variable(value))
     monkeypatch.setattr(m, "VirtualChecklist", Widget)
+    monkeypatch.setattr(m, "setup_dialog", lambda *_a, **_k: None)
     loadable_calls = []
 
     def is_loadable(item):

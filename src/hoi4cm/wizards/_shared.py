@@ -19,7 +19,7 @@ from hoi4cm.ui import (
     theme,
 )
 from hoi4cm.ui.chrome_style import ThemedScrollbar
-from hoi4cm.ui.widgets import grab_when_visible
+from hoi4cm.ui.dialogs import setup_dialog
 
 # ``notifying_workspace_files`` is imported from ``hoi4cm.mod`` here and
 # re-exported for wizard convenience.
@@ -222,9 +222,8 @@ def open_script_picker(
     picker_key = picker_name.lower()
     pwin.title(tr(f"{picker_key}_picker.title", f"{picker_name} Picker"))
     pwin.configure(bg=theme.BG_DARK)
-    pwin.geometry("620x580")
+    setup_dialog(pwin, parent, 620, 580)
     pwin.resizable(True, True)
-    grab_when_visible(pwin)
 
     # ── header ────────────────────────────────────────────────────
     hdr = tk.Frame(pwin, bg=theme.BG_DARK)

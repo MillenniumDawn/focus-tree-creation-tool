@@ -86,6 +86,9 @@ Tk-handling block, plus the picker popups shared across wizards:
   and refresh visible canvas icons (see `architecture.md`'s "Writing mod files").
 - `svar_get(var, default)`: safe variable read — coerces to `str` and
   returns `default` when the variable is missing or its read raises.
+- `SearchList(parent, rows, on_pick)` in `_search_list.py`: a search box over
+  a list, for picking from a mod's files. Open every dialog with `setup_dialog`
+  from `ui/dialogs.py`, which centers it and lets `Escape` close it.
 - `make_scrolled_listbox(parent, **options)` and
   `pack_action_footer(dlg, action_text, action_command)`: the themed listbox
   and the action-plus-Cancel footer every "browse mod files" dialog uses.

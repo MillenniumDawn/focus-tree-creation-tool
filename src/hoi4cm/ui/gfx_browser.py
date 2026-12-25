@@ -33,9 +33,10 @@ from hoi4cm.core.image import PILImageTk as _PILImageTk
 from hoi4cm.mod.discovery import flat_image_paths, walk_image_paths
 from hoi4cm.ui import theme
 from hoi4cm.ui.chrome_style import ThemedScrollbar
+from hoi4cm.ui.dialogs import setup_dialog
 from hoi4cm.ui.error_report import report_error
 from hoi4cm.ui.thumbnail_grid import ThumbnailItem, VirtualThumbnailGrid
-from hoi4cm.ui.widgets import Debouncer, grab_when_visible
+from hoi4cm.ui.widgets import Debouncer
 
 
 def _catalog_image_paths(catalog, *, under=None, search=""):
@@ -207,9 +208,8 @@ def open_universal_gfx_browser(
     bwin = tk.Toplevel(win)
     bwin.title(title)
     bwin.configure(bg=theme.BG_DARK)
-    bwin.geometry("1000x640")
+    setup_dialog(bwin, win, 1000, 640)
     bwin.resizable(True, True)
-    grab_when_visible(bwin)
 
     top_bar = tk.Frame(bwin, bg=theme.BG_DARK)
     top_bar.pack(fill="x", padx=8, pady=(6, 0))
@@ -463,9 +463,8 @@ def open_gfx_placement_editor(
     pwin = tk.Toplevel(win)
     pwin.title(tr("gfx_placement.title", "GFX Placement Editor"))
     pwin.configure(bg=theme.BG_DARK)
-    pwin.geometry("900x620")
+    setup_dialog(pwin, win, 900, 620, escape=False)
     pwin.resizable(True, True)
-    grab_when_visible(pwin)
 
     tk.Label(
         pwin,
@@ -1091,7 +1090,7 @@ def _browse_flat_folder(win, folder, on_select, current_gfx):
     fwin = tk.Toplevel(win)
     fwin.title(tr("gfx.browser.title", "GFX Browser"))
     fwin.configure(bg=theme.BG_DARK)
-    fwin.geometry("700x480")
+    setup_dialog(fwin, win, 700, 480, modal=False)
     cvf = tk.Frame(fwin, bg=theme.BG_PANEL)
     cvf.pack(fill="both", expand=True, padx=8, pady=8)
     selected_var = tk.StringVar(value=current_gfx)
@@ -1234,7 +1233,7 @@ def open_focus_icon_browser(win, on_select, current_gfx="", *, index=None, confi
     gwin = tk.Toplevel(win)
     gwin.title(tr("gfx.browser.title", "GFX Browser"))
     gwin.configure(bg=theme.BG_DARK)
-    gwin.geometry("900x580")
+    setup_dialog(gwin, win, 900, 580, modal=False)
     gwin.resizable(True, True)
 
     panes = tk.Frame(gwin, bg=theme.BG_DARK)
@@ -1441,9 +1440,8 @@ def open_folder_gfx_browser(
     bwin = tk.Toplevel(win)
     bwin.title(title)
     bwin.configure(bg=theme.BG_DARK)
-    bwin.geometry("900x580")
+    setup_dialog(bwin, win, 900, 580)
     bwin.resizable(True, True)
-    grab_when_visible(bwin)
 
     panes = tk.Frame(bwin, bg=theme.BG_DARK)
     panes.pack(fill="both", expand=True, padx=8, pady=8)

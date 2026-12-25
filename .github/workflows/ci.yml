@@ -77,6 +77,8 @@ jobs:
         # only the smoke builds without adding to the headless monolith measurement.
         run: >
           xvfb-run -a pytest -m tk
+          --cov=hoi4cm.ui.dialogs
+          --cov=hoi4cm.wizards._search_list
           --cov=hoi4cm.ui.project_sidebar
           --cov=hoi4cm.ui.focus_editor
           --cov=hoi4cm.ui.editor_chrome

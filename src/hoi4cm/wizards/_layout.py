@@ -10,6 +10,7 @@ from typing import Literal
 from hoi4cm.core import tr
 from hoi4cm.ui import theme
 from hoi4cm.ui.chrome_style import ThemedScrollbar
+from hoi4cm.ui.dialogs import place_over
 from hoi4cm.ui.toolbar import wrap_commands
 from hoi4cm.ui.widgets import Tooltip
 
@@ -123,7 +124,7 @@ class WizardLayout:
         win.configure(bg=theme.BG_DARK)
         width = min(1120, win.winfo_screenwidth() - 40)
         height = min(800, win.winfo_screenheight() - 80)
-        win.geometry(f"{width}x{height}")
+        place_over(win, win.master, width, height)
         win.minsize(800, 460)
         self.footer = tk.Frame(win, name="actions", bg=theme.BG_DARK)
         self.footer.pack(side="bottom", fill="x", padx=9, pady=8)

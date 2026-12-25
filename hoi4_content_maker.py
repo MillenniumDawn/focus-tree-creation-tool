@@ -146,7 +146,6 @@ from hoi4cm.ui import (  # noqa: E402
     build_canvas_toolbar,
     build_status_notes,
     chrome_style,
-    grab_when_visible,
     invalidate_recovery,
     make_progress,
     progress_modal,
@@ -166,6 +165,7 @@ from hoi4cm.ui.checklist import (  # noqa: E402
     is_loadable,
 )
 from hoi4cm.ui.chrome_style import ThemedScrollbar  # noqa: E402
+from hoi4cm.ui.dialogs import setup_dialog  # noqa: E402
 from hoi4cm.ui.editor_chrome import (  # noqa: E402
     EditorChrome,
     configure_validation_style,
@@ -914,7 +914,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         win = tk.Toplevel(self)
         win.title(tr("error_log.title", "Error Log"))
         win.configure(bg=theme.BG_DARK)
-        win.geometry("760x480")
+        setup_dialog(win, self, 760, 480, modal=False)
         win.resizable(True, True)
 
         # Header
@@ -2965,7 +2965,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         win = tk.Toplevel(self)
         win.title(tr("focus_code.window_title", "Focus Code - {focus}", focus=f.name))
         win.configure(bg=theme.BG_DARK)
-        win.geometry("680x580")
+        setup_dialog(win, self, 680, 580, modal=False, escape=False)
+        # Escape must not throw away code that is being edited.
+        win.bind("<Escape>", lambda _event: _edit_mode[0] or win.destroy())
         win.resizable(True, True)
 
         # Header
@@ -3198,10 +3200,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         win = tk.Toplevel(self)
         win.title(tr("focus.new_tree.title", "New Focus Tree"))
         win.configure(bg=theme.BG_DARK)
-        win.geometry("480x420")
+        setup_dialog(win, self, 480, 420)
         win.resizable(False, True)
-        grab_when_visible(win)
-        win.bind("<Escape>", lambda _event: win.destroy())
 
         def _row(label):
             f = tk.Frame(win, bg=theme.BG_DARK)
@@ -3671,10 +3671,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             )
         )
         win.configure(bg=theme.BG_DARK)
-        win.geometry("580x520")
+        setup_dialog(win, self, 580, 520)
         win.resizable(True, True)
-        grab_when_visible(win)
-        win.transient(self)
 
         tk.Label(
             win,
@@ -4047,9 +4045,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         setup = tk.Toplevel(self)
         setup.title(tr("drawio.setup.title", "Draw.io Import - Tree Setup"))
         setup.configure(bg=theme.BG_DARK)
-        setup.geometry("480x420")
+        setup_dialog(setup, self, 480, 420)
         setup.resizable(False, False)
-        grab_when_visible(setup)
 
         # Header
         hdr = tk.Frame(setup, bg=theme.PURPLE_BG, pady=10)
@@ -4233,8 +4230,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         prev_win = tk.Toplevel(self)
         prev_win.title(tr("drawio.preview.title", "Draw.io Import - Preview"))
         prev_win.configure(bg=theme.BG_DARK)
-        prev_win.geometry("680x560")
-        grab_when_visible(prev_win)
+        setup_dialog(prev_win, self, 680, 560)
         prev_win.resizable(True, True)
 
         phdr = tk.Frame(prev_win, bg=theme.BG_PANEL, pady=8)
@@ -5112,11 +5108,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         win = tk.Toplevel(self)
         win.title(tr("load_all.select_files.title", "Load All Trees - Select Files"))
         win.configure(bg=theme.BG_DARK)
-        win.geometry("740x560")
+        setup_dialog(win, self, 740, 560)
         win.resizable(True, True)
-        grab_when_visible(win)
-        win.transient(self)
-        win.bind("<Escape>", lambda _event: win.destroy())
 
         tk.Label(
             win,
@@ -6312,9 +6305,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         win = tk.Toplevel(self)
         win.title(tr("bulk_rename.window_title", "Bulk Rename Prefix"))
         win.configure(bg=theme.BG_DARK)
-        win.geometry("480x420")
+        setup_dialog(win, self, 480, 420)
         win.resizable(False, False)
-        grab_when_visible(win)
 
         tk.Label(
             win,
@@ -6355,7 +6347,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 anchor="w",
             ).pack(side="left")
             v = tk.StringVar(value=default)
-            tk.Entry(
+            entry = tk.Entry(
                 f,
                 textvariable=v,
                 bg=theme.BG_CARD,
@@ -6365,7 +6357,10 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 relief="flat",
                 highlightthickness=1,
                 highlightbackground=theme.BORDER_G,
-            ).pack(side="left", fill="x", expand=True, ipady=4)
+            )
+            entry.pack(side="left", fill="x", expand=True, ipady=4)
+            entry.bind("<Return>", lambda _event: _apply())
+            entry.focus_set()
             return v
 
         # Auto-detect current prefix (longest common prefix up to first _)
@@ -6597,7 +6592,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         win = tk.Toplevel(self)
         win.title(tr("validation.title", "Tree Validation"))
         win.configure(bg=theme.BG_DARK)
-        win.geometry("820x460")
+        setup_dialog(win, self, 820, 460, modal=False)
         win.resizable(True, True)
         self._validation_win = win
 
