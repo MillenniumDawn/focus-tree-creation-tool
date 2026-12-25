@@ -25,7 +25,7 @@ import pytest
 from tree_fakes import extra_tree
 from ui_fakes import AppFake
 
-import hoi4_content_maker as main_mod
+import hoi4cm.app as main_mod
 from hoi4cm.core import tr
 from hoi4cm.editor.project_codec import read_project
 from hoi4cm.editor.workspace_autosave import sibling_autosave_path
@@ -51,6 +51,8 @@ from hoi4cm.wizards import decision as decision_wizard
 from hoi4cm.wizards import event as event_wizard
 from hoi4cm.wizards._search_list import SearchList
 from hoi4cm.wizards._shared import open_effect_picker, open_trigger_picker
+
+ROOT = Path(__file__).resolve().parents[1]
 
 pytestmark = pytest.mark.tk
 
@@ -423,7 +425,7 @@ def test_project_resource_discovery_is_cached_and_reveals_existing_sources(
 
 def test_project_sidebar_at_simulated_200_percent_dpi():
     code = """
-import hoi4_content_maker as main
+import hoi4cm.app as main
 main.App._run_startup_prompts = lambda self: None
 
 def simulate_dpi(app):
@@ -2412,11 +2414,19 @@ def test_close_tolerates_owner_cancelled_and_destroyed_jobs(monkeypatch):
         gc.collect()
 
 
-def test_entry_point_smoke_check(tmp_path):
-    # The real entry point in a fresh process, as the frozen build runs it.
-    entry = Path(main_mod.__file__).resolve()
+@pytest.mark.parametrize(
+    "command",
+    [
+        [str(ROOT / "hoi4_content_maker.py")],
+        [str(ROOT / "src" / "hoi4cm" / "__main__.py")],
+        ["-m", "hoi4cm"],
+    ],
+    ids=["clone", "frozen build", "installed"],
+)
+def test_entry_point_smoke_check(tmp_path, command):
+    # Each way to start the application, in a fresh process.
     subprocess.run(
-        [sys.executable, str(entry), "--smoke-test"],
+        [sys.executable, *command, "--smoke-test"],
         cwd=tmp_path,
         check=True,
         timeout=30,

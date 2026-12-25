@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import hoi4_content_maker as app_module
+import hoi4cm.app as app_module
 from hoi4cm.editor import recovery as recovery_editor
 from hoi4cm.perf import recovery_callback
 from hoi4cm.ui import recovery as recovery_ui

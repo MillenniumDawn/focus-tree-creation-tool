@@ -11,7 +11,7 @@ from unittest.mock import Mock
 
 import pytest
 
-import hoi4_content_maker as app_module
+import hoi4cm.app as app_module
 from hoi4cm.editor import recovery as recovery_editor
 from hoi4cm.editor.project_codec import encode_project, read_project
 from hoi4cm.editor.recovery_eligibility import RECOVERY_KEY

@@ -30,10 +30,17 @@ dev = [
 ] # tests + linting
 build = ["pyinstaller>=6.22.2", "Pillow>=9.0"] # Tcl/Tk 9 embedded-data support
 
+[project.gui-scripts]
+hoi4-content-maker = "hoi4cm.app:main"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/hoi4cm"]
 
-# The repo root is on the path so tests can import the monolith; CI runs bare
+# i18n.py looks for this folder first, then for the checkout's.
+[tool.hatch.build.targets.wheel.force-include]
+"locales" = "hoi4cm/locales"
+
+# The repo root is on the path so tests can import the root launcher; CI runs bare
 # `pytest`, which (unlike `python -m pytest`) does not add the cwd itself.
 [tool.pytest.ini_options]
 pythonpath = ["src", ".", "scripts"]
@@ -44,11 +51,11 @@ xfail_strict = true
 filterwarnings = ["error::DeprecationWarning"]
 markers = ["tk: builds real Tk windows; needs a display and its own process"]
 
-# CI measures the package and the root-level Tk shell in the headless suite, then
-# applies independent coverage floors to each source tree. The wizard generator
+# CI measures the package in the headless suite, then applies independent coverage
+# floors to app.py and to everything else. The wizard generator
 # floor remains a separate targeted run (see docs/dev/wizards.md and issue #51).
 [tool.coverage.run]
-source = ["hoi4cm", "hoi4_content_maker"]
+source = ["hoi4cm"]
 branch = true
 
 [tool.coverage.report]
@@ -64,6 +71,7 @@ exclude_also = [
 # so they stay out of the package floor; tests/test_tk_smoke.py constructs them.
 # Move logic out of one of these into a pure module to get it gated.
 omit = [
+  "src/hoi4cm/app.py", # has its own floor in ci.yml
   "src/hoi4cm/ui/canvas.py",
   "src/hoi4cm/ui/checklist.py",
   "src/hoi4cm/ui/effects_panel.py",
@@ -107,19 +115,16 @@ extend-exclude = ["build"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B"]
 
-# Type checking is scoped to the modular package + tests. The monolith and
-# build scripts stay out until they are refactored into the package. `mypy_path`
+# Type checking covers the package, tests and scripts, not build/. `mypy_path`
 # includes src/ for hoi4cm and tests/ for standalone benchmark host doubles.
 [tool.mypy]
 python_version = "3.14"
 mypy_path = ["src", "scripts", "tests"]
 files = ["src/hoi4cm", "tests", "scripts"]
 native_parser = true
-# The monolith and build scripts stay out until refactored. The native
-# parser (above) handles PEP 758's unparenthesized `except A, B:` on 3.14,
-# which the default parser could not (issue #68) — that is why those files
-# no longer need excluding.
-exclude = ["hoi4_content_maker.py", "build"]
+# The native parser (above) handles PEP 758's unparenthesized `except A, B:` on
+# 3.14, which the default parser could not (issue #68).
+exclude = ["build"]
 warn_unused_configs = true
 
 # Pillow is an optional extra and pytest is only a dev dependency; both may be

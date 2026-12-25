@@ -7,7 +7,7 @@ from unittest.mock import Mock
 import pytest
 from tree_fakes import WorkspaceApp, live_workspace
 
-import hoi4_content_maker as m
+import hoi4cm.app as m
 import hoi4cm.focus_tree.parse as parse_module
 from hoi4cm.models import Focus
 

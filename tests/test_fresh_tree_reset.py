@@ -1,14 +1,14 @@
 """New Tree and Draw.io import must not inherit the previous tree (issue #425)."""
 
 from pathlib import Path
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 from typing import Any
 from unittest.mock import Mock
 
 import pytest
 from tree_fakes import WorkspaceApp, extra_tree, live_workspace
 
-import hoi4_content_maker as m
+import hoi4cm.app as m
 from hoi4cm.core.app_config import AppConfig
 from hoi4cm.editor import DocumentState, fresh_document_state
 from hoi4cm.models import Focus, TreeDocument, TreeMetadata
@@ -54,10 +54,10 @@ def _populated_app(tmp_path: Path) -> tuple[Any, Path, Path]:
         _refresh_tree_meta_panel=Mock(),
         _refresh_loaded_trees_panel=Mock(),
     )
-    app._restore_extra_tree_state = m.App._restore_extra_tree_state.__get__(app)
-    app._reset_to_fresh_tree = m.App._reset_to_fresh_tree.__get__(app)
-    app._make_main_export_plan = m.App._make_main_export_plan.__get__(app)
-    app._focus_gfx_export = m.App._focus_gfx_export.__get__(app)
+    app._restore_extra_tree_state = MethodType(m.App._restore_extra_tree_state, app)
+    app._reset_to_fresh_tree = MethodType(m.App._reset_to_fresh_tree, app)
+    app._make_main_export_plan = MethodType(m.App._make_main_export_plan, app)
+    app._focus_gfx_export = MethodType(m.App._focus_gfx_export, app)
     return app, a_path, old_loc
 
 

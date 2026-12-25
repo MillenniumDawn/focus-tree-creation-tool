@@ -7,7 +7,7 @@ from unittest.mock import Mock, call
 import pytest
 from ui_fakes import AppFake
 
-import hoi4_content_maker as app_module
+import hoi4cm.app as app_module
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.focus_tree.codec import apply_focus_code, render_focus_block
 from hoi4cm.models import Focus

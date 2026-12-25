@@ -5,13 +5,13 @@
 import os
 import tkinter as tk
 from collections.abc import Callable
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 from tree_fakes import extra_tree
 
-import hoi4_content_maker as m
+import hoi4cm.app as m
 import hoi4cm.core.logger as logmod
 import hoi4cm.editor.recovery as aw
 from hoi4cm.models import (
@@ -112,7 +112,7 @@ def _fake_app(**overrides):
         "_update_title",
         "_export",
     ):
-        setattr(fake, name, getattr(m.App, name).__get__(fake))
+        setattr(fake, name, MethodType(getattr(m.App, name), fake))
     fake.workspace = EditorWorkspace()
     # The real app reads its focuses through the workspace.
     type(fake).focuses = m.App.focuses
@@ -308,7 +308,7 @@ def test_autosave_timer_persists_sidebar_cost_and_description_edits(
         "_set_field_error",
         "_read_offsets_from_form",
     ):
-        setattr(app, name, getattr(m.App, name).__get__(app))
+        setattr(app, name, MethodType(getattr(m.App, name), app))
     first = Focus(id=1, x=0, y=0)
     first.name = "focus_one"
     first.desc = "old description"
@@ -431,7 +431,7 @@ def _sidebar_read_app(focus):
         "_set_field_error",
         "_read_offsets_from_form",
     ):
-        setattr(app, name, getattr(m.App, name).__get__(app))
+        setattr(app, name, MethodType(getattr(m.App, name), app))
     app.selected = focus
     app.workspace = EditorWorkspace(focuses=FocusDocument([focus]))
     app._push_undo = Mock()
@@ -512,7 +512,7 @@ def test_selection_recomputes_sidebar_validation_borders():
     app = _sidebar_read_app(invalid)
     app.focuses.add(valid)
     for name in ("_select", "_populate"):
-        setattr(app, name, getattr(m.App, name).__get__(app))
+        setattr(app, name, MethodType(getattr(m.App, name), app))
     for name in (
         "_redraw",
         "_show_form",

@@ -1,9 +1,7 @@
 """Focus-tree canvas: rendering, pan/zoom, hit-testing and the minimap.
 
-Extracted verbatim from the monolith as a mixin so the methods keep operating
-on ``App`` state (``self.cv``, ``self.focuses``, ``self.offset`` …). ``App``
-inherits :class:`CanvasMixin`, so behaviour is identical — this only moves the
-lines out of ``hoi4_content_maker.py``.
+``App`` inherits :class:`CanvasMixin`, so the methods work on ``App`` state
+(``self.cv``, ``self.focuses``, ``self.offset`` …).
 """
 
 import math
@@ -14,7 +12,7 @@ from typing import TYPE_CHECKING
 from hoi4cm.core.i18n import tr
 from hoi4cm.models import Focus
 from hoi4cm.ui import theme
-from hoi4cm.ui.app_contracts import CanvasHost
+from hoi4cm.ui.app_contracts import CanvasHost, GridKey
 from hoi4cm.ui.canvas_renderer import FocusCanvasBundle
 from hoi4cm.ui.canvas_scheduler import DirtyRedrawState, RedrawChannel
 from hoi4cm.ui.image_broker import ImageBroker
@@ -89,7 +87,7 @@ class CanvasMixin(_CanvasState):
         self._multisel_mode = False
         self.mutex_src: Focus | None = None
         self.mutex_mode = False
-        self._temp_line = None
+        self._temp_line: int | None = None
         self._pan_start = None
         self._drag = {}
         self._lines = []
@@ -99,8 +97,8 @@ class CanvasMixin(_CanvasState):
         self._grid_on = True
         self._grid_pool = []
         self._grid_used = 0
-        self._grid_key = None
-        self._grid_item = None
+        self._grid_key: GridKey | None = None
+        self._grid_item: int | None = None
         self._redraw_state = DirtyRedrawState()
         self._redraw_pending = False
         self._redraw_job = None
@@ -445,8 +443,8 @@ class CanvasMixin(_CanvasState):
         self._lines_key = None
         self._grid_pool = []
         self._grid_used = 0
-        self._grid_key = None
-        self._grid_item = None
+        self._grid_key: GridKey | None = None
+        self._grid_item: int | None = None
         self._canvas_probe = self._create_canvas_probe()
 
     def _redraw(

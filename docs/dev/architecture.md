@@ -87,10 +87,9 @@
   `_shared.py` holds cross-wizard state and the effect and trigger pickers.
   `character_codec.py` keeps character-file assignments as ordered
   occurrences so duplicate roles/portraits and unknown fields survive edits.
-  The package `__init__` resolves the
-  six names through a module-level `__getattr__`, so importing one wizard
-  doesn't load the other five; keep it that way when adding a seventh. See
-  `wizards.md`.
+  Each menu callback in `app.py` imports its wizard from the submodule, and
+  the package `__init__` imports none, so a launch loads no wizard; keep it
+  that way when adding a seventh. See `wizards.md`.
 - **`ui/`**: Tk-facing code: the three mixins `App` is built from —
   `CanvasMixin` (`canvas.py`), `EffectsMixin` (`effects_panel.py`, the
   sidebar Effects tab, the effect browser popup and the per-effect
@@ -301,7 +300,7 @@ intended trade — the alternative is truncating the user's tree and hoping.
 
 ## The core facade
 
-The monolith does not import individual `hoi4cm.core.foo` submodules. It
+`app.py` does not import individual `hoi4cm.core.foo` submodules. It
 imports canonical names from `hoi4cm.core` itself:
 
 ```python

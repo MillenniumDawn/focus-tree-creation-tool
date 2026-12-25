@@ -1,59 +1,33 @@
-# =================================================================
-#  Content Maker for Hearts of Iron 4
-#  HOI4 Content Maker
-#  Millennium Dawn Team
-# =================================================================
-#
-#  COPYRIGHT NOTICE
-#  Copyright (c) 2025 Millennium Dawn Team.
-#
-#  SPDX-License-Identifier: CC-BY-ND-4.0
-#
-#  Licensed under the Creative Commons Attribution-NoDerivatives
-#  4.0 International License. See LICENSE in the repository root
-#  for the complete terms.
-#
-#  CONTACT
-#  For licensing enquiries, permissions, or general contact:
-#    millenniumdawnteam@gmail.com
-#
-# =================================================================
+"""The application window and the function that starts it.
 
-"""
-Content Maker for Hearts of Iron 4
-HOI4 Content Maker  —  v2.0  |  Millennium Dawn Team
-
-Copyright (c) 2025 Millennium Dawn Team.
-
-Wiki    : https://hoi4.paradoxwikis.com/National_focus_modding
-Requires: Python 3.14+  (tkinter built-in, no pip install needed)
-Run     : python hoi4_content_maker.py
-
-Controls:
-  Right-click canvas   = place a new focus
-  Left-click + drag    = move a focus
-  Ctrl + drag / MMB    = pan the canvas
-  Scroll wheel         = zoom in / out
-  Ctrl + Z             = undo last action
+``App`` holds the Tk shells: dialogs, wiring, event bindings and one-line
+delegates into the other modules. Put new code in the module that owns the
+subject and call it from here. See ``docs/dev/monolith-migration.md``.
 """
 
-import os as _os
-import sys as _sys
+import bisect
+import os
+import re
+import sys
+import time
+import tkinter as tk
+from tkinter import filedialog, messagebox
 from typing import TYPE_CHECKING, Any, cast
-
-_SRC = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "src")
-if _os.path.isdir(_SRC) and _SRC not in _sys.path:
-    _sys.path.insert(0, _SRC)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from hoi4cm.focus_tree.validate import Severity
-    from hoi4cm.ui.app_contracts import CanvasHost, EffectsHost, ModLoadingHost
+    from hoi4cm.ui.app_contracts import (
+        CanvasHost,
+        EffectsHost,
+        GridKey,
+        ModLoadingHost,
+    )
     from hoi4cm.ui.canvas_renderer import FocusCanvasBundle
     from hoi4cm.ui.image_broker import ImageBroker
 
-from hoi4cm.core import (  # noqa: E402
+from hoi4cm.core import (
     EFFECT_CATS,
     AppConfig,
     BuildContext,
@@ -90,7 +64,7 @@ from hoi4cm.core import (  # noqa: E402
     validate_document,
     worst_severity_per_focus,
 )
-from hoi4cm.editor import (  # noqa: E402
+from hoi4cm.editor import (
     DocumentState,
     ExtraTreeState,
     ExtraTreeUndoHistory,
@@ -107,21 +81,21 @@ from hoi4cm.editor import (  # noqa: E402
     workspace_autosave_path,
     write_project,
 )
-from hoi4cm.focus_tree import (  # noqa: E402
+from hoi4cm.focus_tree import (
     FocusTreeParseBudgetExceeded,
     build_tree_document,
     focus_loc_keys,
 )
-from hoi4cm.mod import (  # noqa: E402
+from hoi4cm.mod import (
     DEFAULT_FOCUS_ICON,
     build_focus_sprite_entries,
     detect_loc_file,
     hydrate_focuses_from_mod,
     resolve_focus_image_paths,
 )
-from hoi4cm.mod.index import ModIndex  # noqa: E402
-from hoi4cm.mod.workspace_files import WorkspaceFiles  # noqa: E402
-from hoi4cm.models import (  # noqa: E402
+from hoi4cm.mod.index import ModIndex
+from hoi4cm.mod.workspace_files import WorkspaceFiles
+from hoi4cm.models import (
     EditorWorkspace,
     FocusSidebarValues,
     apply_sidebar_values,
@@ -130,8 +104,7 @@ from hoi4cm.models import (  # noqa: E402
     parse_focus_cost,
     sidebar_values_match_focus,
 )
-from hoi4cm.models import parse_ai_will_do as parse_ai_will_do  # noqa: E402
-from hoi4cm.ui import (  # noqa: E402
+from hoi4cm.ui import (
     ICONS,
     ApplicationLifecycle,
     ProjectSidebar,
@@ -153,18 +126,18 @@ from hoi4cm.ui import (  # noqa: E402
     show_splash,
     theme,
 )
-from hoi4cm.ui.canvas import CanvasMixin  # noqa: E402
-from hoi4cm.ui.canvas_scheduler import RedrawChannel  # noqa: E402
-from hoi4cm.ui.checklist import (  # noqa: E402
+from hoi4cm.ui.canvas import CanvasMixin
+from hoi4cm.ui.canvas_scheduler import RedrawChannel
+from hoi4cm.ui.checklist import (
     ChecklistItem,
     VirtualChecklist,
     apply_select_mode,
     default_tree_type,
     is_loadable,
 )
-from hoi4cm.ui.chrome_style import ThemedScrollbar  # noqa: E402
-from hoi4cm.ui.dialogs import setup_dialog  # noqa: E402
-from hoi4cm.ui.editor_chrome import (  # noqa: E402
+from hoi4cm.ui.chrome_style import ThemedScrollbar
+from hoi4cm.ui.dialogs import setup_dialog
+from hoi4cm.ui.editor_chrome import (
     EditorChrome,
     configure_validation_style,
     editor_is_dirty,
@@ -173,38 +146,31 @@ from hoi4cm.ui.editor_chrome import (  # noqa: E402
     validation_completed,
     validation_signature,
 )
-from hoi4cm.ui.effects_panel import EffectsMixin  # noqa: E402
-from hoi4cm.ui.focus_actions import FocusActions  # noqa: E402
-from hoi4cm.ui.focus_editor import FocusEditor  # noqa: E402
-from hoi4cm.ui.focus_list import (  # noqa: E402
+from hoi4cm.ui.effects_panel import EffectsMixin
+from hoi4cm.ui.focus_actions import FocusActions
+from hoi4cm.ui.focus_editor import FocusEditor
+from hoi4cm.ui.focus_list import (
     FocusListItem,
     VirtualFocusList,
 )
-from hoi4cm.ui.gfx_browser import open_focus_icon_browser  # noqa: E402
-from hoi4cm.ui.keyboard import nudge_selection  # noqa: E402
-from hoi4cm.ui.loaded_trees import (  # noqa: E402
+from hoi4cm.ui.gfx_browser import open_focus_icon_browser
+from hoi4cm.ui.keyboard import nudge_selection
+from hoi4cm.ui.loaded_trees import (
     LoadedTreeRowItem,
     VirtualLoadedTreesList,
 )
-from hoi4cm.ui.menubar import build_menubar  # noqa: E402
-from hoi4cm.ui.mod_loading import ModLoadingMixin  # noqa: E402
-from hoi4cm.ui.rename_everywhere import open_rename_everywhere  # noqa: E402
-from hoi4cm.ui.retranslate import switch_language  # noqa: E402
-from hoi4cm.ui.shortcuts import bind_shortcuts, open_shortcuts_dialog  # noqa: E402
-from hoi4cm.ui.sprite_images import SpriteImageCache  # noqa: E402
-from hoi4cm.ui.theming import switch_theme  # noqa: E402
-from hoi4cm.ui.toolbar import build_toolbar_row2  # noqa: E402
-from hoi4cm.ui.tree_badges import build_tree_badges  # noqa: E402
-from hoi4cm.ui.tree_fields import TreeFields  # noqa: E402
-from hoi4cm.ui.undo_labels import undo_label_text  # noqa: E402
-from hoi4cm.wizards._shared import WizardImageCaches, open_trigger_picker  # noqa: E402
-
-log_startup()
-
-# Re-import os/sys for the rest of the file (the _os/_sys aliases above
-# were only for the sys.path shim).
-import os  # noqa: E402
-import sys  # noqa: E402
+from hoi4cm.ui.menubar import build_menubar
+from hoi4cm.ui.mod_loading import ModLoadingMixin
+from hoi4cm.ui.rename_everywhere import open_rename_everywhere
+from hoi4cm.ui.retranslate import switch_language
+from hoi4cm.ui.shortcuts import bind_shortcuts, open_shortcuts_dialog
+from hoi4cm.ui.sprite_images import SpriteImageCache
+from hoi4cm.ui.theming import switch_theme
+from hoi4cm.ui.toolbar import build_toolbar_row2
+from hoi4cm.ui.tree_badges import build_tree_badges
+from hoi4cm.ui.tree_fields import TreeFields
+from hoi4cm.ui.undo_labels import undo_label_text
+from hoi4cm.wizards._shared import WizardImageCaches, open_trigger_picker
 
 
 def _enable_windows_dpi_awareness():
@@ -232,18 +198,7 @@ def _enable_windows_dpi_awareness():
         except Exception:
             pass
     except Exception as e:
-        log.warning(f"Windows DPI awareness setup skipped: {e}")
-
-
-_enable_windows_dpi_awareness()
-log.info("Importing tkinter...")
-import tkinter as tk  # noqa: E402
-from tkinter import filedialog, messagebox  # noqa: E402
-
-log.info("tkinter imported OK")
-import bisect  # noqa: E402
-import re  # noqa: E402
-import time  # noqa: E402
+        log.warning("Windows DPI awareness setup skipped: %s", e)
 
 
 def _apply_tk_dpi_scaling(root):
@@ -254,9 +209,9 @@ def _apply_tk_dpi_scaling(root):
         dpi = root.winfo_fpixels("1i")
         if dpi > 0:
             root.tk.call("tk", "scaling", dpi / 72.0)
-            log.info(f"Tk scaling set from monitor DPI: {dpi:.1f}")
+            log.info("Tk scaling set from monitor DPI: %.1f", dpi)
     except Exception as e:
-        log.warning(f"Tk DPI scaling setup skipped: {e}")
+        log.warning("Tk DPI scaling setup skipped: %s", e)
 
 
 _AUTOSAVE_INTERVAL_MS = 60000
@@ -302,6 +257,74 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     edit_decisions_cat_file: str
     edit_loc_file: str
     edit_scripted_loc_file: str
+    # Widgets and state that the build methods below create.
+    _statusbar: tk.Frame
+    _sb_tree_lbl: tk.Label
+    _sb_tree_val: tk.Label
+    _sb_focus_lbl: tk.Label
+    _sb_sel_lbl: tk.Label
+    _sb_zoom_lbl: tk.Label
+    _sb_mod_lbl2: tk.Label
+    _project_sidebar: ProjectSidebar
+    _focus_editor: FocusEditor
+    _focus_actions: FocusActions
+    _error_entries: list[tuple[str, str]]
+    _loaded_trees_empty: tk.Label
+    _loaded_trees_box: tk.Frame
+    _loaded_trees_inner: VirtualLoadedTreesList
+    _loaded_trees_border: tk.Frame
+    _tree_meta_sf_box: tk.Frame
+    _tree_meta_jf_box: tk.Frame
+    _tree_src_lbl: tk.Label
+    _sb_none: tk.Label
+    _tab_outer: tk.Frame
+    _tab_host: tk.Frame
+    _tab_btns: dict[str, tuple[tk.Button, tk.Frame]]
+    _active_tab: tk.StringVar
+    _switch_tab_fn: Callable[[str], None]
+    _sb_frm: tk.Frame
+    _sb_frm_props: tk.Frame | None
+    _sb_frm_eff: tk.Frame | None
+    _sb_frm_cond: tk.Frame | None
+    _sb_cv: tk.Canvas | None
+    _sb_scr: tk.Scrollbar | None
+    _fv_name: tk.StringVar
+    _fv_icon: tk.StringVar
+    _fv_gfx: tk.StringVar
+    _fv_x: tk.StringVar
+    _fv_x_entry: tk.Entry
+    _fv_y: tk.StringVar
+    _fv_y_entry: tk.Entry
+    _fv_cost: tk.StringVar
+    _fv_ai: tk.StringVar | None
+    _fv_ai_raw: tk.Text
+    _fv_loc_name: tk.StringVar
+    _fv_desc: tk.Text
+    _fv_search: tk.StringVar
+    _fv_avail: tk.Text
+    _fv_bypass: tk.Text
+    _fv_cancel: tk.BooleanVar
+    _fv_cancel2: tk.Text
+    _fv_cap: tk.BooleanVar
+    _fv_continue: tk.BooleanVar
+    _offset_box: tk.Frame
+    _offset_entries: list[tuple[tk.StringVar, tk.StringVar, tk.Text]]
+    _offsets_sig: object | None
+    _add_offset_btn: tk.Button
+    _prereq_box: tk.Frame
+    _prereqs_sig: object | None
+    _conn_btn: tk.Button
+    _mutex_box: tk.Frame
+    _mutex_sig: object | None
+    _code_edit_mode: list[bool]
+    _code_edit_btn: tk.Button
+    _code_mode_lbl: tk.Label
+    _code_txt: tk.Text
+    _grid_item: int | None
+    _grid_key: GridKey | None
+    _import_generation: object
+    _lines_used: int
+    _temp_line: int | None
 
     if TYPE_CHECKING:
         _sync_theme_picker: Callable[[], None]
@@ -4912,7 +4935,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         """Export a single extra (shared/joint) tree to its source file."""
         editor = self.__dict__.get("_focus_editor")
         if editor is not None and not editor.flush():
-            return
+            return None
         if focuses_in_tree is None:
             focuses_in_tree = [
                 focus
@@ -5973,37 +5996,37 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         """Open the MD Additional Income wizard."""
         if not self.index.is_md:
             return
-        from hoi4cm.wizards import open_additional_income_wizard
+        from hoi4cm.wizards.additional_income import open_additional_income_wizard
 
         open_additional_income_wizard(self)
 
     def _national_spirit_wizard(self):
         """Open the National Spirit/Ideas builder wizard."""
-        from hoi4cm.wizards import open_national_spirit_wizard
+        from hoi4cm.wizards.national_spirit import open_national_spirit_wizard
 
         open_national_spirit_wizard(self)
 
     def _dyn_mod_wizard(self):
         """Open the Dynamic Modifier wizard."""
-        from hoi4cm.wizards import open_dyn_mod_wizard
+        from hoi4cm.wizards.dyn_mod import open_dyn_mod_wizard
 
         open_dyn_mod_wizard(self)
 
     def _decision_wizard(self):
         """Open the Decision Maker wizard."""
-        from hoi4cm.wizards import open_decision_wizard
+        from hoi4cm.wizards.decision import open_decision_wizard
 
         open_decision_wizard(self)
 
     def _event_wizard(self):
         """Open the Event Maker wizard."""
-        from hoi4cm.wizards import open_event_wizard
+        from hoi4cm.wizards.event import open_event_wizard
 
         open_event_wizard(self)
 
     def _character_wizard(self):
         """Open the character authoring wizard."""
-        from hoi4cm.wizards import open_character_wizard
+        from hoi4cm.wizards.character import open_character_wizard
 
         open_character_wizard(self)
 
@@ -6613,7 +6636,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         """Export the main tree through the shared background export pipeline."""
         editor = self.__dict__.get("_focus_editor")
         if editor is not None and not editor.flush():
-            return
+            return None
         try:
             if self.selected:
                 self._autosave()
@@ -6689,27 +6712,29 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         )
 
 
-# ─────────────────────────── ENTRY POINT ────────────────────────
-if __name__ == "__main__":
+def _launch() -> None:
+    log.info("_launch: creating App...")
+    app = App()
+    log.info("_launch: App created, updating idle tasks...")
+    app.update_idletasks()
+    W, H = 1440, 880
+    sw = app.winfo_screenwidth()
+    sh = app.winfo_screenheight()
+    app.geometry(f"{W}x{H}+{(sw - W) // 2}+{(sh - H) // 2}")
+    log.info("_launch: geometry set to %dx%d, entering mainloop...", W, H)
+    app.mainloop()
+    log.info("_launch: mainloop exited")
+
+
+def main() -> None:
+    """Start the application. ``--smoke-test`` only checks that Tk works."""
+    log_startup()
+    _enable_windows_dpi_awareness()
     if "--smoke-test" in sys.argv:
         from hoi4cm.ui.startup_check import check_tk_startup
 
         check_tk_startup()
-        sys.exit(0)
-
-    def _launch():
-        log.info("_launch: creating App...")
-        app = App()
-        log.info("_launch: App created, updating idle tasks...")
-        app.update_idletasks()
-        W, H = 1440, 880
-        sw = app.winfo_screenwidth()
-        sh = app.winfo_screenheight()
-        app.geometry(f"{W}x{H}+{(sw - W) // 2}+{(sh - H) // 2}")
-        log.info(f"_launch: geometry set to {W}x{H}, entering mainloop...")
-        app.mainloop()
-        log.info("_launch: mainloop exited")
-
+        return
     # The splash comes up before App, so give it the saved theme here.
     theme.apply_theme(AppConfig.load().ui_theme)
     log.info("Entry point: calling show_splash...")

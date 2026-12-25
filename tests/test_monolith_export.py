@@ -2,13 +2,13 @@
 
 import os
 from collections.abc import Callable
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 from typing import Any
 
 import pytest
 from tree_fakes import extra_tree, live_workspace
 
-import hoi4_content_maker as m
+import hoi4cm.app as m
 import hoi4cm.core.logger as logmod
 from hoi4cm.core.app_config import AppConfig
 from hoi4cm.focus_tree.export_plan import execute_export_plans
@@ -81,7 +81,7 @@ class _App:
             focuses, tree_id="TST_focus_tree", file_path=mod_files.focus_target
         )
         self.edit_loc_file = mod_files.loc_target
-        self.note_mod_file_written = m.App.note_mod_file_written.__get__(self)
+        self.note_mod_file_written = MethodType(m.App.note_mod_file_written, self)
         self.selected = None
         self._tree_badge_table = None
 
@@ -127,10 +127,10 @@ def _configure_custom_focus_gfx(monkeypatch, mod_files, image=None):
 
 
 def _bind_export_shells(app):
-    app._focus_gfx_export = m.App._focus_gfx_export.__get__(app, _App)
-    app._make_main_export_plan = m.App._make_main_export_plan.__get__(app, _App)
-    app._make_extra_export_plan = m.App._make_extra_export_plan.__get__(app, _App)
-    app._apply_export_results = m.App._apply_export_results.__get__(app, _App)
+    app._focus_gfx_export = MethodType(m.App._focus_gfx_export, app)
+    app._make_main_export_plan = MethodType(m.App._make_main_export_plan, app)
+    app._make_extra_export_plan = MethodType(m.App._make_extra_export_plan, app)
+    app._apply_export_results = MethodType(m.App._apply_export_results, app)
 
     def run_export_plans(plans, on_done, *, title):
         results = execute_export_plans(plans, WorkspaceFiles().write_texts)
@@ -143,12 +143,12 @@ def _bind_export_shells(app):
 
 def _export(app, **kwargs):
     _bind_export_shells(app)
-    return m.App._export.__get__(app, _App)(**kwargs)
+    return MethodType(m.App._export, app)(**kwargs)
 
 
 def _export_extra_tree(app, index, **kwargs):
     _bind_export_shells(app)
-    return m.App._export_extra_tree.__get__(app, _App)(index, **kwargs)
+    return MethodType(m.App._export_extra_tree, app)(index, **kwargs)
 
 
 def _fail_replace(monkeypatch, message="No space left on device"):
@@ -421,7 +421,7 @@ def test_failed_extra_tree_export_keeps_the_source_file(
 def test_run_export_plans_uses_document_scope_and_closes_modal(monkeypatch, mod_files):
     app = _App([_focus("TST_root")], mod_files=mod_files)
     _bind_export_shells(app)
-    plan = m.App._make_main_export_plan.__get__(app, _App)(
+    plan = MethodType(m.App._make_main_export_plan, app)(
         list(app.focuses.values()),
         dict(app.focuses),
         {"TST_root": next(iter(app.focuses.values()))},
@@ -448,7 +448,7 @@ def test_run_export_plans_uses_document_scope_and_closes_modal(monkeypatch, mod_
     monkeypatch.setattr(m, "run_bg", run_background)
 
     results = []
-    m.App._run_export_plans.__get__(app, _App)(
+    MethodType(m.App._run_export_plans, app)(
         [plan],
         results.extend,
         title="Export",
@@ -478,7 +478,7 @@ def test_save_all_uses_one_plan_per_loaded_tree(dialogs, mod_files, tmp_path):
     ]
     _bind_export_shells(app)
 
-    m.App._save_all_trees.__get__(app, _App)()
+    MethodType(m.App._save_all_trees, app)()
 
     assert "TST_main" in mod_files.focus.read_text(encoding="utf-8")
     assert "TST_shared" in shared.read_text(encoding="utf-8")
@@ -510,7 +510,7 @@ def test_save_all_shares_one_lookup_across_plans(dialogs, mod_files, tmp_path):
 
     _bind_export_shells(app)
     app._run_export_plans = run_export_plans
-    m.App._save_all_trees.__get__(app, _App)()
+    MethodType(m.App._save_all_trees, app)()
 
     assert len(captured) == 2
     assert captured[0].focus_lookup is captured[1].focus_lookup

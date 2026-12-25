@@ -19,7 +19,7 @@ shared by several test files are imported by bare name: `tests/builders.py`
 holds sample records, `tests/ui_fakes.py` holds `AppFake`, and
 `tests/focus_tree_helpers.py` holds the raw-effect renderer and structural
 summary used by both exporter suites. `tests/source_scan.py` shares the sorted
-package-plus-monolith source inventory and caches each file's AST call nodes
+package source inventory and caches each file's AST call nodes
 for the translation and undo-label guards. The guards keep separate assertions.
 Mypy and Pyright also include `tests/` on their search paths so standalone
 benchmarks can import these doubles. Everything else lives in the file that
@@ -69,15 +69,14 @@ its parameter list when you add one. Do not add click-through tests.
 
 ## Coverage
 
-`pytest --cov` measures both the `hoi4cm` package and the root-level
-`hoi4_content_maker.py` Tk shell, with branch coverage on. The source list is
-in `[tool.coverage.run]` in `pyproject.toml`; `--cov` without a value uses
-that list. `pytest --cov --cov-report=term-missing` prints per-file gaps.
+`pytest --cov` measures the `hoi4cm` package, with branch coverage on. The source
+is set in `[tool.coverage.run]` in `pyproject.toml`; `--cov` without a value uses
+it. `pytest --cov --cov-report=term-missing` prints per-file gaps.
 CI then runs the Tk smoke in a separate process and appends coverage for
 `ui/project_sidebar.py`, `ui/focus_editor.py`, `ui/editor_chrome.py`,
 `ui/dropdown.py`, `ui/theming.py` and `wizards/_layout.py`.
 Those stay in the package floor; Tk execution does not raise the headless
-monolith measurement. The filtered reports keep independent floors rather than
+`app.py` measurement. The filtered reports keep independent floors rather than
 one blended percentage. `ui/dialogs.py` and `wizards/_search_list.py` are
 measured the same way:
 
@@ -87,14 +86,14 @@ xvfb-run -a pytest -m tk --cov=hoi4cm.ui.dialogs \
   --cov=hoi4cm.ui.focus_editor --cov=hoi4cm.ui.editor_chrome \
   --cov=hoi4cm.ui.dropdown --cov=hoi4cm.ui.theming --cov=hoi4cm.wizards._layout --cov-append
 coverage report --include='src/hoi4cm/*' --fail-under=91
-coverage report --include='hoi4_content_maker.py' --fail-under=34
+coverage report --include='src/hoi4cm/app.py' --omit='build/*' --fail-under=34
 ```
 
 Measured with that Tk coverage appended: 92% for the package and 44% for the
-headless monolith. The floors remain 91% and 34%. These are floors, not
-targets: raise them as coverage climbs. The package and monolith must stay
-separately included in `pyproject.toml` so a future change cannot silently stop
-measuring either source.
+headless `app.py`. The floors remain 91% and 34%. These are floors, not
+targets: raise them as coverage climbs. `app.py` has its own report because its
+size would hide a drop in the rest of the package. It is under `omit` in
+`pyproject.toml`, and `--omit` on the command line replaces that list.
 
 The package floor leaves out most modules that build Tk widgets. They are
 listed under `omit` in `[tool.coverage.report]`: the wizard dialogs, the
@@ -132,7 +131,7 @@ skipped with a warning. `_meta` is never a translation: `tr()` cannot return it.
 
 `tr(key, default)` falls back to the inline English default, so a missing key
 never fails at run time. `tests/test_i18n_keys.py` is the guard. It reads every
-`tr()` call in `src/hoi4cm` and `hoi4_content_maker.py` with `ast` and checks
+`tr()` call in `src/hoi4cm` with `ast` and checks
 that:
 
 - each JSON key is unique, so a repeated entry cannot silently replace a
@@ -251,11 +250,8 @@ occasionally-malformed mod files before the old code path can be deleted;
 the committed fixtures above are necessarily small and can't stand in for
 that. The pattern used for the `_import_txt` convergence:
 
-1. Import `hoi4_content_maker.py` headlessly via
-   `importlib.util.spec_from_file_location` + `exec_module`, with both the
-   repo root and `src/` on `sys.path`. This works with no display: nothing
-   at module import time instantiates `tk.Tk()` (that only happens inside
-   `if __name__ == "__main__":`).
+1. Import `hoi4cm.app`. This works with no display: only `main()` creates a
+   window.
 2. Run the old code path and the new `parse_focus_tree` + `build_focuses`
    path over the same file, normalized the same way as the golden-fixture
    tests above (name-keyed, id-lists remapped to names).

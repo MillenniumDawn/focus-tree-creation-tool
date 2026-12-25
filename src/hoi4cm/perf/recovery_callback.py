@@ -59,7 +59,6 @@ def run_recovery_callback_benchmark(argv: list[str] | None = None) -> None:
     sys.path.insert(0, str(args.repo))
     sys.path.insert(0, str(args.repo / "src"))
 
-    import hoi4_content_maker as app_module
     from hoi4cm.editor.project_codec import decode_project, encode_project
     from hoi4cm.focus_tree.batch_load import batch_load_trees
     from hoi4cm.models import (
@@ -70,12 +69,21 @@ def run_recovery_callback_benchmark(argv: list[str] | None = None) -> None:
     )
     from hoi4cm.ui.lifecycle import ApplicationLifecycle
 
+    # Checkouts from before the move into the package keep App in the old file.
+    app_module: Any
+    try:
+        app_module = importlib.import_module("hoi4cm.app")
+    except ModuleNotFoundError as error:
+        if error.name != "hoi4cm.app":
+            raise
+        app_module = importlib.import_module("hoi4_content_maker")
+
     try:
         recovery_ui: Any = importlib.import_module("hoi4cm.ui.recovery")
     except ModuleNotFoundError as error:
         if error.name != "hoi4cm.ui.recovery":
             raise
-        recovery_ui = importlib.import_module("hoi4_content_maker")
+        recovery_ui = app_module
 
     logging.getLogger("HOI4CM").setLevel(logging.WARNING)
     root = tk.Tk()

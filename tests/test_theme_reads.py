@@ -13,7 +13,7 @@ from pathlib import Path
 from hoi4cm.ui import theme
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCES = [ROOT / "hoi4_content_maker.py"] + [
+SOURCES = [
     path
     for path in sorted((ROOT / "src" / "hoi4cm").rglob("*.py"))
     if path.name != "theme.py"

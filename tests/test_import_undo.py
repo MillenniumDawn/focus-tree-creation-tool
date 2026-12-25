@@ -1,14 +1,14 @@
 """Regression tests for guarded .txt imports (issues #169 and #424)."""
 
 from pathlib import Path
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 from typing import Any, cast
 from unittest.mock import Mock
 
 import pytest
 from tree_fakes import WorkspaceApp, extra_tree, live_workspace
 
-import hoi4_content_maker as m
+import hoi4cm.app as m
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.editor.extra_tree_undo import ExtraTreeUndoHistory
 from hoi4cm.focus_tree.loc import LocTarget
@@ -232,15 +232,15 @@ def _a_to_b_app(tmp_path: Path, monkeypatch):
         _hint=Mock(),
         note_mod_file_written=Mock(),
     )
-    app._push_undo = m.App._push_undo.__get__(app)
-    app._restore_extra_tree_state = m.App._restore_extra_tree_state.__get__(app)
-    app._detect_and_apply_tag = m.App._detect_and_apply_tag.__get__(app)
-    app._undo = m.App._undo.__get__(app)
-    app._redo = m.App._redo.__get__(app)
-    app._focus_gfx_export = m.App._focus_gfx_export.__get__(app)
-    app._make_main_export_plan = m.App._make_main_export_plan.__get__(app)
-    app._run_export_plans = m.App._run_export_plans.__get__(app)
-    app._apply_export_results = m.App._apply_export_results.__get__(app)
+    app._push_undo = MethodType(m.App._push_undo, app)
+    app._restore_extra_tree_state = MethodType(m.App._restore_extra_tree_state, app)
+    app._detect_and_apply_tag = MethodType(m.App._detect_and_apply_tag, app)
+    app._undo = MethodType(m.App._undo, app)
+    app._redo = MethodType(m.App._redo, app)
+    app._focus_gfx_export = MethodType(m.App._focus_gfx_export, app)
+    app._make_main_export_plan = MethodType(m.App._make_main_export_plan, app)
+    app._run_export_plans = MethodType(m.App._run_export_plans, app)
+    app._apply_export_results = MethodType(m.App._apply_export_results, app)
 
     monkeypatch.setattr(m.filedialog, "askopenfilename", lambda **_k: str(b_path))
     monkeypatch.setattr(m, "detect_loc_file", lambda *_a, **_k: str(b_loc))

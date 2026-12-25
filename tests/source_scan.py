@@ -5,10 +5,7 @@ from functools import cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE_PATHS = (
-    *sorted((ROOT / "src" / "hoi4cm").rglob("*.py")),
-    ROOT / "hoi4_content_maker.py",
-)
+SOURCE_PATHS = tuple(sorted((ROOT / "src" / "hoi4cm").rglob("*.py")))
 
 
 @cache

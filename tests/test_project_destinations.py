@@ -10,7 +10,7 @@ import pytest
 from test_document_reset_undo import _DocumentApp
 from tree_fakes import extra_tree
 
-import hoi4_content_maker as app_module
+import hoi4cm.app as app_module
 from hoi4cm.editor.project_codec import (
     decode_project,
     encode_project,

@@ -7,14 +7,6 @@ from importlib import import_module
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-WIZARD_MODULES = (
-    "national_spirit",
-    "decision",
-    "dyn_mod",
-    "additional_income",
-    "event",
-    "character",
-)
 DEAD_ENCRYPTED_BUILD_FILES = (
     ROOT / "build" / "patch_spec_encrypted.py",
     ROOT / "build" / "build_encrypted.bat",
@@ -53,7 +45,7 @@ def test_generated_spec_is_windowless_and_bundles_runtime_assets(tmp_path, monke
     build_dir.mkdir()
     monkeypatch.setattr(build_script, "SCRIPT_DIR", str(build_dir))
     monkeypatch.setattr(build_script, "ROOT_DIR", str(tmp_path))
-    monkeypatch.setattr(build_script, "SOURCE", str(tmp_path / "hoi4_content_maker.py"))
+    monkeypatch.setattr(build_script, "SOURCE", str(tmp_path / "__main__.py"))
     monkeypatch.setattr(build_script.sys, "platform", "win32")
 
     generated = Path(build_script.write_spec())
@@ -77,7 +69,6 @@ def test_generated_spec_is_windowless_and_bundles_runtime_assets(tmp_path, monke
         (locales_path, "locales"),
         (assets_path, "hoi4cm/ui/assets"),
     ]
-    assert all(f"'hoi4cm.wizards.{name}'" in content for name in WIZARD_MODULES)
 
 
 def test_bundled_focus_actions_have_png_assets():

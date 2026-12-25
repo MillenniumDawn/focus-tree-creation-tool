@@ -1,13 +1,13 @@
 """Undo coverage for loading and unloading extra focus trees."""
 
 from threading import Event
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 from typing import cast
 from unittest.mock import Mock
 
 from tree_fakes import WorkspaceApp, extra_tree, live_workspace
 
-import hoi4_content_maker as m
+import hoi4cm.app as m
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.editor.extra_tree_undo import ExtraTreeUndoHistory
 from hoi4cm.mod.index import ModIndex
@@ -39,10 +39,10 @@ def _app(focuses=()):
         _begin_document_generation=Mock(),
         _autosave=Mock(),
     )
-    app._push_undo = m.App._push_undo.__get__(app)
-    app._restore_extra_tree_state = m.App._restore_extra_tree_state.__get__(app)
-    app._undo = m.App._undo.__get__(app)
-    app._redo = m.App._redo.__get__(app)
+    app._push_undo = MethodType(m.App._push_undo, app)
+    app._restore_extra_tree_state = MethodType(m.App._restore_extra_tree_state, app)
+    app._undo = MethodType(m.App._undo, app)
+    app._redo = MethodType(m.App._redo, app)
     return app
 
 
@@ -100,7 +100,7 @@ def test_clear_all_undo_restores_extra_tree_registry_and_focuses(monkeypatch):
     app.workspace.extra_trees = [extra_tree("shared_tree", focus_ids={focus.id})]
     app.workspace.main_tree.metadata.shared_focuses = ["shared_tree"]
     app._focus_bundles = {}
-    app._reclaim_focus_bundles = m.App._reclaim_focus_bundles.__get__(app)
+    app._reclaim_focus_bundles = MethodType(m.App._reclaim_focus_bundles, app)
     app._reset_canvas_bounds = Mock()
     app._draw_grid = Mock()
     monkeypatch.setattr(m.messagebox, "askyesno", Mock(return_value=True))

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import MagicMock
 
-import hoi4_content_maker as app_module
+import hoi4cm.app as app_module
 from hoi4cm.editor.project_codec import choose_project_save_path
 from hoi4cm.models import EditorWorkspace
 

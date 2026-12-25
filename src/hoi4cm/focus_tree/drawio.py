@@ -1,7 +1,7 @@
 """Draw.io diagram import — mxGraph XML in, HOI4 focus data out.
 
 Pure functions: no tkinter, no file I/O. The caller (the Tk shell in
-``hoi4_content_maker.py``) reads the file, decompresses/parses it through
+``app.py``) reads the file, decompresses/parses it through
 :mod:`hoi4cm.core.safe_xml`'s hardened helpers via :func:`parse_drawio_graph`,
 shows the user a setup dialog to collect the country tag/prefix, calls
 :func:`drawio_to_focus_data` to snap the shapes onto the HOI4 grid for

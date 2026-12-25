@@ -7,13 +7,14 @@ blocks hold duplicate, nested, or negative factors.
 """
 
 from dataclasses import replace
+from types import MethodType
 from typing import Any, cast
 from unittest.mock import Mock
 
 import pytest
 from builders import make_focus
 
-import hoi4_content_maker as m
+import hoi4cm.app as m
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.editor.extra_tree_undo import ExtraTreeUndoHistory
 from hoi4cm.focus_tree.build import build_focuses
@@ -24,6 +25,7 @@ from hoi4cm.models import (
     FocusSidebarValues,
     apply_sidebar_values,
     form_focus_id,
+    parse_ai_will_do,
 )
 
 _REFRESH_MOCKS = ("_refresh_prereqs", "_refresh_mutex", "_refresh_effects")
@@ -148,7 +150,7 @@ def _untouched_sidebar_values(focus: Focus) -> FocusSidebarValues:
         icon=focus.icon,
         gfx=focus.gfx.strip() or _DEFAULT_GFX,
         cost=focus.cost,
-        ai_will_do=m.parse_ai_will_do(raw_ai),
+        ai_will_do=parse_ai_will_do(raw_ai),
         ai_will_do_raw=raw_ai,
         x=focus.x,
         y=focus.y,
@@ -176,7 +178,7 @@ def _imported_focus(name: str) -> Focus:
 def _app(focus: Focus) -> _SidebarApp:
     app = _SidebarApp(focus)
     for name in ("_push_undo", "_autosave", "_undo", "_redo"):
-        setattr(app, name, getattr(m.App, name).__get__(app))
+        setattr(app, name, MethodType(getattr(m.App, name), app))
     return app
 
 

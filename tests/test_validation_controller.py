@@ -6,7 +6,7 @@ from unittest.mock import Mock
 import pytest
 from tree_fakes import live_workspace
 
-import hoi4_content_maker as app_module
+import hoi4cm.app as app_module
 from hoi4cm.core.app_config import AppConfig
 from hoi4cm.mod.index import ModIndex
 from hoi4cm.models import Focus, FocusDocument

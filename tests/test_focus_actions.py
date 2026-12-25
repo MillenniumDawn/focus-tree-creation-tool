@@ -218,7 +218,7 @@ def test_spotlight_blocks_canvas_input(method, args):
 
 
 def test_extra_tree_child_registry_is_included_in_undo_and_redo():
-    import hoi4_content_maker as maker
+    import hoi4cm.app as maker
     from hoi4cm.core.undo import UndoStack
     from hoi4cm.editor.extra_tree_undo import ExtraTreeUndoHistory
 

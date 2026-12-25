@@ -115,13 +115,11 @@ def _dynamic_keys() -> set[str]:
     return set().union(*DYNAMIC_KEYS.values())
 
 
-def test_scan_reads_the_monolith_and_the_package():
+def test_scan_reads_the_app_and_the_modules():
     literal, _dynamic = _scan()
 
-    assert any(
-        site.startswith("hoi4_content_maker.py") for site in literal["status.tree"]
-    )
-    assert any(site.startswith("src/hoi4cm/") for site in literal["common.cancel"])
+    assert any(site.startswith("src/hoi4cm/app.py") for site in literal["status.tree"])
+    assert any(site.startswith("src/hoi4cm/ui/") for site in literal["common.cancel"])
 
 
 def test_tr_calls_do_not_use_its_own_parameter_names_as_placeholders():

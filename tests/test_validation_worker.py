@@ -1,8 +1,8 @@
 import os
 import threading
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 
-import hoi4_content_maker as m
+import hoi4cm.app as m
 import hoi4cm.focus_tree.validate as validate_mod
 from hoi4cm.core.app_config import AppConfig
 from hoi4cm.focus_tree.validate import (
@@ -207,7 +207,7 @@ def _fake_host(focuses, loc_path="") -> SimpleNamespace:
         _apply_validation_result=lambda _issues: None,
     )
     host._validation = validation_ui.ValidationController(host)
-    host._run_validation = m.App._run_validation.__get__(host)
+    host._run_validation = MethodType(m.App._run_validation, host)
     return host
 
 
@@ -305,7 +305,7 @@ class _ValidationHost:
         self.after_callbacks = []
         self.after_count = 0
         self.applied = []
-        self._run_validation = m.App._run_validation.__get__(self)
+        self._run_validation = MethodType(m.App._run_validation, self)
 
     def winfo_exists(self):
         return True

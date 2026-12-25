@@ -1,12 +1,12 @@
 """Single extra-tree load uses the same run_bg shape as _import_txt."""
 
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 from typing import Any, cast
 from unittest.mock import Mock
 
 from tree_fakes import WorkspaceApp, live_workspace
 
-import hoi4_content_maker as m
+import hoi4cm.app as m
 import hoi4cm.focus_tree.parse as parse_module
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.editor.extra_tree_undo import ExtraTreeUndoHistory
@@ -36,12 +36,12 @@ def _shell() -> WorkspaceApp:
         _delete_focus_bundle=Mock(),
         selected=None,
     )
-    app._install_extra_tree = m.App._install_extra_tree.__get__(app)
-    app._push_undo = m.App._push_undo.__get__(app)
-    app._restore_extra_tree_state = m.App._restore_extra_tree_state.__get__(app)
-    app._undo = m.App._undo.__get__(app)
-    app._redo = m.App._redo.__get__(app)
-    app._load_extra_tree = m.App._load_extra_tree.__get__(app)
+    app._install_extra_tree = MethodType(m.App._install_extra_tree, app)
+    app._push_undo = MethodType(m.App._push_undo, app)
+    app._restore_extra_tree_state = MethodType(m.App._restore_extra_tree_state, app)
+    app._undo = MethodType(m.App._undo, app)
+    app._redo = MethodType(m.App._redo, app)
+    app._load_extra_tree = MethodType(m.App._load_extra_tree, app)
     return app
 
 

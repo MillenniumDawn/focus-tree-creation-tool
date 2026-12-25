@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 from tree_fakes import live_workspace
 
-import hoi4_content_maker as app_module
+import hoi4cm.app as app_module
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.editor.extra_tree_undo import ExtraTreeUndoHistory
 from hoi4cm.mod.index import ModIndex

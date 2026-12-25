@@ -66,15 +66,14 @@ jobs:
         run: pip install --require-hashes -r dev-requirements.txt
       - name: Run tests
         # Headless: no display, and a test that builds a Tk root fails.
-        # Coverage sources in pyproject.toml include both hoi4cm and the
-        # root-level monolith; gate them independently below.
+        # app.py and the rest of the package are gated independently below.
         run: >
           pytest
           --cov
           --cov-report=term-missing
       - name: Tk smoke
         # Keep Tk objects in their own process; measure the widget modules that
-        # only the smoke builds without adding to the headless monolith measurement.
+        # only the smoke builds without adding to the headless app.py measurement.
         run: >
           xvfb-run -a pytest -m tk
           --cov=hoi4cm.ui.dialogs
@@ -90,10 +89,11 @@ jobs:
       - name: Coverage gate (hoi4cm package)
         # Keep those modules measured alongside the headless package logic.
         run: coverage report --include='src/hoi4cm/*' --fail-under=91
-      - name: Coverage gate (monolith)
+      - name: Coverage gate (app.py)
         # Independent floor, one point below the measured 35%. Keeps existing
-        # shell seams covered while the monolith migration continues.
-        run: coverage report --include='hoi4_content_maker.py' --fail-under=34
+        # shell seams covered while code moves out of app.py. --omit replaces
+        # the list in pyproject.toml, which names app.py.
+        run: coverage report --include='src/hoi4cm/app.py' --omit='build/*' --fail-under=34
       - name: Coverage gate (wizard generators)
         # Per-module floor on `hoi4cm.wizards._generators` keeps new
         # script/loc extractions tested (see docs/dev/wizards.md).

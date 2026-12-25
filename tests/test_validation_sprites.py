@@ -1,7 +1,7 @@
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 from typing import cast
 
-import hoi4_content_maker as m
+import hoi4cm.app as m
 from hoi4cm.core.app_config import AppConfig
 from hoi4cm.focus_tree.validate import validate_document
 from hoi4cm.mod.index import ModIndex
@@ -71,8 +71,8 @@ def test_run_validation_snapshots_sprites_before_worker(monkeypatch):
     host._lifecycle = ApplicationLifecycle(None)
     host._validation = validation_ui.ValidationController(host)
     host._apply_validation_result = lambda _issues: None
-    host._validation_sprites = m.App._validation_sprites.__get__(host)
-    host._run_validation = m.App._run_validation.__get__(host)
+    host._validation_sprites = MethodType(m.App._validation_sprites, host)
+    host._run_validation = MethodType(m.App._run_validation, host)
 
     host._run_validation()
 

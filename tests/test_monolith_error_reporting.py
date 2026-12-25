@@ -13,7 +13,7 @@ from typing import cast
 
 import pytest
 
-import hoi4_content_maker as m
+import hoi4cm.app as m
 import hoi4cm.core.logger as logmod
 import hoi4cm.ui.error_report as error_report
 from hoi4cm.core.undo import UndoStack

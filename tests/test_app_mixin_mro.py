@@ -5,7 +5,7 @@ from __future__ import annotations
 import tkinter as tk
 from typing import Protocol
 
-import hoi4_content_maker as app_module
+import hoi4cm.app as app_module
 
 
 def test_app_initializer_reaches_tk_before_ui_setup(monkeypatch) -> None:

@@ -16,7 +16,7 @@ from test_document_interaction_reset import (
 from test_document_reset_undo import _DocumentApp, _seed_history, _workspace
 from test_project_load_progress import ControlledExecutor
 
-import hoi4_content_maker as app_module
+import hoi4cm.app as app_module
 from hoi4cm.editor import recovery as writer
 from hoi4cm.editor.project_codec import encode_project, read_project, write_project
 from hoi4cm.editor.recovery_eligibility import RECOVERY_KEY, RevokedRecoveryError

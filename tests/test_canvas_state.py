@@ -10,7 +10,7 @@ from unittest.mock import Mock, call
 
 from ui_fakes import AppFake
 
-import hoi4_content_maker as app_module
+import hoi4cm.app as app_module
 from hoi4cm.models import Focus
 from hoi4cm.models.document import FocusDocument
 from hoi4cm.ui.focus_list import VirtualFocusList

@@ -8,6 +8,11 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- An installed copy starts with the `hoi4-content-maker` command or
+  `python -m hoi4cm`, and has every interface language. Running
+  `hoi4_content_maker.py` from a clone still works. Issue #180.
+- Settings are saved safely when two copies of the app are open. Both used the
+  same temporary file, so one could store the other's half-written settings.
 - Draw.io import keeps accented letters in focus IDs as plain ones, so
   `Élysée` becomes `Elysee` instead of `lyse`. Words on separate lines of a
   shape no longer run together, shapes with the same label get different IDs,

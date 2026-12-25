@@ -2,8 +2,9 @@
 
 ## The story so far
 
-`hoi4_content_maker.py` started as a single ~21k-line file. It's down to about
-6.5k lines. What moved, and when:
+The application started as a single ~21k-line file, `hoi4_content_maker.py`.
+What is left of it is `src/hoi4cm/app.py`, about 6.7k lines. "The monolith" below
+means that file, under either name. What moved, and when:
 
 - **#8**: logging pulled into `hoi4cm.core.logger`, plus the packaging/tooling
   setup (`pyproject.toml`, ruff/black scoping, pytest config) that made an
@@ -153,13 +154,15 @@
   the extra trees and the canvas bounds are gone, and so are the functions that
   copied them into a workspace and back.
 
-What's left in `hoi4_content_maker.py` today is essentially: the `sys.path`
-shim and import block (lines ~40-166), two Windows-DPI helpers (~172-222),
-and `class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk)`
-(~223-6426, 137 methods, most bodies much smaller now), plus the
-`__main__` entry point (`--smoke-test` routes to
-`ui/startup_check.py`'s `check_tk_startup`) that calls
-`show_splash(_launch)`. Those 137 methods group into:
+- **#180**: the rest of the file moved into the package as `app.py`, held to mypy
+  and pylint like everything else. `main()` in it is the one entry point, shared by
+  `python -m hoi4cm`, the installed `hoi4-content-maker` command, the executables
+  and the launcher left at the old path.
+
+What's left in `app.py` today is essentially the import block, two DPI helpers,
+`main()` (`--smoke-test` routes to `ui/startup_check.py`'s `check_tk_startup`), and
+`class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk)`. Its 142 methods group
+into:
 
 - **Sidebar** (still deferred, see below): `_build_sidebar`,
   `_build_sidebar_props`, `_build_sidebar_conditions`, `_build_sidebar_code`,
@@ -329,7 +332,7 @@ pinned-thumbnail image cache the sibling browser already had, in place of
 3. Add the new public name to the owning subpackage's `__all__`.
 4. If the monolith (or another subpackage) needs the name via
    `hoi4cm.core`, add it to `core/__init__.py`'s import list and `__all__`.
-5. Update `hoi4_content_maker.py`'s import block to pull the name from
+5. Update `app.py`'s import block to pull the name from
    `hoi4cm.core` (or the owning subpackage) instead of defining it locally.
 
 ## Deferred, and why

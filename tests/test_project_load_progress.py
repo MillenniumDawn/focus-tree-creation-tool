@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 import pytest
 
-import hoi4_content_maker as app_module
+import hoi4cm.app as app_module
 from hoi4cm.ui.lifecycle import ApplicationLifecycle
 
 

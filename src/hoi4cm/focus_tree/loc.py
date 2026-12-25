@@ -1,7 +1,7 @@
 """Build the localisation .yml text for exported focuses.
 
 Pure string building: no file I/O. The caller reads the existing loc file (if
-any) and writes the result back; see ``hoi4_content_maker.py``'s ``_export``.
+any) and writes the result back; see ``app.py``'s ``_export``.
 """
 
 import json

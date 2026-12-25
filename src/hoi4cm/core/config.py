@@ -31,26 +31,16 @@ def cfg_save(data) -> bool:
     read-only or otherwise unavailable config location cannot break a UI event
     callback; callers that can notify the user should check the result.
     """
+    # Imported here: workspace_files imports hoi4cm.core, which imports this.
+    from hoi4cm.mod.workspace_files import WorkspaceFiles
+
     try:
         existing = cfg_load()
         existing.update(data)
-        tmp = CONFIG_PATH + ".tmp"
-        try:
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(existing, f, indent=2)
-                f.flush()
-                os.fsync(f.fileno())
-            try:
-                os.chmod(tmp, 0o600)
-            except OSError:
-                pass
-            os.replace(tmp, CONFIG_PATH)
-        except OSError, ValueError, TypeError, RuntimeError:
-            try:
-                os.remove(tmp)
-            except OSError:
-                pass
-            raise
+        payload = json.dumps(existing, indent=2).encode()
+        # The config may hold private paths, so only its owner can read it.
+        with WorkspaceFiles().stage_bytes(CONFIG_PATH, payload, mode=0o600) as commit:
+            commit()
     except (OSError, ValueError, TypeError, RuntimeError) as exc:
         _log.debug("save failed: %s", exc, exc_info=True)
         return False

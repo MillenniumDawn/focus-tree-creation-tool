@@ -13,12 +13,13 @@ import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import MethodType
 from unittest.mock import Mock
 
 import pytest
 from ui_fakes import AppFake
 
-import hoi4_content_maker as app_module
+import hoi4cm.app as app_module
 from hoi4cm.mod import scan_cache as scan_cache_mod
 from hoi4cm.mod.graphics_catalog import AssetRef, FileStamp
 from hoi4cm.models import Focus
@@ -86,8 +87,8 @@ class _Canvas:
         self.fake._image_broker = self.broker
         self.fake.__dict__["_redraw"] = Mock()
         self.fake.__dict__["_visible_rect"] = Mock(return_value=None)
-        self.fake.note_mod_file_written = app_module.App.note_mod_file_written.__get__(
-            self.fake
+        self.fake.note_mod_file_written = MethodType(
+            app_module.App.note_mod_file_written, self.fake
         )
 
     def draw(self) -> None:
