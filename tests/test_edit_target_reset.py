@@ -116,7 +116,7 @@ def _load(monkeypatch, tmp_path, app, root, *, cancel=False):
     progress = _FakeProgress()
     if cancel:
         progress.cancelled.set()
-    monkeypatch.setattr(mod_loading, "_default_hoi4_mod_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(mod_loading, "default_hoi4_mod_dir", lambda: str(tmp_path))
     monkeypatch.setattr(mod_loading.filedialog, "askdirectory", lambda **_kw: root)
     monkeypatch.setattr(mod_loading, "progress_modal", lambda *_a, **_kw: progress)
     monkeypatch.setattr(

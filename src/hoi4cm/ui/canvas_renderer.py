@@ -1,3 +1,5 @@
+"""The canvas items that draw one focus."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

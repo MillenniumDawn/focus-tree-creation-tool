@@ -1,3 +1,9 @@
+"""The open project: its focuses, trees and indexes.
+
+Change focuses through ``FocusDocument`` methods, which keep the lookups by
+name, position and link up to date. After a direct change call ``touch()``.
+"""
+
 from __future__ import annotations
 
 import copy

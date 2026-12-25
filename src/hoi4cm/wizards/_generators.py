@@ -5,10 +5,6 @@ Each generator takes plain-data snapshots of what the wizard dialogs build
 and returns the rendered script/loc text. Keeping them out of the closures
 in `open_*_wizard(app)` makes them callable from `tests/` without a display
 (see `docs/dev/wizards.md` and `docs/dev/testing.md`).
-
-The functions preserve the exact output of the in-closure originals — they
-are extracted verbatim, only relocated — so widget-driven callers and
-headless callers agree byte-for-byte.
 """
 
 import json
@@ -443,7 +439,6 @@ def render_decision_fields(dec, *, targeted=None, cost_type=None):
     s = _strip_val
     lines = [f"{T1}{dec['dec_id']} = {{"]
 
-    # allowed
     if s(dec["allowed"]):
         allowed_indented = _indent_lines(s(dec["allowed"]), 3)
         lines.append(f"{T2}allowed = {{\n{allowed_indented}\n{T2}}}")
@@ -455,7 +450,6 @@ def render_decision_fields(dec, *, targeted=None, cost_type=None):
             icon_val = f"GFX_decision_{icon_val}"
         lines.append(f"{T2}icon = {icon_val}")
 
-    # targeting
     if targeted != "none":
         if s(dec["target_root_trigger"]):
             trig_indented = _indent_lines(s(dec["target_root_trigger"]), 3)
@@ -504,7 +498,6 @@ def render_decision_fields(dec, *, targeted=None, cost_type=None):
     if targeted == "none" and s(dec.get("on_map_mode", "")):
         lines.append(f"{T2}on_map_mode = {s(dec['on_map_mode'])}")
 
-    # mission fields
     if dec.get("is_mission"):
         timeout = s(dec.get("mission_timeout", "100"))
         if timeout:
@@ -538,7 +531,6 @@ def render_decision_fields(dec, *, targeted=None, cost_type=None):
     if not dec.get("fixed_random_seed", True):
         lines.append(f"{T2}fixed_random_seed = no")
 
-    # war warnings
     if targeted != "none":
         if dec.get("war_target_complete"):
             lines.append(f"{T2}war_with_target_on_complete = yes")
@@ -604,7 +596,6 @@ def render_decision_fields(dec, *, targeted=None, cost_type=None):
         rt_indented = _indent_lines(s(dec["remove_trigger"]), 3)
         lines.append(f"{T2}remove_trigger = {{\n{rt_indented}\n{T2}}}")
 
-    # AI
     if s(dec.get("ai_will_do", "")):
         ai_indented = _indent_lines(s(dec["ai_will_do"]), 3)
         lines.append(f"{T2}ai_will_do = {{\n{ai_indented}\n{T2}}}")

@@ -1,3 +1,5 @@
+"""Saving, reopening and recovering a project."""
+
 from .autosave_writer import AutosaveWriter
 from .extra_tree_undo import (
     DocumentState,

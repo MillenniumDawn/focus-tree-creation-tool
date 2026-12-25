@@ -1,3 +1,8 @@
+"""Searchable focus list that keeps only the rows on screen as widgets.
+
+``_PooledList`` is the base for any list with rows of equal height.
+"""
+
 from __future__ import annotations
 
 import tkinter as tk

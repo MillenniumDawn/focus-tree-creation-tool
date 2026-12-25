@@ -738,7 +738,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         return "break"
 
     def _nudge_selection(self, dx, dy):
-        """Delegate arrow-key movement to the extracted UI action."""
+        """Move the selection with an arrow key."""
         nudge_selection(self, dx, dy)
 
     def _build_layout(self):
@@ -859,7 +859,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         setup_dialog(win, self, 760, 480, modal=False)
         win.resizable(True, True)
 
-        # Header
         hdr = tk.Frame(win, bg=theme.BG_DEEP, pady=8)
         hdr.pack(fill="x")
         tk.Label(
@@ -894,7 +893,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         ).pack(side="right")
         tk.Frame(win, bg=theme.BORDER, height=1).pack(fill="x")
 
-        # No errors label
         no_err = tk.Label(
             win,
             text=tr(
@@ -908,7 +906,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             anchor="nw",
         )
 
-        # Scrollable log area
         frm = tk.Frame(win, bg=theme.BG_DARK)
         frm.pack(fill="both", expand=True)
         sb = ThemedScrollbar(frm, orient="vertical")
@@ -1310,7 +1307,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             font=(theme.UI_FONT, 7, "bold"),
             anchor="w",
         ).pack(fill="x", padx=4, pady=(3, 0))
-        # Shared focuses row
         sf_row = tk.Frame(meta, bg=theme.BG_PANEL)
         sf_row.pack(fill="x", padx=4, pady=(1, 0))
         tk.Label(
@@ -1329,7 +1325,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             highlightbackground=theme.BORDER_G,
         )
         self._tree_meta_sf_box.pack(side="left", fill="x", expand=True)
-        # Joint focuses row
         jf_row = tk.Frame(meta, bg=theme.BG_PANEL)
         jf_row.pack(fill="x", padx=4, pady=(1, 4))
         tk.Label(
@@ -1400,7 +1395,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         # sub-builders below) so the attribute survives a sub-builder failure.
         self._tab_host = self._tab_outer
 
-        # Tab bar
         tab_bar = tk.Frame(self._tab_outer, bg=theme.BG_DARK)
         tab_bar.pack(fill="x")
         self._tab_btns = {}
@@ -1457,7 +1451,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             btn.pack(fill="x")
             line = tk.Frame(col, bg=theme.BG_DARK, height=2)
             line.pack(fill="x")
-            # Scrollable panel per tab
             panel_outer = tk.Frame(self._tab_outer, bg=theme.BG_PANEL)
             self._tab_btns[tname] = (btn, panel_outer, line)
 
@@ -1491,7 +1484,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         # ── Show tab container (hidden until focus selected) ───────────
         # _show_form / _hide_form manage this; _tab_host alias set above.
 
-        # Activate Properties tab by default
         _switch_tab("Properties")
         self._switch_tab_fn = _switch_tab
 
@@ -1615,7 +1607,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             store_as="_fv_cost_entry",
         )
 
-        # AI will_do raw block
         f_ai = tk.Frame(self._focus_editor.advanced_panel, bg=theme.BG_PANEL)
         f_ai.pack(fill="x", padx=8, pady=2)
         hdr_ai = tk.Frame(f_ai, bg=theme.BG_PANEL)
@@ -1664,7 +1655,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             fill="x", padx=6, pady=6
         )
 
-        # PREREQS & MUTEX inside Properties tab
         self._sb_lbl(tr("focus.prerequisites.title", "PREREQUISITES"))
         self._prereq_box = tk.Frame(self._sb_frm, bg=theme.BG_PANEL)
         self._prereq_box.pack(fill="x", padx=8)
@@ -1709,7 +1699,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             fill="x", padx=6, pady=6
         )
 
-        # Save / Delete / View Code
         tk.Button(
             self._sb_frm,
             text=tr("common.save_changes", "Save Changes"),
@@ -1789,7 +1778,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 pady=2,
             )
             row.pack(fill="x", pady=2)
-            # X / Y row + delete button
             xy_row = tk.Frame(row, bg=theme.BG_CARD)
             xy_row.pack(fill="x", padx=4)
             tk.Label(
@@ -1844,7 +1832,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             )
             del_btn.config(command=lambda idx=i: self._del_offset(idx))
             del_btn.pack(side="right")
-            # trigger raw block
             tk.Label(
                 row,
                 text="trigger = {",
@@ -1987,7 +1974,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         # ── TAB 4: Code ────────────────────────────────────────────────
         code_outer = tk.Frame(p, bg=theme.BG_DARK)
         code_outer.pack(fill="both", expand=True)
-        # toolbar row
         code_hdr = tk.Frame(code_outer, bg=theme.BG_DARK)
         code_hdr.pack(fill="x", padx=8, pady=(6, 2))
         self._code_edit_mode = [False]
@@ -2074,7 +2060,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 )
 
         self._code_edit_btn.config(command=_toggle_code_edit)
-        # code text widget
         code_sb = ThemedScrollbar(code_outer, orient="vertical")
         code_sb.pack(side="right", fill="y", padx=(0, 4))
         self._code_txt = tk.Text(
@@ -2288,9 +2273,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
     # ── SIDEBAR RESIZE SASH ─────────────────────────────────────
 
-    # ════════════════════════════════════════════════════════════════
     # MOD LOADING
-    # ════════════════════════════════════════════════════════════════
 
     # ── GFX Picker sidebar widget ────────────────────────────────────
     def _sb_gfx_picker(self):
@@ -2433,20 +2416,17 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         """Return a list of mod-aware suggestions for a given effect+field."""
         if not self.index.loaded:
             return []
-        # Events
         if etype in ("country_event", "news_event") and fname == "id":
             ids = []
             for lst in self.index.event_ids.values():
                 ids.extend(lst)
             return sorted(set(ids))
-        # Ideas
         if etype in ("add_ideas", "remove_ideas") and fname == "idea_name":
             return sorted(self.index.idea_ids)
         if etype == "swap_ideas" and fname in ("remove_idea", "add_idea"):
             return sorted(self.index.idea_ids)
         if etype == "add_timed_idea" and fname == "idea":
             return sorted(self.index.idea_ids)
-        # Dynamic modifiers
         if (
             etype in ("add_dynamic_modifier", "remove_dynamic_modifier")
             and fname == "modifier"
@@ -2454,7 +2434,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             return sorted(self.index.dyn_mod_ids)
         if etype == "custom_effect_tooltip_block" and fname == "MODIFIER":
             return sorted(self.index.dyn_mod_ids)
-        # Decisions
         if "decision_category" in fname or (
             etype == "unlock_decision_category_tooltip" and fname == "category"
         ):
@@ -2469,12 +2448,10 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             "var_name",
         ):
             return sorted(self.index.variables)
-        # Country tags
         if fname in ("target", "country", "tag", "producer") and etype not in (
             "add_tech_bonus",
         ):
             return sorted(self.index.country_tags)
-        # Focus IDs
         if fname == "focus_id" or (
             etype == "complete_national_focus" and fname == "focus_id"
         ):
@@ -2894,7 +2871,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         win.bind("<Escape>", lambda _event: _edit_mode[0] or win.destroy())
         win.resizable(True, True)
 
-        # Header
         hdr = tk.Frame(win, bg=theme.BG_PANEL, pady=6)
         hdr.pack(fill="x")
         tk.Label(
@@ -2916,7 +2892,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             activebackground=theme.BORDER_G,
         ).pack(side="right", padx=8)
 
-        # Copy button row
         btn_row = tk.Frame(win, bg=theme.BG_PANEL, pady=4)
         btn_row.pack(fill="x", padx=8)
 
@@ -2945,7 +2920,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         )
         copy_btn.pack(side="left", padx=(0, 4))
 
-        # Edit / Apply / Discard buttons
         def toggle_edit():
             if not _edit_mode[0]:
                 # Enter edit mode
@@ -3042,14 +3016,12 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         )
         mode_lbl.pack(side="right", padx=4)
 
-        # Scrollable code area
         frm = tk.Frame(win, bg=theme.BG_PANEL)
         frm.pack(fill="both", expand=True, padx=8, pady=(0, 8))
         sb_y = ThemedScrollbar(frm, orient="vertical")
         sb_y.pack(side="right", fill="y")
         sb_x = ThemedScrollbar(frm, orient="horizontal")
         sb_x.pack(side="bottom", fill="x")
-        # Edit mode toggle
         _edit_mode = [False]
         txt = tk.Text(
             frm,
@@ -3070,7 +3042,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
         txt.insert("1.0", code)
 
-        # Syntax highlighting tags
         txt.tag_configure(
             "kw", foreground=theme.BLUE_LIGHT, font=(theme.MONO_FONT, 10, "bold")
         )
@@ -3279,7 +3250,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 tree_id=tree_id, tag=tag, name=name, prefix=foc_pfx
             )
 
-            # Update Tree ID field hint
             self._hint(
                 tr(
                     "hint.new_tree_ready",
@@ -3643,7 +3613,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             ),
         )
 
-        # Live selection counter
         _counter_var = tk.StringVar(
             value=tr("common.selected_count", "{count} selected", count=0)
         )
@@ -3694,7 +3663,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
         sv.trace_add("write", _on_filter)
 
-        # AND/OR explanation
         expl = tk.Frame(
             win,
             bg=theme.HEADER_BG,
@@ -3958,7 +3926,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         setup_dialog(setup, self, 480, 420)
         setup.resizable(False, False)
 
-        # Header
         hdr = tk.Frame(setup, bg=theme.PURPLE_BG, pady=10)
         hdr.pack(fill="x")
         tk.Label(
@@ -4028,7 +3995,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             setup, tr("focus.new_tree.focus_prefix", "Focus prefix  (auto-filled):")
         )
 
-        # Preview code box
         prev_frame = tk.Frame(setup, bg=theme.BG_DARK)
         prev_frame.pack(fill="x", padx=20, pady=4)
         prev_txt = tk.Text(
@@ -4258,7 +4224,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         ctxt.tag_configure("cmt", foreground=theme.GREEN)
         ctxt.tag_configure("brc", foreground=theme.TEXT_DIM)
 
-        # Build code preview
         code_lines = []
         code_lines.append("focus_tree = {")
         code_lines.append(f"\tid = {tree_id}")
@@ -4351,7 +4316,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
         _show_pane(pane_focuses)
 
-        # Bottom bar
         note = tk.Label(
             prev_win,
             text=tr(
@@ -4541,8 +4505,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             parsed = parse_focus_tree(raw, path)
             t1 = time.perf_counter()
             # country_tag intentionally omitted: applying original_tag-matching
-            # offsets would shift the main tree's x/y, but the monolith's own
-            # _export writes f.x/f.y (not _raw_gx/_raw_gy) as the base position
+            # offsets would shift the main tree's x/y, but its own
+            # export writes f.x/f.y (not _raw_gx/_raw_gy) as the base position
             # and also re-emits the offset block, so the shift would double up
             # on export. Extra (shared/joint) trees go through
             # focus_tree/export.py, which does use _raw_gx/_raw_gy, so offsets
@@ -4708,7 +4672,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         )
         if not path:
             return
-        # Duplicate check
         for et in self.workspace.extra_trees:
             if os.path.normpath(et.file_path) == os.path.normpath(path):
                 messagebox.showwarning(
@@ -4962,7 +4925,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
     def _load_all_trees(self):
         """Scan national_focus and show a checklist for batch-loading trees."""
-        # Determine scan directory
         init_dir = None
         if self.index.loaded and self.index.root:
             nf_dir = os.path.join(self.index.root, "common", "national_focus")
@@ -4978,7 +4940,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             if not init_dir:
                 return
 
-        # Collect all .txt files recursively
         all_files = []
         for root_d, _dirs, files in os.walk(init_dir):
             for fn in sorted(files):
@@ -5028,7 +4989,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         ).pack(anchor="w", padx=12, pady=(0, 6))
         tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x", padx=10)
 
-        # Header row
         hdr = tk.Frame(win, bg=theme.HEADER_BG)
         hdr.pack(fill="x", padx=10, pady=(4, 0))
         tk.Label(
@@ -5108,7 +5068,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 cursor="hand2",
             ).pack(side="left", padx=2)
 
-        # Load button
         btn_row = tk.Frame(win, bg=theme.BG_DARK)
         btn_row.pack(fill="x", padx=10, pady=8)
 
@@ -5911,8 +5870,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         }
         base_cats = [c for c in EFFECT_CATS if c not in md_cats]
         # Mutate the shared list IN PLACE (not rebind) so every module that
-        # imported EFFECT_CATS — including the extracted effects panel — sees
-        # the update. Rebinding would only change this module's name.
+        # imported EFFECT_CATS, such as the effects panel, sees the update.
+        # Rebinding would only change this module's name.
         if self.index.is_md:
             EFFECT_CATS[:] = base_cats + sorted(md_cats)
         else:
@@ -6067,7 +6026,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         except ValueError as e:
             report_error(str(e), e)
             return
-        # Generate new unique name
         base = re.sub(r"_copy\d*$", "", f.name) + "_copy"
         existing_names = {foc.name for foc in self.focuses.values()}
         n = 1
@@ -6172,7 +6130,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         v_from = _row(tr("bulk_rename.from", "From:"), auto_from)
         v_to = _row(tr("bulk_rename.to", "To:"), "")
 
-        # Preview
         tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x", padx=16, pady=6)
         tk.Label(
             win,
@@ -6425,7 +6382,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             padx=10,
         ).pack(side="right")
         tk.Frame(win, bg=theme.BORDER_G, height=1).pack(fill="x")
-        # filter row
         filt_var = tk.StringVar(value="all")
         win._val_filter_var = filt_var  # type: ignore[attr-defined]
         filt_row = tk.Frame(win, bg=theme.BG_DARK)
@@ -6496,7 +6452,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         ).pack(side="right")
         frm = tk.Frame(win, bg=theme.BG_DARK)
         frm.pack(fill="both", expand=True, padx=8, pady=(0, 8))
-        # Treeview with scrollbar
         sb = ThemedScrollbar(frm)
         sb.pack(side="right", fill="y")
         configure_validation_style(self)

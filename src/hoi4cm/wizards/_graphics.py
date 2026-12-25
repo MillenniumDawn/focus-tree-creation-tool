@@ -1,3 +1,5 @@
+"""Image lookups for the wizards, from the graphics index or from disk."""
+
 from __future__ import annotations
 
 import os

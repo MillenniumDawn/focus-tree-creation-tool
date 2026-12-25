@@ -72,7 +72,7 @@ def flush_pending_editor(
 
 
 class FocusEditor:
-    """Keep the legacy field builders alive in a resizable, hidden-until-used form."""
+    """The focus form in a resizable window, hidden until it is used."""
 
     def __init__(self, app: Any):
         self.app = app

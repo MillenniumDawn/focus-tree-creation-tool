@@ -1,3 +1,11 @@
+"""Index of the images in a mod and the sprites its ``.gfx`` files declare.
+
+A scan reads every ``.gfx`` file once and stores a snapshot in the cache. The
+next load checks file times and sizes and reads again only what changed, and a
+file the app writes updates the index in place. ``GraphicsMaps`` holds the
+name-to-path results the rest of the app uses.
+"""
+
 from __future__ import annotations
 
 import bisect

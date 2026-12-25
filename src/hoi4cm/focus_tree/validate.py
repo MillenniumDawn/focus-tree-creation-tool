@@ -189,7 +189,6 @@ def validate_document(
         return []
 
     id_set = set(doc.keys())
-    # name -> list of ids
     name_to_ids: dict[str, list[int]] = defaultdict(list)
     for fid, focus in doc.items():
         name_to_ids[focus.name].append(fid)
@@ -247,7 +246,6 @@ def validate_document(
     name_to_one_id = {name: ids[0] for name, ids in name_to_ids.items()}
 
     for fid, focus in doc.items():
-        # broken prereqs
         for grp_idx, grp in enumerate(getattr(focus, "prereqs", [])):
             for pid in grp:
                 if pid not in id_set:
@@ -262,7 +260,6 @@ def validate_document(
                             "prereqs",
                         )
                     )
-        # broken mutex
         for mid in getattr(focus, "mutex", []):
             if mid not in id_set:
                 pending.append(
@@ -276,7 +273,6 @@ def validate_document(
                         "mutex",
                     )
                 )
-        # relative_position_id
         rel = getattr(focus, "relative_position_id", None)
         if rel:
             if rel not in name_to_one_id:
@@ -291,7 +287,6 @@ def validate_document(
                         "relative_position_id",
                     )
                 )
-        # empty effects
         if not getattr(focus, "effects", []):
             pending.append(
                 _Pending(
@@ -304,7 +299,6 @@ def validate_document(
                     "effects",
                 )
             )
-        # default/missing icon
         gfx = getattr(focus, "gfx", "")
         if include_default_icon_warning and (not gfx or gfx == DEFAULT_GFX):
             pending.append(
@@ -335,7 +329,6 @@ def validate_document(
                         "gfx",
                     )
                 )
-        # missing loc keys
         if loc_keys is not None:
             if focus.name not in loc_keys:
                 pending.append(
@@ -397,7 +390,6 @@ def validate_document(
                 continue
             state = visited.get(parent, 0)
             if state == 1:
-                # found cycle
                 idx = stack.index(parent)
                 cycle = tuple(stack[idx:] + [parent])
                 # normalize to sorted tuple for dedup

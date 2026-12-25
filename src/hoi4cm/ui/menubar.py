@@ -94,7 +94,6 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
         app._sidebar_toggle_btn,
         tr("toolbar.sidebar.tip", "Collapse or restore sidebar (F)"),
     )
-    # Branding
     tk.Label(
         menubar,
         text=tr("app.brand", "HOI4 CONTENT MAKER"),

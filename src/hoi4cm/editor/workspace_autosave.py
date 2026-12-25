@@ -1,3 +1,5 @@
+"""Where the crash-recovery copies of a project live."""
+
 from __future__ import annotations
 
 import os

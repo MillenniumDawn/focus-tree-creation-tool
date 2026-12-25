@@ -1544,7 +1544,5 @@ def open_national_spirit_wizard(app):
     win.after(50, _try_restore)
 
 
-# ══════════════════════════════════════════════════════════════════════════════
 #  DECISION MAKER WIZARD
 #  open_decision_wizard(app)
-# ══════════════════════════════════════════════════════════════════════════════

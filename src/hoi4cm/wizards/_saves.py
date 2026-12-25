@@ -656,12 +656,10 @@ def save_dyn_mod(
             errors.append(f"{rel}: {exc}")
             return False
 
-    # ════════════════════════════════════════════════════════
     # FILE 1 — common/dynamic_modifiers/  (one file per modifier)
     # Strategy: a loaded modifier goes back to the file it came from.
     #           Otherwise, if file exists, replace the block for `mid`;
     #           if not, create it fresh.
-    # ════════════════════════════════════════════════════════
     dm_rel = os.path.join("common", "dynamic_modifiers", f"{mid}.txt")
     dm_loaded = source_file(source, mid, mod_root)
     if dm_loaded:
@@ -687,7 +685,6 @@ def save_dyn_mod(
         record_read_error(dm_rel)
     else:
         if dm_state == _READ_MISSING:
-            # Fresh file
             dm_final = dm_new_block + "\n"
             action = "created"
         elif dm_loaded and find_definition(dm_existing or "", mid):
@@ -702,12 +699,10 @@ def save_dyn_mod(
         if action == "unchanged" or write(dm_rel, dm_final, dm_encoding):
             results.append((dm_rel, action, f"{len(mod_entries)} variable modifiers"))
 
-    # ════════════════════════════════════════════════════════
     # FILE 2 — configured localisation language
     # Strategy: scan all configured-language .yml files
     # for existing keys; only add missing ones.
     # Write to the configured target filename (create or append).
-    # ════════════════════════════════════════════════════════
     loc_target = config.loc_target
     named = _loc_entries({mid: name, f"{mid}_desc": desc}, loaded=dm_loaded)
     named = _save_dyn_mod_texts(
@@ -732,7 +727,6 @@ def save_dyn_mod(
             continue
         existing_keys |= loc_keys(content)
 
-    # Build only the missing entries
     selected_loc = bool(edits.edit_loc_file)
     if selected_loc:
         loc_rel = (
@@ -790,9 +784,7 @@ def save_dyn_mod(
     else:
         results.append((loc_rel, "skipped", "all keys already exist"))
 
-    # ════════════════════════════════════════════════════════
     # FILE 3 — focus snippet (always overwrite — it's a helper)
-    # ════════════════════════════════════════════════════════
     snip_rel = os.path.join("_focus_snippets", f"{mid}_focus_snippet.txt")
     snippet = [
         "# ============================================================",
@@ -820,9 +812,7 @@ def save_dyn_mod(
     if write(snip_rel, "\n".join(snippet) + "\n"):
         results.append((snip_rel, "created", "paste into your focus file"))
 
-    # ════════════════════════════════════════════════════════
     # FILE 4 — interface/ideas.gfx (if icon set)
-    # ════════════════════════════════════════════════════════
     loaded_block = (read_source(source) or {}).get("rendered", "")
     icon_in_mod = icon_gfx in index.sprites or f"\ticon = {icon_gfx}\n" in loaded_block
     if icon_gfx and not icon_in_mod:
@@ -1063,7 +1053,6 @@ def save_decisions(
             wf, mod_root, config, new_lines, loaded_keys
         )
         saved.extend(_text_notes(changed, mod_root))
-        # Read existing keys
         existing_loc_keys = set()
         yml_exists = os.path.isfile(yml_path)
         yml_encoding = "utf-8-sig"

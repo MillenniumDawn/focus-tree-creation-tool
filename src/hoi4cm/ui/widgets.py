@@ -1,7 +1,6 @@
 """Reusable Tk widgets: dark tooltip, scrollable dropdown, safe ``after()``.
 
-These helpers were inlined as closures in the monolith — they're now plain
-functions/classes here so the App and every wizard can share them.
+Shared by the App and every wizard.
 """
 
 import time

@@ -587,7 +587,6 @@ def open_additional_income_wizard(app):
             snippet = _generators.income_spirit_from_state(state)
             output_lines.append(snippet)
 
-            # Copy to clipboard
             win.clipboard_clear()
             win.clipboard_append(snippet)
             output_lines.append("(Spirit snippet copied to clipboard)")

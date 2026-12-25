@@ -12,9 +12,8 @@ Four dialogs, three shared across wizards and one owned by the main app:
 * :func:`open_focus_icon_browser` — the sidebar's Focus icon picker.
   Deliberately narrower than the universal browser: it only ever looks in
   ``gfx/interface/goals/`` and always emits a ``GFX_focus_``-prefixed key,
-  matching what the sidebar's Icon GFX field expects. Kept separate rather
-  than folded into the universal browser (see the class docstring there for
-  why); see ``docs/dev/monolith-migration.md`` for the fuller rationale.
+  matching what the sidebar's Icon GFX field expects. Kept separate from
+  the universal browser: see ``docs/dev/monolith-migration.md``.
 
 Pillow is optional. If it's missing the tiles render with placeholder text
 and the rest of the dialog still works.
@@ -126,9 +125,7 @@ def _filesystem_image_pairs(folder, prefix, *, search=""):
     return _pairs_from_paths(paths, prefix, search=search_text)
 
 
-# ─────────────────────────────────────────────────────────────────
 # Universal browser
-# ─────────────────────────────────────────────────────────────────
 def open_universal_gfx_browser(
     win,
     on_select,
@@ -446,9 +443,7 @@ def open_universal_gfx_browser(
     _load_folder(pre_sel)
 
 
-# ─────────────────────────────────────────────────────────────────
 # Drag-to-place editor
-# ─────────────────────────────────────────────────────────────────
 def open_gfx_placement_editor(
     win, initial_items=None, on_confirm=None, *, index=None, config=None
 ):
@@ -1149,9 +1144,7 @@ def _browse_flat_folder(win, folder, on_select, current_gfx):
     )
 
 
-# ─────────────────────────────────────────────────────────────────
 # Focus icon browser (sidebar "Icon GFX name" field)
-# ─────────────────────────────────────────────────────────────────
 def open_focus_icon_browser(win, on_select, current_gfx="", *, index=None, config=None):
     """Open the focus-goal icon picker for the sidebar's Icon GFX field.
 
@@ -1409,15 +1402,12 @@ def open_focus_icon_browser(win, on_select, current_gfx="", *, index=None, confi
     folder_lb.bind("<<ListboxSelect>>", _on_folder_select)
     search_var.trace_add("write", search_later)
 
-    # Auto-select first folder
     if folders:
         folder_lb.selection_set(0)
         _load_folder(folders[0][1])
 
 
-# ─────────────────────────────────────────────────────────────────
 # Folder-list picker (wizard picture / icon fields)
-# ─────────────────────────────────────────────────────────────────
 def open_folder_gfx_browser(
     win: tk.Misc,
     *,

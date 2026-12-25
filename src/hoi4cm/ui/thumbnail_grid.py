@@ -1,3 +1,5 @@
+"""Grid of image thumbnails that draws and decodes only the visible rows."""
+
 from __future__ import annotations
 
 import os

@@ -1,3 +1,9 @@
+"""Read and write project files (``.json``).
+
+Older files are upgraded while they are read. File paths inside a project are
+stored relative to the mod folder, and a path that leaves it is dropped.
+"""
+
 from __future__ import annotations
 
 import json

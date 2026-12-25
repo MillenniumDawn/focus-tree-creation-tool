@@ -428,9 +428,7 @@ def open_event_wizard(app):
     )
     grab_when_visible(win)
 
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     # INNER FUNCTIONS — all defined before any widget building
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
     # ── GFX helpers ──────────────────────────────────────────────────
     def _get_active_dims():
@@ -971,9 +969,7 @@ def open_event_wizard(app):
         """Open the shared trigger picker, wired to this wizard's preview."""
         open_trigger_picker(win, target_text, on_insert=_schedule_preview)
 
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     # BUILD UI — all functions defined above, safe to reference them now
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
     status_lbl = layout.status
 

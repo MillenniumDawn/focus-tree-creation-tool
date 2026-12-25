@@ -1,3 +1,9 @@
+"""Thread pool whose threads never keep the app from closing.
+
+The standard ``ThreadPoolExecutor`` waits for running work at exit. These
+threads are daemons, so a long scan is abandoned instead.
+"""
+
 from __future__ import annotations
 
 import queue

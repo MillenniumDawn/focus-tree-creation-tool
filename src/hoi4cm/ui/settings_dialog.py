@@ -651,7 +651,6 @@ def open_settings(app):
     _path_row(tr("settings.ideas_gfx_path", "Ideas GFX path:"), "path_ideas_gfx")
     _lbl(tr("settings.reload_hint", "  Changes take effect when you reload the mod."))
 
-    # Preset buttons
     pre_row = tk.Frame(frm, bg=theme.BG_PANEL)
     pre_row.pack(fill="x", padx=10, pady=4)
     tk.Label(
@@ -732,7 +731,6 @@ def open_settings(app):
         )
     )
 
-    # Active profile selector
     prof_sel_row = tk.Frame(frm, bg=theme.BG_PANEL)
     prof_sel_row.pack(fill="x", padx=10, pady=4)
     tk.Label(
@@ -769,7 +767,6 @@ def open_settings(app):
     _prof_cb.bind("<<ComboboxSelected>>", _on_prof_select)
     _refresh_prof_list()
 
-    # Profiles list
     profiles_box = tk.Frame(frm, bg=theme.BG_PANEL)
     profiles_box.pack(fill="x", padx=10, pady=2)
 
@@ -856,7 +853,6 @@ def open_settings(app):
 
     _refresh_profiles_box()
 
-    # Add new profile
     _lbl(tr("settings.add_custom_profile", "  Add custom profile:"))
     new_prof_row = tk.Frame(frm, bg=theme.BG_PANEL)
     new_prof_row.pack(fill="x", padx=10, pady=4)
@@ -1213,7 +1209,6 @@ def open_settings(app):
                     highlightbackground=theme.BORDER_G,
                 )
                 row.pack(fill="x", pady=1)
-                # Editable tag
                 tv = tk.StringVar(value=tag)
                 nv = tk.StringVar(value=name)
                 te = tk.Entry(
@@ -1281,7 +1276,6 @@ def open_settings(app):
 
     _refresh_tag_table()
 
-    # Add new tag row
     add_tag_row = tk.Frame(frm, bg=theme.BG_PANEL)
     add_tag_row.pack(fill="x", padx=10, pady=4)
     new_tag_v = tk.StringVar()
@@ -1354,7 +1348,6 @@ def open_settings(app):
         cursor="hand2",
     ).pack(side="left", padx=(0, 6))
 
-    # Quick-fill vanilla button
     def _fill_vanilla():
         count = 0
         for t, n in VANILLA_COUNTRY_TAGS.items():
@@ -1485,7 +1478,6 @@ def open_settings(app):
             font=(theme.UI_FONT, 8),
         ).pack(side="left")
 
-    # Live preview
     tok_prev = tk.Frame(
         frm, bg=theme.BG_CARD, highlightthickness=1, highlightbackground=theme.BORDER_G
     )

@@ -1,3 +1,9 @@
+"""The one place that writes files in a mod.
+
+A write is atomic, and a failed group write puts the earlier files back. See
+"Writing mod files" in ``docs/dev/architecture.md``.
+"""
+
 from __future__ import annotations
 
 import os

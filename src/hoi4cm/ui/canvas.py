@@ -447,7 +447,7 @@ class CanvasMixin(_CanvasState):
         self,
         channels=RedrawChannel.VIEW | RedrawChannel.SCENE | RedrawChannel.FOCUS_LIST,
         *,
-        reason="legacy",
+        reason="unspecified",
     ):
         """Schedule one frame and merge any additional dirty channels into it."""
         if channels & RedrawChannel.SCENE and self._lines_job is not None:
@@ -1236,8 +1236,6 @@ class CanvasMixin(_CanvasState):
             self._focus_line_stack_dirty = True
         bundle.draw_key = state_key
 
-        # Guard: recreate if item count is stale (14 items:
-        # shadow,mat,box,rv*4,glow,ico,img,lbl_bg,lbl,badge,off_ind)
         (
             shadow,
             mat,
@@ -1794,7 +1792,6 @@ class CanvasMixin(_CanvasState):
                 tags="cfp_marker",
             )
 
-        # Main tree CFP
         main = self.workspace.main_tree.metadata
         if main.cfp_x is not None and main.cfp_y is not None:
             _draw_box(
@@ -1804,7 +1801,6 @@ class CanvasMixin(_CanvasState):
                 tr("canvas.cfp_label", "Continuous\nFocus Position"),
             )
 
-        # Extra tree CFPs
         for idx, et in enumerate(self.workspace.extra_trees, start=1):
             cfp_x, cfp_y = et.metadata.cfp_x, et.metadata.cfp_y
             if cfp_x is not None and cfp_y is not None:
@@ -1847,7 +1843,6 @@ class CanvasMixin(_CanvasState):
                 self._mm_canvas = mm
                 mm.bind("<ButtonPress-1>", self._mm_click)
                 mm.bind("<B1-Motion>", self._mm_click)
-                # Close button
                 close_lbl = tk.Label(
                     mm,
                     text="×",
@@ -2084,7 +2079,6 @@ class CanvasMixin(_CanvasState):
                 _, col = self._get_tree_badge(idx)
                 _mm_cfp(cfp_x / XGRID, cfp_y / YGRID, col)
 
-        # Draw viewport rectangle
         try:
             cv_w = max(1, self.cv.winfo_width())
             cv_h = max(1, self.cv.winfo_height())
@@ -2108,7 +2102,6 @@ class CanvasMixin(_CanvasState):
         except tk.TclError:
             pass
 
-        # Label
         mm.create_text(
             4,
             MM_H - 4,

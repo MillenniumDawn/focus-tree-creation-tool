@@ -78,7 +78,7 @@ def test_load_mod_moves_duplicate_to_front_and_caps_recent_mods(
     root = str(tmp_path / "selected-mod")
     (tmp_path / "selected-mod").mkdir()
     old_recent = [root, *(f"/mods/mod-{index}" for index in range(1, 9))]
-    monkeypatch.setattr(mod_loading, "_default_hoi4_mod_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(mod_loading, "default_hoi4_mod_dir", lambda: str(tmp_path))
 
     dialog_calls: list[dict[str, object]] = []
 

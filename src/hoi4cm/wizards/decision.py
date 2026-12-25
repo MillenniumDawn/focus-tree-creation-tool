@@ -223,7 +223,6 @@ def import_decision_record(dec_name, dec_inner, cat_uid, loc, raw=""):
     d["loc_name"] = loc.get(dec_name, dec_name)
     d["loc_desc"] = loc.get(dec_name + "_desc", "")
 
-    # ── scalar fields ──
     for dkey, hkey in {
         "cost": "cost",
         "days_remove": "days_remove",
@@ -237,7 +236,6 @@ def import_decision_record(dec_name, dec_inner, cat_uid, loc, raw=""):
         if v := _value(hkey):
             d[dkey] = v
 
-    # ── boolean flags ──
     d["fire_only_once"] = fields.get("fire_only_once") == "yes"
     if _value("fixed_random_seed") not in (None, "yes"):
         d["fixed_random_seed"] = False
@@ -274,7 +272,6 @@ def import_decision_record(dec_name, dec_inner, cat_uid, loc, raw=""):
     if _value("war_with_target_on_remove") == "yes":
         d["war_target_remove"] = True
 
-    # ── cost type detection ──
     if "custom_cost_trigger" in fields:
         d["cost_type"] = "custom"
         d["custom_cost_trigger"] = blocks.get("custom_cost_trigger", "")
@@ -284,7 +281,6 @@ def import_decision_record(dec_name, dec_inner, cat_uid, loc, raw=""):
     elif d["cost"]:
         d["cost_type"] = "pp"
 
-    # ── block fields ──
     for key in (
         "allowed",
         "visible",
@@ -1310,7 +1306,6 @@ def open_decision_wizard(app):
         row = tk.Frame(parent, bg=theme.BG_PANEL)
         is_sel = sel["uid"] == cat["uid"] and sel["type"] == "cat"
 
-        # category row
         crow = tk.Frame(row, bg=theme.BG_PANEL, cursor="hand2")
         crow.pack(fill="x")
         bg_c = theme.FC_SEL if is_sel else theme.BG_PANEL
@@ -1359,7 +1354,6 @@ def open_decision_wizard(app):
         ).pack(fill="x")
         # visibility + count tag area
         vis = cat_visible.get(cat["uid"], True)
-        # eye toggle button
         eye_btn = tk.Button(
             inn,
             text="👁" if vis else "🚫",
@@ -1382,7 +1376,6 @@ def open_decision_wizard(app):
             _rebuild_right()
 
         eye_btn.config(command=_toggle_vis)
-        # count tag
         tag_f = tk.Frame(
             inn,
             bg=theme.YELLOW_BG if vis else theme.BG_CARD,
@@ -1449,7 +1442,6 @@ def open_decision_wizard(app):
             font=(theme.UI_FONT, 10),
             anchor="w",
         ).pack(fill="x")
-        # tag row
         tagrow = tk.Frame(dinfo, bg=bg_d)
         tagrow.pack(fill="x")
         if dec["targeted"] != "none":
@@ -2099,7 +2091,6 @@ def open_decision_wizard(app):
             fg=theme.TEXT,
             font=(theme.UI_FONT, 11),
         ).pack(side="left")
-        # Delete + Duplicate buttons (right-aligned)
         tk.Button(
             top,
             text=tr("common.duplicate", "Duplicate"),
@@ -2178,7 +2169,6 @@ def open_decision_wizard(app):
                 "Picture only renders if a localisation description is set above",
             ),
         )
-        # Visual placement button
         prow = tk.Frame(mid_frm, bg=theme.BG_PANEL)
         prow.pack(fill="x", padx=14, pady=(4, 2))
         tk.Button(
@@ -2664,7 +2654,6 @@ def open_decision_wizard(app):
                 highlightbackground=theme.BORDER_G,
             )
             cf.pack(fill="x", padx=14, pady=4)
-            # fields inside card
             for lbl2, k2, dflt2 in [
                 ("days_mission_timeout", "mission_timeout", dec["mission_timeout"]),
             ]:
@@ -2726,7 +2715,6 @@ def open_decision_wizard(app):
                 "is_good",
                 dec["is_good"],
             )
-            # activation trigger
             tk.Label(
                 cf,
                 text=tr(
@@ -2752,7 +2740,6 @@ def open_decision_wizard(app):
             )
             at.pack(fill="x", padx=6, pady=2)
             _reg_text("activation", at, dec["activation"])
-            # warning
             wb2 = tk.Frame(
                 cf,
                 bg=theme.ORANGE_BG,
@@ -2772,7 +2759,6 @@ def open_decision_wizard(app):
                 padx=4,
                 pady=3,
             ).pack(fill="x")
-            # timeout_effect
             tk.Label(
                 cf,
                 text=tr(
@@ -2953,7 +2939,6 @@ def open_decision_wizard(app):
                 war_r_v.trace_add("write", _rebuild_war_tag)
                 _rebuild_war_tag()
                 return
-            # targeted card
             cf = tk.Frame(
                 tgt_host,
                 bg=theme.BG_CARD,
@@ -2995,7 +2980,6 @@ def open_decision_wizard(app):
                     padx=8,
                     pady=3,
                 ).pack()
-            # sub-tab content
             sub = tgt_sub_tab.get()
             if sub == "countries":
                 r2 = tk.Frame(cf, bg=theme.BG_CARD)
@@ -3262,7 +3246,6 @@ def open_decision_wizard(app):
                 "war_target_remove",
                 dec["war_target_remove"],
             )
-            # small bottom pad
             tk.Label(cf, text="", bg=theme.BG_CARD, pady=3).pack()
 
         _rebuild_tgt()
@@ -3472,7 +3455,6 @@ def open_decision_wizard(app):
         _rebuild_timer_fx()
 
         _sec(tr("decision.section.ai", "AI"), theme.ORANGE)
-        # red warning banner
         rb = tk.Frame(
             mid_frm,
             bg=theme.RED_BG,
@@ -3552,12 +3534,9 @@ def open_decision_wizard(app):
         if _rtab.get() == "preview":
             _rebuild_right()
 
-    # ════════════════════════════════════════════════════════════════════════
     # RIGHT  ─ Preview / Chain / Code
-    # ════════════════════════════════════════════════════════════════════════
     right_f = layout.preview
 
-    # tab bar
     tab_bar = tk.Frame(right_f, bg=theme.BG_PANEL)
     tab_bar.pack(fill="x")
     _rtab = tk.StringVar(value="preview")
@@ -3884,7 +3863,6 @@ def open_decision_wizard(app):
         )
         txt.pack(side="left", fill="x", expand=True, padx=(0, 4))
 
-        # Configure colour tags
         txt.tag_config("base", foreground=base_fg)
         for code, colour in _HOI4_CLR.items():
             txt.tag_config(f"clr_{code}", foreground=colour)
@@ -4345,14 +4323,12 @@ def open_decision_wizard(app):
 
     def _chain_card(parent, dec, cc):
         row = tk.Frame(parent, bg=theme.BG_DARK)
-        # connector dot
         dot_f = tk.Frame(row, bg=theme.BG_DARK, width=20)
         dot_f.pack(side="left", fill="y", padx=(6, 0))
         dot_f.pack_propagate(False)
         tk.Canvas(
             dot_f, bg=theme.BG_DARK, highlightthickness=0, width=20, height=30
         ).pack(fill="y", expand=True)
-        # card
         card = tk.Frame(
             row, bg=theme.BG_CARD, highlightthickness=1, highlightbackground=cc
         )
@@ -4453,7 +4429,6 @@ def open_decision_wizard(app):
     # ── CODE VIEW ────────────────────────────────────────────────────────────
     def _build_code():
         _collect()
-        # sub-tabs
         sub_f = tk.Frame(right_body, bg=theme.BG_PANEL)
         sub_f.pack(fill="x")
         ctab_v = tk.StringVar(value="decisions")
@@ -4758,7 +4733,6 @@ def open_decision_wizard(app):
             pady=3,
         )
         wrap_btn.pack(side="right", padx=2, pady=3)
-        # Line/char count label
         _line_lbl = tk.Label(
             bot,
             text="",
@@ -4842,9 +4816,7 @@ def open_decision_wizard(app):
             config=app.app_config,
         )
 
-    # ════════════════════════════════════════════════════════════════════════
     # CODE GENERATION
-    # ════════════════════════════════════════════════════════════════════════
     def _gen_scripted_loc():
         """Generate scripted_localisation defined_text blocks (in _generators.py)."""
         return _generators.generate_decision_scripted_loc(dm_cats, dm_decs)

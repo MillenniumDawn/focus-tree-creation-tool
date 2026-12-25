@@ -1,3 +1,9 @@
+"""Grid of canvas cells, to find the focuses and links in view quickly.
+
+Rebuilt when the document revision changes, so a redraw or a click does not
+look at every focus.
+"""
+
 from __future__ import annotations
 
 import os

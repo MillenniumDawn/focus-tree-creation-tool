@@ -1,10 +1,9 @@
 """Effects panel: the sidebar Effects tab, the effect browser popup and the
 per-effect parameter form.
 
-Extracted from the monolith as a mixin so the methods keep operating on ``App``
-state via ``self``. Behaviour is identical. Note: ``_apply_md_visibility`` (in
-the monolith) mutates ``EFFECT_CATS`` in place, so the browser here — which
-imports the same shared list — always sees the current Millennium Dawn set.
+A mixin, so the methods work on ``App`` state via ``self``.
+``App._apply_md_visibility`` changes ``EFFECT_CATS`` in place, so the browser
+here, which imports the same list, always sees the current Millennium Dawn set.
 """
 
 import json

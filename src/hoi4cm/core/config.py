@@ -1,7 +1,7 @@
 """Persistent user config for the HOI4 Content Maker.
 
-Stored as a JSON dict at ``~/.hoi4_focus_maker.json``. The path is unchanged
-from the original monolith so existing user configs keep loading.
+Stored as a JSON dict at ``~/.hoi4_focus_maker.json``. The path never
+changes, so existing user settings keep loading.
 """
 
 import json

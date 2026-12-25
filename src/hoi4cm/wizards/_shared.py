@@ -1,8 +1,7 @@
 """Module-level state shared between the wizard modules.
 
-These were module-level globals in the monolith's tk-handling block.
-Pulling them into one module keeps the wizard code free of cross-wizard
-coupling and gives the App a single place to clear caches on mod reload.
+Keeping it here means no wizard imports another, and the App has one place to
+clear caches when a mod is reloaded.
 """
 
 import tkinter as tk
@@ -23,15 +22,11 @@ from hoi4cm.ui import (
 from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.dialogs import setup_dialog
 
-# ``notifying_workspace_files`` is imported from ``hoi4cm.mod`` here and
-# re-exported for wizard convenience.
-
-
 # ── Shared widget-read helpers ────────────────────────────────────
 # Small ``.get()`` adapters used by the ``collect_*_state`` helpers so
-# the seam between Tk widgets and the ``_generators`` stays DRY and
-# testable.  Each accepts duck-typed fakes in tests (``hasattr(.get)``)
-# and real ``tk.StringVar``/``tk.Text`` in the dialogs.
+# the ``_generators`` never see a Tk widget and can be tested without one.
+# Each accepts duck-typed fakes in tests (``hasattr(.get)``) and real
+# ``tk.StringVar``/``tk.Text`` in the dialogs.
 
 
 def svar_get(var, default=""):

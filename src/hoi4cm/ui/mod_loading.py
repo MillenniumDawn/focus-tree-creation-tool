@@ -1,9 +1,6 @@
 """Mod loading + Millennium Dawn detection glue.
 
-Extracted from the monolith as a mixin; the methods keep operating on ``App``
-state via ``self`` (so behaviour is identical). ``_apply_md_visibility`` stays
-in the monolith because it rebinds the module-global ``EFFECT_CATS`` — the
-methods here call it via ``self``.
+A mixin, so the methods work on ``App`` state via ``self``.
 """
 
 import os
@@ -40,9 +37,6 @@ from hoi4cm.ui.tasks import make_progress, progress_modal, run_bg
 from hoi4cm.wizards._shared import WizardImageCaches
 
 log = get_logger("mod_loading")
-
-# Alias used by the moved methods (matches the monolith's alias).
-_default_hoi4_mod_dir = default_hoi4_mod_dir
 
 
 def _basename(path: str) -> str:
@@ -175,7 +169,6 @@ class ModLoadingMixin:
                 parent=self,
                 title=tr("dialog.mod_not_found.title", "Mod Not Found"),
             )
-            # Remove stale entry
             if root in self.app_config.recent_mods:
                 self.app_config.recent_mods.remove(root)
                 if not cast(Any, self).save_user_config():
@@ -195,7 +188,7 @@ class ModLoadingMixin:
         lifecycle = self._lifecycle
         if lifecycle is not None and not lifecycle.accepting:
             return
-        _hoi4_mod_dir = _default_hoi4_mod_dir()
+        _hoi4_mod_dir = default_hoi4_mod_dir()
         _custom = self.app_config.custom_mod_path
         _init_dir = (
             _custom
@@ -915,7 +908,6 @@ class ModLoadingMixin:
                 sys_text, sys_encoding = read_existing_file(
                     money_sys, "money system file could not be read"
                 )
-                # Check if already present
                 if (
                     f"has_idea = {idea_id}" in sys_text
                     and f"{variable_name}" in sys_text

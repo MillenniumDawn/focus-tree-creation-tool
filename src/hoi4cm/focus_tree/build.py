@@ -457,7 +457,7 @@ def build_focuses(
 
     # Pass 2: link prerequisites and mutex (cross-tree lookups included).
     # Existing focuses first, then the new ones, so new focuses win on a name
-    # collision — matching the monolith's insertion-ordered self.focuses.
+    # collision.
     all_name_to_id = context._link_ids()
     for f in new_focuses:
         all_name_to_id[f.name] = f.id

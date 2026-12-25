@@ -1,3 +1,9 @@
+"""Decodes images on worker threads and hands them to Tk on its own thread.
+
+Requests for the same image share one decode. Results from before a mod reload
+are dropped.
+"""
+
 from __future__ import annotations
 
 import os
