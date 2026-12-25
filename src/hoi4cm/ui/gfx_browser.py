@@ -11,8 +11,8 @@ Four dialogs, three shared across wizards and one owned by the main app:
   decision panel and emit the matching ``interface/*.gfx`` code.
 * :func:`open_focus_icon_browser` — the sidebar's Focus icon picker.
   Deliberately narrower than the universal browser: it only ever looks in
-  ``gfx/interface/goals/`` and always emits a ``GFX_focus_``-prefixed key,
-  matching what the sidebar's Icon GFX field expects. Kept separate from
+  ``gfx/interface/goals/``, and an icon without a sprite gets a
+  ``GFX_focus_``-prefixed key, which export can declare. Kept separate from
   the universal browser: see ``docs/dev/monolith-migration.md``.
 
 Pillow is optional. If it's missing the tiles render with placeholder text
@@ -38,9 +38,8 @@ from hoi4cm.ui.thumbnail_grid import ThumbnailItem, VirtualThumbnailGrid
 from hoi4cm.ui.widgets import Debouncer
 
 
-def _catalog_image_paths(catalog, *, under=None, search=""):
-    assets = catalog.query(under=under, search=search)
-    return tuple(catalog.path_for(asset) for asset in assets)
+def _catalog_image_paths(catalog, *, under=None):
+    return tuple(catalog.path_for(asset) for asset in catalog.query(under=under))
 
 
 def _catalog_folder_groups(candidates, directory_paths):
@@ -98,19 +97,27 @@ def _path_is_under(path, parent):
         return False
 
 
-def _pairs_from_paths(paths, prefix, *, search=""):
+def _pairs_from_paths(paths, prefix, *, search="", catalog=None):
+    """``(sprite name, path)`` of each image, filtered by either of them.
+
+    ``catalog`` knows the sprites the mod declares. Without it, and for an image
+    without a sprite, the name is ``prefix`` plus the file name.
+    """
     search_text = search.strip().casefold()
-    pairs = []
-    seen_stems = set()
+    pairs = {}
     for path in sorted(paths, key=str.casefold):
-        if search_text and search_text not in path.casefold():
+        if catalog is None:
+            name = prefix + Path(path).stem
+        else:
+            name = catalog.sprite_name(path, prefix)
+        if name in pairs or (
+            search_text
+            and search_text not in path.casefold()
+            and search_text not in name.casefold()
+        ):
             continue
-        stem = Path(path).stem
-        if stem in seen_stems:
-            continue
-        seen_stems.add(stem)
-        pairs.append((prefix + stem, path))
-    return pairs
+        pairs[name] = path
+    return list(pairs.items())
 
 
 def _filesystem_image_pairs(folder, prefix, *, search=""):
@@ -417,8 +424,12 @@ def open_universal_gfx_browser(
         status_lbl.config(text=tr("gfx.scanning", "scanning..."))
         bwin.update_idletasks()
         if catalogued:
-            paths = _catalog_image_paths(catalog, under=fpath, search=search_var.get())
-            pairs = _pairs_from_paths(paths, pfx)
+            pairs = _pairs_from_paths(
+                _catalog_image_paths(catalog, under=fpath),
+                pfx,
+                search=search_var.get(),
+                catalog=catalog,
+            )
         else:
             pairs = _filesystem_image_pairs(fpath, pfx, search=search_var.get())
         _rebuild_grid(pairs)
@@ -1149,9 +1160,9 @@ def open_focus_icon_browser(win, on_select, current_gfx="", *, index=None, confi
     """Open the focus-goal icon picker for the sidebar's Icon GFX field.
 
     Narrower than :func:`open_universal_gfx_browser`: this dialog only ever
-    browses ``gfx/interface/goals/`` (plus its subfolders), and every key it
-    hands back is prefixed ``GFX_focus_``, the naming convention focus icons
-    need. ``on_select(gfx_key)`` is called on Confirm (no path — this
+    browses ``gfx/interface/goals/`` (plus its subfolders). It hands back the
+    sprite the mod declares for the icon, or ``GFX_focus_`` plus the file name
+    if there is none. ``on_select(gfx_key)`` is called on Confirm (no path — this
     callsite only ever wants the name). ``current_gfx`` is the field's
     existing value: picking the same value back still enables Select, just
     with a dimmer highlight than picking something new.
@@ -1381,9 +1392,12 @@ def open_focus_icon_browser(win, on_select, current_gfx="", *, index=None, confi
         status_lbl.config(text=tr("gfx.icons_count", "{count} icons", count=len(pairs)))
 
     def _collect_files(folder_path):
-        ft = search_var.get().lower()
-        paths = _catalog_image_paths(catalog, under=folder_path, search=ft)
-        return _pairs_from_paths(paths, "GFX_focus_")
+        return _pairs_from_paths(
+            _catalog_image_paths(catalog, under=folder_path),
+            "GFX_focus_",
+            search=search_var.get(),
+            catalog=catalog,
+        )
 
     def _load_folder(folder_path):
         status_lbl.config(text=tr("gfx.scanning", "scanning..."))

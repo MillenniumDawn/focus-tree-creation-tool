@@ -875,7 +875,6 @@
   "dialog.focus_icons.generate": "Generate spriteType entries in interface/{tag}_focus.gfx?",
   "dialog.focus_icons.title": "Generate focus icon declarations?",
   "dialog.focus_icons.undeclared": "The export uses focus icon keys that are not declared in the loaded mod:",
-  "dialog.focus_icons.unresolved": "No declaration will be generated for icons whose texture cannot be resolved under the mod:",
   "dialog.load_project.title": "Load Project",
   "dialog.load_project_error.body": "Could not load project:\n{error}",
   "dialog.load_project_error.title": "Load Project Error",

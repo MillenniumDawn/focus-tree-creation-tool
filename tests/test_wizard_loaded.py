@@ -3,7 +3,7 @@
 import pytest
 
 from hoi4cm.core.app_config import AppConfig
-from hoi4cm.mod import ModIndex
+from hoi4cm.mod import ModIndex, ScanSettings
 from hoi4cm.wizards import _loaded, _saves
 from hoi4cm.wizards._generators import (
     build_national_spirit_output,
@@ -207,9 +207,10 @@ def test_a_missing_or_unclosed_block_gives_no_source():
     assert _loaded.make_source("x.txt", "# A = { }", "A", "A = { }") == ""
 
 
-def test_a_new_modifier_does_not_redeclare_an_icon_of_the_mod(root):
+def _save_new_modifier(root):
+    """Save a modifier with the icon ``GFX_idea_first`` and return ideas.gfx."""
     index = ModIndex()
-    index.sprites["GFX_idea_first"] = "gfx/interface/ukr/first.dds"
+    index.scan(str(root), ScanSettings(use_cache=False))
     _results, errors = _saves.save_dyn_mod(
         index,
         AppConfig(),
@@ -221,4 +222,33 @@ def test_a_new_modifier_does_not_redeclare_an_icon_of_the_mod(root):
         **_fields(),
     )
     assert not errors
-    assert not (root / "interface").exists()
+    gfx = root / "interface" / "ideas.gfx"
+    return gfx.read_text(encoding="utf-8") if gfx.exists() else None
+
+
+def test_a_new_modifier_does_not_redeclare_an_icon_of_the_mod(root):
+    (root / "interface").mkdir()
+    (root / "interface" / "UKR.gfx").write_text(
+        'spriteTypes = { spriteType = { name = "GFX_idea_first" '
+        'texturefile = "gfx/interface/ukr/first.dds" } }\n'
+    )
+    assert _save_new_modifier(root) is None
+
+
+def test_a_new_modifier_declares_its_icon_where_the_picture_is(root):
+    icon = root / "gfx" / "interface" / "ideas" / "UKR" / "first.png"
+    icon.parent.mkdir(parents=True)
+    icon.write_bytes(b"icon")
+
+    gfx = _save_new_modifier(root)
+
+    assert gfx is not None
+    assert 'name = "GFX_idea_first"' in gfx
+    assert 'texturefile = "gfx/interface/ideas/UKR/first.png"' in gfx
+
+
+def test_a_new_modifier_expects_an_icon_that_is_missing_in_the_ideas_folder(root):
+    gfx = _save_new_modifier(root)
+
+    assert gfx is not None
+    assert 'texturefile = "gfx/interface/ideas/first.dds"' in gfx

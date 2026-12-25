@@ -12,7 +12,7 @@ def test_build_national_spirit_minimum_fields():
     assert "ideas = {" in out
     assert "country = {" in out
     assert "TAG_my_spirit = {" in out
-    assert "picture = GFX_idea_TAG_my_spirit" in out
+    assert "picture = TAG_my_spirit" in out
     assert "allowed_civil_war = { always = yes }" in out
     assert 'TAG_my_spirit: ""' in out
     assert out.rstrip().endswith('TAG_my_spirit_desc: ""')
@@ -107,9 +107,11 @@ def test_build_national_spirit_emits_each_optional_block(field):
     assert f"{field} = {{" not in build_national_spirit_output(mod_id="TAG_s")
 
 
-def test_build_national_spirit_uses_explicit_picture_over_default():
-    out = build_national_spirit_output(mod_id="TAG_s", picture="GFX_idea_custom")
-    assert "picture = GFX_idea_custom" in out
+@pytest.mark.parametrize("picture", ["GFX_idea_custom", "custom", " custom "])
+def test_build_national_spirit_uses_explicit_picture_over_default(picture):
+    # The game looks for the sprite "GFX_idea_" + picture.
+    out = build_national_spirit_output(mod_id="TAG_s", picture=picture)
+    assert "\t\t\tpicture = custom\n" in out
 
 
 def test_build_national_spirit_golden_block():
@@ -131,7 +133,7 @@ def test_build_national_spirit_golden_block():
             "ideas = {",
             "\tcountry = {",
             "\t\tTAG_s = {",
-            "\t\t\tpicture = GFX_idea_TAG_s",
+            "\t\t\tpicture = TAG_s",
             "\t\t\tallowed_civil_war = { always = yes }",
             "\t\t\tcost = 50",
             "\t\t\ton_add = {",

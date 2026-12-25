@@ -90,8 +90,9 @@ means that file, under either name. What moved, and when:
   already-extracted `ui/gfx_browser.py` (`open_universal_gfx_browser`,
   `open_gfx_placement_editor`) and found to serve a genuinely different
   contract, not a straight duplicate: the sidebar's focus-icon field only
-  ever browses `gfx/interface/goals/`, always emits a `GFX_focus_`-prefixed
-  key, commits straight to `App._fv_gfx`/`._set_gfx` instead of a generic
+  ever browses `gfx/interface/goals/`, names an icon without a sprite
+  `GFX_focus_` plus its file name, commits straight to
+  `App._fv_gfx`/`._set_gfx` instead of a generic
   `on_select(gfx_key, abs_path)` callback, and has an initial-value-aware
   Select button the universal browser doesn't. Folding it into
   `open_universal_gfx_browser` would have either broadened what the icon
@@ -302,15 +303,16 @@ converge it with, just a straight lift into its own module.
 same feature (both browse mod GFX folders in a lazy-loaded tile grid with a
 Select button). The contracts differ in ways that matter: the sidebar's
 Icon GFX field only ever wants `gfx/interface/goals/` (never decisions,
-ideas, event pictures, etc.), always wants a `GFX_focus_`-prefixed key even
-when no mod is loaded and the user is browsing an arbitrary folder, and
-commits its result straight into `App._fv_gfx`/`.selected.gfx` rather than
-going through a generic `on_select(gfx_key, abs_path)` callback. Routing the
+ideas, event pictures, etc.), wants a `GFX_focus_`-prefixed key for an icon
+the mod declares no sprite for, also when no mod is loaded and the user is
+browsing an arbitrary folder, and commits its result straight into
+`App._fv_gfx`/`.selected.gfx` rather than going through a generic
+`on_select(gfx_key, abs_path)` callback. Routing the
 sidebar button through `open_universal_gfx_browser` would have let the icon
 field browse every GFX category (scope creep on a deliberately narrow
 picker) and, in the no-mod-loaded fallback, generated a plain `GFX_`-prefixed
 key instead of `GFX_focus_`, a real behavior change, not just cosmetics,
-since that prefix is what the exported script needs. So the pair was
+since the mod scan knows a picture without a sprite by that prefix. So the pair was
 extracted as-is into a third function, `open_focus_icon_browser`, in the
 same `ui/gfx_browser.py` module, rather than merged. It did inherit the one
 improvement that carries over cleanly: the bounded `LRUCache` +

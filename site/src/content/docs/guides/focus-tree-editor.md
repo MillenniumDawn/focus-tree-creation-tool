@@ -119,6 +119,10 @@ the first focus again, to stop without linking.
 [Settings](/focus-tree-creation-tool/reference/settings/). Filter by name, then
 click a sprite to use it. It reads `.png`, `.tga` and `.dds` files.
 
+The picked name is the one your mod's `.gfx` files declare for that picture. A
+picture none of them declares gets the name `GFX_focus_` plus its file name, and
+the export offers to declare it for you.
+
 ## More than one tree
 
 **Tree Settings** in the toolbar shows the tree ID, the continuous focus

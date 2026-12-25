@@ -26,6 +26,7 @@ from hoi4cm.mod import (
     append_sprite_types,
     find_loc_files,
     notifying_workspace_files,
+    resolve_mod_texture_path,
 )
 from hoi4cm.script.events import EventIndex, event_definition_ids, event_tokens
 from hoi4cm.script.loc_lines import loc_key, loc_keys
@@ -814,9 +815,16 @@ def save_dyn_mod(
 
     # FILE 4 — interface/ideas.gfx (if icon set)
     loaded_block = (read_source(source) or {}).get("rendered", "")
-    icon_in_mod = icon_gfx in index.sprites or f"\ticon = {icon_gfx}\n" in loaded_block
+    icon_in_mod = (
+        index.graphics_catalog.declares(icon_gfx)
+        or f"\ticon = {icon_gfx}\n" in loaded_block
+    )
     if icon_gfx and not icon_in_mod:
         icon_name = icon_gfx.replace("GFX_idea_", "").replace("GFX_", "")
+        texture = (
+            resolve_mod_texture_path(mod_root, index.idea_sprites.get(icon_gfx))
+            or f"gfx/interface/ideas/{icon_name}.dds"
+        )
         gfx_rel = os.path.join("interface", "ideas.gfx")
         gfx_state, gfx_existing, gfx_encoding = _read_existing_file_with_encoding(
             full(gfx_rel)
@@ -827,7 +835,7 @@ def save_dyn_mod(
             gfx_source = None if gfx_state == _READ_MISSING else gfx_existing
             gfx_final, added_count = append_sprite_types(
                 gfx_source,
-                [(icon_gfx, f"gfx/interface/ideas/{icon_name}.dds")],
+                [(icon_gfx, texture)],
             )
             if added_count:
                 gfx_action = (
@@ -838,7 +846,7 @@ def save_dyn_mod(
                         (
                             gfx_rel,
                             gfx_action,
-                            f"icon: {icon_gfx} → gfx/interface/ideas/{icon_name}.dds",
+                            f"icon: {icon_gfx} → {texture}",
                         )
                     )
             else:

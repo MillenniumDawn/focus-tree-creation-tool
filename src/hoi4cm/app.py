@@ -1109,12 +1109,10 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
     # ── VALIDATION (background + dialog) ───────────────────────────
     def _validation_sprites(self):
-        if self.index.loaded and self.index.sprites:
-            try:
-                return dict(self.index.sprites)
-            except Exception:
-                return None
-        return None
+        """Sprites the mod declares, or None while there are none to check against."""
+        if not self.index.loaded:
+            return None
+        return self.index.graphics_catalog.declared_names() or None
 
     def _validation_loc_keys(self):
         return self._validation.loc_finder.known_keys(
@@ -5388,13 +5386,17 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             on_done([])
 
     def _focus_gfx_export(self, focuses, country_tag, *, show_dialog=True):
-        """Offer declarations for selected focus icons missing from the mod."""
+        """Offer to declare the icons that are only image files in the mod.
+
+        Icons without a file are the base game's, or mistakes that validation reports.
+        """
         if not show_dialog or not self.index.loaded:
             return None, ()
         mod_root = self.index.root or ""
         if not os.path.isdir(mod_root):
             return None, ()
-        declared_names = self.index.sprites or {}
+        catalog = self.index.graphics_catalog
+        declared_names = catalog.declared_names()
         icon_names = [getattr(focus, "gfx", "") for focus in focuses]
         missing_names = sorted(
             {
@@ -5405,7 +5407,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         )
         if not missing_names:
             return None, ()
-        catalog = self.index.graphics_catalog
         image_paths = resolve_focus_image_paths(
             missing_names,
             catalog=catalog,
@@ -5413,12 +5414,14 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             goals_path=self.app_config.path_goals
             or os.path.join("gfx", "interface", "goals"),
         )
-        entries, unresolved = build_focus_sprite_entries(
+        entries = build_focus_sprite_entries(
             missing_names,
             declared_names=declared_names,
             image_paths=image_paths,
             mod_root=mod_root,
         )
+        if not entries:
+            return None, ()
         body = (
             tr(
                 "dialog.focus_icons.undeclared",
@@ -5426,7 +5429,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 "loaded mod:",
             )
             + "\n\n"
-            + "\n".join(f"  {name}" for name in missing_names)
+            + "\n".join(f"  {name}" for name, _texture in entries)
             + "\n\n"
             + tr(
                 "dialog.focus_icons.generate",
@@ -5434,22 +5437,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 tag=country_tag,
             )
         )
-        if unresolved:
-            body += (
-                "\n\n"
-                + tr(
-                    "dialog.focus_icons.unresolved",
-                    "No declaration will be generated for icons whose texture "
-                    "cannot be resolved under the mod:",
-                )
-                + "\n"
-                + "\n".join(f"  {name}" for name in unresolved)
-            )
         if not messagebox.askyesno(
             tr("dialog.focus_icons.title", "Generate focus icon declarations?"), body
         ):
-            return None, ()
-        if not entries:
             return None, ()
         try:
             gfx_path = safe_join(mod_root, "interface", f"{country_tag}_focus.gfx")

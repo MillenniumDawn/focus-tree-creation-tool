@@ -171,7 +171,7 @@ def collect_loc_keys_from_file(path: str | None) -> set[str] | None:
 def validate_document(
     doc: Mapping[int, Focus | _ValidationFocus],
     *,
-    sprites: Mapping[str, str] | None = None,
+    sprites: Collection[str] | None = None,
     loc_keys: set[str] | None = None,
     include_default_icon_warning: bool = True,
     max_issues: int = MAX_ISSUES,
@@ -179,7 +179,7 @@ def validate_document(
     """Validate a focus document.
 
     doc: FocusDocument, ValidationSnapshot, or plain mapping id->Focus.
-    sprites: gfx_name -> path mapping, or None to skip GFX checks.
+    sprites: names of the sprites the mod declares, or None to skip GFX checks.
     loc_keys: set of localisation keys present in the .yml or None to skip.
     max_issues: cap on the returned list; excess issues are dropped and
         replaced with one trailing "issues_truncated" info issue.
