@@ -1,9 +1,3 @@
-# ruff: noqa: E501, F821, UP031, E741, B007, B008, B023, S311
-# This file was extracted from hoi4_content_maker.py. The wizard body
-# retains the original monolith's style (long lines, ambiguous names,
-# percent-format strings, nested helpers referenced before def). Tightening
-# any of this is a separate refactor.
-
 """National Spirit / Idea builder wizard."""
 
 import copy
@@ -23,6 +17,7 @@ from hoi4cm.core import (
     get_logger,
     modifiers_in_cat,
     parse_loc_values,
+    read_existing_file,
     read_file_with_encoding,
     sanitize_component,
     tr,
@@ -236,7 +231,7 @@ def open_national_spirit_wizard(app):
 
     # ── State ─────────────────────────────────────────────────────────
     v_source = tk.StringVar()  # the block a loaded spirit came from
-    spirit_modifiers = []  # list of {"key": str, "value": str}
+    spirit_modifiers: list[dict[str, str]] = []  # list of {"key": str, "value": str}
     _spirit_svars = {}  # scalar StringVars, filled once the form is built
     _spirit_texts = {}  # editable text boxes, filled once the form is built
 
@@ -518,7 +513,7 @@ def open_national_spirit_wizard(app):
     mod_outer = tk.Frame(lfrm, bg=theme.BG_PANEL)
     mod_outer.pack(fill="x", padx=8, pady=4)
 
-    # Search bar — use _sv.set() exclusively (not entry.insert/delete which bypasses textvariable)
+    # Search bar. Change it through _sv.set() only.
     _sv = tk.StringVar()
     _PH = "Search modifiers..."
     search_entry = tk.Entry(
@@ -643,7 +638,7 @@ def open_national_spirit_wizard(app):
         if matching_cats and _mc.get() not in matching_cats:
             _mc.set(matching_cats[0])
 
-        # Rebuild modifier dropdown with all matches (ignoring category filter while searching)
+        # A search lists the matches of every category.
         for w in dd_frame.winfo_children():
             w.destroy()
         if not matches:
@@ -984,7 +979,8 @@ def open_national_spirit_wizard(app):
 
         # Section split
         loc_idx = next(
-            (i for i, l in enumerate(txt.splitlines()) if "# LOCALISATION" in l), None
+            (i for i, line in enumerate(txt.splitlines()) if "# LOCALISATION" in line),
+            None,
         )
         ideas_lines = txt.splitlines()[:loc_idx] if loc_idx else txt.splitlines()
         loc_lines = txt.splitlines()[loc_idx:] if loc_idx else []
@@ -1018,18 +1014,18 @@ def open_national_spirit_wizard(app):
         spirit_id = None
         slot_val = None
         current_block = None
-        block_buf = []
+        block_buf: list[str] = []
 
         def _strip_block(buf):
             """Strip one level of leading tabs from block body lines."""
             out = []
-            for l in buf:
-                if l.startswith("\t\t\t\t"):
-                    out.append(l[4:])
-                elif l.startswith("\t\t\t"):
-                    out.append(l[3:])
+            for line in buf:
+                if line.startswith("\t\t\t\t"):
+                    out.append(line[4:])
+                elif line.startswith("\t\t\t"):
+                    out.append(line[3:])
                 else:
-                    out.append(l)
+                    out.append(line)
             return "\n".join(out).strip()
 
         def _set_text(widget, content, label):
@@ -1341,7 +1337,7 @@ def open_national_spirit_wizard(app):
             return
 
         # Scan all .txt files for spirit/idea IDs
-        spirits = []  # list of (spirit_id, slot, file_path)
+        spirits: list[tuple[str, str, str]] = []  # list of (spirit_id, slot, file_path)
         for fp in glob_script_paths(ideas_dir):
             try:
                 src, encoding = read_file_with_encoding(fp)
@@ -1428,9 +1424,7 @@ def open_national_spirit_wizard(app):
                 return
             spirit_id, slot_key, fp = selected[0]
             try:
-                src, encoding = read_file_with_encoding(fp)
-                if src is None or encoding is None:
-                    raise OSError("ideas file could not be read")
+                src, encoding = read_existing_file(fp, "ideas file could not be read")
                 spirit = find_idea_block(parse_script(src), slot_key, spirit_id)
                 if spirit is None:
                     report_error(

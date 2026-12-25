@@ -17,6 +17,7 @@ from hoi4cm.core import (
     get_logger,
     newline_style,
     parse_loc_values,
+    read_existing_file,
     read_file_with_encoding,
 )
 from hoi4cm.core.paths import separate_line_append
@@ -52,7 +53,7 @@ _READ_CONTENT = "content"
 def _duplicate_ids(ids):
     """IDs that occur more than once, each listed once in first-repeat order."""
     seen = set()
-    duplicates = {}
+    duplicates: dict[str, None] = {}
     for value in ids:
         if value in seen:
             duplicates[value] = None
@@ -144,9 +145,9 @@ def save_spirit(
 
     Returns ``(saved, warnings, errs)`` for ``format_save_summary``.
     """
-    saved = []
-    errs = []
-    warnings = []
+    saved: list[str] = []
+    errs: list[str] = []
+    warnings: list[str] = []
     wf = notifying_workspace_files(index, mod_root, on_written)
 
     # ── SAFE APPEND to ideas file ─────────────────────────────────────
@@ -156,11 +157,11 @@ def save_spirit(
         file_exists = os.path.isfile(ideas_path)
         if selected_ideas and not file_exists:
             raise OSError("selected ideas file no longer exists")
-        ideas_encoding = "utf-8"
+        ideas_encoding: str | None = "utf-8"
         if file_exists:
-            existing, ideas_encoding = read_file_with_encoding(ideas_path)
-            if existing is None or ideas_encoding is None:
-                raise OSError("ideas file could not be read")
+            existing, ideas_encoding = read_existing_file(
+                ideas_path, "ideas file could not be read"
+            )
             # Check if spirit ID already defined
             updated = _update_loaded_spirit(
                 source, sid, ideas_block, existing, ideas_path, mod_root
@@ -265,9 +266,9 @@ def save_spirit(
         if selected_loc and not loc_exists:
             raise OSError("selected localisation file no longer exists")
         if loc_exists:
-            loc_text, loc_encoding = read_file_with_encoding(loc_path)
-            if loc_text is None or loc_encoding is None:
-                raise OSError("localisation file could not be read")
+            loc_text, loc_encoding = read_existing_file(
+                loc_path, "localisation file could not be read"
+            )
             existing_keys = loc_keys(loc_text)
 
         to_add = _new_loc_lines(
@@ -341,9 +342,7 @@ def _update_events_in(wf, path, events, render_event):
 
     Returns the events the file holds and how many of them changed.
     """
-    text, encoding = read_file_with_encoding(path)
-    if text is None or encoding is None:
-        raise OSError("events file could not be read")
+    text, encoding = read_existing_file(path, "events file could not be read")
     index = EventIndex(text)
     held, edits = [], []
     for ev in events:
@@ -400,11 +399,11 @@ def _append_events(
     file_exists = os.path.isfile(ev_file)
     if must_exist and not file_exists:
         raise OSError("selected events file no longer exists")
-    event_encoding = "utf-8"
+    event_encoding: str | None = "utf-8"
     if file_exists:
-        raw, event_encoding = read_file_with_encoding(ev_file)
-        if raw is None or event_encoding is None:
-            raise OSError("events file could not be read")
+        raw, event_encoding = read_existing_file(
+            ev_file, "events file could not be read"
+        )
         existing_ids = set(event_definition_ids(raw))
         declared = _declared_namespaces(raw)
 
@@ -414,7 +413,7 @@ def _append_events(
         warnings.append("Already in file (skipped): " + ", ".join(skipped))
 
     if to_append:
-        lines = []
+        lines: list[str] = []
         missing_ns = [n for n in event_namespaces(to_append) if n not in declared]
         if not file_exists:
             lines.extend(f"add_namespace = {n}" for n in missing_ns)
@@ -468,9 +467,9 @@ def save_events(
     if duplicates:
         return [], [], ["Events: duplicate IDs in this batch: " + ", ".join(duplicates)]
 
-    saved = []
-    errs = []
-    warnings = []
+    saved: list[str] = []
+    errs: list[str] = []
+    warnings: list[str] = []
 
     selected_loc = bool(edits.edit_loc_file)
     if selected_loc:
@@ -529,9 +528,9 @@ def save_events(
         yml_encoding = "utf-8-sig"
         existing_yml_text = ""
         if yml_exists:
-            existing_yml_text, yml_encoding = read_file_with_encoding(loc_file)
-            if existing_yml_text is None or yml_encoding is None:
-                raise OSError("localisation file could not be read")
+            existing_yml_text, yml_encoding = read_existing_file(
+                loc_file, "localisation file could not be read"
+            )
             existing_yml_keys = loc_keys(existing_yml_text)
 
         # A line that defines no key (header or comment) is kept as it is.
@@ -899,7 +898,8 @@ def _save_edited_texts(wf, mod_root, config, lines, loaded_keys):
     paths = _replace_folder_first(
         find_loc_files(mod_root, language=config.loc_language), mod_root
     )
-    target, unedited = {}, set()
+    target: dict[str, str] = {}
+    unedited = set()
     for path in paths:
         try:
             text, _encoding = read_file_with_encoding(path)
@@ -921,7 +921,9 @@ def _save_edited_texts(wf, mod_root, config, lines, loaded_keys):
                 return match[0]
             return match["prefix"] + _escaped(texts[match["key"]]) + match["suffix"]
 
-        text, encoding = read_file_with_encoding(path)
+        text, encoding = read_existing_file(
+            path, f"localisation file could not be read: {path}"
+        )
         wf.write_text(path, LOC_VALUE_RE.sub(rewrite, text), encoding=encoding)
         changed.append((path, len(texts)))
     return [line for line in lines if loc_key(line) not in target], changed
@@ -973,9 +975,9 @@ def _rewrite_script(wf, mod_root, path, render, selected, what, saved, errs):
         encoding = "utf-8"
         existing = ""
         if selected:
-            existing, encoding = read_file_with_encoding(path)
-            if existing is None or encoding is None:
-                raise OSError(f"selected {what} file could not be read")
+            existing, encoding = read_existing_file(
+                path, f"selected {what} file could not be read"
+            )
         text = render()
         if selected:
             text = convert_newlines(text, newline_style(existing))
@@ -1018,8 +1020,8 @@ def save_decisions(
     of records imported from the mod, replaces the text the mod has.
     Returns ``(saved, errs)`` for ``format_save_summary``.
     """
-    saved = []
-    errs = []
+    saved: list[str] = []
+    errs: list[str] = []
     wf = notifying_workspace_files(index, mod_root, on_written)
     selected_dec = bool(edits.edit_decisions_file)
     selected_cat = bool(edits.edit_decisions_cat_file)
@@ -1069,9 +1071,9 @@ def save_decisions(
         if selected_loc and not yml_exists:
             raise OSError("selected localisation file no longer exists")
         if yml_exists:
-            existing_yml, yml_encoding = read_file_with_encoding(yml_path)
-            if existing_yml is None or yml_encoding is None:
-                raise OSError("localisation file could not be read")
+            existing_yml, yml_encoding = read_existing_file(
+                yml_path, "localisation file could not be read"
+            )
             existing_loc_keys = loc_keys(existing_yml)
         to_write = _new_loc_lines(new_lines, existing_loc_keys, mod_root, config)
         if to_write:

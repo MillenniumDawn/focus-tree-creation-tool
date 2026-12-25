@@ -127,6 +127,26 @@ native_parser = true
 exclude = ["build"]
 warn_unused_configs = true
 
+# Also check the bodies of functions without annotations, which mypy skips by
+# default. The second list holds the modules that do not pass yet: remove a
+# module once it does, and never add one.
+[[tool.mypy.overrides]]
+module = ["hoi4cm.*"]
+check_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = [
+    "hoi4cm.app",
+    "hoi4cm.ui.canvas",
+    "hoi4cm.ui.effects_panel",
+    "hoi4cm.ui.gfx_browser",
+    "hoi4cm.ui.settings_dialog",
+    "hoi4cm.wizards.decision",
+    "hoi4cm.wizards.event",
+    "hoi4cm.wizards.national_spirit",
+]
+check_untyped_defs = false
+
 # Pillow is an optional extra and pytest is only a dev dependency; both may be
 # absent when mypy runs, so treat their imports as untyped rather than failing.
 [[tool.mypy.overrides]]

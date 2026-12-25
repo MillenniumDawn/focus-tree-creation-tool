@@ -1,9 +1,3 @@
-# ruff: noqa: E501, F821, UP031, E741, B007, B008, B023, S311
-# This file was extracted from hoi4_content_maker.py. The wizard body
-# retains the original monolith's style (long lines, ambiguous names,
-# percent-format strings, nested helpers referenced before def). Tightening
-# any of this is a separate refactor.
-
 """Decision / Decision Category builder wizard."""
 
 import copy
@@ -21,6 +15,7 @@ from hoi4cm.core import (
     convert_newlines,
     newline_style,
     parse_loc_values,
+    read_existing_file,
     read_file_with_encoding,
     sanitize_component,
     tr,
@@ -643,9 +638,7 @@ def read_decision_imports(paths, is_category_path, loc):
         is_category = is_category_path(path)
         categories, decisions = [], []
         try:
-            raw, encoding = read_file_with_encoding(path)
-            if raw is None or encoding is None:
-                raise OSError("decision file could not be read")
+            raw, encoding = read_existing_file(path, "decision file could not be read")
             count = import_decision_file_blocks(
                 raw, is_category, loc, categories, decisions
             )
@@ -1075,7 +1068,7 @@ def open_decision_wizard(app):
         # window construction failed early — use a defensive lookup so we never
         # raise NameError during window teardown.
         try:
-            _c_fn = _collect  # noqa: F821 - late-bound closure
+            _c_fn = _collect
         except NameError:
             _c_fn = None
         try:
@@ -1084,7 +1077,7 @@ def open_decision_wizard(app):
         except (tk.TclError, ValueError, RuntimeError) as exc:
             get_logger("decision").debug("collect on close failed: %s", exc)
         try:
-            _as_fn = _autosave  # noqa: F821 - late-bound closure
+            _as_fn = _autosave
         except NameError:
             _as_fn = None
         try:
@@ -1324,9 +1317,10 @@ def open_decision_wizard(app):
         blocks = []
         for cat, decs in filter_record_list(dm_cats, _decs_for, filt):
             exp = bool(filt.strip()) or cat_expanded.get(cat["uid"], True)
+            count = len(decs)
             blocks.append(
                 Block(
-                    lambda parent, cat=cat, count=len(decs), exp=exp: _tree_cat_row(
+                    lambda parent, cat=cat, count=count, exp=exp: _tree_cat_row(
                         parent, cat, count, exp
                     ),
                     "category",
@@ -1731,7 +1725,7 @@ def open_decision_wizard(app):
         return _reg_text(key, t, initial)
 
     def _effectblock(label, key, initial="", rows=4):
-        """Effect textarea + Effect Picker button - matches TextArea with extra button."""
+        """An effect text area with an Effect Picker button."""
         f = tk.Frame(mid_frm, bg=theme.BG_PANEL)
         f.pack(fill="x", padx=14, pady=2)
         tk.Label(
@@ -3227,7 +3221,10 @@ def open_decision_wizard(app):
                 om.pack(fill="x", pady=2)
                 tk.Label(
                     r3,
-                    text="any / any_owned_state / any_controlled_state / europe / africa ...",
+                    text=(
+                        "any / any_owned_state / any_controlled_state / europe /"
+                        " africa ..."
+                    ),
                     bg=theme.BG_CARD,
                     fg=theme.TEXT_DIM,
                     font=(theme.UI_FONT, 8, "italic"),
@@ -3318,7 +3315,8 @@ def open_decision_wizard(app):
             mid_frm,
             text=tr(
                 "decision.hint.highlight_map",
-                "  Paste raw highlight_states block. For non-targeted decisions that show on map, also set on_map_mode.",
+                "  Paste raw highlight_states block. For non-targeted decisions that"
+                " show on map, also set on_map_mode.",
             ),
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
@@ -3334,11 +3332,12 @@ def open_decision_wizard(app):
             dec.get("highlight_states", ""),
             rows=3,
         )
-        # on_map_mode for non-targeted decisions — store in the shared "on_map_mode" field
+        # Non-targeted decisions share the "on_map_mode" field.
         _field(
             tr(
                 "decision.field.on_map_mode",
-                "on_map_mode  (non-targeted, e.g. map_and_decisions_view - leave blank to omit)",
+                "on_map_mode  (non-targeted, e.g. map_and_decisions_view - leave blank"
+                " to omit)",
             ),
             _sv("on_map_mode", dec.get("on_map_mode", "")),
             mono=True,
@@ -4046,7 +4045,8 @@ def open_decision_wizard(app):
                     warn_f,
                     text=tr(
                         "decision.warning.dds_support",
-                        "Icons are .dds files - install 'pillow-dds' for full GFX support: pip install pillow-dds",
+                        "Icons are .dds files - install 'pillow-dds' for full GFX"
+                        " support: pip install pillow-dds",
                     ),
                     bg=theme.ORANGE_BG,
                     fg=theme.AMBER,
@@ -4330,9 +4330,10 @@ def open_decision_wizard(app):
                     ci % 5
                 ],
             )
+            count = len(decs)
             blocks.append(
                 Block(
-                    lambda parent, chain=chain, count=len(decs), cc=cc: _chain_header(
+                    lambda parent, chain=chain, count=count, cc=cc: _chain_header(
                         parent, chain, count, cc
                     ),
                     "header",
@@ -4357,7 +4358,8 @@ def open_decision_wizard(app):
             parent,
             text=tr(
                 "decision.chain.description",
-                "  Decision chains - decisions sharing a chain tag are visualised as a group",
+                "  Decision chains - decisions sharing a chain tag are visualised as a"
+                " group",
             ),
             bg=theme.BG_DARK,
             fg=theme.TEXT_DIM,
@@ -4450,7 +4452,8 @@ def open_decision_wizard(app):
             asgn,
             text=tr(
                 "decision.chain.assignment_hint",
-                "  Assign decisions to chains to track sequences. Chains are stored as comments - no engine impact.",
+                "  Assign decisions to chains to track sequences. Chains are stored as"
+                " comments - no engine impact.",
             ),
             bg=theme.BG_CARD,
             fg=theme.TEXT_DIM,
@@ -4616,7 +4619,7 @@ def open_decision_wizard(app):
             ("scripted_loc", "scripted_loc .txt"),
         ]:
 
-            def _mksub(t=tid2):
+            def _mksub(t=tid2, label=tlbl2):
                 ctab_v.set(t)
                 _load(t)
                 for b2 in sub_f.winfo_children():
@@ -4624,7 +4627,7 @@ def open_decision_wizard(app):
                         b2.config(
                             fg=(
                                 theme.TEXT
-                                if b2.cget("text") == tlbl2
+                                if b2.cget("text") == label
                                 else theme.TEXT_DIM
                             )
                         )
@@ -4658,7 +4661,8 @@ def open_decision_wizard(app):
                 _dm_status.config(
                     text=tr(
                         "decision.status.only_code_tabs_apply",
-                        "  !  Only 'decisions .txt' and 'scripted_loc .txt' edits can be applied",
+                        "  !  Only 'decisions .txt' and 'scripted_loc .txt' edits can"
+                        " be applied",
                     )
                 )
                 return
@@ -4975,9 +4979,9 @@ def open_decision_wizard(app):
             new_cats = []
             for fp in selected:
                 try:
-                    raw, encoding = read_file_with_encoding(fp)
-                    if raw is None or encoding is None:
-                        raise OSError("decision category file could not be read")
+                    raw, encoding = read_existing_file(
+                        fp, "decision category file could not be read"
+                    )
                     for m in re.finditer(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\{", raw):
                         cid = m.group(1)
                         if (
@@ -5104,7 +5108,7 @@ def open_decision_wizard(app):
         )
 
     def _import_scripted_loc():
-        """Load a scripted_localisation .txt and apply loc keys to existing decisions/cats."""
+        """Apply a scripted_localisation file's keys to the loaded records."""
         paths = filedialog.askopenfilenames(
             parent=win,
             title=tr(
@@ -5122,9 +5126,9 @@ def open_decision_wizard(app):
         sloc_map = {}
         for path in paths:
             try:
-                raw, encoding = read_file_with_encoding(path)
-                if raw is None or encoding is None:
-                    raise OSError("scripted localisation file could not be read")
+                raw, encoding = read_existing_file(
+                    path, "scripted localisation file could not be read"
+                )
                 for m in re.finditer(
                     r"defined_text\s*=\s*\{[^}]*?name\s*=\s*(\S+)[^}]*?"
                     r"localization_key\s*=\s*(\S+)",
@@ -5190,9 +5194,9 @@ def open_decision_wizard(app):
         loc2 = {}
         for path in paths:
             try:
-                raw, encoding = read_file_with_encoding(path)
-                if raw is None or encoding is None:
-                    raise OSError("localisation file could not be read")
+                raw, encoding = read_existing_file(
+                    path, "localisation file could not be read"
+                )
                 loc2.update(parse_loc_values(raw))
             except OSError as e:
                 report_error(
@@ -5284,7 +5288,7 @@ def open_decision_wizard(app):
         ns = sanitize_component(
             dm_cats[0]["cat_id"].split("_")[0] if dm_cats else "TAG", fallback="TAG"
         )
-        # Prefer the imported/user-set edit target so we overwrite the source file in place
+        # The imported or chosen file wins, so the source is overwritten in place.
         dec_path = _files.decisions_target(
             app.edit_decisions_file,
             dm_cats,

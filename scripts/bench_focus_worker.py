@@ -16,6 +16,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[1])
@@ -43,7 +44,7 @@ def run_sample():
     spans = []
     gc_start = {}
     previous = [time.perf_counter()]
-    result = {}
+    result: dict[str, Any] = {}
 
     def observe(phase, info):
         key = (threading.get_ident(), info["generation"])

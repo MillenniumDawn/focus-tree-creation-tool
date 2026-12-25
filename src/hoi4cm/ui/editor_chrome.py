@@ -254,11 +254,11 @@ class EditorChrome:
             self.active_content = label
             self.refresh()
             return
-        window = self.windows.get(label)
-        if window is not None and window.winfo_exists():
-            window.lift()
-            window.grab_set()
-            window.focus_set()
+        existing = self.windows.get(label)
+        if existing is not None and existing.winfo_exists():
+            existing.lift()
+            existing.grab_set()
+            existing.focus_set()
             self.active_content = label
             self.refresh()
             return

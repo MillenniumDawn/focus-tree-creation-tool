@@ -181,7 +181,7 @@ def run_recovery_callback_benchmark(argv: list[str] | None = None) -> None:
         phases.clear()
         intervals = []
         previous = time.perf_counter()
-        result = {}
+        result: dict[str, Any] = {}
 
         def heartbeat():
             nonlocal previous

@@ -17,7 +17,7 @@ from hoi4cm.core import (
     convert_newlines,
     default_hoi4_mod_dir,
     newline_style,
-    read_file_with_encoding,
+    read_existing_file,
     tr,
 )
 from hoi4cm.core.app_config import AppConfig
@@ -820,9 +820,9 @@ class ModLoadingMixin:
             self.edit_events_ns = ""
             if self.edit_events_file and os.path.isfile(self.edit_events_file):
                 try:
-                    raw, encoding = read_file_with_encoding(self.edit_events_file)
-                    if raw is None or encoding is None:
-                        raise OSError("events file could not be read")
+                    raw, encoding = read_existing_file(
+                        self.edit_events_file, "events file could not be read"
+                    )
                     m = re.search(r"add_namespace\s*=\s*(\S+)", raw[:4096])
                     self.edit_events_ns = (
                         m.group(1).strip()
@@ -903,7 +903,8 @@ class ModLoadingMixin:
            to ADDITIONAL_INCOME_REVENUES_TOOLTIP
         Returns (list_of_saved_paths, list_of_errors)
         """
-        saved, errs = [], []
+        saved: list[str] = []
+        errs: list[str] = []
 
         if not self.index.root or not self.index.loaded:
             errs.append("No mod loaded — load your mod first via File → Load Mod.")
@@ -938,9 +939,9 @@ class ModLoadingMixin:
             )
         if os.path.isfile(money_sys):
             try:
-                sys_text, sys_encoding = read_file_with_encoding(money_sys)
-                if sys_text is None or sys_encoding is None:
-                    raise OSError("money system file could not be read")
+                sys_text, sys_encoding = read_existing_file(
+                    money_sys, "money system file could not be read"
+                )
                 # Check if already present
                 if (
                     f"has_idea = {idea_id}" in sys_text
@@ -1010,9 +1011,9 @@ class ModLoadingMixin:
             if selected_sloc and not sloc_exists:
                 raise OSError("selected scripted localisation file no longer exists")
             if sloc_exists:
-                existing_sloc, sloc_encoding = read_file_with_encoding(sloc)
-                if existing_sloc is None or sloc_encoding is None:
-                    raise OSError("scripted localisation file could not be read")
+                existing_sloc, sloc_encoding = read_existing_file(
+                    sloc, "scripted localisation file could not be read"
+                )
             summary_name = f"additional_income_summary_{idea_id}"
             if summary_name in existing_sloc:
                 saved.append(
@@ -1048,9 +1049,9 @@ class ModLoadingMixin:
             if selected_yml and not yml_exists:
                 raise OSError("selected localisation file no longer exists")
             if yml_exists:
-                yml_text, yml_encoding = read_file_with_encoding(yml)
-                if yml_text is None or yml_encoding is None:
-                    raise OSError("localisation file could not be read")
+                yml_text, yml_encoding = read_existing_file(
+                    yml, "localisation file could not be read"
+                )
             if summary_token in yml_text:
                 saved.append(
                     f"{yml_name} — '{summary_token}' already present (skipped)"

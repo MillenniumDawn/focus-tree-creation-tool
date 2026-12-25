@@ -104,31 +104,10 @@ Pulling these into one module keeps the wizards free of cross-wizard
 coupling (no wizard imports another wizard's globals directly) while
 still giving the App a single invalidation point.
 
-## Verbatim-extraction convention
-
-The five extracted wizard files open with the same header instead of a module
-docstring-first convention:
-
-```python
-# ruff: noqa: E501, F821, UP031, E741, B007, B008, B023, S311
-# This file was extracted from hoi4_content_maker.py. The wizard body
-# retains the original monolith's style (long lines, ambiguous names,
-# percent-format strings, nested helpers referenced before def). Tightening
-# any of this is a separate refactor.
-```
-
-These were lifted out of the monolith as-is (#14) to get them into
-`src/hoi4cm/` without a rewrite blocking the extraction. The `noqa` covers
-the specific lint categories the monolith's style trips (line length,
-possibly-undefined names from forward references, old-style `%`
-formatting, ambiguous single-letter names, loop-variable and mutable-default
-lint, late-binding closures, and non-cryptographic random use) so ruff
-still runs clean on the file without a style pass first.
-
 ## Wizard complexity ratchet
 
 `tests/test_wizard_complexity.py` runs Ruff C901 over only `src/hoi4cm/wizards/`.
-The fixed function-level budgets record the 40 findings at the 10-point
+The fixed function-level budgets record the 33 findings at the 10-point
 threshold (45 when the ratchet was added); lowering a score is allowed, but growth
 past a recorded score or a newly complex function fails. Do not regenerate the
 budget to make a failure green. When an extraction lowers a score, lower its

@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass, field
+from typing import Any
 
 from hoi4cm.script.syntax import (
     mask_comments,
@@ -312,7 +313,7 @@ def _extract_raw_rewards(
     text so its own passes and this one agree on content.
     """
     raw_source = source if raw_source is None else raw_source
-    raw_rewards = {}
+    raw_rewards: dict[str | tuple[str, str], Any] = {}
     if block_starts is None:
         block_starts = focus_block_starts(source)
     if budget is None:

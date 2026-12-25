@@ -1,9 +1,3 @@
-# ruff: noqa: E501, F821, UP031, E741, B007, B008, B023, S311
-# This file was extracted from hoi4_content_maker.py. The wizard body
-# retains the original monolith's style (long lines, ambiguous names,
-# percent-format strings, nested helpers referenced before def). Tightening
-# any of this is a separate refactor.
-
 """Event builder wizard."""
 
 import copy
@@ -20,6 +14,7 @@ from hoi4cm.core import (
     autosave_path,
     convert_newlines,
     get_logger,
+    read_existing_file,
     read_file_with_encoding,
     sanitize_component,
     tr,
@@ -1369,9 +1364,7 @@ def open_event_wizard(app):
             # Check for duplicate event IDs
             existing_ids = {ev.eid for ev in events}
             try:
-                raw, encoding = read_file_with_encoding(fp)
-                if raw is None or encoding is None:
-                    raise OSError("event file could not be read")
+                raw, encoding = read_existing_file(fp, "event file could not be read")
                 dupes = [
                     m.group(1)
                     for m in re.finditer(r"\bids?\s*=\s*([^\s{}#\n]+)", raw)
@@ -1409,9 +1402,7 @@ def open_event_wizard(app):
         if not path:
             return
         try:
-            raw, encoding = read_file_with_encoding(path)
-            if raw is None or encoding is None:
-                raise OSError("event file could not be read")
+            raw, encoding = read_existing_file(path, "event file could not be read")
         except (OSError, UnicodeDecodeError, ValueError) as exc:
             report_error(
                 str(exc),
@@ -1470,7 +1461,7 @@ def open_event_wizard(app):
             tab_preview_btn.config(bg=theme.BG_DARK, fg=theme.TEXT_DIM)
 
     def _open_event_gfx_browser():
-        """Event picture browser — identical layout/behaviour to Ideas/Focus GFX browser."""
+        """Event picture browser, laid out like the ideas and focus ones."""
         ev_type = sel[0].etype if sel[0] else "country_event"
 
         # ── Resolve root folder ───────────────────────────────────────

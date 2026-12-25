@@ -55,7 +55,7 @@ from hoi4cm.core import (
     parse_drawio_graph,
     parse_focus_tree,
     prefix_rename_problem,
-    read_file_with_encoding,
+    read_existing_file,
     render_focus_block,
     safe_join,
     sanitize_component,
@@ -4547,9 +4547,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         if not path:
             return
         try:
-            raw, encoding = read_file_with_encoding(path)
-            if raw is None or encoding is None:
-                raise OSError("file could not be read or exceeds the 32 MiB limit")
+            raw, encoding = read_existing_file(
+                path, "file could not be read or exceeds the 32 MiB limit"
+            )
         except Exception as e:
             report_error(
                 tr("dialog.read_file_error", "Could not read file:\n{error}", error=e),
@@ -4589,9 +4589,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 mod_root, [f.name for f in new_focuses], language=loc_language
             )
             if loc_path:
-                loc_text, loc_encoding = read_file_with_encoding(loc_path)
-                if loc_text is None or loc_encoding is None:
-                    raise OSError("localisation file could not be read")
+                loc_text, loc_encoding = read_existing_file(
+                    loc_path, "localisation file could not be read"
+                )
                 hydrate_focus_localization(loc_text, new_focuses)
             hydrate_focuses_from_mod(
                 mod_root, new_focuses, language=loc_language, exclude=loc_path
@@ -4759,9 +4759,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 )
                 return
         try:
-            raw, encoding = read_file_with_encoding(path)
-            if raw is None or encoding is None:
-                raise OSError("file could not be read or exceeds the 32 MiB limit")
+            raw, encoding = read_existing_file(
+                path, "file could not be read or exceeds the 32 MiB limit"
+            )
         except Exception as e:
             report_error(
                 tr("dialog.read_file_error", "Could not read file:\n{error}", error=e),

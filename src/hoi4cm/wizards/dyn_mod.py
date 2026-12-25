@@ -1,9 +1,3 @@
-# ruff: noqa: E501, F821, UP031, E741, B007, B008, B023, S311
-# This file was extracted from hoi4_content_maker.py. The wizard body
-# retains the original monolith's style (long lines, ambiguous names,
-# percent-format strings, nested helpers referenced before def). Tightening
-# any of this is a separate refactor.
-
 """Dynamic Modifier builder wizard."""
 
 import os
@@ -284,7 +278,8 @@ def open_dyn_mod_wizard(app):
     lbl(
         tr(
             "dynamic_modifier.field.enable_trigger",
-            "Enable Trigger  (optional - modifier removed when trigger becomes false)\ne.g.  has_country_flag = TAG_modifier_active",
+            "Enable Trigger  (optional - modifier removed when trigger becomes"
+            " false)\ne.g.  has_country_flag = TAG_modifier_active",
         )
     )
     v_enable = tk.Text(
@@ -319,14 +314,18 @@ def open_dyn_mod_wizard(app):
     lbl(
         tr(
             "dynamic_modifier.section.variable_modifiers",
-            "VARIABLE MODIFIERS  (modifier_key = variable_name = tooltip_key, one per line)",
+            "VARIABLE MODIFIERS  (modifier_key = variable_name = tooltip_key, one per"
+            " line)",
         ),
         bold=True,
     )
     lbl(
         tr(
             "dynamic_modifier.hint.variable_modifiers",
-            "Format:  stability_factor = TAG_stability_var = stability_factor_tt\nThe 3rd value is the tooltip localisation key shown to the player in the focus reward.\nLeave tooltip blank to omit it:  stability_factor = TAG_stability_var",
+            "Format:  stability_factor = TAG_stability_var = stability_factor_tt\nThe"
+            " 3rd value is the tooltip localisation key shown to the player in the"
+            " focus reward.\nLeave tooltip blank to omit it:  stability_factor ="
+            " TAG_stability_var",
         )
     )
     v_mods = tk.Text(
@@ -344,16 +343,19 @@ def open_dyn_mod_wizard(app):
     v_mods.pack(fill="x", padx=12, pady=2)
     v_mods.insert(
         "1.0",
-        "stability_factor = TAG_stability_factor_var = stability_factor_tt\n"
-        "industrial_capacity_factory = TAG_industrial_capacity_factory_var = industrial_capacity_factory_tt\n"
-        "political_power_factor = TAG_political_power_var = political_power_gain_tt",
+        "stability_factor = TAG_stability_factor_var ="
+        " stability_factor_tt\nindustrial_capacity_factory ="
+        " TAG_industrial_capacity_factory_var ="
+        " industrial_capacity_factory_tt\npolitical_power_factor ="
+        " TAG_political_power_var = political_power_gain_tt",
     )
 
     sep()
     lbl(
         tr(
             "dynamic_modifier.section.constant_modifiers",
-            "CONSTANT MODIFIERS  (modifier_key = 0.05, one per line)\nExample:  political_power_gain = 0.1",
+            "CONSTANT MODIFIERS  (modifier_key = 0.05, one per line)\nExample: "
+            " political_power_gain = 0.1",
         ),
         bold=True,
     )
@@ -463,9 +465,8 @@ def open_dyn_mod_wizard(app):
         stop_at = next(
             (
                 i
-                for i, l in enumerate(txt.splitlines())
-                if l.strip().startswith("# FOCUS SNIPPET")
-                or l.strip().startswith("# LOCALISATION")
+                for i, line in enumerate(txt.splitlines())
+                if line.strip().startswith(("# FOCUS SNIPPET", "# LOCALISATION"))
             ),
             None,
         )
@@ -476,7 +477,7 @@ def open_dyn_mod_wizard(app):
         in_block = False
         in_enable = False
         enable_depth = 0
-        enable_buf = []
+        enable_buf: list[str] = []
 
         for ln in dm_lines:
             s = ln.strip()
@@ -511,7 +512,8 @@ def open_dyn_mod_wizard(app):
                     if enable_depth == 0:
                         in_enable = False
                         content = "\n".join(
-                            l[2:] if l.startswith("\t\t") else l for l in enable_buf
+                            line[2:] if line.startswith("\t\t") else line
+                            for line in enable_buf
                         ).strip()
                         old = v_enable.get("1.0", "end").strip()
                         if content != old:
@@ -589,7 +591,8 @@ def open_dyn_mod_wizard(app):
 
         # Localisation — accept both `key: "value"` and legacy `key:0 "value"`
         loc_idx = next(
-            (i for i, l in enumerate(txt.splitlines()) if "# LOCALISATION" in l), None
+            (i for i, line in enumerate(txt.splitlines()) if "# LOCALISATION" in line),
+            None,
         )
         if loc_idx:
             loc_text = "\n".join(txt.splitlines()[loc_idx:])

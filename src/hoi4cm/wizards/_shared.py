@@ -6,6 +6,8 @@ coupling and gives the App a single place to clear caches on mod reload.
 """
 
 import tkinter as tk
+from functools import partial
+from typing import Any
 
 from hoi4cm.core import (
     EFFECT_CATS,
@@ -203,6 +205,11 @@ def render_script_snippet(key, definition, values, *, is_trigger=False):
 
 
 # ── Script picker popups (event, decision and condition wizards) ────────────
+def _choose(variable, value, refresh):
+    variable.set(value)
+    refresh()
+
+
 def open_script_picker(
     parent,
     target_text,
@@ -319,7 +326,7 @@ def open_script_picker(
         for k, lbl in items:
             menu.add_command(
                 label=f"{k}  —  {lbl}",
-                command=lambda v=k: [eff_type.set(v), _refresh_fields()],
+                command=partial(_choose, eff_type, k, _refresh_fields),
             )
         om.config(
             bg=theme.BG_CARD,
@@ -378,7 +385,7 @@ def open_script_picker(
             cat = definitions[k].get("cat", "")
             menu.add_command(
                 label=f"[{cat}]  {k}  —  {lbl}",
-                command=lambda v=k: [eff_type.set(v), _refresh_fields()],
+                command=partial(_choose, eff_type, k, _refresh_fields),
             )
         om.config(
             bg=theme.BG_CARD,
@@ -435,7 +442,8 @@ def open_script_picker(
     fields_sb.pack(side="right", fill="y")
 
     # live field value store: {field_name: StringVar or Text ref}
-    _fvars = {}
+    # field name -> ("text", widget) or ("var", variable)
+    _fvars: dict[str, tuple[str, Any]] = {}
 
     def _refresh_fields(*_):
         for w in fields_frm.winfo_children():

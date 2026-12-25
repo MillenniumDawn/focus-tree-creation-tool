@@ -1,4 +1,3 @@
-# ruff: noqa: E501, UP031
 """Settings page: appearance, language, mod detection, GFX paths, logs, etc.
 
 The page covers the canvas area of the main window; the project sidebar stays
@@ -348,7 +347,8 @@ def open_settings(app):
     _lbl(
         tr(
             "settings.appearance.hint",
-            "  Applies right away. Open trees, the selection and unsaved edits are kept.",
+            "  Applies right away. Open trees, the selection and unsaved edits are"
+            " kept.",
         )
     )
 
@@ -1087,7 +1087,7 @@ def open_settings(app):
             )
         else:
             for ts, msg in entries:
-                log_txt.insert("end", "[%s]  " % ts, "ts")
+                log_txt.insert("end", f"[{ts}]  ", "ts")
                 lines = msg.splitlines()
                 log_txt.insert("end", lines[0] + "\n", "err")
                 for line in lines[1:]:

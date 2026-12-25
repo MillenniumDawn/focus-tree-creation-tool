@@ -85,7 +85,7 @@ class _Comments:
 
 
 def _file_preamble(info, comments):
-    out = []
+    out: list[str] = []
     for name, literal in stored_constants(
         (info.get("tree_extras") or {}).get(FILE_CONSTANTS_KEY)
     ):

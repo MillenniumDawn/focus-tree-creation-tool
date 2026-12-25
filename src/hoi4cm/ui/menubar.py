@@ -1,4 +1,3 @@
-# ruff: noqa: E501
 """The header row: sidebar toggle, menus, theme picker, settings and log."""
 
 import tkinter as tk
@@ -152,7 +151,8 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                 hint("save"),
                 tr(
                     "menu.save_project.tip",
-                    "Save the current project to its .json file, or choose a location for the first save.",
+                    "Save the current project to its .json file, or choose a location"
+                    " for the first save.",
                 ),
                 "save_project",
             ),
@@ -182,7 +182,8 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                 "",
                 tr(
                     "menu.load_mod.tip",
-                    "Point to your mod root folder to browse GFX and enable direct export.",
+                    "Point to your mod root folder to browse GFX and enable direct"
+                    " export.",
                 ),
                 "load_mod",
             ),
@@ -201,7 +202,8 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                 "",
                 tr(
                     "menu.set_edit_targets.tip",
-                    "Choose which existing ideas/events files new content should be appended to.",
+                    "Choose which existing ideas/events files new content should be"
+                    " appended to.",
                 ),
                 "set_edit_targets",
             ),
@@ -212,7 +214,8 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                 hint("validate"),
                 tr(
                     "menu.validate_tree.tip",
-                    "Check for broken prerequisites, missing effects, and bad GFX references.",
+                    "Check for broken prerequisites, missing effects, and bad GFX"
+                    " references.",
                 ),
                 "validate_tree",
             ),
@@ -247,7 +250,8 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                         "",
                         tr(
                             "menu.national_spirit_builder.tip",
-                            "Create ideas/spirits with a modifier editor and live HOI4 preview.",
+                            "Create ideas/spirits with a modifier editor and live HOI4"
+                            " preview.",
                         ),
                         "national_spirit_builder",
                     ),
@@ -257,7 +261,8 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                         "",
                         tr(
                             "menu.dynamic_modifier.tip",
-                            "Build add_dynamic_modifier effects with variable-driven scaling.",
+                            "Build add_dynamic_modifier effects with variable-driven"
+                            " scaling.",
                         ),
                         "dynamic_modifier",
                     ),
@@ -267,7 +272,8 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                         "",
                         tr(
                             "menu.decision_maker.tip",
-                            "Build decisions and decision categories with GFX placement editor.",
+                            "Build decisions and decision categories with GFX placement"
+                            " editor.",
                         ),
                         "decision_maker",
                     ),
@@ -277,7 +283,8 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                         "",
                         tr(
                             "menu.event_maker.tip",
-                            "Build country_event / news_event blocks with options and live preview.",
+                            "Build country_event / news_event blocks with options and"
+                            " live preview.",
                         ),
                         "event_maker",
                     ),
@@ -287,7 +294,8 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                         "",
                         tr(
                             "menu.character_editor.tip",
-                            "Create and edit character definitions, roles, portraits, and traits.",
+                            "Create and edit character definitions, roles, portraits,"
+                            " and traits.",
                         ),
                         "character_editor",
                     ),
@@ -312,7 +320,8 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                         hint("toggle_minimap"),
                         tr(
                             "menu.toggle_minimap.tip",
-                            "Show or hide the minimap overview in the bottom-right corner.",
+                            "Show or hide the minimap overview in the bottom-right"
+                            " corner.",
                         ),
                     ),
                     MenuItem(
@@ -330,7 +339,8 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                         hint("fit_all"),
                         tr(
                             "menu.fit_all_focuses.tip",
-                            "Zoom and pan so every focus on the canvas is visible at once.",
+                            "Zoom and pan so every focus on the canvas is visible at"
+                            " once.",
                         ),
                     ),
                 ),
@@ -342,7 +352,8 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                 hint("settings"),
                 tr(
                     "menu.settings.tip",
-                    "Configure mod path, GFX directories, MD detection, and UI options.",
+                    "Configure mod path, GFX directories, MD detection, and UI"
+                    " options.",
                 ),
                 "settings",
             ),
@@ -370,7 +381,8 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                 "",
                 tr(
                     "menu.import_drawio.tip",
-                    "Convert a Draw.io diagram into focus nodes and prerequisite arrows.",
+                    "Convert a Draw.io diagram into focus nodes and prerequisite"
+                    " arrows.",
                 ),
                 "import_drawio",
             ),
@@ -404,7 +416,8 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                 hint("duplicate"),
                 tr(
                     "menu.duplicate_focus.tip",
-                    "Copy the selected focus - gets a _copy suffix, shifted one column right.",
+                    "Copy the selected focus - gets a _copy suffix, shifted one column"
+                    " right.",
                 ),
             ),
             MenuItem(
@@ -413,7 +426,8 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                 "",
                 tr(
                     "menu.bulk_rename_prefix.tip",
-                    "Replace a prefix across all focus IDs, prerequisites and mutex links at once.",
+                    "Replace a prefix across all focus IDs, prerequisites and mutex"
+                    " links at once.",
                 ),
             ),
             MenuItem(
@@ -422,7 +436,8 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                 "",
                 tr(
                     "menu.rename_everywhere.tip",
-                    "Rename the selected focus id here and in every mod file that names it, after a preview.",
+                    "Rename the selected focus id here and in every mod file that names"
+                    " it, after a preview.",
                 ),
             ),
             None,
@@ -521,7 +536,8 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
         app._errlog_btn,
         tr(
             "menu.error_log.tip",
-            "View in-app error log.\nTurns red if any errors are caught during the session.",
+            "View in-app error log.\nTurns red if any errors are caught during the"
+            " session.",
         ),
     )
     app._menubar = menubar
@@ -564,7 +580,8 @@ def build_status_notes(app, statusbar):
         statusbar,
         text=tr(
             "hint.canvas_controls",
-            "Right-click canvas to place a focus  -  Ctrl+drag to pan  -  Scroll to zoom",
+            "Right-click canvas to place a focus  -  Ctrl+drag to pan  -  Scroll to"
+            " zoom",
         ),
         bg=theme.BG_DEEP,
         fg=theme.TEXT_DIM,

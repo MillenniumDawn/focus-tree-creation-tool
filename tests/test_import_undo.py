@@ -30,7 +30,7 @@ def test_import_txt_cancel_stops_before_file_dialog(monkeypatch):
 def test_explorer_import_cancel_preserves_draft_before_reading_path(monkeypatch):
     app = SimpleNamespace(_confirm_discard=Mock(return_value=False))
     reader = Mock(side_effect=AssertionError("cancelled import must not read files"))
-    monkeypatch.setattr(m, "read_file_with_encoding", reader)
+    monkeypatch.setattr(m, "read_existing_file", reader)
     m.App._import_txt(cast(m.App, app), path="existing_tree.txt")
     app._confirm_discard.assert_called_once_with(action="importing")
     reader.assert_not_called()

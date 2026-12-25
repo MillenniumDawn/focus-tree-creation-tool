@@ -9,6 +9,7 @@ import pytest
 
 import hoi4cm.core.logger as logmod
 import hoi4cm.wizards._saves as saves
+from hoi4cm.core import paths as paths_module
 from hoi4cm.core.app_config import AppConfig
 from hoi4cm.mod.index import ModIndex, ScanSettings
 from hoi4cm.script.ideas import find_idea_block, iter_idea_blocks
@@ -682,6 +683,7 @@ def _unreadable(monkeypatch, *paths):
         return original(path, *args, **kwargs)
 
     monkeypatch.setattr(saves, "read_file_with_encoding", stub)
+    monkeypatch.setattr(paths_module, "read_file_with_encoding", stub)
 
 
 def test_dyn_mod_save_creates_every_file(tmp_path, mod):
