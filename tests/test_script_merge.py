@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from hoi4cm.script.merge import merge_block, merge_statements
+from hoi4cm.script.merge import is_mergeable, merge_block, merge_statements
 
 WRITTEN = """dec = {
 	# why it costs this
@@ -66,6 +66,13 @@ def test_no_change_gives_the_text_back():
 def test_a_new_name_renames_the_block():
     merged = merge_block(WRITTEN, OLD, OLD.replace("dec =", "other ="))
     assert merged == WRITTEN.replace("dec =", "other =")
+
+
+def test_the_space_before_a_block_stays_as_written():
+    written = "dec=\n\t# why\n{ cost = 50 }"
+    old = "dec = { cost = 50 }"
+    merged = merge_block(written, old, old.replace("50", "75"))
+    assert merged == written.replace("50", "75")
 
 
 def test_a_replaced_block_takes_the_new_text():
@@ -142,3 +149,20 @@ def test_braces_and_quotes_in_comments_and_strings_are_not_structure():
 @pytest.mark.parametrize("text", ["a = {", "a = }", "a =", "= 1"])
 def test_text_that_does_not_parse_is_refused(text):
     assert merge_statements(text, "a = 1", "a = 2") is None
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (WRITTEN, True),
+        ("a = { }", True),
+        ("a = 1", False),
+        ("a = { b = 1", False),
+        ("a = { b = 1 } c = 2", False),
+        ("a = { = 1 }", False),
+        ("", False),
+    ],
+)
+def test_only_one_whole_block_is_mergeable(text, expected):
+    assert is_mergeable(text) is expected
+    assert (merge_block(text, OLD, OLD) is not None) is expected

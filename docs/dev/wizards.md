@@ -213,12 +213,14 @@ key is already in the file is skipped; an unreadable or missing selected file is
 `save_events` and `save_decisions` take the wizard's renderers as callables
 and call them where the closure used to, so a failed render is still caught
 by the same handler. A file that would come out unchanged is not written. Events that
-were imported carry the file they came from in their `source` (`tie_events`), so
+were imported carry the file they came from in their `source` (`tie_event`), so
 `save_events` updates them there and appends only new ones. Edited text of an
 imported record replaces the definition the mod already has
 (`_save_edited_texts`). A
 localisation key goes into the output file only if the mod does not already
-have that text. `DecisionFiles` in `decision/records.py` maps each imported record to
+have that text. A save looks for its keys in the mod once, before it writes
+(`_texts_in_mod`). It runs on the Tk thread, so don't read every localisation file a
+second time. `DecisionFiles` in `decision/records.py` maps each imported record to
 the file it came from, so a save updates that file and not a second definition
 elsewhere. New save logic goes here with a test, not back into a closure. The character and additional-income saves are still in their
 dialogs.

@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import re
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from difflib import SequenceMatcher
+from functools import cached_property
+from typing import NamedTuple
 
 _STRING = r'"(?:[^"\\]|\\.)*"'
 _GAP = re.compile(r"(?:\s+|#[^\n]*)*")
@@ -30,10 +32,19 @@ class _Statement:
     text: str
     # Where the block's contents start and end in ``text``; None for a scalar.
     body: tuple[int, int] | None = None
-    same_as: str = field(init=False)
 
-    def __post_init__(self) -> None:
-        self.same_as = " ".join(self.text.split())
+    @cached_property
+    def same_as(self) -> str:
+        """The text without its layout, to compare two renderings."""
+        return " ".join(self.text.split())
+
+
+class _Block(NamedTuple):
+    """``name = { ... }`` in its parts, up to the closing brace."""
+
+    name: str
+    opening: str
+    statements: list[_Statement]
 
 
 def _close(text: str, start: int) -> int:
@@ -88,6 +99,19 @@ def _statements(text: str) -> list[_Statement] | None:
                 end = scalar.end()
         found.append(_Statement(word.group(), gap, text[start:end], body))
         position = end
+
+
+def _block(text: str) -> _Block | None:
+    """The parts of ``text``, or None if it isn't one block this can split."""
+    parts = _statements(text)
+    if parts is None or len(parts) != 2 or parts[0].body is None:
+        return None
+    name, script = parts[0].key, parts[0].text
+    start, end = parts[0].body
+    inside = _statements(script[start:end])
+    if inside is None:
+        return None
+    return _Block(name, script[len(name) : start], inside)
 
 
 def _grouped(statements: Sequence[_Statement]) -> dict[str, list[_Statement]]:
@@ -247,9 +271,7 @@ def merge_statements(
     parts = _statements(written), _statements(old), _statements(new)
     if parts[0] is None or parts[1] is None or parts[2] is None:
         return None
-    merge = _Merge(parts[0], nested)
-    merge.apply(parts[1], parts[2])
-    return "".join(item.gap + item.text for item in merge.written)
+    return _merged(parts[0], parts[1], parts[2], nested)
 
 
 def merge_block(
@@ -259,19 +281,27 @@ def merge_block(
 
     The name comes from ``new``. None when the texts aren't one block each.
     """
-    blocks = []
-    for text in (written, old, new):
-        parts = _statements(text)
-        if parts is None or len(parts) != 2 or parts[0].body is None:
-            return None
-        blocks.append(parts[0])
-    bodies = [block.text[slice(*block.body)] for block in blocks if block.body]
-    body = merge_statements(*bodies, nested=nested)
-    if body is None or blocks[0].body is None:
+    block, before, after = _block(written), _block(old), _block(new)
+    if block is None or before is None or after is None:
         return None
-    start, end = blocks[0].body
-    text = blocks[0].text
-    return blocks[2].key + text[len(blocks[0].key) : start] + body + text[end:]
+    body = _merged(block.statements, before.statements, after.statements, nested)
+    return f"{after.name}{block.opening}{body}}}"
 
 
-__all__ = ["merge_block", "merge_statements"]
+def _merged(
+    written: list[_Statement],
+    old: list[_Statement],
+    new: list[_Statement],
+    nested: Collection[str],
+) -> str:
+    merge = _Merge(written, nested)
+    merge.apply(old, new)
+    return "".join(item.gap + item.text for item in merge.written)
+
+
+def is_mergeable(text: str) -> bool:
+    """Whether :func:`merge_block` can change the block ``text``."""
+    return _block(text) is not None
+
+
+__all__ = ["is_mergeable", "merge_block", "merge_statements"]

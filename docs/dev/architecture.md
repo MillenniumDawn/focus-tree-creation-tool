@@ -40,7 +40,8 @@
   select-away autosave dirty check runs through.
 - **`script/`**: low-level HOI4 script marshalling: `dict_to_raw`,
   `normalize_effect_fields`, `append_scripted_loc`. Pure string/dict work.
-  `loc_lines.py` holds the one pattern that finds a localisation key.
+  `loc_lines.py` holds the one pattern that finds a localisation key, and
+  `first_words`, a quick check for whether a file can define some keys at all.
 - **`focus_tree/`**: the parse/build/export pipeline for focus-tree script
   text. Pure, no tkinter: `parse.py` tokenizes and parses, `build.py` turns
   a `ParsedFocusTree` into `Focus` objects, `export.py` renders focuses back
@@ -77,7 +78,9 @@
   catalog keeps its own cancellable inventory walk. `localisation.py` shares
   the spirit and dynamic-modifier browsers' raw title/description lookup,
   preserving discovery order and their existing versioned-key matching rather
-  than substituting the focus localisation decoder. `focus_references.py`
+  than substituting the focus localisation decoder. `LocFinder` finds the
+  definition the game uses for some keys, and `find_loc_definitions` all of them.
+  `focus_references.py`
   plans a focus rename across the mod's files (#590). `focus_tree/rename.py`
   decides, by the key or block an ID sits in, whether it names the focus or an
   idea, flag or event with the same ID.

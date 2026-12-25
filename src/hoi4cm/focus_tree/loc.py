@@ -5,21 +5,12 @@ any) and writes the result back; see ``app.py``'s ``_export``.
 """
 
 import json
-import re
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 
-from hoi4cm.script.loc_lines import LOC_KEY
+from hoi4cm.script.loc_lines import LOC_VALUE_RE
 
 from .identifiers import checked_focus_names
-
-LOC_VALUE_RE = _KEY_RE = re.compile(
-    rf"^(?P<prefix>{LOC_KEY})" r'(?P<value>(?:[^"\\]|\\.)*)' r'(?P<suffix>".*)$',
-    re.MULTILINE,
-)
-
-# Up to this many keys, searching a file for each beats matching every line.
-_FEW_KEYS = 20
 
 
 @dataclass(frozen=True)
@@ -83,11 +74,14 @@ class LocTarget:
 def parse_loc_values(text: str | None) -> dict[str, str]:
     """Decode quoted localisation values, skipping malformed entries."""
     values: dict[str, str] = {}
-    for match in _KEY_RE.finditer(text or ""):
-        try:
-            values[match.group("key")] = json.loads(f'"{match.group("value")}"')
-        except json.JSONDecodeError, TypeError:
-            continue
+    for match in LOC_VALUE_RE.finditer(text or ""):
+        value = match["value"]
+        if "\\" in value:  # most texts have no escapes to decode
+            try:
+                value = json.loads(f'"{value}"')
+            except json.JSONDecodeError:
+                continue
+        values[match["key"]] = value
     return values
 
 
@@ -108,22 +102,6 @@ def focus_loc_keys(focuses):
     return {key for focus in focuses for key in (focus.name, f"{focus.name}_desc")}
 
 
-def find_loc_values(text: str, keys: Collection[str]) -> dict[str, str]:
-    """The decoded text of each of ``keys`` that ``text`` defines."""
-    # A plain search is far quicker than matching every line of a big file.
-    if len(keys) <= _FEW_KEYS and not any(key in text for key in keys):
-        return {}
-    found: dict[str, str] = {}
-    for match in _KEY_RE.finditer(text):
-        key, value = match["key"], match["value"]
-        if key in keys and key not in found:
-            try:
-                found[key] = json.loads(f'"{value}"')
-            except json.JSONDecodeError:
-                found[key] = value
-    return found
-
-
 def rewrite_loc_values(text: str, values: Mapping[str, str]) -> str:
     """``text`` with the quoted text of each key in ``values`` replaced."""
 
@@ -134,7 +112,7 @@ def rewrite_loc_values(text: str, values: Mapping[str, str]) -> str:
         escaped = json.dumps(values[key], ensure_ascii=False)[1:-1]
         return match["prefix"] + escaped + match["suffix"]
 
-    return _KEY_RE.sub(rewrite, text)
+    return LOC_VALUE_RE.sub(rewrite, text)
 
 
 def changed_loc_values(focuses, defined: Mapping[str, str]) -> dict[str, str]:
@@ -179,7 +157,7 @@ def build_loc_yml(
     exported_names = checked_focus_names(focuses)
     existing_values = {}
     if existing_text is not None:
-        for m in _KEY_RE.finditer(existing_text):
+        for m in LOC_VALUE_RE.finditer(existing_text):
             existing_values[m.group("key")] = m.group("value")
 
     to_add = {}

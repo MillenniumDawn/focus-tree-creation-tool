@@ -13,6 +13,7 @@ from hoi4cm.wizards._generators import (
     generate_decision_categories_file,
     generate_decisions_file,
 )
+from hoi4cm.wizards.decision import records
 from hoi4cm.wizards.decision.records import (
     DecisionFiles,
     adopt_decision_imports,
@@ -626,6 +627,33 @@ def test_an_edit_changes_only_its_own_line(tmp_path):
     assert files.render_decisions(path, cats, decs) == FULL_DECISIONS.replace(
         "cost = 5 #", "cost = 9 #"
     )
+
+
+def test_a_decision_is_edited_again_after_a_save(tmp_path):
+    path, _cat_path, cats, decs, files = _write_mod(tmp_path)
+    sell = next(dec for dec in decs if dec["dec_id"] == "TST_sell")
+    for cost in ("9", "10"):
+        sell["cost"] = cost
+        text = files.render_decisions(path, cats, decs)
+        assert text == FULL_DECISIONS.replace("cost = 5 #", f"cost = {cost} #")
+        with open(path, "w", encoding="utf-8") as file:
+            file.write(text)
+
+
+def test_a_save_reads_only_the_decisions_again_that_changed(tmp_path, monkeypatch):
+    path, _cat_path, cats, decs, files = _write_mod(tmp_path)
+    changed = FULL_DECISIONS.replace("{ cost = 1 }", "{ cost = 2 }")
+    with open(path, "w", encoding="utf-8") as file:
+        file.write(changed)
+    read = []
+    import_record = records.import_decision_record
+    monkeypatch.setattr(
+        records,
+        "import_decision_record",
+        lambda name, *args: read.append(name) or import_record(name, *args),
+    )
+    assert files.render_decisions(path, cats, decs) == FULL_DECISIONS
+    assert read == ["TST_other"]
 
 
 def test_deleted_and_new_decisions(tmp_path):

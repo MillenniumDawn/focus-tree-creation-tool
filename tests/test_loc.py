@@ -10,6 +10,7 @@ from hoi4cm.focus_tree.loc import (
     build_loc_yml,
     hydrate_focus_localization,
     parse_loc_values,
+    rewrite_loc_values,
 )
 
 
@@ -309,6 +310,18 @@ def test_parse_loc_values_skips_malformed_values_and_accepts_empty_input():
     assert parse_loc_values(None) == {}
     assert parse_loc_values("") == {}
     assert parse_loc_values(' bad: "invalid\\q"\n good: "valid"\n') == {"good": "valid"}
+
+
+def test_a_text_without_its_closing_quote_ends_with_its_line():
+    text = ' first: "open\n second: "Kept" # note\n'
+    assert parse_loc_values(text) == {"second": "Kept"}
+    assert rewrite_loc_values(text, {"first": "New"}) == text
+    edited = rewrite_loc_values(text, {"second": "New"})
+    assert edited == text.replace("Kept", "New")
+
+
+def test_a_tab_in_a_text_is_read():
+    assert parse_loc_values(' key: "A\ttab"\n') == {"key": "A\ttab"}
 
 
 def test_hydrate_focus_localization_decodes_exported_escapes():

@@ -308,15 +308,33 @@ def merge_decisions_file(source: str, cats: Records, decs: Records) -> str:
     change.
     """
     rendered = _generators.generate_decisions_file(cats, decs)
-    old_cats: Records = []
-    old_decs: Records = []
-    import_decision_file_blocks(source, False, {}, old_cats, old_decs)
-    old = _generators.generate_decisions_file(old_cats, old_decs)
+    loaded = {dec["_source"]["text"] for dec in decs if dec.get("_source")}
+    in_file = [
+        (name, [_unedited_block(*block, loaded) for block in find_blocks(inner)])
+        for name, inner, _raw in find_blocks(source)
+        if name not in ("add_namespace", "namespace")
+    ]
+    old = _generators.join_decision_blocks(in_file)
     if rendered == old:
         return source  # even one with braces the merge can't pair
-    nested = {cat["cat_id"] for cat in old_cats}
+    nested = {name for name, _blocks in in_file}
     merged = merge_statements(source, old, rendered, nested=nested)
     return rendered if merged is None else merged
+
+
+def _unedited_block(name: str, inner: str, raw: str, loaded: Collection[str]) -> str:
+    """What the wizard renders for a decision of a file as long as it is unedited.
+
+    ``loaded`` holds the script of the decisions that were read from files. They
+    render as that script, so there is no need to read them again.
+    """
+    script = raw.strip()
+    if script in loaded:
+        return "\t" + script
+    record = import_decision_record(name, inner, "", {}, raw)
+    return _generators.generate_decision_block(
+        record, targeted=record["targeted"], cost_type=record["cost_type"]
+    )
 
 
 def merge_categories_file(source: str, cats: Records, loaded: Collection[str]) -> str:

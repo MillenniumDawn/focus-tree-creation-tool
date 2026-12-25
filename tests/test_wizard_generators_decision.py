@@ -126,7 +126,8 @@ TAG_cat = {
     extras = capture_decision_extras(inner)
 
     assert len(extras) == 2
-    assert "custom_engine_key = {" in extras[0]
+    assert extras[0].startswith("custom_engine_key = {")
+    assert extras[0].endswith("}")
     assert 'custom_engine_scalar = "value # not a comment"' in extras[1]
     assert render_decision_extras(extras)[0].startswith("\t\tcustom_engine_key")
 

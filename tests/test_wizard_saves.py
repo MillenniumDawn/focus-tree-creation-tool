@@ -11,6 +11,7 @@ import hoi4cm.core.logger as logmod
 import hoi4cm.wizards._saves as saves
 from hoi4cm.core import paths as paths_module
 from hoi4cm.core.app_config import AppConfig
+from hoi4cm.mod import localisation
 from hoi4cm.mod.index import ModIndex, ScanSettings
 from hoi4cm.script.ideas import find_idea_block, iter_idea_blocks
 from hoi4cm.script.syntax import parse_script
@@ -647,7 +648,7 @@ def test_duplicate_ids_in_one_batch_write_nothing(tmp_path, mod, existing_target
 # ── dynamic modifiers ────────────────────────────────────────────────
 
 
-def _save_dyn_mod(mod, root, icon=""):
+def _save_dyn_mod(mod, root, icon="", mod_entries=MOD_ENTRIES):
     return saves.save_dyn_mod(
         mod.index,
         mod.config,
@@ -659,7 +660,7 @@ def _save_dyn_mod(mod, root, icon=""):
         desc="Scaling bonuses.",
         scope="country",
         enable="",
-        mod_entries=MOD_ENTRIES,
+        mod_entries=mod_entries,
         const_lines=[],
     )
 
@@ -682,8 +683,8 @@ def _unreadable(monkeypatch, *paths):
             return None, None
         return original(path, *args, **kwargs)
 
-    monkeypatch.setattr(saves, "read_file_with_encoding", stub)
-    monkeypatch.setattr(paths_module, "read_file_with_encoding", stub)
+    for module in (saves, paths_module, localisation):
+        monkeypatch.setattr(module, "read_file_with_encoding", stub)
 
 
 def test_dyn_mod_save_creates_every_file(tmp_path, mod):
@@ -703,6 +704,41 @@ def test_dyn_mod_save_creates_every_file(tmp_path, mod):
         "created",
         "created",
     ]
+
+
+def test_dyn_mod_save_writes_each_tooltip_once(tmp_path, mod):
+    general = "modifies_dynamic_modifier_tt"
+    entries = [
+        ("stability_factor", "TAG_a", "shared_tt"),
+        ("war_support_factor", "TAG_b", "shared_tt"),
+        ("political_power_gain", "TAG_c", general),
+    ]
+    _save_dyn_mod(mod, tmp_path, mod_entries=entries)
+    loc = (tmp_path / _dm_loc_rel(mod)).read_text(encoding="utf-8-sig")
+    assert loc.count("shared_tt:") == loc.count(f"{general}:") == 1
+    assert ' shared_tt: "Stability Factor"\n' in loc
+    assert f' {general}: "Modifies $MODIFIER$"\n' in loc
+
+
+@pytest.mark.parametrize("selected", [False, True])
+def test_dyn_mod_save_adds_no_key_that_is_defined_already(tmp_path, mod, selected):
+    # A file selected by hand can be outside the folders the mod reads.
+    folder = tmp_path if selected else tmp_path / "localisation" / "english"
+    folder.mkdir(parents=True, exist_ok=True)
+    defined = folder / "texts_l_english.yml"
+    defined.write_text(
+        f'l_english:\n {MID}: "Mine"\n stability_factor_tt: "Stable"\n', "utf-8-sig"
+    )
+    target = defined if selected else tmp_path / _dm_loc_rel(mod)
+    if selected:
+        mod.edit_loc_file = str(defined)
+
+    _save_dyn_mod(mod, tmp_path)
+
+    loc = target.read_text("utf-8-sig")
+    assert "Scaling bonuses." in loc
+    assert "My Dynamic Modifier" not in loc
+    assert "Stability Factor" not in loc
 
 
 @pytest.mark.parametrize("newline", ["\n", "\r\n"])

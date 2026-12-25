@@ -13,8 +13,10 @@ from hoi4cm.wizards.event.records import (
     next_event_id,
     only_sample,
     picture_size,
+    read_events,
     restore_events,
     sample_event,
+    tie_event,
 )
 
 
@@ -73,6 +75,17 @@ def test_the_search_looks_at_ids_and_titles():
     assert matching_events([oil, talks], "rus.") == [talks]
     assert matching_events([oil, talks], "oil") == [oil]
     assert matching_events([oil, talks], "gas") == []
+
+
+def test_a_saved_event_remembers_its_script_and_what_the_form_shows():
+    script = "country_event = {\n\tid = ns.1\n\tpicture = GFX_a\n}"
+    (event,) = read_events(script, {})
+    tie_event(event, "ns.txt", script + " # by hand")
+    assert event.source is not None
+    assert event.source["text"] == script + " # by hand"
+    event.picture = "GFX_b"
+    tie_event(event, "ns.txt", event.source["text"])
+    assert "GFX_b" in event.source["rendered"]
 
 
 def test_an_autosave_keeps_every_field():

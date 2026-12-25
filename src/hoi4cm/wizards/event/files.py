@@ -17,7 +17,7 @@ from hoi4cm.wizards.event.records import (
     EventRecord,
     import_events,
     only_sample,
-    tie_events,
+    tie_event,
 )
 
 if TYPE_CHECKING:
@@ -264,7 +264,6 @@ class EventFileActions:
         if target is None:
             return
         mod_root, new_events_file = target
-        written: dict[str, list[EventRecord]] = {}
         saved, warnings, errors = save_events(
             app.index,
             app.app_config,
@@ -276,10 +275,8 @@ class EventFileActions:
             events=events,
             render_event=_generators.render_event_txt,
             render_yml=self._generate_yml,
-            on_saved=lambda event, path: written.setdefault(path, []).append(event),
+            on_saved=tie_event,
         )
-        for path, saved_events in written.items():
-            tie_events(saved_events, path)
         messagebox.showinfo(
             tr("dialog.saved_to_mod.title", "Saved to Mod"),
             format_save_summary(saved, warnings, errors),

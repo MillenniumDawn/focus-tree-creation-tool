@@ -21,10 +21,10 @@ from hoi4cm.core import (
     read_file_with_encoding,
 )
 from hoi4cm.core.paths import separate_line_append
-from hoi4cm.focus_tree.loc import LOC_VALUE_RE
+from hoi4cm.focus_tree.loc import rewrite_loc_values
 from hoi4cm.mod import (
     append_sprite_types,
-    find_loc_files,
+    find_loc_definitions,
     notifying_workspace_files,
     resolve_mod_texture_path,
 )
@@ -253,12 +253,10 @@ def save_spirit(
         os.makedirs(os.path.dirname(loc_path), exist_ok=True)
         new_entries = {sid: loc_name, f"{sid}_desc": loc_desc}
         is_loaded = source_file(source, sid, mod_root)
+        new_lines = _loc_entries(new_entries, loaded=is_loaded)
+        texts = _texts_in_mod(new_lines, mod_root, config)
         new_lines, changed = _save_edited_texts(
-            wf,
-            mod_root,
-            config,
-            _loc_entries(new_entries, loaded=is_loaded),
-            new_entries if is_loaded else (),
+            wf, new_lines, new_entries if is_loaded else (), texts
         )
         saved.extend(_text_notes(changed, mod_root))
         existing_keys = set()
@@ -273,12 +271,7 @@ def save_spirit(
             )
             existing_keys = loc_keys(loc_text)
 
-        to_add = _new_loc_lines(
-            new_lines,
-            existing_keys,
-            mod_root,
-            config,
-        )
+        to_add = _new_loc_lines(new_lines, existing_keys, texts)
         if to_add:
             if not loc_exists:
                 wf.write_text(
@@ -342,7 +335,8 @@ def _edited_event(ev, current, render_event):
 def _update_events_in(wf, path, events, render_event):
     """Write edits of ``events`` into ``path``.
 
-    Returns the events the file holds and how many of them changed.
+    Returns the events the file holds, each with its script there, and how many of
+    them changed.
     """
     text, encoding = read_existing_file(path, "events file could not be read")
     index = EventIndex(text)
@@ -351,9 +345,9 @@ def _update_events_in(wf, path, events, render_event):
         span = index.find(ev.eid, ev.source["text"])
         if span is None:
             continue
-        held.append(ev)
         current = convert_newlines(text[slice(*span)], "\n")
         edited = _edited_event(ev, current, render_event)
+        held.append((ev, current if edited is None else edited))
         if edited is not None:
             edits.append((*span, convert_newlines(edited, newline_style(text))))
     for start, end, edited in sorted(edits, reverse=True):
@@ -376,9 +370,9 @@ def _update_loaded_events(wf, mod_root, events, render_event, on_saved):
         if count:
             rel = os.path.relpath(path, mod_root)
             saved.append(f"{rel}  ({count} event{'s' if count != 1 else ''} updated)")
-        for ev in held:
+        for ev, script in held:
             done.add(id(ev))
-            on_saved(ev, path)
+            on_saved(ev, path, script)
     return [ev for ev in events if id(ev) not in done], saved
 
 
@@ -415,6 +409,7 @@ def _append_events(
         warnings.append("Already in file (skipped): " + ", ".join(skipped))
 
     if to_append:
+        scripts = [render_event(ev) for ev in to_append]
         lines: list[str] = []
         missing_ns = [n for n in event_namespaces(to_append) if n not in declared]
         if not file_exists:
@@ -424,9 +419,9 @@ def _append_events(
             lines.append("")
             lines.append(_append_banner(event_encoding))
             lines.extend(f"add_namespace = {n}" for n in missing_ns)
-        for ev in to_append:
+        for script in scripts:
             lines.append("")
-            lines.append(render_event(ev))
+            lines.append(script)
 
         ev_content = "\n".join(lines) + "\n"
         if file_exists:
@@ -434,8 +429,8 @@ def _append_events(
         else:
             wf.write_text(ev_file, ev_content, encoding=event_encoding)
         rel = os.path.relpath(ev_file, mod_root)
-        for ev in to_append:
-            on_saved(ev, ev_file)
+        for ev, script in zip(to_append, scripts, strict=True):
+            on_saved(ev, ev_file, script)
         saved.append(
             f"{rel}  (+{len(to_append)} event{'s' if len(to_append) != 1 else ''})"
         )
@@ -454,13 +449,13 @@ def save_events(
     events,
     render_event,
     render_yml,
-    on_saved=lambda ev, path: None,
+    on_saved=lambda ev, path, script: None,
     on_written=None,
 ):
     """Add events to the events and localisation files.
 
     An event loaded from the mod is updated in its own file instead. ``on_saved``
-    is called with each event written or found unchanged, and its file.
+    is called with each event written or found unchanged, its file and its script.
     ``events`` need an ``eid``. The two renderers run inside the error
     handling, so a failed render is reported instead of raised. Returns
     ``(saved, warnings, errs)`` for ``format_save_summary``.
@@ -518,8 +513,9 @@ def save_events(
                 continue
             yml_new_lines.append(line)
         loaded_keys = loc_keys(generate_event_loc_yml(loaded)) if loaded else set()
+        texts = _texts_in_mod(yml_new_lines, mod_root, config)
         yml_new_lines, changed = _save_edited_texts(
-            wf, mod_root, config, yml_new_lines, loaded_keys
+            wf, yml_new_lines, loaded_keys, texts
         )
         saved.extend(_text_notes(changed, mod_root))
 
@@ -536,7 +532,7 @@ def save_events(
             existing_yml_keys = loc_keys(existing_yml_text)
 
         # A line that defines no key (header or comment) is kept as it is.
-        to_add = _new_loc_lines(yml_new_lines, existing_yml_keys, mod_root, config)
+        to_add = _new_loc_lines(yml_new_lines, existing_yml_keys, texts)
 
         if to_add:
             if not yml_exists:
@@ -600,10 +596,10 @@ def _replace_or_append_block(src, block_id, new_block):
     )
 
 
-def _save_dyn_mod_texts(wf, mod_root, config, keys, lines, results, errors):
+def _save_dyn_mod_texts(wf, mod_root, lines, loaded_keys, texts, results, errors):
     """Save a loaded modifier's edited texts and return the lines still to add."""
     try:
-        lines, changed = _save_edited_texts(wf, mod_root, config, lines, keys)
+        lines, changed = _save_edited_texts(wf, lines, loaded_keys, texts)
     except (OSError, ValueError) as exc:
         errors.append(f"Localisation: {exc}")
         return []
@@ -706,28 +702,23 @@ def save_dyn_mod(
     # for existing keys; only add missing ones.
     # Write to the configured target filename (create or append).
     loc_target = config.loc_target
-    named = _loc_entries({mid: name, f"{mid}_desc": desc}, loaded=dm_loaded)
+    entries = {mid: name, f"{mid}_desc": desc}
+    tooltips = {"modifies_dynamic_modifier_tt": "Modifies $MODIFIER$"}
+    for modifier, _var, tooltip in mod_entries:
+        if tooltip:
+            tooltips.setdefault(tooltip, modifier.replace("_", " ").title())
+    named = _loc_entries(entries, loaded=dm_loaded)
+    tooltip_lines = _loc_entries(tooltips, loaded=False)
+    texts = _texts_in_mod(named + tooltip_lines, mod_root, config)
     named = _save_dyn_mod_texts(
         workspace_files,
         mod_root,
-        config,
-        (mid, f"{mid}_desc") if dm_loaded else (),
         named,
+        entries if dm_loaded else (),
+        texts,
         results,
         errors,
     )
-    existing_keys = set()
-
-    # Collect all keys already in any loc file
-    # Accept both modern `key: "value"` and legacy `key:0 "value"` forms
-    for loc_path in find_loc_files(mod_root, language=config.loc_language):
-        try:
-            content, _encoding = read_file_with_encoding(loc_path)
-        except OSError, ValueError, UnicodeDecodeError:
-            continue
-        if not content:
-            continue
-        existing_keys |= loc_keys(content)
 
     selected_loc = bool(edits.edit_loc_file)
     if selected_loc:
@@ -749,18 +740,10 @@ def save_dyn_mod(
     if selected_loc and loc_state == _READ_MISSING:
         loc_read_failed = True
 
-    new_loc_lines = []
-
-    def add_loc(key, value):
-        if key not in existing_keys:
-            new_loc_lines.append(f" {key}: {json.dumps(value, ensure_ascii=False)}")
-
-    if not loc_read_failed:
-        new_loc_lines.extend(ln for ln in named if loc_key(ln) not in existing_keys)
-        add_loc("modifies_dynamic_modifier_tt", "Modifies $MODIFIER$")
-        for modifier, _var, tooltip in mod_entries:
-            if tooltip:
-                add_loc(tooltip, modifier.replace("_", " ").title())
+    existing_keys = texts.keys() | loc_keys(loc_existing or "")
+    new_loc_lines = [
+        line for line in named + tooltip_lines if loc_key(line) not in existing_keys
+    ]
 
     if loc_read_failed:
         record_read_error(loc_rel)
@@ -868,68 +851,44 @@ def _loc_entries(entries, *, loaded):
     ]
 
 
-def _replace_folder_first(paths, mod_root):
-    """``paths`` with the files in a ``replace`` folder ahead of the others."""
-
-    def in_replace_folder(path):
-        folder = os.path.dirname(os.path.relpath(path, mod_root))
-        return "replace" in folder.lower().split(os.sep)
-
-    return sorted(paths, key=in_replace_folder, reverse=True)
+def _texts_in_mod(lines, mod_root, config):
+    """The mod's definitions of the keys in ``lines``, found before a save writes."""
+    keys = {key for line in lines if (key := loc_key(line))}
+    return find_loc_definitions(mod_root, keys, language=config.loc_language)
 
 
-def _save_edited_texts(wf, mod_root, config, lines, loaded_keys):
+def _is_in_mod(key, value, texts):
+    """Whether a definition of ``key`` has the text ``value``.
+
+    Space and line breaks at the ends don't count, since the forms drop them.
+    """
+    return value.strip() in [text.value.strip() for text in texts.get(key, ())]
+
+
+def _save_edited_texts(wf, lines, loaded_keys, texts):
     """Write edited text of loaded records over the text the mod has for it.
 
-    ``lines`` is the wizard's localisation and ``loaded_keys`` the keys of
-    records that came from the mod. Text that matches any definition is
-    unedited. An edit goes to the definition the game uses, and one in a
-    ``replace`` folder comes first. Returns the lines still to add and the
-    ``(path, count)`` of each file changed.
+    ``lines`` is the wizard's localisation, ``loaded_keys`` the keys of records
+    that came from the mod, and ``texts`` the mod's definitions. Text that matches
+    any definition is unedited. An edit goes to the definition the game uses.
+    Returns the lines still to add and the ``(path, count)`` of each file changed.
     """
     wanted = {
         key: value
         for key, value in parse_loc_values("\n".join(lines)).items()
-        if key in loaded_keys and value.strip() and value != key
+        if key in loaded_keys and key in texts and value.strip() and value != key
     }
-    if not wanted:
-        return lines, []
-    paths = _replace_folder_first(
-        find_loc_files(mod_root, language=config.loc_language), mod_root
-    )
-    target: dict[str, str] = {}
-    unedited = set()
-    for path in paths:
-        try:
-            text, _encoding = read_file_with_encoding(path)
-        except OSError:
-            continue
-        for match in LOC_VALUE_RE.finditer(text or ""):
-            key = match["key"]
-            if key in wanted:
-                target.setdefault(key, path)
-                if match["value"].strip() == _escaped(wanted[key]).strip():
-                    unedited.add(key)
-    edits = {key: path for key, path in target.items() if key not in unedited}
-    changed = []
-    for path in dict.fromkeys(edits.values()):
-        texts = {key: wanted[key] for key, where in edits.items() if where == path}
-
-        def rewrite(match, texts=texts):
-            if match["key"] not in texts:
-                return match[0]
-            return match["prefix"] + _escaped(texts[match["key"]]) + match["suffix"]
-
+    edits: dict[str, dict[str, str]] = {}
+    for key, value in wanted.items():
+        if not _is_in_mod(key, value, texts):
+            edits.setdefault(texts[key][0].path, {})[key] = value
+    for path, values in edits.items():
         text, encoding = read_existing_file(
             path, f"localisation file could not be read: {path}"
         )
-        wf.write_text(path, LOC_VALUE_RE.sub(rewrite, text), encoding=encoding)
-        changed.append((path, len(texts)))
-    return [line for line in lines if loc_key(line) not in target], changed
-
-
-def _escaped(value):
-    return json.dumps(value, ensure_ascii=False)[1:-1]
+        wf.write_text(path, rewrite_loc_values(text, values), encoding=encoding)
+    changed = [(path, len(values)) for path, values in edits.items()]
+    return [line for line in lines if loc_key(line) not in wanted], changed
 
 
 def _text_notes(changed, mod_root):
@@ -940,29 +899,19 @@ def _text_notes(changed, mod_root):
     ]
 
 
-def _new_loc_lines(lines, existing_keys, mod_root, config):
+def _new_loc_lines(lines, existing_keys, texts):
     """The ``lines`` whose text neither the target file nor the mod holds yet.
 
-    A key with other text elsewhere in the mod stays, because it was edited. A
-    key whose text is its own name is left out, since the game shows that anyway.
+    ``texts`` holds the mod's definitions. A key with other text elsewhere in the
+    mod stays, because it was edited. A key whose text is its own name is left out,
+    since the game shows that anyway.
     """
-    missing = [line for line in lines if loc_key(line) not in existing_keys]
-    keys = {loc_key(line) for line in missing} - {None}
-    in_mod = set()
-    for path in find_loc_files(mod_root, language=config.loc_language) if keys else ():
-        try:
-            source, _encoding = read_file_with_encoding(path)
-        except OSError:
-            continue
-        for line in (source or "").splitlines():
-            if loc_key(line) in keys:
-                values = parse_loc_values(line)
-                in_mod |= {(key, value.strip()) for key, value in values.items()}
     return [
         line
-        for line in missing
-        if not any(
-            key == value or (key, value.strip()) in in_mod
+        for line in lines
+        if loc_key(line) not in existing_keys
+        and not any(
+            key == value or _is_in_mod(key, value, texts)
             for key, value in parse_loc_values(line).items()
         )
     ]
@@ -1058,9 +1007,8 @@ def save_decisions(
             for line in render_yml().splitlines()
             if line.strip() and line.strip() != loc_target.header()
         ]
-        new_lines, changed = _save_edited_texts(
-            wf, mod_root, config, new_lines, loaded_keys
-        )
+        texts = _texts_in_mod(new_lines, mod_root, config)
+        new_lines, changed = _save_edited_texts(wf, new_lines, loaded_keys, texts)
         saved.extend(_text_notes(changed, mod_root))
         existing_loc_keys = set()
         yml_exists = os.path.isfile(yml_path)
@@ -1073,7 +1021,7 @@ def save_decisions(
                 yml_path, "localisation file could not be read"
             )
             existing_loc_keys = loc_keys(existing_yml)
-        to_write = _new_loc_lines(new_lines, existing_loc_keys, mod_root, config)
+        to_write = _new_loc_lines(new_lines, existing_loc_keys, texts)
         if to_write:
             if not yml_exists:
                 wf.write_text(yml_path, existing_yml, encoding=yml_encoding)

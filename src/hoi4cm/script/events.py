@@ -18,21 +18,18 @@ _EVENT_TOKEN = re.compile(r'#[^\r\n]*|"[^"]*"?|[{}=]|[^\s{}="#]+')
 
 def event_tokens(source: str) -> list[str]:
     """Tokenize event script without stripping quotes; reject incomplete input."""
-    tokens = [
-        m.group()
-        for m in _EVENT_TOKEN.finditer(source)
-        if not m.group().startswith("#")
-    ]
+    tokens = [token for token in _EVENT_TOKEN.findall(source) if token[0] != "#"]
     depth = 0
     for token in tokens:
-        if token.startswith('"') and not token.endswith('"', 1):
-            raise ValueError("events file contains an unterminated quoted string")
         if token == "{":
             depth += 1
         elif token == "}":
             depth -= 1
             if depth < 0:
                 raise ValueError("events file contains unbalanced braces")
+    # A string without its closing quote takes up the rest of the file.
+    if tokens and tokens[-1][0] == '"' and not tokens[-1].endswith('"', 1):
+        raise ValueError("events file contains an unterminated quoted string")
     if depth:
         raise ValueError("events file contains unbalanced braces")
     return tokens

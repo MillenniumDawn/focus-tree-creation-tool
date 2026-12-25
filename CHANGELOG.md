@@ -8,6 +8,16 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- **Save to Mod** in the Event Maker and the Decision Maker no longer freezes the
+  window for seconds. With all events or decisions of Ukraine in Millennium Dawn
+  open, it takes about 0.3 seconds instead of 2 to 3. Importing them and opening
+  national spirits and dynamic modifiers is faster too.
+- Saving a national spirit or a dynamic modifier that you didn't edit no longer
+  removes a line break at the end of its name or description.
+- When a file has two events with the same ID, every edit goes into the event you
+  opened. The second save used to change the other one.
+- A localisation text without its closing quote no longer hides the text on the
+  next line, and an edit no longer overwrites that line.
 - Focus trees open several times faster. **Load All Trees** reads all trees of
   Millennium Dawn in about 2 seconds instead of 8. A tree may also have any
   number of focuses now: very large ones were refused.

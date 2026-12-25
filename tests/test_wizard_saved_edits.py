@@ -7,10 +7,11 @@ import pytest
 
 from hoi4cm.core.app_config import AppConfig
 from hoi4cm.focus_tree.loc import parse_loc_values
+from hoi4cm.mod import localisation
 from hoi4cm.mod.index import ModIndex
 from hoi4cm.wizards import _saves as saves
 from hoi4cm.wizards._generators import generate_event_loc_yml, render_event_txt
-from hoi4cm.wizards.event.records import read_events, tie_events
+from hoi4cm.wizards.event.records import read_events, tie_event
 
 EVENTS = """add_namespace = ukr
 
@@ -50,13 +51,13 @@ def mod(tmp_path):
     path.write_bytes(EVENTS.replace("\n", "\r\n").encode())
     texts.write_text(TEXTS, "utf-8-sig")
     events = read_events(EVENTS, parse_loc_values(TEXTS))
-    tie_events(events, str(path))
+    for event in events:
+        tie_event(event, str(path), event.source["text"])
     return SimpleNamespace(root=tmp_path, path=path, texts=texts, events=events)
 
 
 def _save(mod, events=None):
     events = mod.events if events is None else events
-    written = []
     saved, warnings, errs = saves.save_events(
         ModIndex(),
         AppConfig(),
@@ -69,11 +70,9 @@ def _save(mod, events=None):
         events=events,
         render_event=render_event_txt,
         render_yml=lambda: generate_event_loc_yml(events),
-        on_saved=lambda ev, path: written.append((ev, path)),
+        on_saved=tie_event,
     )
     assert not errs
-    for ev, path in written:
-        tie_events([ev], path)
     return saved, warnings
 
 
@@ -96,6 +95,17 @@ def test_an_edited_event_is_updated_in_its_own_file_again_and_again(mod):
         assert any("1 event updated" in entry for entry in saved)
         assert _script(mod) == EVENTS.replace("GFX_second", picture)
     assert b"\r\n" in mod.path.read_bytes()
+
+
+def test_an_event_defined_twice_stays_tied_to_the_definition_it_came_from(mod):
+    twice = EVENTS + EVENTS[EVENTS.index("country_event") :].replace("GFX_", "GFX_b_")
+    mod.path.write_text(twice, "utf-8")
+    event = read_events(twice, parse_loc_values(TEXTS))[2]
+    tie_event(event, str(mod.path), event.source["text"])
+    for picture in ("GFX_new", "GFX_newer"):
+        event.picture = picture
+        _save(mod, [event])
+        assert _script(mod) == twice.replace("GFX_b_first", picture)
 
 
 def test_an_event_without_options_gets_no_option_text(mod):
@@ -164,6 +174,9 @@ def test_edited_text_goes_to_the_replace_folder_when_it_is_there(mod):
     # Only a folder called replace counts, not a file with the word in its name.
     lookalike = mod.root / "localisation" / "a_replaced_l_english.yml"
     lookalike.write_text('l_english:\n ukr.1.t: "Plain"\n', "utf-8-sig")
+    # The event was loaded with one of the other texts, so it is unedited.
+    _save(mod)
+    assert '"Shown title"' in override.read_text("utf-8-sig")
     mod.events[0].title_text = "Mine"
     _save(mod)
     assert '"Mine"' in override.read_text("utf-8-sig")
@@ -177,19 +190,59 @@ def test_a_new_event_does_not_overwrite_text_the_mod_has(mod):
     assert '"Old title" # note' in mod.texts.read_text("utf-8-sig")
 
 
-def test_a_loaded_spirit_saves_its_edited_name(tmp_path):
-    texts = tmp_path / "localisation" / "english" / "ideas_l_english.yml"
-    texts.parent.mkdir(parents=True)
-    texts.write_text('l_english:\n UKR_s: "Old"\n UKR_s_desc: "Text"\n', "utf-8-sig")
-    changed = saves._save_edited_texts(
-        saves.notifying_workspace_files(ModIndex(), str(tmp_path), None),
-        str(tmp_path),
-        AppConfig(),
-        [' UKR_s: "New"', ' UKR_s_desc: "Text"', ' UKR_other: "Other"'],
-        {"UKR_s", "UKR_s_desc"},
+def _save_texts(root, texts, shown):
+    """Save the texts ``shown`` for loaded records of a mod that has ``texts``.
+
+    Returns the lines still to add, how many texts changed, and the file.
+    """
+    path = root / "localisation" / "english" / "ideas_l_english.yml"
+    path.parent.mkdir(parents=True)
+    path.write_text(texts, "utf-8-sig")
+    lines = saves._loc_entries(shown, loaded=False)
+    left, changed = saves._save_edited_texts(
+        saves.notifying_workspace_files(ModIndex(), str(root), None),
+        lines,
+        shown,
+        saves._texts_in_mod(lines, str(root), AppConfig()),
     )
-    assert changed == ([' UKR_other: "Other"'], [(str(texts), 1)])
-    assert texts.read_text("utf-8-sig").splitlines()[1:] == [
-        ' UKR_s: "New"',
-        ' UKR_s_desc: "Text"',
-    ]
+    return left, dict(changed).get(str(path), 0), path.read_text("utf-8-sig")
+
+
+def test_a_loaded_spirit_saves_its_edited_name(tmp_path):
+    texts = 'l_english:\n UKR_s: "Old"\n UKR_s_desc: "Text"\n'
+    shown = {"UKR_s": "New", "UKR_s_desc": "Text", "UKR_other": "Other"}
+    assert _save_texts(tmp_path, texts, shown) == (
+        [' UKR_other: "Other"'],
+        1,
+        texts.replace("Old", "New"),
+    )
+
+
+@pytest.mark.parametrize(
+    ("written", "shown"),
+    [
+        pytest.param(r"Balanced\n", "Balanced", id="line-break-at-the-end"),
+        pytest.param(r"50\% off", r"50\% off", id="unknown-escape"),
+        pytest.param("Name", "UKR_s", id="shown-as-its-key"),
+        pytest.param("Name", "", id="shown-as-blank"),
+    ],
+)
+def test_an_unedited_text_stays_as_written(tmp_path, written, shown):
+    texts = f'l_english:\n UKR_s: "{written}"\n'
+    _left, changed, after = _save_texts(tmp_path, texts, {"UKR_s": shown})
+    assert (changed, after) == (0, texts)
+
+
+def test_a_save_reads_the_localisation_of_the_mod_once(mod, monkeypatch):
+    other = mod.texts.with_name("other_l_english.yml")
+    other.write_text('l_english:\n other: "Other"\n', "utf-8-sig")
+    reads = []
+    read = localisation.read_file_with_encoding
+    monkeypatch.setattr(
+        localisation,
+        "read_file_with_encoding",
+        lambda path: reads.append(path) or read(path),
+    )
+    mod.events[0].title_text = "New title"
+    _save(mod)
+    assert sorted(reads) == [str(other), str(mod.texts)]

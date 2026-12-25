@@ -9,14 +9,10 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields
 from typing import Any
 
-from hoi4cm.core import (
-    convert_newlines,
-    read_existing_file,
-    read_file_with_encoding,
-)
+from hoi4cm.core import convert_newlines, read_existing_file
 from hoi4cm.core.app_config import AppConfig
 from hoi4cm.mod import read_import_localisation
-from hoi4cm.script.events import EventIndex, raw_assignments
+from hoi4cm.script.events import raw_assignments
 from hoi4cm.script.syntax import parse_block, tokenize
 from hoi4cm.wizards import _generators
 
@@ -169,23 +165,17 @@ def read_events(source: str, loc: Texts) -> list[EventRecord]:
     return events
 
 
-def tie_events(events: Iterable[EventRecord], path: str) -> None:
-    """Remember that ``events`` stand in ``path`` as they are now.
+def tie_event(event: EventRecord, path: str, script: str) -> None:
+    """Remember that ``event`` stands in ``path`` as ``script``.
 
-    A later save then updates them there. Call it once they are saved.
+    A later save then updates it there. Call it once the event is saved.
     """
-    text, _encoding = read_file_with_encoding(path)
-    text = convert_newlines(text or "", "\n")
-    index = EventIndex(text)
-    for event in events:
-        span = index.find(event.eid, (event.source or {}).get("text", ""))
-        if span is None:
-            continue
-        source = _generators.imported_source(
-            text[slice(*span)], _generators.render_event_fields(event)
-        )
-        if source is not None:
-            event.source = {**source, "file": path, "id": event.eid}
+    source = event.source or {}
+    rendered = _generators.render_event_fields(event)
+    if (source.get("text"), source.get("rendered")) != (script, rendered):
+        source = _generators.imported_source(script, rendered)
+    if source:
+        event.source = {**source, "file": path, "id": event.eid}
 
 
 def _read_event(etype: str, block: str, loc: Texts) -> EventRecord:

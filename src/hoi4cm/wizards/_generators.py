@@ -12,8 +12,8 @@ import re
 import textwrap
 
 from hoi4cm.focus_tree.loc import LocTarget
-from hoi4cm.script.merge import merge_block
-from hoi4cm.script.syntax import emit_scalar
+from hoi4cm.script.merge import is_mergeable, merge_block
+from hoi4cm.script.syntax import emit_scalar, match_brace
 
 
 def _indent_lines(text, n=1):
@@ -105,31 +105,10 @@ def _skip_space_and_comments(source, position):
     return position
 
 
-def _block_value_end(source, position):
-    depth = 0
-    while position < len(source):
-        char = source[position]
-        if char == '"':
-            position = _skip_script_string(source, position)
-        elif char == "#":
-            position = _skip_script_comment(source, position)
-        elif char == "{":
-            depth += 1
-            position += 1
-        elif char == "}":
-            depth -= 1
-            position += 1
-            if depth == 0:
-                return position
-        else:
-            position += 1
-    return len(source)
-
-
 def _assignment_end(source, position):
     position = _skip_space_and_comments(source, position)
-    if position < len(source) and source[position] == "{":
-        return _block_value_end(source, position)
+    if source.startswith("{", position):
+        return min(match_brace(source, position) + 1, len(source))
     while position < len(source) and source[position] != "\n":
         if source[position] == '"':
             position = _skip_script_string(source, position)
@@ -402,9 +381,7 @@ def keep_source(source, rendered, nested=()):
 def imported_source(text, rendered):
     """The ``source`` to store for a block, or None when it can't be kept."""
     text = text.strip()
-    if merge_block(text, rendered, rendered) is None:
-        return None
-    return {"text": text, "rendered": rendered}
+    return {"text": text, "rendered": rendered} if is_mergeable(text) else None
 
 
 def generate_decision_block(dec, *, targeted=None, cost_type=None):
@@ -1001,24 +978,32 @@ def generate_decision_categories_file(cats, decs):
 
 def generate_decisions_file(cats, decs):
     """Render each decision using its stored targeting and cost modes."""
+    return join_decision_blocks(
+        (
+            cat["cat_id"],
+            [
+                generate_decision_block(
+                    dec, targeted=dec.get("targeted"), cost_type=dec.get("cost_type")
+                )
+                for dec in _decs_for_uid(decs, cat["uid"])
+            ],
+        )
+        for cat in cats
+    )
+
+
+def join_decision_blocks(categories):
+    """A decisions file from the ID and decision blocks of each category."""
     out = [
         "# ================================================================",
         "# FILE: common/decisions/TAG_decisions.txt",
         "# ================================================================\n",
     ]
-    for cat in cats:
-        cat_decs = _decs_for_uid(decs, cat["uid"])
-        if not cat_decs:
-            continue
-        out.append(f"{cat['cat_id']} = {{")
-        for dec in cat_decs:
-            out.append(
-                "\n"
-                + generate_decision_block(
-                    dec, targeted=dec.get("targeted"), cost_type=dec.get("cost_type")
-                )
-            )
-        out.append("}\n")
+    for cat_id, blocks in categories:
+        if blocks:
+            out.append(f"{cat_id} = {{")
+            out.extend("\n" + block for block in blocks)
+            out.append("}\n")
     return "\n".join(out)
 
 
