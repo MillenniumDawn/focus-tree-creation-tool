@@ -207,8 +207,8 @@ isolating a single importer behavior: a `focus_tree = { }` wrapper with
 prerequisite OR/AND groups and mutex, bare top-level `focus`/`shared_focus`
 blocks with no wrapper, a `country` block with deliberately irregular
 formatting (to check verbatim capture), a country-tag-matching `offset`
-block, a file with a missing closing brace that only the per-focus
-brace-walk fallback recovers, and `scanner_edge_cases.txt` — braces and
+block, a file with a missing closing brace that still gives every focus,
+and `scanner_edge_cases.txt` — braces and
 hashes inside quoted strings, an icon path ending in a backslash, and
 comments in every position one can appear, which is what the regex scanners
 in `script/syntax.py` have to get right (see the scanner rewrite note in

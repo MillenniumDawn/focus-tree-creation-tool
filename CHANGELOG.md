@@ -8,6 +8,16 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Focus trees open several times faster. **Load All Trees** reads all trees of
+  Millennium Dawn in about 2 seconds instead of 8. A tree may also have any
+  number of focuses now: very large ones were refused.
+- Focus tree files with mistakes in them open more reliably. A missing `}` only
+  affects the focus it is in, and an `id` or `relative_position_id` written twice
+  no longer stops the import.
+- Export no longer turns the first `every_country` effect of a tree into its
+  `country` block. This happened to trees whose `country` block is missing or
+  stands below the focuses. Blocks in an effect no longer count as conditions of
+  the focus either.
 - Changing a country tag twice in the settings no longer keeps the first new tag
   as well, and **✕** removes a tag that you have just changed.
 - The Visual Placement Editor moves the question mark of a picture it can't load

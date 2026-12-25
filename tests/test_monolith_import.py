@@ -8,7 +8,6 @@ import pytest
 from tree_fakes import WorkspaceApp, live_workspace
 
 import hoi4cm.app as m
-import hoi4cm.focus_tree.parse as parse_module
 from hoi4cm.models import Focus
 
 
@@ -102,7 +101,7 @@ def _configure_mod(monkeypatch, tmp_path, app, old_focus, old_loc):
     return focus_path, loc_path
 
 
-def test_import_budget_failure_preserves_targets_and_model(tmp_path, monkeypatch):
+def test_failed_import_preserves_targets_and_model(tmp_path, monkeypatch):
     old_focus = tmp_path / "old.txt"
     old_loc = tmp_path / "old.yml"
     app, old_model_focus = _shell()
@@ -115,7 +114,7 @@ def test_import_budget_failure_preserves_targets_and_model(tmp_path, monkeypatch
     monkeypatch.setattr(
         m.filedialog, "askopenfilename", lambda **_kwargs: str(focus_path)
     )
-    monkeypatch.setattr(parse_module, "MAX_RAW_BLOCK_RESCANS", 0)
+    focus_path.write_text("focus_tree = { id = empty }\n", encoding="utf-8")
 
     m.App._import_txt(cast(m.App, app))
 
@@ -123,7 +122,7 @@ def test_import_budget_failure_preserves_targets_and_model(tmp_path, monkeypatch
     assert app.edit_loc_file == str(old_loc)
     assert list(app.focuses.values()) == [old_model_focus]
     assert app._last_project_path == "old-project.json"
-    assert warnings and "parse budget exhausted" in warnings[0][1]
+    assert warnings and "No focus data found in new.txt" in warnings[0][1]
     assert infos == []
 
 

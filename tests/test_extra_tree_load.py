@@ -7,13 +7,9 @@ from unittest.mock import Mock
 from tree_fakes import WorkspaceApp, live_workspace
 
 import hoi4cm.app as m
-import hoi4cm.focus_tree.parse as parse_module
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.editor.extra_tree_undo import ExtraTreeUndoHistory
-from hoi4cm.focus_tree.parse import (
-    EmptyFocusTreeError,
-    FocusTreeParseBudgetExceeded,
-)
+from hoi4cm.focus_tree.parse import EmptyFocusTreeError
 from hoi4cm.mod.index import ModIndex
 from hoi4cm.models import Focus
 
@@ -50,7 +46,7 @@ def _patch_run_bg(monkeypatch, calls: list[dict[str, Any]]):
         calls.append(kwargs)
         try:
             on_done(work())
-        except (EmptyFocusTreeError, FocusTreeParseBudgetExceeded) as exc:
+        except EmptyFocusTreeError as exc:
             if on_error is not None:
                 on_error(exc)
             else:
@@ -266,36 +262,6 @@ def test_load_extra_tree_rejects_oversized_file(tmp_path, monkeypatch):
     m.App._load_extra_tree(cast(m.App, app), "joint")
 
     assert errors
-
-
-def test_load_extra_tree_budget_failure_warns(tmp_path, monkeypatch):
-    tree = tmp_path / "over_budget.txt"
-    tree.write_text(
-        "focus_tree = {\n\tid = over_budget\n\tfocus = { id = TST_focus }\n}\n",
-        encoding="utf-8",
-    )
-    warnings: list[tuple] = []
-    calls: list[dict[str, Any]] = []
-    _patch_run_bg(monkeypatch, calls)
-    monkeypatch.setattr(m.filedialog, "askopenfilename", lambda **_k: str(tree))
-    monkeypatch.setattr(
-        m.messagebox, "showwarning", lambda *args, **_k: warnings.append(args)
-    )
-    monkeypatch.setattr(
-        m,
-        "progress_modal",
-        lambda *_a, **_k: SimpleNamespace(close=lambda: None),
-    )
-
-    monkeypatch.setattr(parse_module, "MAX_RAW_BLOCK_RESCANS", 0)
-    app = _shell()
-
-    m.App._load_extra_tree(cast(m.App, app), "shared")
-
-    assert calls and calls[0]["scope"] == "document"
-    assert warnings and "parse budget exhausted" in warnings[0][1]
-    assert not app.focuses
-    assert not app.workspace.extra_trees
 
 
 def test_load_extra_tree_empty_file_warns(tmp_path, monkeypatch):

@@ -80,7 +80,6 @@ from hoi4cm.editor import (
     write_project,
 )
 from hoi4cm.focus_tree import (
-    FocusTreeParseBudgetExceeded,
     build_tree_document,
     focus_loc_keys,
 )
@@ -4364,7 +4363,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             modal.close()
             if import_generation != self._import_generation:
                 return
-            if isinstance(exc, (EmptyFocusTreeError, FocusTreeParseBudgetExceeded)):
+            if isinstance(exc, EmptyFocusTreeError):
                 messagebox.showwarning(tr("dialog.import.title", "Import"), str(exc))
             # else: unexpected error, already recorded in the in-app error
             # log by run_bg.
@@ -4527,7 +4526,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
         def on_error(exc):
             modal.close()
-            if isinstance(exc, (EmptyFocusTreeError, FocusTreeParseBudgetExceeded)):
+            if isinstance(exc, EmptyFocusTreeError):
                 messagebox.showwarning(
                     tr("dialog.load_tree.title", "Load Tree"), str(exc)
                 )

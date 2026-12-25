@@ -2,10 +2,13 @@ from hoi4cm.focus_tree.parse import block_to_str
 from hoi4cm.mod.index import ModIndex
 from hoi4cm.script import dict_to_raw
 from hoi4cm.script.syntax import (
+    comment_spans,
     extract_block,
     extract_named_block,
     find_blocks,
     mask_comments,
+    mask_spans,
+    mask_strings,
     match_brace,
     parse_block,
     parse_script,
@@ -30,6 +33,33 @@ def test_mask_comments_blanks_comments_and_preserves_every_offset():
     assert masked.index("c =") == source.index("c =")
     # Keys hidden inside comments cannot match on the mask.
     assert "completion_reward" not in mask_comments("# completion_reward = {\na = 1\n")
+
+
+def test_comment_spans_leave_out_strings():
+    source = 'a = "# b" # c "\n#\nd = "open # e\nf = 1 # g'
+
+    comments = [source[start:end] for start, end in comment_spans(source)]
+
+    assert comments == ['# c "', "#", "# g"]
+
+
+def test_mask_spans_fills_or_removes_parts_of_a_window():
+    source = "0123456789"
+    spans = [(2, 4), (4, 5), (7, 8)]
+
+    assert mask_spans(source, spans) == "01   56 89"
+    assert mask_spans(source, spans, "#", 2, 9) == "###56#8"
+    assert mask_spans(source, spans, "", 1, 9) == "1568"
+    assert mask_spans(source, [], "#", 3, 6) == "345"
+
+
+def test_mask_strings_leaves_only_the_braces_of_blocks():
+    source = 'a = { "x } y" "" b = "open { z\n }'
+
+    masked = mask_strings(source)
+
+    assert masked == "a = { !!!!!!! !! b = !!!!!!!!!!!!"
+    assert len(masked) == len(source)
 
 
 def test_tokenize_ignores_comments_only_outside_quotes():

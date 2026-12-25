@@ -4,10 +4,11 @@ import threading
 
 import pytest
 
-import hoi4cm.focus_tree.parse as parse_module
 from hoi4cm.focus_tree.parse import (
+    FOCUS_BLOCK_KEY,
+    NO_CONTINUOUS_POSITION_KEY,
+    TREE_COMMENTS_KEY,
     EmptyFocusTreeError,
-    FocusTreeParseBudgetExceeded,
     FocusTreeParseCancelled,
     parse_focus_tree,
 )
@@ -193,20 +194,6 @@ focus_tree = {
 			add_stability = 0.05
 		}
 	}
-}
-"""
-
-COUNTRY_BUDGET_TREE = """\
-focus_tree = {
-\tid = bounded_country
-\tcountry = {
-\t\tfactor = 0
-\t}
-\tfocus = {
-\t\tid = TST_country_focus
-\t\tx = 0
-\t\ty = 0
-\t}
 }
 """
 
@@ -410,14 +397,7 @@ def test_parse_keeps_ai_will_do_body_verbatim():
     assert p.raw_rewards[("TST_ai", "ai_will_do")].strip() == AI_RAW_BODY
 
 
-def test_raw_key_scan_does_not_confuse_prefixed_and_suffixed_keys():
-    """The single-pass raw-key scan must key each block to the right name.
-
-    ``bypass`` is a prefix of ``bypass_effect`` and the alternation is
-    deliberately unanchored, so this pins that ``bypass_effect = {`` is not
-    also read as ``bypass``, and that a ``custom_``-prefixed key still counts
-    (which is what the per-key ``re.search`` it replaced did).
-    """
+def test_kept_blocks_are_found_by_their_whole_name():
     source = """focus_tree = {
 \tid = keys_tree
 \tfocus = {
@@ -425,15 +405,30 @@ def test_raw_key_scan_does_not_confuse_prefixed_and_suffixed_keys():
 \t\tbypass_effect = { set_country_flag = from_bypass_effect }
 \t\tcustom_available = { has_war = from_custom_available }
 \t\tcancel = { has_war = from_cancel }
+\t\tcompletion_reward = { my_effect = { complete_tooltip = { a = b } } }
 \t}
 }"""
 
-    rewards = parse_focus_tree(source, "/tmp/keys.txt").raw_rewards
+    parsed = parse_focus_tree(source, "/tmp/keys.txt")
 
-    assert "from_bypass_effect" in rewards[("keys_focus", "bypass_effect")]
-    assert ("keys_focus", "bypass") not in rewards
-    assert "from_custom_available" in rewards[("keys_focus", "available")]
-    assert "from_cancel" in rewards[("keys_focus", "cancel")]
+    assert parsed.raw_rewards == {
+        "keys_focus": " my_effect = { complete_tooltip = { a = b } } ",
+        ("keys_focus", "bypass_effect"): " set_country_flag = from_bypass_effect ",
+        ("keys_focus", "cancel"): " has_war = from_cancel ",
+    }
+    focus = parsed.focuses_data[0]
+    assert focus["custom_available"] == {"has_war": "from_custom_available"}
+
+
+def test_blocks_kept_as_text_are_empty_in_the_fields():
+    """Only the weight of ``ai_will_do`` is read from the fields as well."""
+    parsed = parse_focus_tree(WRAPPED, "/tmp/TST_shared_tree.txt")
+
+    alpha, beta = parsed.focuses_data
+    assert alpha["completion_reward"] == {}
+    assert alpha["available"] == {}
+    assert alpha["ai_will_do"] == {"factor": "3"}
+    assert beta["offset"] == {}
 
 
 def test_raw_key_scan_keeps_the_first_occurrence_of_a_repeated_key():
@@ -501,12 +496,6 @@ def test_parse_raw_blocks_ignore_quoted_open_brace_without_close():
     assert rewards[("TST_open_brace", "available")].strip() == "has_war = yes"
 
 
-def test_extract_raw_block_ignores_quoted_key():
-    source = 'x = "available = { fake = yes }"\navailable = { real = yes }'
-
-    assert parse_module.extract_raw_block(source, "available").strip() == "real = yes"
-
-
 def test_parse_preserves_reward_and_condition_comments():
     p = parse_focus_tree(COMMENT_TREE, "/tmp/comment_tree.txt")
     reward = p.raw_rewards["TST_commented"]
@@ -554,13 +543,13 @@ def test_parse_preserves_shallow_and_column_zero_comments():
 
 def test_parse_preserves_mixed_indent_rewards():
     p = parse_focus_tree(SHALLOW_COMMENT_TREE, "/tmp/shallow_mixed.txt")
-    reward = p.raw_rewards["TST_mixed"]
-    assert "add_political_power = 10" in reward
-    assert "add_stability = 0.05" in reward
-    # A spaces-indented comment keeps its spaces; a shallower tabbed comment
-    # keeps only its own tabs, never its #.
-    assert "    # spaced under tabbed code" in reward
-    assert "# shallower than the closing brace" in reward
+    # A comment further left than the script loses its tabs, but not its spaces.
+    assert p.raw_rewards["TST_mixed"].splitlines()[:-1] == [
+        "add_political_power = 10",
+        "    # spaced under tabbed code",
+        "# shallower than the closing brace",
+        "add_stability = 0.05",
+    ]
 
 
 def test_parse_structured_offsets():
@@ -570,6 +559,17 @@ def test_parse_structured_offsets():
     assert offsets[0]["x"] == 2
     assert offsets[0]["y"] == 0
     assert "original_tag = TST" in offsets[0]["trigger"]
+
+
+def test_an_offset_may_leave_out_an_axis_or_its_trigger():
+    offsets = "offset = { x = -3 trigger = { tag = GER } } offset = { y = -1 }"
+
+    parsed = parse_focus_tree(f"focus = {{ id = f {offsets} }}", "/tmp/offsets.txt")
+
+    assert parsed.raw_rewards[("f", "_offsets")] == [
+        {"x": -3, "y": 0, "trigger": " tag = GER "},
+        {"x": 0, "y": -1, "trigger": ""},
+    ]
 
 
 def test_parse_no_wrapper_fallback():
@@ -606,345 +606,289 @@ focus_tree = {
     ]
 
 
-def test_nested_focus_rescans_are_bounded(monkeypatch):
-    depth = 8000
-    source = "focus = {\n" * depth + "id = too_deep\n" + "}\n" * depth
-    real_match_brace = parse_module.match_brace
-    scan_costs = []
-
-    def count_scan(source_text, start):
-        end = real_match_brace(source_text, start)
-        scan_costs.append(end - start)
-        return end
-
-    monkeypatch.setattr(parse_module, "match_brace", count_scan)
-
-    with pytest.raises(FocusTreeParseBudgetExceeded, match="parse budget exhausted"):
-        parse_focus_tree(source, "/tmp/too_deep.txt")
-
-    assert scan_costs == []
+def _ids(parsed):
+    return [focus["id"] for focus in parsed.focuses_data]
 
 
 @pytest.mark.parametrize(
-    ("limit", "attempts", "expected_calls", "expected_results"),
-    [
-        (3, 2, 2, [True, True]),  # below the scan limit
-        (2, 2, 2, [True, True]),  # exactly the scan limit
-        (2, 3, 2, [True, True, False]),  # one attempt beyond the limit
-    ],
+    ("reward_end", "reward"), [("}", {}), ("", {"add_stability": "0.1"})]
 )
-def test_raw_rescan_budget_scan_limit_boundaries(
-    monkeypatch, limit, attempts, expected_calls, expected_results
-):
-    calls = 0
-
-    def match(source, start):
-        nonlocal calls
-        calls += 1
-        return start + 1
-
-    monkeypatch.setattr(parse_module, "MAX_RAW_BLOCK_RESCANS", limit)
-    monkeypatch.setattr(parse_module, "MAX_RAW_BLOCK_RESCAN_CHARS", 100)
-    monkeypatch.setattr(parse_module, "match_brace", match)
-    budget = parse_module._RawRescanBudget()
-
-    results = [budget.match("x", 0) is not None for _ in range(attempts)]
-
-    assert calls == expected_calls
-    assert results == expected_results
-    assert budget.exhausted is (not all(expected_results))
-
-
-@pytest.mark.parametrize(
-    ("limit", "cost", "attempts", "expected_calls", "expected_results"),
-    [
-        (5, 3, 1, 1, [True]),  # below the character limit
-        (4, 2, 2, 2, [True, True]),  # exactly the character limit
-        (5, 3, 2, 2, [True, False]),  # cumulative cost exceeds the limit
-    ],
-)
-def test_raw_rescan_budget_char_limit_boundaries(
-    monkeypatch, limit, cost, attempts, expected_calls, expected_results
-):
-    calls = 0
-
-    def match(source, start):
-        nonlocal calls
-        calls += 1
-        return start + cost
-
-    monkeypatch.setattr(parse_module, "MAX_RAW_BLOCK_RESCANS", 100)
-    monkeypatch.setattr(parse_module, "MAX_RAW_BLOCK_RESCAN_CHARS", limit)
-    monkeypatch.setattr(parse_module, "match_brace", match)
-    budget = parse_module._RawRescanBudget()
-
-    results = [budget.match("x", 0) is not None for _ in range(attempts)]
-
-    assert calls == expected_calls
-    assert results == expected_results
-    assert budget.exhausted is (not all(expected_results))
-
-
-def test_raw_rescan_budget_rejects_oversized_single_scan(monkeypatch):
-    calls = 0
-
-    def match(source, start):
-        nonlocal calls
-        calls += 1
-        return start + 6
-
-    monkeypatch.setattr(parse_module, "MAX_RAW_BLOCK_RESCANS", 100)
-    monkeypatch.setattr(parse_module, "MAX_RAW_BLOCK_RESCAN_CHARS", 5)
-    monkeypatch.setattr(parse_module, "match_brace", match)
-    budget = parse_module._RawRescanBudget()
-
-    assert budget.match("x", 0) is None
-    assert budget.scans == 1
-    assert budget.chars == 6
-    assert budget.exhausted
-    assert calls == 1
-
-
-def test_raw_rescan_budget_bounds_oversized_scan_input(monkeypatch):
-    source = "prefix{" + "x" * 100
-    start = source.index("{")
-    seen = []
-
-    def match(source_text, open_index, end_index=None):
-        seen.append((source_text, open_index, end_index))
-        return end_index if end_index is not None else len(source_text)
-
-    monkeypatch.setattr(parse_module, "MAX_RAW_BLOCK_RESCANS", 100)
-    monkeypatch.setattr(parse_module, "MAX_RAW_BLOCK_RESCAN_CHARS", 5)
-    monkeypatch.setattr(parse_module, "match_brace", match)
-    budget = parse_module._RawRescanBudget()
-
-    assert budget.match(source, start) is None
-    assert len(seen) == 1
-    received_source, open_index, end_index = seen[0]
-    assert received_source is source
-    assert open_index == start
-    assert end_index == start + 6
-    assert end_index - open_index == 6
-
-
-def test_raw_rescan_budget_preserves_absolute_end_index(monkeypatch):
-    source = "prefix{}"
-    start = source.index("{")
-    monkeypatch.setattr(parse_module, "MAX_RAW_BLOCK_RESCANS", 1)
-    monkeypatch.setattr(parse_module, "MAX_RAW_BLOCK_RESCAN_CHARS", 1)
-
-    budget = parse_module._RawRescanBudget()
-
-    assert budget.match(source, start) == source.index("}")
-
-
-def _country_budget_costs():
-    txt = parse_module.strip_comments(COUNTRY_BUDGET_TREE)
-    focus_start = parse_module.focus_block_starts(txt)[0]
-    country_start = txt.index("{", txt.index("country ="))
-    real_match_brace = parse_module.match_brace
-    return (
-        real_match_brace(txt, focus_start) - focus_start,
-        real_match_brace(txt, country_start) - country_start,
-    )
-
-
-def test_parse_country_raw_consumes_shared_scan_budget(monkeypatch):
-    scans = []
-    real_match_brace = parse_module.match_brace
-
-    def count_scan(source, start, end_index=None):
-        end = real_match_brace(source, start, end_index)
-        scans.append((start, end - start))
-        return end
-
-    monkeypatch.setattr(parse_module, "MAX_RAW_BLOCK_RESCANS", 1)
-    monkeypatch.setattr(parse_module, "match_brace", count_scan)
-
-    with pytest.raises(FocusTreeParseBudgetExceeded, match="parse budget exhausted"):
-        parse_focus_tree(COUNTRY_BUDGET_TREE, "/tmp/country-budget.txt")
-
-    assert len(scans) == 1
-
-
-def test_parse_country_raw_exact_shared_scan_budget_succeeds(monkeypatch):
-    scans = []
-    real_match_brace = parse_module.match_brace
-
-    def count_scan(source, start, end_index=None):
-        end = real_match_brace(source, start, end_index)
-        scans.append((start, end - start))
-        return end
-
-    monkeypatch.setattr(parse_module, "MAX_RAW_BLOCK_RESCANS", 2)
-    monkeypatch.setattr(parse_module, "match_brace", count_scan)
-
-    parsed = parse_focus_tree(COUNTRY_BUDGET_TREE, "/tmp/country-budget.txt")
-
-    assert parsed.country_raw.strip() == "factor = 0"
-    assert len(scans) == 2
-
-
-def test_parse_country_raw_exact_shared_char_budget_succeeds(monkeypatch):
-    focus_cost, country_cost = _country_budget_costs()
-    scans = []
-    real_match_brace = parse_module.match_brace
-
-    def count_scan(source, start, end_index=None):
-        end = real_match_brace(source, start, end_index)
-        scans.append((start, end - start))
-        return end
-
-    monkeypatch.setattr(parse_module, "MAX_RAW_BLOCK_RESCANS", 100)
-    monkeypatch.setattr(
-        parse_module, "MAX_RAW_BLOCK_RESCAN_CHARS", focus_cost + country_cost
-    )
-    monkeypatch.setattr(parse_module, "match_brace", count_scan)
-
-    parsed = parse_focus_tree(COUNTRY_BUDGET_TREE, "/tmp/country-budget.txt")
-
-    assert parsed.country_raw.strip() == "factor = 0"
-    assert sum(cost for _start, cost in scans) == focus_cost + country_cost
-
-
-def test_parse_country_raw_char_budget_overflow_is_rejected(monkeypatch):
-    focus_cost, country_cost = _country_budget_costs()
-    scans = []
-    real_match_brace = parse_module.match_brace
-
-    def count_scan(source, start, end_index=None):
-        end = real_match_brace(source, start, end_index)
-        scans.append((start, end - start))
-        return end
-
-    monkeypatch.setattr(parse_module, "MAX_RAW_BLOCK_RESCANS", 100)
-    monkeypatch.setattr(
-        parse_module,
-        "MAX_RAW_BLOCK_RESCAN_CHARS",
-        focus_cost + country_cost - 1,
-    )
-    monkeypatch.setattr(parse_module, "match_brace", count_scan)
-
-    with pytest.raises(FocusTreeParseBudgetExceeded, match="parse budget exhausted"):
-        parse_focus_tree(COUNTRY_BUDGET_TREE, "/tmp/country-budget.txt")
-
-    assert len(scans) == 2
-
-
-def test_parse_rejects_when_rescan_scan_budget_is_exhausted(monkeypatch):
-    source = """\
-focus_tree = {
+def test_a_missing_brace_affects_only_its_own_focus(reward_end, reward):
+    source = f"""\
+focus_tree = {{
 	id = broken_tree
+	focus = {{
+		id = broken
+		x = 1
+		completion_reward = {{
+			add_stability = 0.1
+		{reward_end}
+"""
+    source += """
+	# in front of the first
 	focus = {
-		id = broken_first
+		id = first
+		icon = GFX_first
+		available = { has_war = yes }
 	}
-	focus = {
-		id = broken_second
-		focus = {
-			id = broken_nested
-		}
+	shared_focus = {
+		id = second
+	}
+	country = { modifier = { add = 10 tag = GER } }
+	default = no
 }
 """
-    real_match_brace = parse_module.match_brace
-    scans = 0
 
-    def count_scan(source_text, start):
-        nonlocal scans
-        scans += 1
-        return real_match_brace(source_text, start)
+    parsed = parse_focus_tree(source, "/tmp/broken.txt")
 
-    monkeypatch.setattr(parse_module, "MAX_RAW_BLOCK_RESCANS", 3)
-    monkeypatch.setattr(parse_module, "match_brace", count_scan)
-
-    with pytest.raises(FocusTreeParseBudgetExceeded, match="parse budget exhausted"):
-        parse_focus_tree(source, "/tmp/budget.txt")
-
-    assert scans == 3
+    assert _ids(parsed) == ["broken", "first", "second"]
+    broken, first, _second = parsed.focuses_data
+    assert broken == {"id": "broken", "x": "1", "completion_reward": reward}
+    assert first["icon"] == "GFX_first"
+    assert ("broken", "available") not in parsed.raw_rewards
+    assert parsed.raw_rewards[("first", "available")] == " has_war = yes "
+    # The tree around them is read as if nothing were missing.
+    assert parsed.country_raw == " modifier = { add = 10 tag = GER } "
+    assert parsed.country_tag == "GER"
+    assert parsed.tree_extras["default"] == "no"
 
 
-def test_parse_rejects_when_raw_reward_budget_is_exhausted(
-    monkeypatch,
-):
+def test_a_missing_brace_in_front_of_the_tree_leaves_the_tree_alone():
+    source = """\
+shared_focus = {
+	id = broken
+	available = { has_war = yes
+}
+focus_tree = {
+	country = { factor = 1 }
+	id = whole_tree
+	focus = { id = inside }
+}
+"""
+
+    parsed = parse_focus_tree(source, "/tmp/broken.txt")
+
+    assert parsed.tree_id == "whole_tree"
+    assert parsed.had_wrapper is True
+    assert _ids(parsed) == ["broken", "inside"]
+
+
+def test_only_a_shared_focus_outside_the_tree_keeps_its_keyword():
+    source = """\
+shared_focus = { id = above }
+style = { id = no_tree }
+focus_tree = {
+	id = whole_tree
+	default = no
+	focus = { id = open
+	joint_focus = { id = inside }
+}
+joint_focus = { id = below }
+focus = { id = plain }
+"""
+
+    parsed = parse_focus_tree(source, "/tmp/outside.txt")
+
+    assert parsed.tree_id == "whole_tree"
+    keywords = {
+        focus["id"]: focus.get(FOCUS_BLOCK_KEY) for focus in parsed.focuses_data
+    }
+    assert keywords == {
+        "above": "shared_focus",
+        "open": None,
+        "inside": None,
+        "below": "joint_focus",
+        "plain": None,
+    }
+    assert parsed.tree_extras == {"default": "no", NO_CONTINUOUS_POSITION_KEY: True}
+
+
+def test_an_effect_that_lists_focuses_holds_no_focus():
     source = """\
 focus_tree = {
-\tid = bounded_tree
-\tfocus = {
-\t\tid = bounded_focus
-\t\tcompletion_reward = {
-\t\t\tadd_political_power = 1
-\t\t}
-\t\toffset = {
-\t\t\tx = 1
-\t\t\ty = 2
-\t\t\ttrigger = {
-\t\t\t\thas_war = no
-\t\t\t}
-\t\t}
-\t}
+	id = list_tree
+	focus = {
+		id = lists
+		completion_reward = {
+			reduce_focus_completion_cost = {
+				focus = {
+					other
+					lists
+				}
+				cost = 20
+			}
+			other_effect = { focus = { valid = yes } }
+			other_effect = { focus = { limit = { tag = GER } id = lists } }
+		}
+		ai_will_do = { base = 2 }
+	}
+	# in front of the other
+	focus = {
+		available = { focus = { a b } }
+		id = other
+	}
+	inlay_window = { focus = { a b } }
 }
 """
-    real_match_brace = parse_module.match_brace
-    scans = 0
 
-    def count_scan(source_text, start):
-        nonlocal scans
-        scans += 1
-        return real_match_brace(source_text, start)
+    parsed = parse_focus_tree(source, "/tmp/list.txt")
 
-    monkeypatch.setattr(parse_module, "MAX_RAW_BLOCK_RESCANS", 1)
-    monkeypatch.setattr(parse_module, "match_brace", count_scan)
-
-    with pytest.raises(FocusTreeParseBudgetExceeded, match="parse budget exhausted"):
-        parse_focus_tree(source, "/tmp/budget-nested.txt")
-
-    assert scans == 1
+    assert _ids(parsed) == ["lists", "other"]
+    assert parsed.focuses_data[0]["ai_will_do"] == {"base": "2"}
+    assert "other\n\t\tlists" in parsed.raw_rewards["lists"]
+    assert parsed.raw_rewards[("other", "available")] == " focus = { a b } "
+    assert parsed.tree_extras["inlay_window"] == {"focus": {"_values": ["a", "b"]}}
+    assert parsed.tree_extras[TREE_COMMENTS_KEY] == {
+        "focus:other": ["# in front of the other"]
+    }
 
 
-def test_parse_cancellation_callback_stops_raw_reward_scan():
+def test_a_tree_may_have_any_number_of_focuses():
+    count = 6000
+    source = "".join(
+        f"\tfocus = {{\n\t\tid = f{number}\n\t\tbypass = {{ has_war = yes }}\n\t}}\n"
+        for number in range(count)
+    )
+
+    parsed = parse_focus_tree(f"focus_tree = {{\n{source}}}", "/tmp/large.txt")
+
+    assert len(parsed.focuses_data) == len(parsed.raw_rewards) == count
+
+
+@pytest.mark.parametrize("closed", [0, 4000, 8000])
+def test_too_deeply_nested_blocks_are_refused(closed):
+    source = "focus = {\n" * 8000 + "id = too_deep\n" + "}\n" * closed
+
+    with pytest.raises(EmptyFocusTreeError, match="nesting too deep in deep.txt"):
+        parse_focus_tree(source, "/tmp/deep.txt")
+
+
+@pytest.mark.parametrize("place", ["above", "below", "missing"])
+def test_the_country_block_is_the_one_of_the_tree(place):
+    country = "\tcountry = { factor = 0 modifier = { add = 10 tag = GER } }\n"
+    focus = "\tfocus = {\n\t\tid = f\n\t\tcompletion_reward = {\n"
+    focus += "\t\t\tevery_country = { add_stability = 0.1 }\n\t\t}\n\t}\n"
+    body = {"above": country + focus, "below": focus + country, "missing": focus}
+
+    parsed = parse_focus_tree(f"focus_tree = {{\n{body[place]}}}\n", "/tmp/t.txt")
+
+    if place == "missing":
+        assert parsed.country_raw == ""
+    else:
+        expected = " factor = 0 modifier = { add = 10 tag = GER } "
+        assert parsed.country_raw == expected
+        assert parsed.country_tag == "GER"
+
+
+@pytest.mark.parametrize(
+    ("country", "tag"),
+    [
+        ("{ modifier = { tag = fra original_tag = ger } }", "GER"),
+        ("{ modifier = { tag = X } }", "TAG"),
+        ("{ modifier = { tag = { } } }", "TAG"),
+        ("{ modifier = { tag = GER } modifier = { tag = FRA } }", "TAG"),
+        ("{ factor = 1 }", "TAG"),
+        ("GER", "TAG"),
+    ],
+)
+def test_the_country_tag_is_a_placeholder_when_the_tree_names_none(country, tag):
+    source = f"focus_tree = {{ country = {country} focus = {{ id = f }} }}"
+
+    assert parse_focus_tree(source, "/tmp/country.txt").country_tag == tag
+
+
+@pytest.mark.parametrize(
+    ("position", "expected"),
+    [
+        ("{ x = 5 y = -7 }", (5, -7)),
+        ("{ x = 5 }", (5, None)),
+        ("{ x = 5 y = top }", (5, None)),
+        ("{ x = { } y = 5 }", (None, 5)),
+        ("5", (None, None)),
+    ],
+)
+def test_a_continuous_position_without_a_number_is_none(position, expected):
+    source = f"continuous_focus_position = {position} focus = {{ id = f }}"
+
+    parsed = parse_focus_tree(f"focus_tree = {{ {source} }}", "/tmp/position.txt")
+
+    assert (parsed.cfp_x, parsed.cfp_y) == expected
+
+
+def test_a_block_without_a_name_does_not_stop_the_reader():
+    source = "focus = { id = f bypass = { has_war = yes } = { a = b } }"
+
+    parsed = parse_focus_tree(source, "/tmp/nameless.txt")
+
+    assert _ids(parsed) == ["f"]
+    assert parsed.raw_rewards == {("f", "bypass"): " has_war = yes "}
+
+
+def test_the_first_of_a_repeated_name_counts():
+    source = """\
+focus_tree = {
+	id = one
+	id = two
+	country = { modifier = { tag = GER tag = FRA } }
+	focus = {
+		id = first
+		id = second
+		relative_position_id = a
+		relative_position_id = b
+		bypass = { has_war = yes }
+	}
+}
+"""
+
+    parsed = parse_focus_tree(source, "/tmp/repeated.txt")
+
+    assert (parsed.tree_id, parsed.country_tag) == ("one", "GER")
+    focus = parsed.focuses_data[0]
+    assert (focus["id"], focus["relative_position_id"]) == ("first", "a")
+    assert parsed.raw_rewards == {("first", "bypass"): " has_war = yes "}
+
+
+def test_a_focus_without_an_id_does_not_change_the_others():
+    source = """\
+shared_focus = {
+	x = 1
+}
+# about the second
+shared_focus = {
+	id = second
+}
+"""
+
+    parsed = parse_focus_tree(source, "/tmp/shared.txt")
+
+    assert parsed.focuses_data == [{"id": "second", FOCUS_BLOCK_KEY: "shared_focus"}]
+    assert parsed.tree_extras == {
+        TREE_COMMENTS_KEY: {"focus:second": ["# about the second"]}
+    }
+
+
+def test_parse_cancellation_is_checked_for_each_focus():
     checks = 0
 
     def cancelled():
         nonlocal checks
         checks += 1
-        return checks >= 4
+        return checks == 3
 
     with pytest.raises(FocusTreeParseCancelled):
         parse_focus_tree(WRAPPED, "/tmp/cancelled.txt", cancelled=cancelled)
 
+    assert checks == 3
 
-def test_parse_cancellation_event_stops_per_block_fallback(monkeypatch):
-    source = """\
-focus_tree = {
-	id = broken_tree
-	focus = {
-		id = broken_first
-	}
-	focus = {
-		id = broken_second
-		focus = {
-			id = broken_nested
-		}
-}
-"""
+
+def test_parse_stops_for_a_cancellation_event():
     cancelled = threading.Event()
-    real_match_brace = parse_module.match_brace
-    scans = 0
+    assert parse_focus_tree(WRAPPED, "/tmp/event.txt", cancelled=cancelled)
 
-    def cancel_on_fallback(source_text, start):
-        nonlocal scans
-        scans += 1
-        end = real_match_brace(source_text, start)
-        if scans == 4:
-            cancelled.set()
-        return end
-
-    monkeypatch.setattr(parse_module, "match_brace", cancel_on_fallback)
+    cancelled.set()
 
     with pytest.raises(FocusTreeParseCancelled):
-        parse_focus_tree(source, "/tmp/cancelled-fallback.txt", cancelled=cancelled)
-
-    assert scans == 4
+        parse_focus_tree(WRAPPED, "/tmp/event.txt", cancelled=cancelled)
 
 
 @pytest.mark.parametrize(
@@ -964,9 +908,12 @@ def test_had_wrapper_true_for_shared_or_joint_only_wrapper(src, ids):
     assert [f["id"] for f in p.focuses_data] == ids
 
 
-def test_parse_strips_bom():
-    p = parse_focus_tree("﻿" + NO_WRAPPER, "/tmp/joint_file.txt")
+@pytest.mark.parametrize("first_line", ["@A = 1", "# a note"])
+def test_parse_strips_bom(first_line):
+    source = f"{first_line}\n{NO_WRAPPER}"
+    p = parse_focus_tree("\ufeff" + source, "/tmp/joint_file.txt")
     assert [f["id"] for f in p.focuses_data] == ["JNT_one"]
+    assert p == parse_focus_tree(source, "/tmp/joint_file.txt")
 
 
 def test_parse_empty_raises_with_block_diagnostic():
@@ -1014,5 +961,74 @@ def test_parse_keeps_one_line_focus_trailing_comment_on_that_focus():
         "\tfocus = {\n\t\tid = TST_two\n\t}  # closes two\n"
         "}\n"
     )
-    comments = parse_focus_tree(src, "x.txt").tree_extras["#comments"]
+    comments = parse_focus_tree(src, "x.txt").tree_extras[TREE_COMMENTS_KEY]
     assert comments == {"focus:TST_one": ["# one-liner"], "end": ["# closes two"]}
+
+
+def test_a_comment_behind_code_belongs_to_the_key_that_starts_the_line():
+    source = """\
+style = {
+	# in a block of the file
+} focus_tree = { # about the name
+	default = no # about the default
+	search = { # in a block of the tree
+	}
+	id = behind_code
+	focus = { id = f # about the name of the focus  \t
+		available = { has_war = no } # about the block
+		bypass = { # in the block
+		}
+		x = 1
+	}
+	country = { factor = 1 } # about the country
+}
+# at the end
+"""
+
+    parsed = parse_focus_tree(source, "/tmp/behind.txt")
+
+    assert parsed.tree_extras[TREE_COMMENTS_KEY] == {
+        "key:default": ["# about the name", "# about the default"],
+        "key:country": ["# about the country"],
+        "tail": ["# at the end"],
+    }
+    assert parsed.raw_rewards[("f", "_comments")] == {
+        "key:id": ["# about the name of the focus"],
+        "key:available": ["# about the block"],
+    }
+
+
+def test_a_run_of_comment_lines_belongs_to_what_follows_it():
+    source = """\
+# one
+# two
+focus_tree = { # three
+	# four
+	id = runs
+	focus = {
+		id = first
+		# five
+
+		# six
+		x = 1 # seven
+		# eight
+	}
+	# nine
+	# ten
+}
+# eleven
+# twelve
+"""
+
+    parsed = parse_focus_tree(source, "/tmp/runs.txt")
+
+    assert parsed.tree_extras[TREE_COMMENTS_KEY] == {
+        "head": ["# one", "# two"],
+        "key:id": ["# three", "# four"],
+        "end": ["# nine", "# ten"],
+        "tail": ["# eleven", "# twelve"],
+    }
+    assert parsed.raw_rewards[("first", "_comments")] == {
+        "key:x": ["# five", "# six", "# seven"],
+        "end": ["# eight"],
+    }

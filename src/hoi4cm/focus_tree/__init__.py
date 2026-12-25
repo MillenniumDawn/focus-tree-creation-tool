@@ -38,7 +38,6 @@ from .operations import (
 )
 from .parse import (
     EmptyFocusTreeError,
-    FocusTreeParseBudgetExceeded,
     FocusTreeParseCancelled,
     ParsedFocusTree,
     parse_focus_tree,
@@ -60,7 +59,6 @@ __all__ = [
     "parse_focus_tree",
     "ParsedFocusTree",
     "EmptyFocusTreeError",
-    "FocusTreeParseBudgetExceeded",
     "FocusTreeParseCancelled",
     "BuildContext",
     "apply_focus_code",
