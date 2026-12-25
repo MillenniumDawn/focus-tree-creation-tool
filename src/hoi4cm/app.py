@@ -279,7 +279,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     _sb_none: tk.Label
     _tab_outer: tk.Frame
     _tab_host: tk.Frame
-    _tab_btns: dict[str, tuple[tk.Button, tk.Frame]]
+    _tab_btns: dict[str, tuple[UnderlinedTabButton, tk.Frame, tk.Frame]]
     _active_tab: tk.StringVar
     _switch_tab_fn: Callable[[str], None]
     _sb_frm: tk.Frame
