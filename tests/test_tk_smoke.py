@@ -1348,6 +1348,1076 @@ def test_keyboard_shortcuts_window_opens_from_the_menu_and_its_key(app, opened):
 
 
 @pytest.mark.parametrize(
+    "command",
+    [
+        "_new_tree_dialog",
+        "_show_error_log",
+        "_validate_tree",
+        "_national_spirit_wizard",
+        "_dyn_mod_wizard",
+        "_decision_wizard",
+        "_event_wizard",
+    ],
+)
+def test_app_command_opens_its_dialog(app, opened, command):
+    getattr(app, command)()
+    _assert_built(opened())
+
+
+def _close_wizard_window(win: tk.Toplevel, app: tk.Tk) -> None:
+    """Run the window's registered close handler like the window manager does."""
+    handler = win.protocol("WM_DELETE_WINDOW")
+    win.tk.call(handler)
+    app.update()
+    assert not win.winfo_exists()
+
+
+def test_decision_wizard_releases_its_preview_cache_when_closed(app, opened):
+    """Repeated open/close cycles must not grow the app's cache registry."""
+    baseline = len(app.wiz_img_caches.window_caches)
+    for _ in range(2):
+        app._decision_wizard()
+        windows = opened()
+        assert len(windows) == 1
+        assert len(app.wiz_img_caches.window_caches) == baseline + 1
+        _close_wizard_window(windows[0], app)
+        assert len(app.wiz_img_caches.window_caches) == baseline
+
+
+def test_destroyed_decision_wizard_releases_its_preview_cache(app, opened):
+    """Direct win.destroy() without the WM protocol must still release."""
+    baseline = len(app.wiz_img_caches.window_caches)
+    app._decision_wizard()
+    windows = opened()
+    assert len(windows) == 1
+    assert len(app.wiz_img_caches.window_caches) == baseline + 1
+    windows[0].destroy()
+    app.update()
+    assert len(app.wiz_img_caches.window_caches) == baseline
+
+
+def test_decision_cache_release_runs_once_and_not_for_children(app):
+    """#565: destroying a row does not reach the window's cache-release handler."""
+    released = []
+    fake_app = SimpleNamespace(
+        wiz_img_caches=SimpleNamespace(release_window_cache=released.append)
+    )
+    win = tk.Toplevel(app)
+    cache = object()
+    decision_wizard._bind_preview_cache_release(win, fake_app, cache)
+    rows = [tk.Frame(win) for _ in range(20)]
+    for row in rows:
+        tk.Label(row).pack()
+    app.update()
+
+    # Every child carries the window's path in its bindtags, so a <Destroy>
+    # binding there would run once per destroyed row.
+    assert str(win) in rows[0].bindtags()
+    assert not win.bind("<Destroy>")
+    for row in rows:
+        row.destroy()
+    assert released == []
+
+    win.destroy()
+    assert released == [cache]
+
+
+def _saved_decisions(count: int) -> dict[str, list[dict[str, object]]]:
+    cat = decision_wizard.new_category_record()
+    decs = [decision_wizard.new_decision_record(cat["uid"]) for _ in range(count)]
+    return {"cats": [cat], "decs": decs}
+
+
+def _saved_events(count: int) -> list[dict[str, object]]:
+    return [{"eid": f"big.{index}", "title_text": "Event"} for index in range(count)]
+
+
+@pytest.mark.parametrize(
+    ("module", "command", "sidecar", "saved"),
+    [
+        (decision_wizard, "_decision_wizard", "decision.json", _saved_decisions(2000)),
+        (event_wizard, "_event_wizard", "event.json", _saved_events(2000)),
+    ],
+    ids=["decisions", "events"],
+)
+def test_a_large_import_builds_only_the_rows_on_screen(
+    app, opened, monkeypatch, tmp_path, module, command, sidecar, saved
+):
+    """#570: X11 kills the app when it draws a widget taller than 32,767 px, so
+    no widget may grow with the number of records."""
+    (tmp_path / sidecar).write_text(json.dumps(saved), encoding="utf-8")
+    monkeypatch.setattr(module, "autosave_path", lambda name: str(tmp_path / name))
+    monkeypatch.setattr("tkinter.messagebox.askyesno", lambda *a, **kw: True)
+    getattr(app, command)()
+    (win,) = opened()
+
+    def lists() -> list[VirtualBlockList]:
+        return [w for w in _descendants(win) if isinstance(w, VirtualBlockList)]
+
+    def settle(ready) -> None:
+        deadline = time.monotonic() + 10
+        while not ready():
+            assert time.monotonic() < deadline, "the wizard never showed the records"
+            app.update()
+
+    def check(rows: VirtualBlockList) -> None:
+        for position in (0.0, 0.5, 1.0):
+            rows.canvas.yview_moveto(position)
+            rows.refresh()
+            app.update()
+            assert 0 < rows.live_count < 80
+            assert all(w.winfo_reqheight() < 5000 for w in _descendants(win))
+
+    settle(lambda: lists()[0].block_count >= 2000)
+    check(lists()[0])
+    if module is decision_wizard:
+        settle(lambda: len(lists()) == 2 and lists()[1].block_count >= 2000)
+        check(lists()[1])
+        _wizard_button(win, tr("decision.tab.chain_view", "Chain View")).invoke()
+        settle(lambda: len(lists()) == 2 and lists()[1].block_count > 2001)
+        check(lists()[1])
+
+
+def test_decision_list_forgets_rows_that_scroll_out(app, opened, monkeypatch, tmp_path):
+    """Selecting recolors every registered row, so scrolling must not pile up rows
+    that no longer exist."""
+    registries: list[decision_wizard.RecordRows] = []
+
+    class Recorded(decision_wizard.RecordRows):
+        def __init__(self) -> None:
+            super().__init__()
+            registries.append(self)
+
+    errors: list[object] = []
+    monkeypatch.setattr(
+        app, "report_callback_exception", lambda *exc: errors.append(exc)
+    )
+    monkeypatch.setattr(decision_wizard, "RecordRows", Recorded)
+    monkeypatch.setattr(
+        decision_wizard, "autosave_path", lambda name: str(tmp_path / name)
+    )
+    monkeypatch.setattr("tkinter.messagebox.askyesno", lambda *a, **kw: True)
+    saved = _saved_decisions(300)
+    (tmp_path / "decision.json").write_text(json.dumps(saved), encoding="utf-8")
+    app._decision_wizard()
+    (win,) = opened()
+    (registry,) = registries
+    rows = next(w for w in _descendants(win) if isinstance(w, VirtualBlockList))
+    deadline = time.monotonic() + 10
+    while rows.block_count < 301:
+        assert time.monotonic() < deadline, "the wizard never showed the records"
+        app.update()
+
+    def scroll(direction: int) -> set[str]:
+        seen = set()
+        while True:
+            app.update()
+            assert len(registry.live) == rows.live_count
+            assert all(w.winfo_exists() for row in registry.live.values() for w in row)
+            seen |= registry.live.keys()
+            before = rows.canvas.yview()
+            rows._scroll("scroll", str(direction), "pages")
+            if rows.canvas.yview() == before:
+                return seen
+
+    top = set(registry.live)
+    assert len(scroll(1)) == 301
+    assert not top & registry.live.keys()
+    assert len(scroll(-1)) == 301
+    assert registry.live.keys() == top
+
+    first, second = (str(dec["uid"]) for dec in saved["decs"][:2])
+    for picked, other in ((first, second), (second, first)):
+        registry.live[picked][0].event_generate("<Button-1>")
+        app.update()
+        assert registry.live[picked][0].cget("bg") == theme.FC_SEL
+        assert registry.live[other][0].cget("bg") == theme.BG_PANEL
+    assert errors == []
+
+
+def test_block_list_rows_keep_their_height_and_scroll_with_the_wheel(app, opened):
+    win = tk.Toplevel(app)
+    win.geometry("300x200")
+    rows = VirtualBlockList(win)
+    rows.pack(fill="both", expand=True)
+    sizes = [20, 70, 35]
+
+    def build(height):
+        def make(parent):
+            frame = tk.Frame(parent, height=height)
+            tk.Label(frame, text="row").place(x=0, y=0)
+            return frame
+
+        return make
+
+    rows.set_blocks(
+        [Block(build(sizes[i % 3]), sizes[i % 3], gap_before=5) for i in range(300)]
+    )
+    opened()
+    rows.refresh()
+    app.update()
+    shown = rows.canvas.winfo_children()
+    assert [w.winfo_height() for w in shown[:3]] == sizes
+    assert [w.winfo_y() for w in shown[:3]] == [5, 30, 105]
+
+    label = shown[0].winfo_children()[0]
+    label.event_generate("<MouseWheel>", delta=-120)
+    app.update()
+    assert rows.canvas.canvasy(0) > 0
+
+    # A refresh still queued for the long list must not run on the short one.
+    rows._schedule_refresh()
+    rows.set_blocks([Block(build(20), 20)])
+    app.update()
+    assert rows.live_count == 1
+    rows.set_blocks([])
+    app.update()
+    assert rows.live_count == 0
+    assert rows.canvas.winfo_children() == []
+
+
+def _press(app: tk.Tk, widget: tk.Misc, sequence: str) -> None:
+    widget.focus_force()
+    app.update()
+    widget.event_generate(sequence, when="now")
+    app.update()
+
+
+def test_decision_wizard_record_shortcuts_stay_inside_the_wizard(
+    app, opened, monkeypatch, tmp_path
+):
+    """#445: Delete, Undo and Duplicate act on records only inside the wizard,
+    leave text fields alone, and do not outlive the window."""
+    wizard_events: list[str] = []
+    editor_events: list[str] = []
+    callback_errors: list[object] = []
+    delete_title = tr("decision.dialog.delete_category.title", "Delete Category")
+
+    monkeypatch.setattr(
+        decision_wizard, "autosave_path", lambda name: str(tmp_path / name)
+    )
+    real_push = decision_wizard.push_decision_undo
+    real_restore = decision_wizard.restore_decision_state
+
+    def counting_push(*args, **kwargs):
+        wizard_events.append("snapshot")
+        return real_push(*args, **kwargs)
+
+    def counting_restore(*args, **kwargs):
+        wizard_events.append("undo")
+        return real_restore(*args, **kwargs)
+
+    def confirm(title, *args, **kwargs):
+        if title == delete_title:
+            wizard_events.append("delete")
+        return False
+
+    monkeypatch.setattr(decision_wizard, "push_decision_undo", counting_push)
+    monkeypatch.setattr(decision_wizard, "restore_decision_state", counting_restore)
+    monkeypatch.setattr("tkinter.messagebox.askyesno", confirm)
+    monkeypatch.setattr(app, "_undo", lambda: editor_events.append("undo"))
+    monkeypatch.setattr(app, "_key_delete", lambda: editor_events.append("delete"))
+    monkeypatch.setattr(
+        app, "_duplicate_focus", lambda: editor_events.append("duplicate")
+    )
+    monkeypatch.setattr(
+        app, "report_callback_exception", lambda *exc: callback_errors.append(exc)
+    )
+
+    record_keys = ("<Delete>", "<Control-z>", "<Control-Z>", "<Control-d>")
+    editor_commands = ["undo", "delete", "duplicate"]
+    for sequence in record_keys:
+        assert app.bind_all(sequence) == ""
+
+    for cycle in (1, 2):
+        wizard_events.clear()
+        app._decision_wizard()
+        (win,) = opened()
+        new_category = next(
+            widget
+            for widget in _descendants(win)
+            if isinstance(widget, tk.Button)
+            and widget.cget("text") == tr("decision.new_category", "+ New Category")
+        )
+        new_category.invoke()
+        assert wizard_events == ["snapshot"]
+        for sequence in record_keys:
+            assert app.bind_all(sequence) == ""
+
+        # Text fields keep their native Delete, Undo and Ctrl+D.
+        entry = next(w for w in _descendants(win) if isinstance(w, tk.Entry))
+        entry.delete(0, "end")
+        entry.insert(0, "abc")
+        entry.icursor(0)
+        _press(app, entry, "<Delete>")
+        assert entry.get() == "bc"
+        text = next(w for w in _descendants(win) if isinstance(w, tk.Text))
+        text.delete("1.0", "end")
+        text.insert("1.0", "abc")
+        text.mark_set("insert", "1.0")
+        _press(app, text, "<Delete>")
+        assert text.get("1.0", "end-1c") == "bc"
+        for field in (entry, text):
+            for sequence in ("<Control-z>", "<Control-Z>", "<Control-d>"):
+                _press(app, field, sequence)
+        assert wizard_events == ["snapshot"]
+
+        # Outside text fields each shortcut runs one record action.
+        _press(app, win, "<Delete>")
+        assert wizard_events == ["snapshot", "delete"]
+        _press(app, win, "<Control-d>")
+        assert wizard_events == ["snapshot", "delete", "snapshot"]
+        _press(app, win, "<Control-z>")
+        assert wizard_events == ["snapshot", "delete", "snapshot", "undo"]
+        assert editor_events == editor_commands * (2 * (cycle - 1))
+
+        # Keys in the main editor run its commands once and skip the wizard.
+        wizard_events.clear()
+        for sequence in ("<Control-z>", "<Delete>", "<Control-d>"):
+            _press(app, app.cv, sequence)
+        assert editor_events == editor_commands * (2 * (cycle - 1) + 1)
+        assert wizard_events == []
+
+        _close_wizard_window(win, app)
+        for sequence in record_keys:
+            assert app.bind_all(sequence) == ""
+
+        # With the wizard gone, no callback is left behind.
+        for sequence in ("<Control-z>", "<Delete>", "<Control-d>"):
+            _press(app, app.cv, sequence)
+        assert editor_events == editor_commands * (2 * cycle)
+        assert wizard_events == []
+
+    assert callback_errors == []
+
+
+def test_additional_income_wizard_opens_in_md_mode(app, opened, monkeypatch):
+    monkeypatch.setattr(app.index, "is_md", True)
+    app._additional_income_wizard()
+    _assert_built(opened())
+
+
+def test_character_wizard_opens_with_a_loaded_mod(app, opened, tmp_path, monkeypatch):
+    monkeypatch.setattr(app.index, "loaded", True)
+    monkeypatch.setattr(app.index, "root", str(tmp_path))
+    app._character_wizard()
+    _assert_built(opened())
+
+
+def _wizard_panes(win: tk.Toplevel) -> tuple[tk.Misc, tk.Misc]:
+    (body,) = [w for w in win.winfo_children() if isinstance(w, tk.PanedWindow)]
+    assert str(body.cget("orient")) == "horizontal"
+    left, right = (win.nametowidget(str(pane)) for pane in body.panes())
+    assert left.winfo_rootx() < right.winfo_rootx()
+    return left, right
+
+
+def _wizard_button(win: tk.Toplevel, label: str) -> tk.Button:
+    (button,) = [w for w in _buttons(win) if w.cget("text") == label]
+    return button
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "_national_spirit_wizard",
+        "_dyn_mod_wizard",
+        "_additional_income_wizard",
+        "_character_wizard",
+        "_decision_wizard",
+        "_event_wizard",
+    ],
+)
+def test_wizard_layout_and_output(app, opened, command, tmp_path, monkeypatch):
+    from tkinter import ttk
+
+    monkeypatch.setattr(app.index, "loaded", True)
+    monkeypatch.setattr(app.index, "root", str(tmp_path))
+    monkeypatch.setattr(app.index, "is_md", True)
+    errors = []
+    monkeypatch.setattr(app, "report_callback_exception", lambda *e: errors.append(e))
+    getattr(app, command)()
+    (win,) = opened()
+    win.geometry("840x480")
+    if command == "_decision_wizard":
+        _wizard_button(win, tr("decision.new_category", "+ New Category")).invoke()
+    win.update()
+    left, right = _wizard_panes(win)
+    assert right.winfo_ismapped()
+    form = max(
+        (w for w in _descendants(left) if isinstance(w, tk.Canvas)),
+        key=lambda w: w.winfo_rooty(),
+    )
+    assert form.winfo_ismapped() and form.cget("yscrollcommand")
+    bar = next(w for w in form.master.winfo_children() if isinstance(w, ttk.Scrollbar))
+    assert bar.configure("command")[-1] == bar.cget("command")
+    fields = [w for w in _descendants(form) if isinstance(w, tk.Entry)]
+    marker = "TEST_preview"
+    if command == "_character_wizard":
+        _set_entry(fields[0], "TAG")
+        combo = next(w for w in _descendants(form) if isinstance(w, ttk.Combobox))
+        combo.set(marker)
+    else:
+        _set_entry(fields[0], marker)
+        if command in ("_decision_wizard", "_event_wizard"):
+            _set_entry(fields[1], marker)
+        fields[0].event_generate("<MouseWheel>", delta=-120)
+        assert form.yview()[0] > 0
+    if command == "_event_wizard":
+        canvas = next(
+            w
+            for w in _descendants(right)
+            if isinstance(w, tk.Canvas) and w.winfo_ismapped()
+        )
+
+        def preview_text():
+            return [
+                canvas.itemcget(i, "text")
+                for i in canvas.find_all()
+                if canvas.type(i) == "text"
+            ]
+
+        _pump(win, 2, until=lambda: marker.upper() in preview_text())
+        assert not errors
+        assert marker.upper() in preview_text()
+        description, trigger, *_ = (
+            w for w in _descendants(form) if isinstance(w, tk.Text)
+        )
+        description.insert("1.0", "Pasted description")
+
+        def pasted():
+            return any("Pasted description" in text for text in preview_text())
+
+        _pump(win, 2, until=pasted)
+        assert pasted()
+        trigger.insert("1.0", "has_country_flag = just_inserted")
+    else:
+        _pump(win, 0.15)
+        assert not errors
+        assert any(
+            marker in w.get("1.0", "end")
+            for w in _descendants(right)
+            if isinstance(w, tk.Text) and w.winfo_ismapped()
+        )
+    save, generate, close = (
+        _wizard_button(win, label)
+        for label in (
+            tr("common.save", "Save"),
+            tr("common.generate", "Generate"),
+            tr("common.close", "Close"),
+        )
+    )
+    assert save.master is generate.master is close.master
+    assert save.winfo_x() < generate.winfo_x() < close.winfo_x()
+    for action in (save, generate, close):
+        assert action.winfo_ismapped()
+        assert action.winfo_width() >= action.winfo_reqwidth()
+        assert action.winfo_rooty() >= right.winfo_rooty() + right.winfo_height()
+    generate.invoke()
+    assert marker in win.clipboard_get()
+    if command == "_event_wizard":
+        assert "has_country_flag = just_inserted" in win.clipboard_get()
+    assert not list(tmp_path.rglob("*.txt"))
+    close.invoke()
+    assert not win.winfo_exists()
+    assert not errors
+
+
+def test_decision_commands_fit_with_long_translations(app, opened, monkeypatch):
+    from hoi4cm.core import i18n
+
+    monkeypatch.setattr(i18n, "I18N_STRINGS", i18n.load_strings("de"))
+    monkeypatch.setattr(app.index, "loaded", True)
+    app._decision_wizard()
+    (win,) = opened()
+    win.geometry("800x460")
+    win.update()
+    for frame in win.winfo_children():
+        if isinstance(frame, tk.Frame):
+            for command in _buttons(frame):
+                assert command.winfo_ismapped(), command.cget("text")
+                assert command.winfo_width() >= command.winfo_reqwidth(), command.cget(
+                    "text"
+                )
+                assert command.winfo_x() + command.winfo_width() <= frame.winfo_width()
+
+
+def test_decision_import_switches_the_save_target_with_the_records(
+    app, opened, monkeypatch, tmp_path
+):
+    """#512: Save works while an import loads, so until a file's records are in,
+    the target must stay the file the wizard's records belong to."""
+    source = tmp_path / "TAG.txt"
+    source.write_text("TAG_cat = {\n\tTAG_first = { }\n}\n", encoding="utf-8")
+    picked, pending, reported = [], [], []
+    monkeypatch.setattr(
+        decision_wizard,
+        "run_bg",
+        lambda _widget, work, on_done, _on_error: pending.append((work, on_done)),
+    )
+    monkeypatch.setattr(
+        decision_wizard, "autosave_path", lambda name: str(tmp_path / name)
+    )
+    monkeypatch.setattr("tkinter.filedialog.askopenfilenames", lambda **_kw: picked)
+    monkeypatch.setattr(
+        decision_wizard, "report_error", lambda msg, *_a, **_kw: reported.append(msg)
+    )
+    monkeypatch.setattr(app, "edit_decisions_file", "previous.txt")
+    app._decision_wizard()
+    (win,) = opened()
+
+    def import_file(path):
+        picked[:] = [str(path)]
+        _wizard_button(win, tr("common.import_txt", "Import .txt")).invoke()
+        assert app.edit_decisions_file == "previous.txt"
+        work, on_done = pending.pop()
+        on_done(work())
+
+    import_file(tmp_path / "missing.txt")
+    assert app.edit_decisions_file == "previous.txt"
+    assert len(reported) == 1
+
+    import_file(source)
+    assert app.edit_decisions_file == str(source)
+    assert len(reported) == 1
+
+
+def test_edit_targets_prompt_opens_with_a_loaded_mod(
+    app, opened, tmp_path, monkeypatch
+):
+    for rel in ("common/ideas/a.txt", "events/b.txt", "common/national_focus/f.txt"):
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True)
+        path.write_text("", encoding="utf-8")
+    monkeypatch.setattr(app.index, "loaded", True)
+    monkeypatch.setattr(app.index, "root", str(tmp_path))
+    app._show_post_load_prompt()
+    _assert_built(opened())
+
+
+def test_tree_fields_write_to_the_open_project_and_show_a_replaced_one(
+    app, monkeypatch
+):
+    monkeypatch.setattr(app.workspace, "main_tree", TreeDocument())
+    fields = app._tree_fields
+    fields.show()
+
+    fields.tree_id.set("TST_tree")
+    fields.cfp_x.set("120")
+    fields.cfp_x.set("-")  # half typed, so the last number stays
+    metadata = app.workspace.main_tree.metadata
+    assert (metadata.tree_id, metadata.cfp_x, metadata.cfp_y) == ("TST_tree", 120, None)
+    fields.cfp_x.set("")
+    assert metadata.cfp_x is None
+
+    replacement = TreeMetadata(tree_id="NEW_tree", cfp_y=7)
+    monkeypatch.setattr(app.workspace, "main_tree", TreeDocument(metadata=replacement))
+    fields.show()
+    shown = (fields.tree_id.get(), fields.cfp_x.get(), fields.cfp_y.get())
+    assert shown == ("NEW_tree", "", "7")
+    assert replacement == TreeMetadata(tree_id="NEW_tree", cfp_y=7)
+
+
+@pytest.mark.parametrize(("action", "keep"), [("Skip", True), ("Confirm", False)])
+def test_edit_targets_retains_offline_destination_only_on_skip(
+    app, opened, tmp_path, monkeypatch, action, keep
+):
+    relative = "common/national_focus/TST.txt"
+    monkeypatch.setattr(app.index, "loaded", True)
+    monkeypatch.setattr(app.index, "root", str(tmp_path))
+    monkeypatch.setattr(app.workspace.main_tree, "file_path", relative)
+
+    app._show_post_load_prompt()
+    (win,) = opened()
+    _wizard_button(win, tr(f"common.{action.lower()}", action)).invoke()
+
+    assert app.workspace.main_tree.export_path == ""
+    assert app.workspace.main_tree.file_path == (relative if keep else "")
+
+
+@pytest.mark.parametrize("picker", [open_effect_picker, open_trigger_picker])
+def test_script_picker_opens(app, opened, picker):
+    target = tk.Text(app)
+    try:
+        picker(app, target)
+        _assert_built(opened())
+    finally:
+        target.destroy()
+
+
+def test_gfx_browsers_open(app, opened, tmp_path, monkeypatch) -> None:
+    image = pytest.importorskip("PIL.Image")
+    goals = tmp_path / "gfx" / "interface" / "goals"
+    goals.mkdir(parents=True)
+    # A real image: a failed decode would log from a worker thread (#319).
+    image.new("RGBA", (8, 8), "#123456").save(goals / "icon.png")
+    monkeypatch.setattr("tkinter.filedialog.askdirectory", lambda **kw: str(goals))
+    monkeypatch.setattr(app.index, "root", str(tmp_path))
+    monkeypatch.setattr(
+        app.app_config, "path_goals", os.path.join("gfx", "interface", "goals")
+    )
+
+    open_universal_gfx_browser(
+        app, on_select=lambda *a: None, index=app.index, config=app.app_config
+    )
+    open_gfx_placement_editor(
+        app,
+        initial_items=[],
+        on_confirm=lambda *a: None,
+        index=app.index,
+        config=app.app_config,
+    )
+    open_focus_icon_browser(
+        app,
+        on_select=lambda *a: None,
+        current_gfx="",
+        index=app.index,
+        config=app.app_config,
+    )
+
+    windows = opened()
+    assert len(windows) == 3
+    assert all(window.winfo_children() for window in windows)
+
+
+def _set_entry(entry: tk.Entry, value: str) -> None:
+    entry.delete(0, "end")
+    entry.insert(0, value)
+
+
+def test_gfx_placement_editor_edits_one_picture_and_follows_drags(app, opened) -> None:
+    confirmed: list[tuple[list[dict], str]] = []
+    first: dict[str, object] = {"gfx_key": "GFX_a", "abs_path": "", "role": "picture"}
+    first |= {"x": 20, "y": 40, "w": 60, "h": 60}
+    second: dict[str, object] = {"gfx_key": "GFX_b", "abs_path": "", "role": "icon"}
+    second |= {"x": 200, "y": 40, "w": 60, "h": 60}
+    open_gfx_placement_editor(
+        app,
+        initial_items=[first, second],
+        on_confirm=lambda items, code: confirmed.append((items, code)),
+    )
+    (win,) = opened()
+    nodes = _descendants(win)
+    entries = [w for w in nodes if isinstance(w, tk.Entry)]
+    canvas = next(w for w in nodes if isinstance(w, tk.Canvas))
+    code_box = next(w for w in nodes if isinstance(w, tk.Text))
+    assert len(entries) == 8
+
+    for entry, value in zip(entries[:4], ("100", "60", "80", "50"), strict=True):
+        _set_entry(entry, value)
+    win.update()
+
+    assert (first["x"], first["y"], first["w"], first["h"]) == (100, 60, 80, 50)
+    assert canvas.coords(cast(int, first["border_id"])) == [100.0, 60.0, 180.0, 110.0]
+    code = code_box.get("1.0", "end")
+    assert "x=100 y=60" in code
+    assert "width=80 height=50" in code
+    assert (second["x"], second["y"], second["w"], second["h"]) == (200, 40, 60, 60)
+    assert canvas.coords(cast(int, second["border_id"])) == [200.0, 40.0, 260.0, 100.0]
+    assert [e.get() for e in entries[4:]] == ["200", "40", "60", "60"]
+
+    # A drag that snaps to the 20 px grid is reflected in the entries. The
+    # press is off-center because the "?" placeholder at the center takes no drag.
+    win.update()
+    canvas.event_generate("<Motion>", x=110, y=70, warp=True)
+    win.update()
+    for sequence, x, y in (
+        ("<ButtonPress-1>", 110, 70),
+        ("<B1-Motion>", 143, 97),
+        ("<ButtonRelease-1>", 143, 97),
+    ):
+        canvas.event_generate(sequence, x=x, y=y)
+    win.update()
+    assert (first["x"], first["y"]) == (140, 80)
+    assert [e.get() for e in entries[:4]] == ["140", "80", "80", "50"]
+    assert "x=140 y=80" in code_box.get("1.0", "end")
+    assert (second["x"], second["y"]) == (200, 40)
+
+    confirm = next(
+        w
+        for w in nodes
+        if isinstance(w, tk.Button) and "Confirm" in str(w.cget("text"))
+    )
+    confirm.invoke()
+    assert len(confirmed) == 1
+    got, got_code = confirmed[0]
+    assert [(i["x"], i["y"], i["w"], i["h"]) for i in got] == [
+        (140, 80, 80, 50),
+        (200, 40, 60, 60),
+    ]
+    assert "x=140 y=80" in got_code
+
+
+def _descendants(widget: tk.Misc) -> list[tk.Misc]:
+    found: list[tk.Misc] = []
+    for child in widget.winfo_children():
+        found.append(child)
+        found.extend(_descendants(child))
+    return found
+
+
+def _pump(window: tk.Misc, seconds: float, *, until=None) -> None:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        window.update()
+        if until is not None and until():
+            return
+        time.sleep(0.01)
+
+
+@pytest.mark.parametrize("browser", ["universal", "focus_icon", "folder"])
+def test_gfx_browser_search_rebuilds_once_for_a_typing_burst(
+    app, opened, tmp_path, monkeypatch, browser
+) -> None:
+    image = pytest.importorskip("PIL.Image")
+    goals = tmp_path / "gfx" / "interface" / "goals"
+    goals.mkdir(parents=True)
+    for name in ("alpha", "beta", "gamma"):
+        image.new("RGBA", (8, 8), "#123456").save(goals / f"{name}.png")
+    index = ModIndex()
+    index.scan(str(tmp_path), ScanSettings(use_cache=False))
+    rebuilds: list[list[str]] = []
+    original_set_items = VirtualThumbnailGrid.set_items
+
+    def recording_set_items(self, items, **kwargs):
+        rebuilds.append([item.key for item in items])
+        original_set_items(self, items, **kwargs)
+
+    monkeypatch.setattr(VirtualThumbnailGrid, "set_items", recording_set_items)
+
+    if browser == "universal":
+        open_universal_gfx_browser(app, on_select=lambda *a: None, index=index)
+    elif browser == "focus_icon":
+        open_focus_icon_browser(app, on_select=lambda *a: None, index=index)
+    else:
+        open_folder_gfx_browser(
+            app,
+            title="Pictures",
+            folders=[("goals", str(goals))],
+            collect_pairs=lambda folder, search: [
+                (path.stem, str(path))
+                for path in sorted(Path(folder).glob("*.png"))
+                if search.lower() in path.stem
+            ],
+            on_select=lambda *a: None,
+            label_prefixes=[],
+        )
+    (window,) = opened()
+    (entry,) = [w for w in _descendants(window) if isinstance(w, tk.Entry)]
+    _pump(window, 0.05)
+    assert rebuilds
+    rebuilds.clear()
+
+    for text in ("a", "al", "x", "be", "bet"):
+        entry.delete(0, "end")
+        entry.insert(0, text)
+        window.update()
+    _pump(window, 0.5)
+
+    assert len(rebuilds) == 1
+    (key,) = rebuilds[0]
+    assert "beta" in key.lower()
+
+    entry.insert("end", "a")
+    window.destroy()
+    _pump(app, 0.5)
+    assert len(rebuilds) == 1
+
+
+def test_tutorial_starts_and_closes(app, opened):
+    assert app._tutorial.start(manual=True)
+    _assert_built(opened())
+    app._tutorial.close()
+
+
+def test_content_navigation_tracks_a_wizard_window_and_returns_to_trees(app, opened):
+    chrome = app._editor_chrome
+    created = []
+
+    def command():
+        created.append(tk.Toplevel(app))
+
+    chrome.navigate("Decisions", command)
+    app.update()
+    assert chrome.active_content == "Decisions"
+    assert chrome.windows["Decisions"] is created[0]
+    assert app._editor_context_lbl.cget("text").startswith(chrome.titles["Decisions"])
+
+    chrome.navigate("Focus Trees")
+    assert chrome.active_content == "Focus Trees"
+    chrome.navigate("Decisions", command)
+    assert chrome.active_content == "Decisions" and len(created) == 1
+
+    created[0].destroy()
+    app.update()
+    assert "Decisions" not in chrome.windows
+    assert chrome.active_content == "Focus Trees"
+
+
+def test_zoom_and_search_buttons_update_the_chrome(app):
+    chrome = app._editor_chrome
+    before = app.zoom
+    chrome.zoom(1.2)
+    assert app.zoom > before
+    assert app._editor_zoom_lbl.cget("text") == f"{int(app.zoom * 100)}%"
+    chrome.zoom(1 / 1.2)
+    chrome.search()
+    assert app._left_panel_visible
+
+
+def test_tutorial_steps_highlight_widgets_that_are_on_screen(app):
+    from hoi4cm.ui.tutorial import TUTORIAL_STEPS
+
+    app.update()
+    for step in TUTORIAL_STEPS:
+        targets = app._tutorial._resolve_app_targets(step)
+        assert len(targets) == len(step.widget_keys), step.title_key
+
+
+def test_canvas_state_initializes_and_pools_recover(app):
+    """#167: canvas-owned state is ready once and pools recover after a sweep."""
+    cv = tk.Canvas(app)
+    try:
+        fake = AppFake(cv=cv)
+        # One shared initializer must have produced the whole contract.
+        for attribute in (
+            "_canvas_probe",
+            "_scene_index",
+            "_redraw_state",
+            "_lines",
+            "_lines_used",
+            "_lines_excess_frames",
+            "_lines_key",
+            "_grid_pool",
+            "_grid_used",
+            "_grid_key",
+            "_legend_pool",
+            "_legend_used",
+            "_legend_key",
+            "_legend_stack_key",
+            "_coord_label_pools",
+            "_coord_label_key",
+            "_mm_visible",
+            "_mm_canvas",
+            "_image_broker",
+            "_image_poll_job",
+            "_focus_bounds_cache",
+        ):
+            assert hasattr(fake, attribute), attribute
+        assert fake._mm_visible is False and fake._mm_canvas is None
+        assert (
+            fake.workspace.main_tree.metadata.cfp_x is None
+            and fake.workspace.main_tree.metadata.cfp_y is None
+        )
+
+        # Immediate first render: schedulers, scene index and pools all live.
+        CanvasMixin._redraw_now(
+            fake, RedrawChannel.VIEW | RedrawChannel.SCENE, reason="test"
+        )
+        assert fake._rendering_frame is False
+        probe = fake._canvas_probe
+        assert fake._canvas_item_exists(probe)
+
+        # An external cv.delete("all") sweep invalidates pooled item ids; the
+        # sentinel probe recovers and the pools reset without re-initializing.
+        cv.delete("all")
+        fake._validate_canvas_probe()
+        assert fake._canvas_probe != probe
+        assert fake._canvas_item_exists(fake._canvas_probe)
+        assert fake._lines == [] and fake._lines_used == 0
+        assert fake._grid_pool == [] and fake._grid_used == 0
+        assert fake._legend_pool == [] and fake._legend_used == 0
+    finally:
+        cv.destroy()
+        gc.collect()
+
+
+def _shown_line_items(root):
+    return [item for item in root._lines if root.cv.itemcget(item, "state") != "hidden"]
+
+
+def test_link_pool_reclaims_sustained_excess_and_redraws_every_link(monkeypatch):
+    """#462: a wide zoom-out's link items are reclaimed once the view stays small."""
+    monkeypatch.setattr(main_mod.App, "_run_startup_prompts", lambda self: None)
+    root = main_mod.App()
+    try:
+        columns, rows = 30, 20
+        grid = []
+        for row in range(rows):
+            for column in range(columns):
+                focus = Focus(id=row * columns + column + 1, x=column, y=row)
+                if row:
+                    focus.prereqs = [[focus.id - columns]]
+                grid.append(focus)
+        root.focuses.extend(grid)
+        edges = columns * (rows - 1)
+        everything = (-5.0, -5.0, columns + 5.0, rows + 5.0)
+
+        root._draw_lines(everything)
+        peak = len(root._lines)
+        assert peak == 2 * edges
+        assert len(_shown_line_items(root)) == 2 * edges
+
+        # Small pans in one corner reuse items until the excess has lasted.
+        corner = [(0.0, 0.0, 2.0 + step * 0.01, 2.0) for step in range(40)]
+        root._draw_lines(corner[0])
+        kept = list(root._lines)
+        for rect in corner[1 : main_canvas._LINE_POOL_TRIM_FRAMES - 1]:
+            root._draw_lines(rect)
+        assert root._lines == kept
+
+        for rect in corner[main_canvas._LINE_POOL_TRIM_FRAMES - 1 :]:
+            root._draw_lines(rect)
+        assert len(root._lines) == main_canvas._LINE_POOL_FLOOR
+        assert root._lines == kept[: main_canvas._LINE_POOL_FLOOR]
+        assert all(root.cv.type(item) for item in root._lines)
+        assert not any(root.cv.type(item) for item in kept[len(root._lines) :])
+        live = len(root.cv.find_withtag("line"))
+        assert live == main_canvas._LINE_POOL_FLOOR
+
+        root._draw_lines(everything)
+        assert len(root._lines) == peak
+        assert len(_shown_line_items(root)) == 2 * edges
+    finally:
+        assert root._lifecycle is not None
+        root._lifecycle.finish_close()
+        root.destroy()
+        gc.collect()
+
+
+def test_minimap_toggle_and_cfp_are_optional_handles(app):
+    """#167: genuinely optional handles stay optional but typed."""
+    cv = tk.Canvas(app)
+    try:
+        fake = AppFake(cv=cv)
+        assert fake._mm_scale is None  # geometry only after a visible render
+        fake._toggle_minimap()
+        assert fake._mm_visible is True
+        assert fake._mm_canvas is not None
+        assert fake._mm_canvas in cv.winfo_children()
+        fake._draw_minimap()  # no focuses: overlay cleared, no geometry yet
+        assert fake._mm_scale is None or fake._mm_scale > 0
+        fake._toggle_minimap()
+        assert fake._mm_visible is False
+
+        # CFP values are host-owned document state drawn only when set.
+        (
+            fake.workspace.main_tree.metadata.cfp_x,
+            fake.workspace.main_tree.metadata.cfp_y,
+        ) = (96, 260)
+        fake.zoom = 1.0
+        fake._draw_cfp_markers()
+        assert cv.find_withtag("cfp_marker")
+    finally:
+        cv.destroy()
+        gc.collect()
+
+
+def test_real_app_recovers_a_populated_canvas_after_external_delete(monkeypatch):
+    monkeypatch.setattr(main_mod.App, "_run_startup_prompts", lambda self: None)
+    root = main_mod.App()
+    try:
+        parent = Focus(id=1, x=1, y=1)
+        child = Focus(id=2, x=2, y=2)
+        child.tree_idx = 1
+        child.prereqs = [[parent.id]]
+        root.focuses.extend([parent, child])
+        root.workspace.extra_trees = [
+            extra_tree("EXTRA", focus_ids={child.id}, cfp_x=96, cfp_y=260)
+        ]
+        root.update_idletasks()
+        root._redraw_now(RedrawChannel.VIEW | RedrawChannel.SCENE, reason="test")
+        assert root._lines and root._grid_pool and root._legend_pool
+        assert set(root._focus_bundles) == {parent.id, child.id}
+        old_line = root._lines[0]
+        scene = root._scene_index
+        scheduler = root._redraw_state
+
+        root.cv.delete("all")
+        root._redraw_now(RedrawChannel.VIEW | RedrawChannel.SCENE, reason="test")
+
+        assert not root.cv.type(old_line)
+        assert root._scene_index is scene
+        assert root._redraw_state is scheduler
+        assert set(root._focus_bundles) == {parent.id, child.id}
+        assert root.focuses[child.id].prereqs == [[parent.id]]
+        for pool in (root._lines, root._grid_pool, root._legend_pool):
+            assert pool and all(root.cv.type(item) for item in pool)
+    finally:
+        assert root._lifecycle is not None
+        root._lifecycle.finish_close()
+        root.destroy()
+        gc.collect()
+
+
+def test_close_with_pending_canvas_after_jobs_destroys_cleanly(monkeypatch):
+    """Close sweeps widget-scheduled canvas timers and leaves their commands
+    destroyable."""
+    monkeypatch.setattr(main_mod.App, "_run_startup_prompts", lambda self: None)
+    root = main_mod.App()
+    nested = tk.Canvas(root.cv)
+    tracked_owner = tk.Canvas(root.cv)
+    try:
+        root.cv.after(500, lambda: None)
+        root.cv.after_idle(lambda: None)
+        nested.after(500, lambda: None)
+        nested.after_idle(lambda: None)
+        assert root._lifecycle is not None
+        # Canvas matches TkOwner at runtime; the stub signatures differ.
+        root._lifecycle.after(cast(TkOwner, tracked_owner), 500, lambda: None)
+        assert root.tk.call("after", "info"), "no pending jobs were scheduled"
+
+        root._lifecycle.finish_close()
+        assert not root.tk.call("after", "info"), "pending jobs survived close"
+        for canvas in (root.cv, nested, tracked_owner):
+            for name in _tcl_commands(canvas):
+                assert canvas.tk.call(
+                    "info", "commands", name
+                ), "stale command left in a widget registry by close"
+        root.destroy()
+        gc.collect()
+    finally:
+        for window in (nested, tracked_owner):
+            try:
+                window.destroy()
+            except tk.TclError:
+                pass
+        try:
+            root.destroy()
+        except tk.TclError:
+            pass
+        gc.collect()
+
+
+def test_close_tolerates_owner_cancelled_and_destroyed_jobs(monkeypatch):
+    """Close sweeps past jobs already cancelled or left by destroyed owners."""
+    monkeypatch.setattr(main_mod.App, "_run_startup_prompts", lambda self: None)
+    root = main_mod.App()
+    dead = tk.Canvas(root.cv)
+    try:
+        job = root.cv.after(500, lambda: None)
+        root.cv.after_cancel(job)
+        assert root._lifecycle is not None
+        assert root._lifecycle.after(cast(TkOwner, dead), 500, lambda: None)
+        dead.destroy()
+
+        root._lifecycle.finish_close()
+        assert not root.tk.call("after", "info")
+        root.destroy()
+        gc.collect()
+    finally:
+        try:
+            dead.destroy()
+        except tk.TclError:
+            pass
+        try:
+            root.destroy()
+        except tk.TclError:
+            pass
+        gc.collect()
+
+
+@pytest.mark.parametrize(
     ("command", "env"),
     [
         # The launcher finds the package by itself.
