@@ -2796,6 +2796,17 @@ def _menu_labels(panel):
     return [item.label for item in panel.items]
 
 
+def _park_pointer(app):
+    """Move the real pointer away from where the menus open.
+
+    Windows reports a pointer at rest under a new window up to 250 ms late, as if
+    it had just moved onto that row.
+    """
+    corner = {"x": app.winfo_width() - 1, "y": app.winfo_height() - 1}
+    app.event_generate("<Motion>", warp=True, **corner)
+    app.update()
+
+
 def test_hovering_another_menu_button_switches_to_it(app):
     menus = app._menu_controller
     menus.buttons["import"].event_generate("<Enter>")
@@ -2817,6 +2828,7 @@ def test_hovering_another_menu_button_switches_to_it(app):
 
 
 def test_resting_on_a_submenu_row_opens_it_and_leaving_closes_it(app):
+    _park_pointer(app)
     menus = app._menu_controller
     menus.buttons["file"].invoke()
     app.update()
