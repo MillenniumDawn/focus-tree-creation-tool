@@ -10,13 +10,13 @@ import stat as stat_module
 import threading
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from pathlib import Path
+from typing import NamedTuple
 
 from hoi4cm.mod import scan_cache
 from hoi4cm.mod.workspace_cache import WorkspaceCache
 from hoi4cm.script.syntax import match_brace
 
-_CACHE_VERSION = 3
+_CACHE_VERSION = 4
 _IMAGE_EXTENSIONS = (".dds", ".png", ".tga")
 # Pre-catalog builds dropped this JSON sidecar in the mod root. The SQLite
 # scan cache replaced it; clean the stray file up so it stops confusing users.
@@ -44,15 +44,15 @@ def _check_cancel(cancelled: threading.Event | None) -> None:
         raise ScanCancelled
 
 
-@dataclass(frozen=True)
-class FileStamp:
+# One of each of these three exists per image, tens of thousands in a large mod,
+# so they are named tuples: a frozen dataclass is slower to build, hash and compare.
+class FileStamp(NamedTuple):
     mtime_ns: int
     ctime_ns: int
     size: int
 
 
-@dataclass(frozen=True)
-class PathReference:
+class PathReference(NamedTuple):
     source_id: str
     relative_path: str
 
@@ -62,7 +62,9 @@ class PathReference:
         root = source_roots[self.source_id]
         if self.relative_path == ".":
             return root
-        return os.path.join(root, self.relative_path)
+        # os.path.join, without its checks: this runs several times per image.
+        separator = "" if root.endswith(os.sep) else os.sep
+        return f"{root}{separator}{self.relative_path}"
 
 
 @dataclass(frozen=True)
@@ -72,8 +74,7 @@ class DirectoryRecord:
     stamp: FileStamp
 
 
-@dataclass(frozen=True)
-class ImageRecord:
+class ImageRecord(NamedTuple):
     path: PathReference
     stamp: FileStamp
 
@@ -121,21 +122,17 @@ class GraphicsSnapshot:
                 {
                     "path": _path_to_data(record.path),
                     "exists": record.exists,
-                    "stamp": _stamp_to_data(record.stamp),
+                    "stamp": list(record.stamp),
                 }
                 for record in self.directories
             ],
             "images": [
-                {
-                    "path": _path_to_data(record.path),
-                    "stamp": _stamp_to_data(record.stamp),
-                }
-                for record in self.images
+                [*_path_to_data(record.path), *record.stamp] for record in self.images
             ],
             "gfx_files": [
                 {
                     "path": _path_to_data(record.path),
-                    "stamp": _stamp_to_data(record.stamp),
+                    "stamp": list(record.stamp),
                     "declarations": [
                         {
                             "name": declaration.name,
@@ -163,11 +160,7 @@ class GraphicsSnapshot:
             for item in _mapping_items(data.get("directories"))
         )
         images = tuple(
-            ImageRecord(
-                path=_path_from_data(item["path"]),
-                stamp=_stamp_from_data(item["stamp"]),
-            )
-            for item in _mapping_items(data.get("images"))
+            _image_from_data(item) for item in _list_values(data.get("images"))
         )
         gfx_files = []
         for item in _mapping_items(data.get("gfx_files")):
@@ -194,7 +187,7 @@ class GraphicsSnapshot:
             gfx_files=tuple(gfx_files),
             unreadable_gfx=tuple(
                 _path_from_data(item)
-                for item in _mapping_values(data.get("unreadable_gfx", []))
+                for item in _list_values(data.get("unreadable_gfx", []))
             ),
         )
 
@@ -746,9 +739,9 @@ class GraphicsCatalog:
         if not removed:
             return
         # A sibling with the same stem may now win the dropped names.
-        stem = Path(record.path.relative_path).stem
+        stem = _stem(record.path)
         for candidate in self._images.values():
-            if Path(candidate.path.relative_path).stem != stem:
+            if _stem(candidate.path) != stem:
                 continue
             try:
                 candidate_path = candidate.path.resolve(self._source_roots)
@@ -802,7 +795,7 @@ class GraphicsCatalog:
         self._decision_refs.setdefault(name, path)
 
     def _claim_names_for(self, record: ImageRecord, absolute_path: str) -> _ImageClaims:
-        stem = Path(record.path.relative_path).stem
+        stem = _stem(record.path)
         sprites: list[str] = []
         ideas: list[tuple[tuple[int, ...], str]] = []
         decisions: list[str] = []
@@ -816,9 +809,7 @@ class GraphicsCatalog:
                 ideas.append(((3, index), f"GFX_idea_{stem}"))
                 break
         if self._gfx_root and _key_is_under(path_key, _root_key(self._gfx_root)):
-            relative = (
-                os.path.relpath(absolute_path, self._root).replace(os.sep, "/").lower()
-            )
+            relative = path_key[len(_root_key(self._root)) :].lower()
             if "decisions" in relative:
                 decisions.append(f"GFX_decision_{stem}")
                 decisions.append(f"GFX_decision_category_{stem}")
@@ -1422,6 +1413,10 @@ def _stamp_from_stat(stat: os.stat_result) -> FileStamp:
     )
 
 
+def _stem(path: PathReference) -> str:
+    return os.path.splitext(os.path.basename(path.relative_path))[0]
+
+
 def _reference_for(source_id: str, source_root: str, path: str) -> PathReference:
     relative_path = os.path.relpath(path, source_root)
     return PathReference(source_id, relative_path)
@@ -1518,46 +1513,36 @@ def _config_fingerprint(config: GraphicsScanConfig, goals_root: str) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def _path_to_data(path: PathReference) -> dict[str, object]:
+def _path_to_data(path: PathReference) -> list[object]:
     if path.source_id == "absolute" or os.path.isabs(path.relative_path):
         raise ValueError("absolute paths are not cacheable")
-    return {"source_id": path.source_id, "relative_path": path.relative_path}
+    return [path.source_id, path.relative_path]
 
 
 def _path_from_data(data: object) -> PathReference:
-    item = _as_mapping(data)
-    source_id = _as_str(item["source_id"])
-    relative_path = _as_str(item["relative_path"])
+    source_id, relative_path = map(_as_str, _list_values(data))
     if source_id == "absolute" or os.path.isabs(relative_path):
         raise ValueError("cached path must be relative")
     return PathReference(source_id, relative_path)
 
 
-def _stamp_to_data(stamp: FileStamp) -> dict[str, object]:
-    return {
-        "mtime_ns": stamp.mtime_ns,
-        "ctime_ns": stamp.ctime_ns,
-        "size": stamp.size,
-    }
-
-
 def _stamp_from_data(data: object) -> FileStamp:
-    item = _as_mapping(data)
-    return FileStamp(
-        mtime_ns=_as_int(item["mtime_ns"]),
-        ctime_ns=_as_int(item["ctime_ns"]),
-        size=_as_int(item["size"]),
-    )
+    return FileStamp(*map(_as_int, _list_values(data)))
+
+
+def _image_from_data(data: object) -> ImageRecord:
+    values = _list_values(data)
+    return ImageRecord(_path_from_data(values[:2]), _stamp_from_data(values[2:]))
 
 
 def _mapping_items(data: object) -> tuple[Mapping[str, object], ...]:
-    return tuple(_as_mapping(item) for item in _mapping_values(data))
+    return tuple(_as_mapping(item) for item in _list_values(data))
 
 
-def _mapping_values(data: object) -> tuple[object, ...]:
+def _list_values(data: object) -> list[object]:
     if not isinstance(data, list):
         raise TypeError("expected list")
-    return tuple(data)
+    return data
 
 
 def _as_mapping(data: object) -> Mapping[str, object]:

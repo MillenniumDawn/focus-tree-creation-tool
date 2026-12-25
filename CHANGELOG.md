@@ -8,6 +8,8 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Loading a large mod again is faster: about a third less for Millennium Dawn.
+  The first load after this update scans the images once more.
 - Draw.io import keeps accented letters in focus IDs as plain ones, so
   `Élysée` becomes `Elysee` instead of `lyse`. Words on separate lines of a
   shape no longer run together, shapes with the same label get different IDs,
