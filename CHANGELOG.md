@@ -8,6 +8,10 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- Changing a country tag twice in the settings no longer keeps the first new tag
+  as well, and **✕** removes a tag that you have just changed.
+- The Visual Placement Editor moves the question mark of a picture it can't load
+  along with it, instead of leaving one behind at every place the picture was.
 - The window behind **View Focus Code** always works with the focus as it is
   now. After an undo, edits made there went nowhere. Editing there also took back
   what you had changed in the form since you opened the window, and **Discard**

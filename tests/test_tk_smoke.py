@@ -1115,6 +1115,28 @@ def test_settings_page_closes_when_a_wizard_opens(app, opened):
     assert app._editor_chrome.active_content == "Events"
 
 
+def test_a_renamed_country_tag_replaces_its_old_mapping(app, monkeypatch):
+    monkeypatch.setattr(app.app_config, "country_tag_names", {"AAA": "First"})
+    app._open_settings()
+    app.update()
+    page = app._settings_page
+    tag = next(
+        w for w in theming.walk(page) if isinstance(w, tk.Entry) and w.get() == "AAA"
+    )
+
+    for name in ("BBB", "CCC"):
+        _set_entry(tag, name)
+        _press(app, tag, "<Return>")
+
+    assert app.app_config.country_tag_names == {"CCC": "First"}
+
+    row = cast(tk.Misc, tag.master)
+    next(w for w in row.winfo_children() if isinstance(w, tk.Button)).invoke()
+
+    assert app.app_config.country_tag_names == {}
+    app._editor_chrome.navigate("Focus Trees")
+
+
 def test_tree_keys_do_nothing_while_the_settings_page_is_open(app):
     app._new_focus_at(64, 40)
     focus = app.selected
@@ -2406,32 +2428,48 @@ def test_gfx_placement_editor_edits_one_picture_and_follows_drags(app, opened) -
     code_box = next(w for w in nodes if isinstance(w, tk.Text))
     assert len(entries) == 8
 
+    def shapes(kind: str, option: str) -> list[tuple[list[float], str]]:
+        """Where the shapes of this kind are that have a value for this option."""
+        found = [
+            (canvas.coords(shape), str(canvas.itemcget(shape, option)))
+            for shape in canvas.find_all()
+            if canvas.type(shape) == kind
+        ]
+        return sorted(shape for shape in found if shape[1])
+
+    def outlines() -> list[list[float]]:
+        return [coords for coords, _dash in shapes("rectangle", "dash")]
+
+    def question_marks() -> list[list[float]]:
+        return [coords for coords, text in shapes("text", "text") if text == "?"]
+
     for entry, value in zip(entries[:4], ("100", "60", "80", "50"), strict=True):
         _set_entry(entry, value)
     win.update()
 
     assert (first["x"], first["y"], first["w"], first["h"]) == (100, 60, 80, 50)
-    assert canvas.coords(cast(int, first["border_id"])) == [100.0, 60.0, 180.0, 110.0]
+    assert outlines() == [[100, 60, 180, 110], [200, 40, 260, 100]]
+    # A picture that can't be loaded shows one question mark in its center.
+    assert question_marks() == [[140, 85], [230, 70]]
     code = code_box.get("1.0", "end")
     assert "x=100 y=60" in code
     assert "width=80 height=50" in code
     assert (second["x"], second["y"], second["w"], second["h"]) == (200, 40, 60, 60)
-    assert canvas.coords(cast(int, second["border_id"])) == [200.0, 40.0, 260.0, 100.0]
     assert [e.get() for e in entries[4:]] == ["200", "40", "60", "60"]
 
-    # A drag that snaps to the 20 px grid is reflected in the entries. The
-    # press is off-center because the "?" placeholder at the center takes no drag.
+    # A drag by the question mark takes the whole picture along. It snaps to the
+    # 20 px grid and is reflected in the entries.
     win.update()
-    canvas.event_generate("<Motion>", x=110, y=70, warp=True)
+    canvas.event_generate("<Motion>", x=140, y=85, warp=True)
     win.update()
-    for sequence, x, y in (
-        ("<ButtonPress-1>", 110, 70),
-        ("<B1-Motion>", 143, 97),
-        ("<ButtonRelease-1>", 143, 97),
-    ):
-        canvas.event_generate(sequence, x=x, y=y)
+    canvas.event_generate("<ButtonPress-1>", x=140, y=85)
+    canvas.event_generate("<B1-Motion>", x=173, y=112)
+    assert outlines() == [[133, 87, 213, 137], [200, 40, 260, 100]]
+    assert question_marks() == [[173, 112], [230, 70]]
+    canvas.event_generate("<ButtonRelease-1>", x=173, y=112)
     win.update()
     assert (first["x"], first["y"]) == (140, 80)
+    assert question_marks() == [[180, 105], [230, 70]]
     assert [e.get() for e in entries[:4]] == ["140", "80", "80", "50"]
     assert "x=140 y=80" in code_box.get("1.0", "end")
     assert (second["x"], second["y"]) == (200, 40)
@@ -3104,6 +3142,38 @@ def test_pending_raw_key_entry_is_flagged_until_it_resolves(app):
     # The form never showed this focus, so the next selection would refuse it.
     app.selected = None
     app._refresh_effects()
+
+
+def test_each_sidebar_row_changes_its_own_entry(app):
+    """The controls of a second row change the second entry, never the first."""
+    left, right, focus = Focus(id=903), Focus(id=904), Focus(id=905)
+    focus.effects = [
+        {"type": "add_popularity", "fields": {"ideology": party, "popularity": "1"}}
+        for party in ("democratic", "communism")
+    ]
+    focus.offsets = [{"x": 1, "y": 1, "trigger": ""}, {"x": 2, "y": 2, "trigger": ""}]
+    app.focuses.extend((left, right, focus))
+    for rival in (left, right):
+        app.focuses.link_mutex(focus.id, rival.id)
+    assert app._select(focus)
+
+    card = app._eff_box.winfo_children()[1]
+    menu = next(w for w in _descendants(card) if isinstance(w, tk.OptionMenu))
+    entry = next(w for w in _descendants(card) if isinstance(w, tk.Entry))
+    app.setvar(menu.cget("textvariable"), "fascism")
+    app.setvar(entry.cget("textvariable"), "5")
+
+    assert _effect_fields(focus, 0) == {"ideology": "democratic", "popularity": "1"}
+    assert _effect_fields(focus, 1) == {"ideology": "fascism", "popularity": "5"}
+
+    for box in (app._eff_box, app._mutex_box, app._offset_box):
+        row = box.winfo_children()[1]
+        next(b for b in _buttons(row) if b.cget("text") == "✕").invoke()
+
+    assert _effect_fields(focus)["ideology"] == "democratic"
+    assert len(focus.effects) == 1
+    assert focus.mutex == [left.id]
+    assert [offset["x"] for offset in focus.offsets] == [1]
 
 
 def test_raw_list_and_dict_values_are_read_only(app):

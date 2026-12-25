@@ -10,21 +10,20 @@ import re
 import sys
 import time
 import tkinter as tk
+from functools import partial
 from tkinter import filedialog, messagebox
 from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from hoi4cm.editor.extra_tree_undo import TreeSnapshot
     from hoi4cm.focus_tree.validate import Severity
     from hoi4cm.ui.app_contracts import (
         CanvasHost,
         EffectsHost,
-        GridKey,
         ModLoadingHost,
     )
-    from hoi4cm.ui.canvas_renderer import FocusCanvasBundle
-    from hoi4cm.ui.image_broker import ImageBroker
 
 from hoi4cm.core import (
     EFFECT_CATS,
@@ -231,20 +230,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     offset: list[float]
     zoom: float
     selected: Focus | None
-    _multi_sel: set[int]
-    _multisel_mode: bool
-    mutex_src: Focus | None
-    mutex_mode: bool
-    _grid_on: bool
     _validation_worst: dict[int, Severity]
-    _focus_bundles: dict[int, FocusCanvasBundle]
     _lifecycle: ApplicationLifecycle | None
     _eb_win: tk.Toplevel | None
     _effects_sig: object | None
     _editor_chrome: EditorChrome
     _config_write_warned: bool
     _mod_image_resource_registered: bool
-    _image_broker: ImageBroker | None
     _coord_lbl: tk.Label
     app_config: AppConfig
     index: ModIndex
@@ -266,6 +258,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     _project_sidebar: ProjectSidebar
     _focus_editor: FocusEditor
     _focus_actions: FocusActions
+    _tutorial: TutorialController
     _error_entries: list[tuple[str, str]]
     _loaded_trees_empty: tk.Label
     _loaded_trees_box: tk.Frame
@@ -312,11 +305,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     _code_edit_btn: tk.Button
     _code_mode_lbl: tk.Label
     _code_txt: tk.Text
-    _grid_item: int | None
-    _grid_key: GridKey | None
     _import_generation: object
-    _lines_used: int
-    _temp_line: int | None
 
     if TYPE_CHECKING:
         _sync_theme_picker: Callable[[], None]
@@ -986,6 +975,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         for main-tree imports to also restore metadata and file destinations.
         """
         history = self._tree_undo_history
+        state: TreeSnapshot | None
         if document_state:
             state = DocumentState.capture_from(self)
         elif tree_state:
@@ -1444,7 +1434,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 pady=6,
                 bd=0,
                 highlightthickness=0,
-                command=lambda n=tname: _switch_tab(n),
+                command=partial(_switch_tab, tname),
             )
             btn.pack(fill="x")
             line = tk.Frame(col, bg=theme.BG_DARK, height=2)
@@ -1461,11 +1451,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             win = cv.create_window((0, 0), window=frm, anchor="nw")
             cv.configure(yscrollcommand=scr.set)
             frm.bind(
-                "<Configure>", lambda e, c=cv: c.configure(scrollregion=c.bbox("all"))
+                "<Configure>", lambda _e: cv.configure(scrollregion=cv.bbox("all"))
             )
-            cv.bind(
-                "<Configure>", lambda e, c=cv, w=win: c.itemconfig(w, width=e.width)
-            )
+            cv.bind("<Configure>", lambda e: cv.itemconfig(win, width=e.width))
             for ev in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
                 cv.bind(ev, self._sb_scroll)
             scr.pack(side="right", fill="y")
@@ -1818,18 +1806,17 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 highlightthickness=1,
                 highlightbackground=theme.BORDER_G,
             ).pack(side="left", ipady=2)
-            del_btn = tk.Button(
+            tk.Button(
                 xy_row,
                 text="✕",
+                command=partial(self._del_offset, i),
                 bg=theme.BG_CARD,
                 fg=theme.RED,
                 relief="flat",
                 font=("Georgia", 8),
                 cursor="hand2",
                 padx=3,
-            )
-            del_btn.config(command=lambda idx=i: self._del_offset(idx))
-            del_btn.pack(side="right")
+            ).pack(side="right")
             tk.Label(
                 row,
                 text="trigger = {",
@@ -1855,7 +1842,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             tk.Button(
                 row,
                 text=tr("trigger_picker.button", "+ Insert trigger"),
-                command=lambda tw=trig_text: open_trigger_picker(self, tw),
+                command=partial(open_trigger_picker, self, trig_text),
                 bg=theme.BG_PANEL,
                 fg=theme.BLUE,
                 relief="flat",
@@ -2219,7 +2206,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         tk.Button(
             hdr,
             text=tr("trigger_picker.button", "+ Insert trigger"),
-            command=lambda tw=t: open_trigger_picker(self, tw),
+            command=lambda: open_trigger_picker(self, t),
             bg=theme.BG_CARD,
             fg=theme.BLUE,
             relief="flat",
@@ -2780,7 +2767,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             tk.Button(
                 row,
                 text="✕",
-                command=lambda g=gi: self._rm_prereq(g),
+                command=partial(self._rm_prereq, gi),
                 bg=theme.BG_CARD,
                 fg=theme.RED,
                 relief="flat",
@@ -2833,7 +2820,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             tk.Button(
                 row,
                 text="✕",
-                command=lambda idx=i: self._rm_mutex(idx),
+                command=partial(self._rm_mutex, i),
                 bg=theme.BG_CARD,
                 fg=theme.RED,
                 relief="flat",
@@ -3921,7 +3908,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             tk.Button(
                 tab_bar,
                 text=label,
-                command=lambda p=pane: _show_pane(p),
+                command=partial(_show_pane, pane),
                 bg=theme.BG_DARK,
                 fg=theme.TEXT_DIM,
                 relief="flat",
@@ -4021,7 +4008,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         # (visual reading order) by drawio_to_focus_data.
 
         # Build prereq map: tgt_cid -> [src_cid, ...]
-        prereq_map = {}
+        prereq_map: dict[str, list[str]] = {}
         for src_cid, tgt_cid in drawio_result.edges:
             prereq_map.setdefault(tgt_cid, []).append(src_cid)
 
@@ -4836,7 +4823,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             tk.Button(
                 ctrl,
                 text=lbl,
-                command=lambda m=mode: apply_select_mode(rows, m),
+                command=partial(apply_select_mode, rows, mode),
                 bg=theme.BG_CARD,
                 fg=theme.TEXT_DIM,
                 font=(theme.UI_FONT, 8),

@@ -477,7 +477,14 @@ class EffectsMixin:
         )
         lbl_desc.pack(fill="x", padx=8, pady=(1, 6))
 
-        cells = [card, head, lbl_name, lbl_cat, lbl_code, lbl_desc]
+        cells: tuple[tk.Frame | tk.Label, ...] = (
+            card,
+            head,
+            lbl_name,
+            lbl_cat,
+            lbl_code,
+            lbl_desc,
+        )
 
         def _set_bg(color):
             for w in cells:
@@ -750,7 +757,7 @@ class EffectsMixin:
         tk.Button(
             hdr,
             text="✕",
-            command=lambda idx=i: self._rm_effect(idx),
+            command=lambda: self._rm_effect(i),
             bg=hdr_bg,
             fg=theme.RED,
             activebackground=hdr_bg,
@@ -837,116 +844,7 @@ class EffectsMixin:
             # Render structured fields from EFFECT_DEFS
             for fname, wtype, default, hint in defn.get("fields", []):
                 saved = eff.get("fields", {}).get(fname, default)
-                ff = tk.Frame(ef, bg=theme.BG_CARD)
-                ff.pack(fill="x", padx=6, pady=1)
-                tk.Label(
-                    ff,
-                    text=f"{fname}:",
-                    bg=theme.BG_CARD,
-                    fg=theme.TEXT_DIM,
-                    font=(theme.UI_FONT, 9),
-                    width=10,
-                    anchor="w",
-                ).pack(side="left")
-                if wtype == "multiline":
-                    t = tk.Text(
-                        ff,
-                        bg=theme.BG_CARD,
-                        fg=theme.TEXT,
-                        insertbackground=theme.BLUE,
-                        font=(theme.MONO_FONT, 10),
-                        relief="flat",
-                        highlightthickness=1,
-                        highlightbackground=theme.BORDER_G,
-                        height=4,
-                        wrap="none",
-                    )
-                    t.insert("1.0", saved)
-                    t.pack(side="left", fill="x", expand=True, ipady=2)
-                    t.bind(
-                        "<KeyRelease>",
-                        lambda e, idx=i, fn=fname, tw=t: self._live_eff_text(
-                            idx, fn, tw
-                        ),
-                    )
-                elif wtype.startswith("dropdown:"):
-                    opts = wtype.split(":")[1].split(",")
-                    var = tk.StringVar(value=saved if saved in opts else opts[0])
-                    om = tk.OptionMenu(ff, var, *opts)
-                    om.config(
-                        bg=theme.BG_CARD,
-                        fg=theme.TEXT,
-                        activebackground=theme.BORDER_G,
-                        font=(theme.UI_FONT, 9),
-                        relief="flat",
-                        highlightthickness=1,
-                        highlightbackground=theme.BORDER_G,
-                        anchor="w",
-                    )
-                    om["menu"].config(
-                        bg=theme.BG_CARD,
-                        fg=theme.TEXT,
-                        activebackground=theme.BORDER_G,
-                        font=(theme.UI_FONT, 9),
-                    )
-                    om.pack(side="left", padx=2, fill="x", expand=True)
-                    var.trace_add(
-                        "write",
-                        lambda *a, idx=i, fn=fname, v=var: self._live_eff_field(
-                            idx, fn, v
-                        ),
-                    )
-                else:
-                    var = tk.StringVar(value=saved)
-                    suggestions = self._get_effect_suggestions(etype, fname)
-                    ent = tk.Entry(
-                        ff,
-                        textvariable=var,
-                        bg=theme.BG_CARD,
-                        fg=theme.TEXT,
-                        insertbackground=theme.BLUE,
-                        font=(theme.UI_FONT, 10),
-                        relief="flat",
-                        highlightthickness=1,
-                        highlightbackground=theme.BORDER_G,
-                    )
-                    ent.pack(side="left", padx=2, ipady=2, fill="x", expand=True)
-                    var.trace_add(
-                        "write",
-                        lambda *a, idx=i, fn=fname, v=var: self._live_eff_field(
-                            idx, fn, v
-                        ),
-                    )
-                    # Wire autocomplete if mod has data for this field
-                    if suggestions or self.index.loaded:
-                        self._attach_autocomplete(
-                            ent,
-                            var,
-                            lambda et=etype, fn=fname: self._get_effect_suggestions(
-                                et, fn
-                            ),
-                        )
-                if hint:
-                    hl = tk.Label(
-                        ff,
-                        text="?",
-                        bg=theme.BG_CARD,
-                        fg=theme.TEXT_DIM,
-                        font=(theme.UI_FONT, 8),
-                        cursor="question_arrow",
-                    )
-                    hl.pack(side="left", padx=2)
-                    hl.bind("<Enter>", lambda e, h=hint: self._hint(h))
-                    hl.bind(
-                        "<Leave>",
-                        lambda e: self._hint(
-                            tr(
-                                "hint.canvas_controls",
-                                "Right-click canvas to place a focus  -  "
-                                "Ctrl+drag to pan  -  Scroll to zoom",
-                            )
-                        ),
-                    )
+                self._draw_effect_field(ef, i, etype, fname, wtype, saved, hint)
         else:
             # Unknown / imported effect — show raw key=value fields as editable entries
             fields = eff.get("fields", {})
@@ -979,7 +877,7 @@ class EffectsMixin:
                 raw_txt.pack(fill="x", padx=6, pady=(0, 4))
                 raw_txt.bind(
                     "<KeyRelease>",
-                    lambda e, efidx=i, tw=raw_txt: self._live_raw_block(efidx, tw),
+                    lambda _event: self._live_raw_block(i, raw_txt),
                 )
             elif not fields:
                 tk.Label(
@@ -1001,7 +899,7 @@ class EffectsMixin:
             tk.Button(
                 ef,
                 text=tr("focus.effects.add_field", "+ add field"),
-                command=lambda idx=i: self._add_raw_effect_field(idx),
+                command=lambda: self._add_raw_effect_field(i),
                 bg=theme.BG_CARD,
                 fg=theme.TEXT_DIM,
                 relief="flat",
@@ -1009,6 +907,111 @@ class EffectsMixin:
                 cursor="hand2",
                 pady=1,
             ).pack(anchor="w", padx=6, pady=(0, 3))
+
+    def _draw_effect_field(self, card, i, etype, fname, wtype, saved, hint):
+        """Draw the row for one field of the known effect number ``i``."""
+        ff = tk.Frame(card, bg=theme.BG_CARD)
+        ff.pack(fill="x", padx=6, pady=1)
+        tk.Label(
+            ff,
+            text=f"{fname}:",
+            bg=theme.BG_CARD,
+            fg=theme.TEXT_DIM,
+            font=(theme.UI_FONT, 9),
+            width=10,
+            anchor="w",
+        ).pack(side="left")
+        if wtype == "multiline":
+            t = tk.Text(
+                ff,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT,
+                insertbackground=theme.BLUE,
+                font=(theme.MONO_FONT, 10),
+                relief="flat",
+                highlightthickness=1,
+                highlightbackground=theme.BORDER_G,
+                height=4,
+                wrap="none",
+            )
+            t.insert("1.0", saved)
+            t.pack(side="left", fill="x", expand=True, ipady=2)
+            t.bind(
+                "<KeyRelease>",
+                lambda _event: self._live_eff_text(i, fname, t),
+            )
+        elif wtype.startswith("dropdown:"):
+            opts = wtype.split(":")[1].split(",")
+            var = tk.StringVar(value=saved if saved in opts else opts[0])
+            om = tk.OptionMenu(ff, var, *opts)
+            om.config(
+                bg=theme.BG_CARD,
+                fg=theme.TEXT,
+                activebackground=theme.BORDER_G,
+                font=(theme.UI_FONT, 9),
+                relief="flat",
+                highlightthickness=1,
+                highlightbackground=theme.BORDER_G,
+                anchor="w",
+            )
+            om["menu"].config(
+                bg=theme.BG_CARD,
+                fg=theme.TEXT,
+                activebackground=theme.BORDER_G,
+                font=(theme.UI_FONT, 9),
+            )
+            om.pack(side="left", padx=2, fill="x", expand=True)
+            var.trace_add(
+                "write",
+                lambda *_: self._live_eff_field(i, fname, var),
+            )
+        else:
+            var = tk.StringVar(value=saved)
+            suggestions = self._get_effect_suggestions(etype, fname)
+            ent = tk.Entry(
+                ff,
+                textvariable=var,
+                bg=theme.BG_CARD,
+                fg=theme.TEXT,
+                insertbackground=theme.BLUE,
+                font=(theme.UI_FONT, 10),
+                relief="flat",
+                highlightthickness=1,
+                highlightbackground=theme.BORDER_G,
+            )
+            ent.pack(side="left", padx=2, ipady=2, fill="x", expand=True)
+            var.trace_add(
+                "write",
+                lambda *_: self._live_eff_field(i, fname, var),
+            )
+            # Wire autocomplete if mod has data for this field
+            if suggestions or self.index.loaded:
+                self._attach_autocomplete(
+                    ent,
+                    var,
+                    lambda: self._get_effect_suggestions(etype, fname),
+                )
+        if hint:
+            hl = tk.Label(
+                ff,
+                text="?",
+                bg=theme.BG_CARD,
+                fg=theme.TEXT_DIM,
+                font=(theme.UI_FONT, 8),
+                cursor="question_arrow",
+            )
+            hl.pack(side="left", padx=2)
+            hl.bind("<Enter>", lambda _event: self._hint(hint))
+            hl.bind(
+                "<Leave>",
+                lambda _event: self._hint(
+                    tr(
+                        "hint.canvas_controls",
+                        "Right-click canvas to place a focus  -  "
+                        "Ctrl+drag to pan  -  Scroll to zoom",
+                    )
+                ),
+            )
 
     def _rm_effect(self, idx):
         if not self.selected:

@@ -141,22 +141,10 @@ exclude = ["build"]
 warn_unused_configs = true
 
 # Also check the bodies of functions without annotations, which mypy skips by
-# default. The second list holds the modules that do not pass yet: remove a
-# module once it does, and never add one.
+# default.
 [[tool.mypy.overrides]]
 module = ["hoi4cm.*"]
 check_untyped_defs = true
-
-[[tool.mypy.overrides]]
-module = [
-    "hoi4cm.app",
-    "hoi4cm.ui.canvas",
-    "hoi4cm.ui.effects_panel",
-    "hoi4cm.ui.gfx_browser",
-    "hoi4cm.ui.settings_dialog",
-    "hoi4cm.wizards.national_spirit",
-]
-check_untyped_defs = false
 
 # Pillow is an optional extra and pytest is only a dev dependency; both may be
 # absent when mypy runs, so treat their imports as untyped rather than failing.
@@ -172,6 +160,8 @@ ignore_missing_imports = true
 [tool.pylint]
 max-line-length = 88
 fail-under = 10.0 # any message fails; a lower score passes the job with messages
+# The methods that may create attributes (W0201). CanvasMixin has its own.
+defining-attr-methods = ["__init__", "__new__", "__post_init__", "_init_canvas_state"]
 disable = [
   "C0103", # invalid-name
   "C0104", # disallowed-name

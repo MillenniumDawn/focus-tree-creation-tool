@@ -568,7 +568,7 @@ def open_gfx_placement_editor(
         )
 
     grid_on = tk.BooleanVar(value=True)
-    _grid_ids = []
+    _grid_ids: list[int] = []
 
     def _draw_grid():
         for gid in _grid_ids:
@@ -595,7 +595,8 @@ def open_gfx_placement_editor(
         return round(v / GRID_SIZE) * GRID_SIZE if snap_on.get() else v
 
     items = list(initial_items or [])
-    _drag_state = {"active": None, "ox": 0, "oy": 0}
+    # Where the pointer holds the item that is being dragged.
+    _grip: tuple[int, int] | None = None
     # Entry variables per placed item (keyed by id; items are dicts).
     _dim_vars: dict[int, dict[str, tk.StringVar]] = {}
     _syncing = [False]
@@ -642,15 +643,23 @@ def open_gfx_placement_editor(
             pass
         return None
 
+    def _tag(item):
+        """The canvas tag of everything drawn for one placed item."""
+        return f"item{id(item)}"
+
+    def _place_item(item):
+        """Draw an item for the first time and make it draggable."""
+        _render_item(item)
+        tag = _tag(item)
+        cv_place.tag_bind(tag, "<ButtonPress-1>", lambda e: _drag_start(e, item))
+        cv_place.tag_bind(tag, "<B1-Motion>", lambda e: _drag_move(e, item))
+        cv_place.tag_bind(tag, "<ButtonRelease-1>", lambda _e: _drag_end(item))
+
     def _render_item(item):
-        if "canvas_id" in item:
-            cv_place.delete(item["canvas_id"])
-        if "label_id" in item:
-            cv_place.delete(item["label_id"])
-        if "border_id" in item:
-            cv_place.delete(item["border_id"])
+        tag = _tag(item)
+        cv_place.delete(tag)
         x, y, w, h = item["x"], item["y"], item["w"], item["h"]
-        bid = cv_place.create_rectangle(
+        cv_place.create_rectangle(
             x,
             y,
             x + w,
@@ -659,22 +668,25 @@ def open_gfx_placement_editor(
             width=2,
             dash=(4, 2),
             fill="",
+            tags=tag,
         )
         if item.get("img_ref"):
-            cid = cv_place.create_image(
+            cv_place.create_image(
                 x + w // 2,
                 y + h // 2,
                 image=item["img_ref"],
                 anchor="center",
+                tags=tag,
             )
         else:
-            cid = cv_place.create_rectangle(
+            cv_place.create_rectangle(
                 x + 2,
                 y + 2,
                 x + w - 2,
                 y + h - 2,
                 fill=theme.BORDER,
                 outline="",
+                tags=tag,
             )
             cv_place.create_text(
                 x + w // 2,
@@ -682,62 +694,42 @@ def open_gfx_placement_editor(
                 text="?",
                 fill=theme.TEXT_DIM,
                 font=(theme.UI_FONT, 16),
+                tags=tag,
             )
-        short = item["gfx_key"][-18:] if len(item["gfx_key"]) > 18 else item["gfx_key"]
-        lid = cv_place.create_text(
+        cv_place.create_text(
             x + w // 2,
             y + h + 10,
-            text=short,
+            text=item["gfx_key"][-18:],
             fill=theme.TEXT_DIM,
             font=(theme.UI_FONT, 7),
             width=w + 20,
+            tags=tag,
         )
-        item["canvas_id"] = cid
-        item["label_id"] = lid
-        item["border_id"] = bid
-        for obj in (bid, cid):
-            cv_place.tag_bind(
-                obj, "<ButtonPress-1>", lambda e, it=item: _drag_start(e, it)
-            )
-            cv_place.tag_bind(obj, "<B1-Motion>", lambda e, it=item: _drag_move(e, it))
-            cv_place.tag_bind(
-                obj, "<ButtonRelease-1>", lambda e, it=item: _drag_end(e, it)
-            )
 
     def _drag_start(e, item):
-        _drag_state["active"] = item
-        _drag_state["ox"] = e.x - item["x"]
-        _drag_state["oy"] = e.y - item["y"]
-        cv_place.tag_raise(item.get("canvas_id", ""))
-        cv_place.tag_raise(item.get("border_id", ""))
-        cv_place.tag_raise(item.get("label_id", ""))
+        nonlocal _grip
+        _grip = (e.x - item["x"], e.y - item["y"])
+        cv_place.tag_raise(_tag(item))
 
     def _drag_move(e, item):
-        if _drag_state["active"] is not item:
+        if _grip is None:
             return
-        nx = e.x - _drag_state["ox"]
-        ny = e.y - _drag_state["oy"]
-        nx = max(0, min(nx, CANVAS_W - item["w"]))
-        ny = max(0, min(ny, CANVAS_H - item["h"]))
-        dx = nx - item["x"]
-        dy = ny - item["y"]
+        nx = max(0, min(e.x - _grip[0], CANVAS_W - item["w"]))
+        ny = max(0, min(e.y - _grip[1], CANVAS_H - item["h"]))
+        cv_place.move(_tag(item), nx - item["x"], ny - item["y"])
         item["x"] = nx
         item["y"] = ny
-        for obj_key in ("canvas_id", "border_id"):
-            if item.get(obj_key):
-                cv_place.move(item[obj_key], dx, dy)
-        if item.get("label_id"):
-            cv_place.move(item["label_id"], dx, dy)
         _sync_dims(item)
         _update_code()
 
-    def _drag_end(e, item):
+    def _drag_end(item):
+        nonlocal _grip
+        _grip = None
         item["x"] = _snap(item["x"])
         item["y"] = _snap(item["y"])
         _render_item(item)
         _sync_dims(item)
         _update_code()
-        _drag_state["active"] = None
 
     def _add_item(gfx_key, abs_path, role="icon"):
         max_w, max_h = (60, 60) if role == "icon" else (120, 90)
@@ -759,7 +751,7 @@ def open_gfx_placement_editor(
         item["x"] = ox
         item["y"] = oy
         items.append(item)
-        _render_item(item)
+        _place_item(item)
         _update_code()
 
     for it in items:
@@ -767,7 +759,7 @@ def open_gfx_placement_editor(
             it["img_ref"] = _load_img(
                 it.get("abs_path", ""), it.get("w", 60), it.get("h", 60)
             )
-        _render_item(it)
+        _place_item(it)
 
     right_f = tk.Frame(body, bg=theme.BG_PANEL, width=360)
     right_f.pack(side="left", fill="y", padx=(0, 8), pady=8)
@@ -933,11 +925,7 @@ def open_gfx_placement_editor(
                 ).pack(side="left")
 
             def _rm(i2=i):
-                it2 = items[i2]
-                for k in ("canvas_id", "label_id", "border_id"):
-                    if it2.get(k):
-                        cv_place.delete(it2[k])
-                items.pop(i2)
+                cv_place.delete(_tag(items.pop(i2)))
                 _update_props_list()
                 _update_code()
 

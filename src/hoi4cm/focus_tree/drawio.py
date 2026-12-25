@@ -45,8 +45,8 @@ class DrawioVertex:
 class DrawioGraph:
     """Vertices + prerequisite edges extracted from an mxGraph document."""
 
-    vertices: dict  # cid -> DrawioVertex
-    edges: list  # [(source_cid, target_cid), ...]
+    vertices: dict[str, DrawioVertex]  # by cid
+    edges: list[tuple[str, str]]  # source and target cid
 
 
 @dataclass
@@ -64,9 +64,9 @@ class DrawioFocus:
 class DrawioResult:
     """Output of :func:`drawio_to_focus_data`, ready for preview or commit."""
 
-    focuses: list  # [DrawioFocus, ...], sorted in visual (row, then col) order
-    edges: list  # [(source_cid, target_cid), ...], same as the parsed graph
-    auto_shifted: list  # [(label, orig_x, orig_y, new_x, new_y), ...]
+    focuses: list[DrawioFocus]  # by row, then by column
+    edges: list[tuple[str, str]]  # source and target cid, as in the graph
+    auto_shifted: list[tuple[str, int, int, int, int]]  # label, old x, y, new x, y
 
 
 def decompress_drawio(b64_text):

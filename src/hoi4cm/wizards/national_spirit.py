@@ -353,9 +353,7 @@ def open_national_spirit_wizard(app):
             tk.Button(
                 label_row,
                 text=tr("trigger_picker.button", "+ Insert trigger"),
-                command=lambda tw=t: open_trigger_picker(
-                    win, tw, on_insert=_refresh_preview
-                ),
+                command=lambda: open_trigger_picker(win, t, on_insert=_refresh_preview),
                 bg=theme.BG_CARD,
                 fg=theme.BLUE,
                 relief="flat",
@@ -597,17 +595,12 @@ def open_national_spirit_wizard(app):
 
     _rebuild_mod_dd()
 
-    def _set_cat_menu(cats, on_select_cmd):
+    def _set_cat_menu(cats, on_select=""):
         """Repopulate the category OptionMenu with `cats`."""
         menu = cat_om["menu"]
         menu.delete(0, "end")
         for cat in cats:
-            menu.add_radiobutton(
-                label=cat,
-                variable=_mc,
-                value=cat,
-                command=lambda c=cat: on_select_cmd(c),
-            )
+            menu.add_radiobutton(label=cat, variable=_mc, value=cat, command=on_select)
 
     def _filter_mod_dd(*_):
         raw = _sv.get()
@@ -615,11 +608,9 @@ def open_national_spirit_wizard(app):
 
         if not query:
             # Restore full category list and show category-filtered modifiers
-            _set_cat_menu(MODIFIER_CATS, lambda c: [_mc.set(c), _rebuild_mod_dd()])
+            _set_cat_menu(MODIFIER_CATS, _rebuild_mod_dd)
             if _mc.get() not in MODIFIER_CATS:
                 _mc.set(MODIFIER_CATS[0])
-            for w in dd_frame.winfo_children():
-                w.destroy()
             _rebuild_mod_dd()
             return
 
@@ -634,7 +625,7 @@ def open_national_spirit_wizard(app):
 
         # Update category dropdown to show only categories that have matches
         matching_cats = sorted(set(v["cat"] for _, v in matches)) if matches else []
-        _set_cat_menu(matching_cats or MODIFIER_CATS, lambda c: [_mc.set(c)])
+        _set_cat_menu(matching_cats or MODIFIER_CATS)
         if matching_cats and _mc.get() not in matching_cats:
             _mc.set(matching_cats[0])
 
@@ -733,7 +724,7 @@ def open_national_spirit_wizard(app):
         tk.Button(
             hdr,
             text="X",
-            command=lambda idx=i: _rm_mod(idx),
+            command=lambda: _rm_mod(i),
             bg=hdr_bg,
             fg=theme.RED,
             relief="flat",
@@ -1542,7 +1533,3 @@ def open_national_spirit_wizard(app):
         _refresh_preview()
 
     win.after(50, _try_restore)
-
-
-#  DECISION MAKER WIZARD
-#  open_decision_wizard(app)

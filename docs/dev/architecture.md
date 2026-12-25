@@ -100,12 +100,11 @@
   `ModLoadingHost` protocols in `app_contracts.py`, checked against `App`
   without adding runtime inheritance. `CanvasMixin` additionally binds
   `CanvasHost` as a type-check-time base (never at runtime — `Protocol`
-  must stay out of `App`'s MRO, pinned by `tests/test_app_mixin_mro.py`),
-  so every canvas-owned attribute resolves from the one protocol contract
-  and is initialized exactly once by `CanvasMixin._init_canvas_state`
-  (production via `_bind_canvas`, tests via `AppFake`); render paths read
-  the typed `None`-optional handles (minimap) directly instead of probing
-  for attribute presence. `sprite_images.py` owns the separate synchronous
+  must stay out of `App`'s MRO, pinned by `tests/test_app_mixin_mro.py`).
+  The canvas's own state is typed and initialized in one place,
+  `CanvasMixin._init_canvas_state` (production via `_bind_canvas`, tests
+  via `AppFake`); render paths read the `None`-optional handles (minimap)
+  directly instead of probing for attribute presence. `sprite_images.py` owns the separate synchronous
   PhotoImage LRU. Also
   `gfx_browser.py` (the universal GFX picker, the drag-to-place GFX
   editor, and the sidebar's narrower focus-icon picker, see
