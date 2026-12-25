@@ -22,9 +22,13 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      targets: ${{ steps.targets.outputs.include }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # A PR's HEAD is the merge commit, so HEAD^1 is its base.
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         # v7.1.0
@@ -42,6 +46,28 @@ jobs:
         # Parallel only here: with -j, pylint crashes on Python 3.15, which a
         # local pre-commit hook may use.
         run: pylint -j 0 src/hoi4cm tests scripts
+      - name: Lint workflow files
+        uses: rhysd/actionlint@914e7df21a07ef503a81201c76d2b11c789d3fca # v1.7.12
+      # Tags build on all three platforms. A PR always builds on Linux, and adds
+      # Windows only when it changes packaging inputs.
+      - name: Choose the build platforms
+        id: targets
+        if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          linux='{"os":"ubuntu-latest","artifact_name":"HOI4ContentMaker-linux"}'
+          windows='{"os":"windows-latest","artifact_name":"HOI4ContentMaker.exe"}'
+          macos='{"os":"macos-latest","artifact_name":"HOI4ContentMaker-mac"}'
+          include="[$windows,$macos,$linux]"
+          if [ "$EVENT" = pull_request ]; then
+            include="[$windows,$linux]"
+            changed="$(git diff --name-only HEAD^1 HEAD)"
+            if ! grep -qE '^(build/|pyproject\.toml$|dev-requirements\.txt$|\.github/workflows/ci\.yml$)' <<< "$changed"; then
+              include="[$linux]"
+            fi
+          fi
+          echo "include=$include" >> "$GITHUB_OUTPUT"
 
   test:
     runs-on: ubuntu-latest
@@ -141,42 +167,10 @@ jobs:
       - name: Tk smoke (native macOS)
         run: pytest -m tk
 
-  # Picks the build platforms. Tags build all three. A PR always builds Linux,
-  # and adds Windows only when it changes packaging inputs.
-  build-targets:
-    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      include: ${{ steps.targets.outputs.include }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # A PR's HEAD is the merge commit, so HEAD^1 is its base.
-          fetch-depth: 2
-          persist-credentials: false
-      - name: Choose platforms
-        id: targets
-        env:
-          EVENT: ${{ github.event_name }}
-        run: |
-          linux='{"os":"ubuntu-latest","artifact_name":"HOI4ContentMaker-linux"}'
-          windows='{"os":"windows-latest","artifact_name":"HOI4ContentMaker.exe"}'
-          macos='{"os":"macos-latest","artifact_name":"HOI4ContentMaker-mac"}'
-          include="[$windows,$macos,$linux]"
-          if [ "$EVENT" = pull_request ]; then
-            include="[$windows,$linux]"
-            changed="$(git diff --name-only HEAD^1 HEAD)"
-            if ! grep -qE '^(build/|pyproject\.toml$|dev-requirements\.txt$|\.github/workflows/ci\.yml$)' <<< "$changed"; then
-              include="[$linux]"
-            fi
-          fi
-          echo "include=$include" >> "$GITHUB_OUTPUT"
-
   # Runs on PRs and v* tags, not on pushes to main (pre-release.yml builds and
   # smoke-tests those), so a PyInstaller break shows up in the PR that caused it.
   build:
-    needs: [lint, test, windows-permissions, build-targets]
+    needs: [lint, test, windows-permissions]
     if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: read
@@ -184,7 +178,7 @@ jobs:
       # One platform breaking shouldn't hide whether the other two are fine.
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.build-targets.outputs.include) }}
+        include: ${{ fromJSON(needs.lint.outputs.targets) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:

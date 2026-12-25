@@ -32,7 +32,7 @@ pre-commit install              # run hooks on every commit
 python build/build.py           # standalone exe (after pip install ".[build]")
 ```
 
-CI runs ruff, black, mypy, pylint and pytest, all on 3.14 (the project's floor).
+CI runs ruff, black, mypy, pylint and pytest, all on 3.14 (the project's floor), and actionlint on the workflows.
 
 A test that builds a Tk root fails unless it lives in `tests/test_tk_smoke.py`. Test logic through a pure function, not a widget.
 
