@@ -256,6 +256,57 @@ class WizardLayout:
         self.status.pack(side="right", padx=8)
 
 
+def record_list_head(
+    parent: tk.Frame, title: str, on_search: Callable[[], object]
+) -> tk.StringVar:
+    """The title and search box above a list of records. Returns the search text."""
+    tk.Label(
+        parent,
+        text=title,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
+        font=(theme.UI_FONT, 9, "bold"),
+        anchor="w",
+        pady=6,
+    ).pack(fill="x")
+    tk.Frame(parent, bg=theme.BORDER_G, height=1).pack(fill="x")
+    query = tk.StringVar(parent)
+    query.trace_add("write", lambda *_: on_search())
+    row = tk.Frame(parent, bg=theme.BG_PANEL)
+    row.pack(fill="x", padx=4, pady=3)
+    tk.Label(
+        row,
+        text="🔍",
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
+        font=(theme.UI_FONT, 9),
+    ).pack(side="left", padx=(2, 0))
+    tk.Entry(
+        row,
+        textvariable=query,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        insertbackground=theme.BLUE,
+        relief="flat",
+        font=(theme.UI_FONT, 9),
+        highlightthickness=1,
+        highlightbackground=theme.BORDER_G,
+    ).pack(side="left", fill="x", expand=True, ipady=3, padx=4)
+    tk.Button(
+        row,
+        text="✕",
+        command=lambda: query.set(""),
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
+        relief="flat",
+        font=(theme.UI_FONT, 8),
+        cursor="hand2",
+        padx=2,
+    ).pack(side="left")
+    tk.Frame(parent, bg=theme.BORDER_G, height=1).pack(fill="x")
+    return query
+
+
 def script_preview(parent: tk.Frame, *, editable: bool = False) -> tk.Text:
     """A script viewport with both scrollbars, including for long unwrapped lines."""
     frame = tk.Frame(parent, bg=theme.BG_DARK)

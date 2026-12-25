@@ -6,6 +6,7 @@ import pytest
 
 from hoi4cm.mod.graphics_catalog import AssetRef, FileStamp, GraphicsCatalog
 from hoi4cm.mod.index import ModIndex
+from hoi4cm.wizards import _graphics
 from hoi4cm.wizards._graphics import (
     browser_folders,
     category_picture_path,
@@ -13,6 +14,7 @@ from hoi4cm.wizards._graphics import (
     decision_icon_path,
     event_picture_path,
     find_catalog_image,
+    image_size,
 )
 
 
@@ -259,3 +261,19 @@ def test_a_category_picture_may_leave_out_its_prefix(tmp_path):
     assert category_picture_path(index, "GFX_decision_cat_oil") == str(
         tmp_path / "gfx" / "interface" / "decisions" / "oil.png"
     )
+
+
+def test_image_size_reads_only_images(tmp_path):
+    Image = pytest.importorskip("PIL.Image")
+    path = tmp_path / "picture.png"
+    Image.new("RGBA", (30, 20)).save(path)
+    broken = tmp_path / "broken.dds"
+    broken.write_bytes(b"DDS nothing more")
+    assert image_size(str(path)) == (30, 20)
+    assert image_size(str(broken)) is None
+    assert image_size(str(tmp_path / "missing.png")) is None
+
+
+def test_image_size_is_unknown_without_pillow(tmp_path, monkeypatch):
+    monkeypatch.setattr(_graphics, "PILImage", None)
+    assert image_size(str(tmp_path / "picture.png")) is None

@@ -252,7 +252,7 @@ def render_event_fields(ev):
         eid             event id (namespace.number)
         title_text
         desc_text
-        picture         gfx key
+        picture         gfx key ("" for none)
         major           bool
         fire_once       bool
         triggered       bool
@@ -267,28 +267,19 @@ def render_event_fields(ev):
     or absent means ``<eid>.t`` / ``<eid>.d``. An option's ``ai_key`` says how its
     script gives the AI chance: ``base`` when absent, or ``factor``.
     """
-
-    def ind(text, n=2):
-        return (
-            "\n".join("\t" * n + ln for ln in text.splitlines()) if text.strip() else ""
-        )
-
-    out = [f"{ev.etype} = {{"]
-    out.append(f"\tid = {ev.eid}")
-    out.extend(_event_text_lines(ev))
-    out.append(f"\tpicture = {ev.picture}")
-    if ev.major:
-        out.append("\tmajor = yes")
-    if ev.fire_once:
-        out.append("\tfire_only_once = yes")
-    if ev.triggered:
-        out.append("\tis_triggered_only = yes")
-    if ev.hidden:
-        out.append("\thidden = yes")
-    if ev.trigger_code.strip():
-        out.append("\ttrigger = {")
-        out.append(ind(ev.trigger_code))
-        out.append("\t}")
+    out = [f"{ev.etype} = {{", f"\tid = {ev.eid}", *_event_text_lines(ev)]
+    if ev.picture:
+        out.append(f"\tpicture = {ev.picture}")
+    for key, flag in (
+        ("major", ev.major),
+        ("fire_only_once", ev.fire_once),
+        ("is_triggered_only", ev.triggered),
+        ("hidden", ev.hidden),
+    ):
+        if flag:
+            out.append(f"\t{key} = yes")
+    if trigger := ev.trigger_code.strip():
+        out += ["\ttrigger = {", _indent_lines(trigger, 2), "\t}"]
     if ev.mtth_days or ev.mtth_months:
         out.append("\tmean_time_to_happen = {")
         if ev.mtth_days:
@@ -296,32 +287,30 @@ def render_event_fields(ev):
         if ev.mtth_months:
             out.append(f"\t\tmonths = {ev.mtth_months}")
         out.append("\t}")
-    if ev.immediate.strip():
-        # Blank line before immediate block (matches MD event file convention).
-        out.append("")
-        out.append("\timmediate = {")
-        # No log injection in immediate — MD convention.
-        out.append(ind(ev.immediate))
-        out.append("\t}")
+    if immediate := ev.immediate.strip():
+        # MD puts a blank line before this block, and no log line in it.
+        out += ["", "\timmediate = {", _indent_lines(immediate, 2), "\t}"]
     out.append("")
-    for opt in ev.options:
-        out.append("\toption = {")
-        out.append(f"\t\tname = {opt.get('name', 'opt')}")
-        opt_effects = opt.get("effects", "").strip()
-        opt_name = opt.get("name", "opt")
-        # Inject log line only when there are actual effects
-        # (MD rule: log only if effects present).
-        if opt_effects and "log = " not in opt_effects:
-            out.append(
-                f'\t\tlog = "[GetDateText]: [This.GetName]: {opt_name} executed"'
-            )
-        if opt_effects:
-            out.append(ind(opt_effects))
-        ai_key, ai_chance = opt.get("ai_key", "base"), opt.get("ai_chance", "1")
-        out.append(f"\t\tai_chance = {{ {ai_key} = {ai_chance} }}")
-        out.append("\t}")
+    for option in ev.options:
+        out += _event_option_lines(option)
     out.append("}")
     return "\n".join(out)
+
+
+def _event_option_lines(option):
+    """The ``option`` block of one option of an event."""
+    name = option.get("name", "opt")
+    lines = ["\toption = {", f"\t\tname = {name}"]
+    if effects := option.get("effects", "").strip():
+        # MD logs an option only when it has effects.
+        if "log = " not in effects:
+            lines.append(f'\t\tlog = "[GetDateText]: [This.GetName]: {name} executed"')
+        lines.append(_indent_lines(effects, 2))
+    if ai_chance := option.get("ai_chance", "1"):
+        ai_key = option.get("ai_key", "base")
+        lines.append(f"\t\tai_chance = {{ {ai_key} = {ai_chance} }}")
+    lines.append("\t}")
+    return lines
 
 
 def event_namespaces(events):

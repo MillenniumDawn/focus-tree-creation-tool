@@ -22,33 +22,40 @@ version-specific character fields the UI does not model.
 
 ## Parts of a wizard
 
-`wizards/decision/` is the pattern for a large wizard: one class per part of the
-window, not one function for all of it.
+`wizards/decision/` and `wizards/event/` are the pattern for a large wizard: one
+class per part of the window, not one function for all of it.
 
-- `window.py` has `DecisionWizard`, with the records, the selection, undo,
-  autosave and the record list. The other parts reach the records through it.
-- `form.py`, `preview.py`, `code_tab.py` and `files.py` each build one part.
-  `chain_view.py` and `images.py` belong to the preview.
-- `records.py` and `loc_text.py` hold the rules without Tk. Most tests are here.
+- `window.py` has `DecisionWizard` or `EventWizard`, with the records, the
+  selection, autosave and the record list. The other parts reach the records
+  through it.
+- `form.py`, `preview.py` and `files.py` each build one part. So do the decision
+  wizard's `code_tab.py` and the event wizard's `pictures.py`, the GFX Picker.
+  `chain_view.py` and `images.py` belong to the decision preview.
+- `records.py` and `decision/loc_text.py` hold the rules without Tk. Most tests
+  are for these.
 
-An edit in the form goes to the record at once. Any other change starts with
-`wizard.snapshot()`, which saves the form and adds an undo step, and ends with
-`wizard.refresh()`, which shows the records anew. `refresh` drops what the form
-showed, so the old value of a field can't overwrite what an import or undo set.
+An edit in the form goes to the record at once. In the decision wizard, any other
+change starts with `wizard.snapshot()`, which saves the form and adds an undo
+step, and ends with `wizard.refresh()`, which shows the records anew. `refresh`
+drops what the form showed, so the old value of a field can't overwrite what an
+import or undo set. The event wizard has no undo. Its `select` saves the form and
+builds it again for another event.
 
 ## Shared layout
 
 Use `WizardLayout` in `_layout.py` for every authoring wizard. Put fields in
 `layout.form` and the live preview in `layout.preview`. The divider resizes
-both panes. Pass a properties heading to put a searchable record list above
-the form, as in Event and Decision. Use `on_text_change` for multiline fields
-so paste and picker insertions also refresh the preview.
+both panes. Pass a properties heading to put a record list above the form, as in
+Event and Decision, and start that list with `record_list_head`, its title and
+search box. Use `on_text_change` for multiline fields so paste and picker
+insertions also refresh the preview.
 
-`FieldRows` in `_fields.py` adds the form's fields. `entry`, `script`, `toggle`,
-`choice`, `options` and `image` each add a row for one key of a record, and a
-`RecordFields` writes every edit to that record. `part` holds the rows that
-depend on another field and builds them again when it changes. `card` puts rows
-in a bordered box.
+`FieldRows` in `_fields.py` adds the form's fields. `entry`, `text`, `script`,
+`toggle`, `choice`, `radio`, `options` and `image` each add a row for one key of a
+record, and a `RecordFields` writes every edit to that record. `part` holds the
+rows that depend on another field and builds them again when it changes. `card`
+puts rows in a bordered box. It can take the fields of another record, as for each
+option of an event.
 
 Record lists and previews that show one entry per mod record use
 `VirtualBlockList` from `ui/block_list.py`: the Decision Maker's record list,
@@ -69,9 +76,8 @@ State that used to be plain module-level globals in the monolith's
 Tk-handling block, plus the picker popups shared across wizards:
 
 - `WizardImageCaches`: the image caches one App instance owns (#349 moved
-  the mod state the same way). `event_gfx` and `event_imgsize` serve the
-  event wizard for the App's lifetime; the decision wizard registers each
-  window's preview dict through `register_window_cache` and releases it with
+  the mod state the same way). The decision wizard registers each window's
+  preview dict through `register_window_cache` and releases it with
   `release_window_cache` when the window is destroyed, so closed windows stop
   keeping PhotoImages alive and repeated opens do not grow any retained
   registry. `clear()` invalidates everything on mod reload while keeping
@@ -82,8 +88,8 @@ Tk-handling block, plus the picker popups shared across wizards:
   effect selector, extracted verbatim from the event wizard's own
   `_open_effect_picker` (issue #45) and parameterized so the decision
   wizard can call it too. Renders a snippet into `target_text`; `on_insert`
-  is an optional no-arg callback fired after a successful insert (the event
-  wizard passes its `_schedule_preview`, decision passes nothing).
+  is an optional no-arg callback fired after a successful insert. A form built
+  with `FieldRows` needs none.
 - `open_script_picker(parent, target_text, definitions, categories, *,
   picker_name="Effect", on_insert=None)`: the shared catalogue picker
   behind both `open_effect_picker` and `open_trigger_picker` (#151),
@@ -124,7 +130,7 @@ still giving the App a single invalidation point.
 ## Wizard complexity ratchet
 
 `tests/test_wizard_complexity.py` runs Ruff C901 over only `src/hoi4cm/wizards/`.
-The fixed function-level budgets record the 22 findings at the 10-point
+The fixed function-level budgets record the 17 findings at the 10-point
 threshold (45 when the ratchet was added); lowering a score is allowed, but growth
 past a recorded score or a newly complex function fails. Do not regenerate the
 budget to make a failure green. When an extraction lowers a score, lower its

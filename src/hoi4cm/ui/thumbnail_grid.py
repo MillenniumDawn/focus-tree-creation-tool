@@ -145,14 +145,7 @@ class VirtualThumbnailGrid(tk.Frame):
         self._clear_live()
         self._generation += 1
         self._items = tuple(items)
-        self._selected_index = next(
-            (
-                index
-                for index, item in enumerate(self._items)
-                if item.key == selected_key
-            ),
-            None,
-        )
+        self._selected_index = self._index_of(selected_key)
         rows = (len(self._items) + self.columns - 1) // self.columns
         width = self.gap + self.columns * (self.tile_width + self.gap)
         height = self.gap + rows * (self.tile_height + self.gap)
@@ -184,15 +177,30 @@ class VirtualThumbnailGrid(tk.Frame):
             self._draw(index)
         self._start_polling()
 
-    def select(self, index: int, *, notify: bool = True) -> None:
+    def select(self, index: int) -> None:
         if not 0 <= index < len(self._items):
             return
+        self._mark(index)
+        if self._on_select is not None:
+            self._on_select(self._items[index])
+
+    def mark(self, key: str) -> None:
+        """Show the tile with this key as selected, without calling ``on_select``.
+
+        No tile is selected when none has the key.
+        """
+        self._mark(self._index_of(key))
+
+    def _mark(self, index: int | None) -> None:
         old = self._selected_index
         self._selected_index = index
         self._set_selection_style(old)
         self._set_selection_style(index)
-        if notify and self._on_select is not None:
-            self._on_select(self._items[index])
+
+    def _index_of(self, key: str | None) -> int | None:
+        return next(
+            (index for index, item in enumerate(self._items) if item.key == key), None
+        )
 
     def _tile_xy(self, index: int) -> tuple[int, int]:
         column = index % self.columns

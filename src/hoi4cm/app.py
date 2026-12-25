@@ -5930,7 +5930,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
     def _event_wizard(self):
         """Open the Event Maker wizard."""
-        from hoi4cm.wizards.event import open_event_wizard
+        from hoi4cm.wizards.event.window import open_event_wizard
 
         open_event_wizard(self)
 

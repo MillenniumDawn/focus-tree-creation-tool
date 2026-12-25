@@ -7,6 +7,7 @@ import weakref
 from pathlib import Path
 from typing import Any, Protocol
 
+from hoi4cm.core.image import PILImage
 from hoi4cm.mod.discovery import IMAGE_EXTENSIONS, walk_image_paths
 from hoi4cm.mod.graphics_catalog import AssetRef
 from hoi4cm.mod.index import ModIndex
@@ -191,6 +192,17 @@ def event_picture_path(index: ModIndex, folder: str, gfx_key: str) -> str | None
             stem = gfx_key[len(prefix) :]
             return find_catalog_image(index.graphics_catalog, folder, stem)
     return None
+
+
+def image_size(path: str) -> tuple[int, int] | None:
+    """Width and height of an image file, or None when it can't be read."""
+    if PILImage is None:
+        return None
+    try:
+        with PILImage.open(path) as image:
+            return image.size
+    except OSError, ValueError, RuntimeError:
+        return None
 
 
 # Per catalog generation: (folder, recursive) -> casefolded stem -> candidates.

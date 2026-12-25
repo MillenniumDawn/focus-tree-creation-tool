@@ -131,18 +131,15 @@ def format_save_summary(saved, warnings, errs):
 
 
 class WizardImageCaches:
-    """Image caches owned by one App instance.
+    """The image caches of one App's open wizard windows.
 
-    ``event_gfx`` and ``event_imgsize`` serve the event wizard for the
-    App's lifetime. The decision wizard registers each window's preview
-    dict in ``window_caches`` and must release it when the window is
-    destroyed, so closed windows stop keeping PhotoImages alive and
-    repeated opens do not grow any retained registry.
+    The decision wizard registers each window's preview dict in
+    ``window_caches`` and must release it when the window is destroyed, so
+    closed windows stop keeping PhotoImages alive and repeated opens do not
+    grow any retained registry.
     """
 
     def __init__(self) -> None:
-        self.event_gfx: dict[str, str | None] = {}
-        self.event_imgsize: dict[str, tuple[int, int] | None] = {}
         self.window_caches: list[dict] = []
 
     def register_window_cache(self, cache: dict) -> None:
@@ -163,8 +160,6 @@ class WizardImageCaches:
 
     def clear(self) -> None:
         """Invalidate every cache on mod reload; registration is kept."""
-        self.event_gfx.clear()
-        self.event_imgsize.clear()
         for cache in self.window_caches:
             cache.clear()
 

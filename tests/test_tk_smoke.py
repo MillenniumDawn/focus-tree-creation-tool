@@ -47,13 +47,14 @@ from hoi4cm.ui.lifecycle import TkOwner
 from hoi4cm.ui.theme import XGRID, YGRID
 from hoi4cm.ui.thumbnail_grid import ThumbnailItem, VirtualThumbnailGrid
 from hoi4cm.ui.widgets import grab_when_visible
-from hoi4cm.wizards import event as event_wizard
 from hoi4cm.wizards._search_list import SearchList
 from hoi4cm.wizards._shared import open_effect_picker, open_trigger_picker
 from hoi4cm.wizards.decision import files as decision_files
 from hoi4cm.wizards.decision import window as decision_window
 from hoi4cm.wizards.decision.images import _bind_cache_release
 from hoi4cm.wizards.decision.records import new_category_record, new_decision_record
+from hoi4cm.wizards.event import files as event_files
+from hoi4cm.wizards.event import window as event_window
 
 ROOT = Path(__file__).resolve().parents[1]
 # CI does not install the package, so a child process needs its path.
@@ -1439,7 +1440,7 @@ def _saved_events(count: int) -> list[dict[str, object]]:
     ("module", "command", "sidecar", "saved"),
     [
         (decision_window, "_decision_wizard", "decision.json", _saved_decisions(2000)),
-        (event_wizard, "_event_wizard", "event.json", _saved_events(2000)),
+        (event_window, "_event_wizard", "event.json", _saved_events(2000)),
     ],
     ids=["decisions", "events"],
 )
@@ -3591,3 +3592,204 @@ def test_decision_category_form_shows_and_keeps_its_scripted_gui(
     priority.insert(0, "7")
     app.update()
     assert entry("my_gui") is not None
+
+
+def _open_saved_events(app, opened, monkeypatch, tmp_path, *events):
+    """Open the Event Maker on these saved events."""
+    (tmp_path / "event.json").write_text(json.dumps(events), encoding="utf-8")
+    monkeypatch.setattr(
+        event_window, "autosave_path", lambda name: str(tmp_path / name)
+    )
+    monkeypatch.setattr("tkinter.messagebox.askyesno", lambda *a, **kw: True)
+    app._event_wizard()
+    (win,) = opened()
+    return win
+
+
+def _event_form(win) -> tuple[list[tk.Entry], list[tk.Text]]:
+    """The short and the long fields of the event form, from top to bottom."""
+    left, _right = _wizard_panes(win)
+    form = max(
+        (w for w in _descendants(left) if isinstance(w, tk.Canvas)),
+        key=lambda w: w.winfo_rooty(),
+    )
+    fields = _descendants(form)
+    return (
+        [w for w in fields if isinstance(w, tk.Entry)],
+        [w for w in fields if isinstance(w, tk.Text)],
+    )
+
+
+def _event_option(name: str) -> dict[str, str]:
+    return {"name": name, "text": "", "effects": "", "ai_chance": "1"}
+
+
+def _select_event(app, win, eid: str) -> None:
+    _until(app, lambda: _labels_reading(win, eid))
+    _labels_reading(win, eid)[0].event_generate("<Button-1>")
+    app.update()
+
+
+def test_option_names_follow_their_event_to_a_new_id(
+    app, opened, monkeypatch, tmp_path
+):
+    options = [_event_option(name) for name in ("tst.1.a", "custom", "tst.1.b")]
+    win = _open_saved_events(
+        app, opened, monkeypatch, tmp_path, {"eid": "tst.1", "options": options}
+    )
+    event_id, *_rest = entries = _event_form(win)[0]
+    names = entries[5::3]
+    _set_entry(event_id, "new.7")
+    assert [name.get() for name in names] == ["new.7.a", "custom", "new.7.b"]
+    # A name that is typed in stays what it is.
+    _set_entry(names[0], "mine")
+    _set_entry(event_id, "new.8")
+    assert [name.get() for name in names] == ["mine", "custom", "new.8.b"]
+
+
+def test_deleting_events_goes_on_to_the_next_until_the_form_is_empty(
+    app, opened, monkeypatch, tmp_path
+):
+    events = [{"eid": f"tst.{number}"} for number in (1, 2, 3)]
+    win = _open_saved_events(app, opened, monkeypatch, tmp_path, *events)
+    _select_event(app, win, "tst.2")
+    delete = _wizard_button(win, tr("common.delete", "Delete"))
+    shown = []
+    for _ in events:
+        shown.append(_event_form(win)[0][0].get())
+        delete.invoke()
+    assert shown == ["tst.2", "tst.3", "tst.1"]
+    assert _event_form(win) == ([], [])
+    delete.invoke()  # does nothing without an event
+    _wizard_button(win, tr("event.new", "+ New")).invoke()
+    assert _event_form(win)[0][0].get() == "my_namespace.1"
+
+
+def test_opening_an_event_changes_nothing_in_it(app, opened, monkeypatch, tmp_path):
+    text = "First line  \n\n  second line\n"
+    saved = [
+        {
+            "eid": "tst.1",
+            "desc_text": text,
+            "trigger_code": "has_war = yes\n",
+            "options": [{**_event_option("tst.1.a"), "ai_key": "factor"}],
+        },
+        {"eid": "tst.2", "etype": "news_event", "source": {"text": "x"}},
+    ]
+    win = _open_saved_events(app, opened, monkeypatch, tmp_path, *saved)
+    _select_event(app, win, "tst.2")
+    _select_event(app, win, "tst.1")
+    assert _event_form(win)[1][0].get("1.0", "end-1c") == text
+    _wizard_button(win, tr("common.close", "Close")).invoke()
+    after = json.loads((tmp_path / "event.json").read_text(encoding="utf-8"))
+    for old, new in zip(saved, after, strict=True):
+        assert {key: new[key] for key in old} == old
+
+
+def test_the_gfx_picker_follows_the_event(app, opened, monkeypatch, tmp_path):
+    Image = pytest.importorskip("PIL.Image")
+    folder = tmp_path / "gfx" / "event_pictures"
+    folder.mkdir(parents=True)
+    oil, summit = "GFX_report_event_oil", "GFX_report_event_summit"
+    for sprite, name, size in ((oil, "oil", (210, 176)), (summit, "summit", (30, 20))):
+        path = folder / f"{name}.png"
+        Image.new("RGB", size).save(path)
+        monkeypatch.setitem(app.index.decision_sprites, sprite, str(path))
+    monkeypatch.setattr(app.index, "loaded", True)
+    monkeypatch.setattr(app.index, "root", str(tmp_path))
+    win = _open_saved_events(
+        app,
+        opened,
+        monkeypatch,
+        tmp_path,
+        {"eid": "tst.1", "picture": oil},
+        {"eid": "tst.2", "picture": summit},
+    )
+    _wizard_button(win, tr("event.tab.gfx_picker", "  GFX PICKER  ")).invoke()
+    fits = "  ok  210x176 matches vanilla country_event"
+    too_small = "  warn  30x20 expected 210x176 (vanilla)"
+    (grid,) = [w for w in _descendants(win) if isinstance(w, VirtualThumbnailGrid)]
+
+    def marked() -> str:
+        return grid._items[grid._selected_index].key
+
+    assert _labels_reading(win, fits) and marked() == oil
+    _select_event(app, win, "tst.2")
+    assert _labels_reading(win, too_small) and marked() == summit
+    # A click on a picture gives it to the event.
+    grid.select([item.key for item in grid._items].index(oil))
+    _until(app, lambda: _labels_reading(win, fits))
+    assert _event_form(win)[0][2].get() == oil
+    _wizard_button(win, tr("common.select_arrow", "Select ->")).invoke()
+    assert not grid.winfo_ismapped()
+
+
+def test_browse_mod_asks_before_it_imports_an_event_twice(
+    app, opened, monkeypatch, tmp_path
+):
+    folder = tmp_path / "events"
+    folder.mkdir()
+    for name, script in (
+        ("a", "country_event = { id = tst.1 title = first }"),
+        ("b", "news_event = { id = tst.2 immediate = { country_event = tst.1 } }"),
+    ):
+        (folder / f"{name}.txt").write_text(script, encoding="utf-8")
+    asked: list[str] = []
+    monkeypatch.setattr(app.index, "loaded", True)
+    monkeypatch.setattr(app.index, "root", str(tmp_path))
+    monkeypatch.setattr(
+        event_files,
+        "run_bg",
+        lambda _widget, work, on_done, _on_error: on_done(work()),
+    )
+    win = _open_saved_events(app, opened, monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        "tkinter.messagebox.askyesno", lambda _title, text, **_kw: asked.append(text)
+    )
+
+    def pick(row: int) -> None:
+        _wizard_button(win, tr("common.browse_mod", "Browse Mod")).invoke()
+        (dialog,) = [w for w in _descendants(win) if isinstance(w, tk.Toplevel)]
+        (files,) = [w for w in _descendants(dialog) if isinstance(w, tk.Listbox)]
+        assert files.get(0, "end") == ("  a.txt", "  b.txt")
+        files.selection_set(row)
+        _wizard_button(dialog, tr("common.import_file", "Import File")).invoke()
+        app.update()
+
+    pick(0)
+    assert not _labels_reading(win, "my_namespace.1")  # the untouched example
+    pick(1)  # calls tst.1, but does not have it
+    assert asked == []
+    assert _event_form(win)[0][0].get() == "tst.2"
+    pick(0)
+    assert len(asked) == 1 and "tst.1" in asked[0] and "tst.2" not in asked[0]
+    assert len(_labels_reading(win, "tst.1")) == 1
+
+
+def test_an_import_keeps_what_was_typed_while_it_was_read(
+    app, opened, monkeypatch, tmp_path
+):
+    source = tmp_path / "events.txt"
+    source.write_text("country_event = { id = new.1 }", encoding="utf-8")
+    pending, reported = [], []
+    monkeypatch.setattr(
+        event_files, "run_bg", lambda _widget, *jobs: pending.append(jobs)
+    )
+    monkeypatch.setattr(
+        event_files, "report_error", lambda text, *_a, **_kw: reported.append(text)
+    )
+    monkeypatch.setattr("tkinter.filedialog.askopenfilename", lambda **_kw: str(source))
+    win = _open_saved_events(app, opened, monkeypatch, tmp_path)
+    _wizard_button(win, tr("common.import_txt", "Import .txt")).invoke()
+    work, adopt, failed = pending.pop()
+    assert _labels_reading(
+        win, tr("common.status.reading_localisation", "  Reading localisation…")
+    )
+    _event_form(win)[1][0].insert("1.0", "Typed. ")
+    adopt(work())
+    assert _event_form(win)[0][0].get() == "new.1"
+    # The import replaces the example event only while nobody changed it.
+    _select_event(app, win, "my_namespace.1")
+    assert _event_form(win)[1][0].get("1.0", "1.7") == "Typed. "
+    failed(OSError("no such file"))
+    assert reported == ["no such file"]

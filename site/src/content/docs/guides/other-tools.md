@@ -36,11 +36,12 @@ what you edited, including their localization. New events are added to the end
 of the events file.
 
 - Country events and news events
-- Option builder: add options, each with its own effects
-- Effect picker with autocomplete
-- Scripted localization import and export
+- Option builder: add options, each with its own effects. Options named after the
+  event, like `my_event.1.a`, get a new name when you change its ID
+- Pickers that insert triggers and effects
 - Live preview styled like the in-game event window
-- GFX Browser for the event picture
+- **GFX Picker** tab with your mod's event pictures. It warns when a picture has the
+  wrong size for the type of event
 
 ## Character Editor
 

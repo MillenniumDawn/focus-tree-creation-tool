@@ -10,7 +10,7 @@ from hoi4cm.focus_tree.loc import parse_loc_values
 from hoi4cm.mod.index import ModIndex
 from hoi4cm.wizards import _saves as saves
 from hoi4cm.wizards._generators import generate_event_loc_yml, render_event_txt
-from hoi4cm.wizards.event import build_event_import, tie_events
+from hoi4cm.wizards.event.records import read_events, tie_events
 
 EVENTS = """add_namespace = ukr
 
@@ -40,28 +40,6 @@ country_event = {
 TEXTS = 'l_english:\n ukr.1.t:0 "Old title" # note\n ukr.1.d: "Old text"\n'
 
 
-def _record():
-    return SimpleNamespace(
-        eid="",
-        etype="country_event",
-        title_text="",
-        desc_text="",
-        title_key="",
-        desc_key="",
-        picture="",
-        is_triggered_only=True,
-        hidden=False,
-        major=False,
-        fire_only_once=False,
-        fire_for_sender=False,
-        mtth="",
-        trigger_code="",
-        immediate="",
-        options=[],
-        source=None,
-    )
-
-
 @pytest.fixture
 def mod(tmp_path):
     """A mod with one events file and its texts, imported into the wizard."""
@@ -71,7 +49,7 @@ def mod(tmp_path):
         folder.mkdir(parents=True)
     path.write_bytes(EVENTS.replace("\n", "\r\n").encode())
     texts.write_text(TEXTS, "utf-8-sig")
-    events = build_event_import(EVENTS, _record, loc=parse_loc_values(TEXTS))
+    events = read_events(EVENTS, parse_loc_values(TEXTS))
     tie_events(events, str(path))
     return SimpleNamespace(root=tmp_path, path=path, texts=texts, events=events)
 
@@ -122,7 +100,7 @@ def test_an_edited_event_is_updated_in_its_own_file_again_and_again(mod):
 
 def test_an_event_without_options_gets_no_option_text(mod):
     hidden = "country_event = {\n\tid = ukr.5\n\thidden = yes\n}\n"
-    (event,) = build_event_import(hidden, _record)
+    (event,) = read_events(hidden, {})
     assert "ukr.5.a" not in generate_event_loc_yml([event])
 
 

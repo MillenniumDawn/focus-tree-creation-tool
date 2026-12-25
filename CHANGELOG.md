@@ -116,6 +116,23 @@ the version by hand. See `AGENTS.md`.
 - Changing an option's AI chance in the Event Maker no longer deletes its AI
   modifiers, and a chance written with `factor` stays one. The modifiers of a
   mean time to happen stay too when you set its days or months.
+- The Event Maker's form looks like the Decision Maker's: a colored heading for
+  each part, and each name above its field.
+- Options named after their event, like `my_event.1.a`, get a new name when you
+  change the event's ID in the Event Maker. A new option no longer gets the name
+  of another one after you delete an option, and **+ New** picks an event ID your
+  mod doesn't use yet.
+- The Event Maker's GFX Picker always shows the picture of the event you
+  selected, and whether it has the right size. It stayed on the picture you
+  clicked last.
+- Importing a large events file no longer freezes the Event Maker while it reads
+  the file. **Browse Mod** asks about repeated events only when the file has one
+  you already loaded, not when it just fires one.
+- Deleting an event in the Event Maker selects the next one. After the last one
+  the form is empty, instead of still showing the deleted event.
+- Opening an event in the Event Maker no longer trims the end of its description.
+- An event without a picture, or an option without an AI chance, no longer gets
+  an empty `picture =` or `base =` that breaks the event in the game.
 
 ---
 

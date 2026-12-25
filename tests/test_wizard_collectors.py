@@ -9,7 +9,6 @@ wrong script.
 """
 
 from functools import partial
-from types import SimpleNamespace
 
 from builders import default_decision
 
@@ -21,7 +20,6 @@ from hoi4cm.wizards._generators import (
 )
 from hoi4cm.wizards.additional_income import collect_additional_income_state
 from hoi4cm.wizards.dyn_mod import collect_dyn_mod_state
-from hoi4cm.wizards.event import collect_event_state
 from hoi4cm.wizards.national_spirit import collect_national_spirit_state
 
 
@@ -199,44 +197,6 @@ def test_collect_additional_income_state_defaults():
     assert state["country_tag"] == ""
 
 
-# ── event ─────────────────────────────────────────────────────────────
-
-
-def test_collect_event_state_copies_and_handles_none():
-    assert collect_event_state(None) == []
-    evs = [SimpleNamespace(eid="a.1"), SimpleNamespace(eid="a.2")]
-    snap = collect_event_state(evs)
-    assert snap == evs
-    assert snap is not evs
-    evs.append(SimpleNamespace(eid="a.3"))
-    assert len(snap) == 2
-
-
-def test_collect_event_state_into_generators():
-    from hoi4cm.wizards._generators import generate_events_txt
-
-    ev = SimpleNamespace(
-        etype="country_event",
-        eid="test.1",
-        title_text="T",
-        desc_text="D",
-        picture="GFX_report_event_generic_handshake",
-        major=False,
-        fire_once=False,
-        triggered=False,
-        hidden=False,
-        trigger_code="",
-        mtth_days="",
-        mtth_months="",
-        immediate="",
-        options=[{"name": "test.1.a", "text": "OK", "effects": "", "ai_chance": "1"}],
-    )
-    snap = collect_event_state([ev])
-    out = generate_events_txt(snap)
-    assert "id = test.1" in out
-    assert 'test.1.t: "T"' not in out  # txt file, not loc
-
-
 # ── edge / contract ─────────────────────────────────────────────────
 
 
@@ -307,16 +267,6 @@ def test_collect_additional_income_state_handles_bad_and_missing():
     )
 
 
-def test_collect_event_state_accepts_any_iterable_and_is_shallow():
-    snap_tuple = collect_event_state((1, 2, 3))
-    assert snap_tuple == [1, 2, 3]
-    # shallow copy: objects are shared
-    obj = SimpleNamespace(eid="a.1")
-    snap = collect_event_state([obj])
-    obj.eid = "mutated"
-    assert snap[0].eid == "mutated"
-
-
 def test_national_spirit_and_dyn_mod_integration_roundtrip():
     # Contract: collected state must be a valid generator input without extra glue.
     ns_state = collect_national_spirit_state(
@@ -374,50 +324,3 @@ def test_decision_block_for_every_target_kind():
     assert "state_target" not in none
     # on_map_mode appears for untargeted (bottom branch)
     assert "on_map_mode = map_and_decisions_view" in none
-
-
-def test_event_wizard_roundtrip_via_collect():
-    # Lightweight roundtrip: collect -> generate -> tokenise/parse survives.
-    from hoi4cm.script.syntax import parse_block, tokenize
-
-    ev = SimpleNamespace(
-        etype="country_event",
-        eid="test.99",
-        title_text="T",
-        desc_text="D",
-        picture="GFX_report_event_generic_handshake",
-        major=True,
-        fire_once=True,
-        triggered=True,
-        hidden=False,
-        trigger_code="has_war = yes",
-        mtth_days="10",
-        mtth_months="",
-        immediate="add_political_power = 10",
-        options=[
-            {
-                "name": "test.99.a",
-                "text": "Go",
-                "effects": "add_stability = 0.05",
-                "ai_chance": "5",
-            }
-        ],
-    )
-    snap = collect_event_state([ev])
-    from hoi4cm.wizards._generators import generate_events_txt
-
-    txt = generate_events_txt(snap)
-    # Txt must contain the structured blocks the parser can recover.
-    assert "add_namespace = test" in txt
-    assert "major = yes" in txt
-    assert "fire_only_once = yes" in txt
-    assert "add_political_power = 10" in txt
-    assert "add_stability = 0.05" in txt
-    # Parser roundtrip: tokenise and extract the country_event block.
-    toks = tokenize(txt)
-    # Find the event id via parse_block following the "country_event =" header.
-    idx = toks.index("country_event")
-    blk, _ = parse_block(toks, idx + 2)
-    assert blk.get("id") == "test.99"
-    assert blk.get("picture") == "GFX_report_event_generic_handshake"
-    assert blk.get("major") == "yes"

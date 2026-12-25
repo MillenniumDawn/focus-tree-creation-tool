@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import tkinter as tk
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import Any, Literal
 
 from hoi4cm.core import tr
@@ -14,11 +14,21 @@ from hoi4cm.wizards._shared import open_effect_picker, open_trigger_picker
 
 
 class RecordFields:
-    """The fields that edit one record, by the key of the value each one shows."""
+    """The fields that edit one record, by the key of the value each one shows.
 
-    def __init__(self, record: dict[str, Any], on_change: Callable[[], object]) -> None:
+    Values with a key in ``stripped`` lose the spaces around them in the record.
+    """
+
+    def __init__(
+        self,
+        record: dict[str, Any],
+        on_change: Callable[[], object],
+        *,
+        stripped: Collection[str] = (),
+    ) -> None:
         self.record = record
         self._on_change = on_change
+        self._stripped = stripped
         self._fields: dict[str, tk.Variable | tk.Text] = {}
 
     def variable(self, key: str, value: object = None) -> tk.Variable:
@@ -50,7 +60,8 @@ class RecordFields:
         """Write what the fields show to the record."""
         for key, field in self._fields.items():
             if isinstance(field, tk.Variable):
-                self.record[key] = field.get()
+                value = field.get()
+                self.record[key] = value.strip() if key in self._stripped else value
             elif field.winfo_exists():
                 self.record[key] = field.get("1.0", "end-1c")
 
@@ -75,8 +86,8 @@ class FieldRows:
         """What the field with this key shows."""
         return self.fields.variable(key).get()
 
-    def card(self) -> FieldRows:
-        """A bordered box of rows."""
+    def card(self, fields: RecordFields | None = None) -> FieldRows:
+        """A bordered box of rows, for another record when it gets its ``fields``."""
         frame = tk.Frame(
             self.parent,
             bg=theme.BG_CARD,
@@ -85,7 +96,7 @@ class FieldRows:
             pady=4,
         )
         frame.pack(fill="x", padx=14, pady=4)
-        return FieldRows(self.fields, frame, in_card=True)
+        return FieldRows(fields or self.fields, frame, in_card=True)
 
     def part(
         self, build: Callable[[FieldRows], None], *switches: str | tk.Variable
@@ -144,6 +155,16 @@ class FieldRows:
         if hint:
             self._hint(row, hint)
 
+    def text(self, label: str, key: str, *, lines: int = 4) -> None:
+        """A box for a longer text."""
+        row = self._row(2)
+        self._name(row, label).pack(fill="x")
+        box = self._text_box(
+            row, lines, fg=theme.TEXT, font=(theme.UI_FONT, 10), wrap="word"
+        )
+        box.pack(fill="x", pady=(2, 0))
+        self.fields.add_text(key, box)
+
     def script(
         self,
         label: str,
@@ -157,18 +178,8 @@ class FieldRows:
         row = self._row(2)
         header = tk.Frame(row, bg=self.background)
         header.pack(fill="x")
-        text = tk.Text(
-            row,
-            bg=theme.BG_DARK if self.in_card else theme.BG_CARD,
-            fg=theme.GREEN,
-            insertbackground=theme.BLUE,
-            font=(theme.MONO_FONT, 9),
-            relief="flat",
-            highlightthickness=1,
-            highlightbackground=theme.BORDER_G,
-            height=lines,
-            wrap="none",
-            undo=True,
+        text = self._text_box(
+            row, lines, fg=theme.GREEN, font=(theme.MONO_FONT, 9), wrap="none"
         )
         # Packed first, so a long name can't push the button out.
         if picker:
@@ -193,6 +204,23 @@ class FieldRows:
         self._checkbox(
             label, self.fields.variable(key), note, onvalue=value, offvalue=otherwise
         )
+
+    def radio(self, key: str, *choices: tuple[str, str]) -> None:
+        """Side by side buttons for a few fixed values, each a value and its label."""
+        row = self._row(2)
+        for value, label in choices:
+            tk.Radiobutton(
+                row,
+                text=label,
+                value=value,
+                variable=self.fields.variable(key),
+                bg=self.background,
+                activebackground=self.background,
+                selectcolor=theme.BG_DARK,
+                fg=theme.TEXT,
+                font=(theme.UI_FONT, 9),
+                cursor="hand2",
+            ).pack(side="left", padx=(0, 14))
 
     def options(
         self, label: str, key: str, values: tuple[str, ...], *, hint: str = ""
@@ -343,6 +371,29 @@ class FieldRows:
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
+        )
+
+    def _text_box(
+        self,
+        parent: tk.Frame,
+        lines: int,
+        *,
+        fg: str,
+        font: tuple[str, int],
+        wrap: Literal["word", "none"],
+    ) -> tk.Text:
+        return tk.Text(
+            parent,
+            bg=theme.BG_DARK if self.in_card else theme.BG_CARD,
+            fg=fg,
+            insertbackground=theme.BLUE,
+            font=font,
+            relief="flat",
+            highlightthickness=1,
+            highlightbackground=theme.BORDER_G,
+            height=lines,
+            wrap=wrap,
+            undo=True,
         )
 
     def _checkbox(

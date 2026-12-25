@@ -103,7 +103,11 @@ omit = [
   "src/hoi4cm/wizards/decision/preview.py",
   "src/hoi4cm/wizards/decision/window.py",
   "src/hoi4cm/wizards/dyn_mod.py",
-  "src/hoi4cm/wizards/event.py",
+  "src/hoi4cm/wizards/event/files.py",
+  "src/hoi4cm/wizards/event/form.py",
+  "src/hoi4cm/wizards/event/pictures.py",
+  "src/hoi4cm/wizards/event/preview.py",
+  "src/hoi4cm/wizards/event/window.py",
   "src/hoi4cm/wizards/national_spirit.py",
   # Windows-only; the windows-permissions CI job covers it.
   "src/hoi4cm/mod/_cache_permissions.py",
@@ -149,7 +153,6 @@ module = [
     "hoi4cm.ui.effects_panel",
     "hoi4cm.ui.gfx_browser",
     "hoi4cm.ui.settings_dialog",
-    "hoi4cm.wizards.event",
     "hoi4cm.wizards.national_spirit",
 ]
 check_untyped_defs = false

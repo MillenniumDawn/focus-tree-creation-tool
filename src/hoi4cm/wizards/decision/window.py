@@ -14,7 +14,13 @@ from hoi4cm.core.logger import get_logger
 from hoi4cm.ui import theme
 from hoi4cm.ui.block_list import Block, VirtualBlockList
 from hoi4cm.ui.widgets import Debouncer
-from hoi4cm.wizards._layout import WizardLayout, badge, bind_click, button
+from hoi4cm.wizards._layout import (
+    WizardLayout,
+    badge,
+    bind_click,
+    button,
+    record_list_head,
+)
 from hoi4cm.wizards.decision.code_tab import DecisionCodeTab
 from hoi4cm.wizards.decision.files import DecisionFileActions
 from hoi4cm.wizards.decision.form import DecisionForm
@@ -123,7 +129,6 @@ class DecisionWizard:
         # Categories hidden from the preview hold False.
         self.cat_visible: dict[str, bool] = {}
         self.tree_rows = RecordRows()
-        self._tree_filter = tk.StringVar(self.win)
         # Lets the record list and the open tab follow an edit in the form.
         self.show_edits = Debouncer(self.win, 80, self._show_records)
 
@@ -295,17 +300,11 @@ class DecisionWizard:
 
     def _build_record_list(self) -> None:
         parent = self.layout.records
-        tk.Label(
+        self._tree_filter = record_list_head(
             parent,
-            text=tr("decision.tree_header", "  CATEGORIES & DECISIONS"),
-            bg=theme.BG_DARK,
-            fg=theme.TEXT_DIM,
-            font=(theme.UI_FONT, 8),
-            anchor="w",
-            pady=6,
-        ).pack(fill="x")
-        tk.Frame(parent, bg=theme.BORDER_G, height=1).pack(fill="x")
-        self._build_search(parent)
+            tr("decision.tree_header", "  CATEGORIES & DECISIONS"),
+            self.rebuild_tree,
+        )
         self._build_visibility_buttons(parent)
         tk.Frame(parent, bg=theme.BORDER_G, height=1).pack(fill="x")
         self.tree_status = tk.Label(
@@ -319,40 +318,6 @@ class DecisionWizard:
         self.tree_status.pack(side="bottom", fill="x")
         self.tree_list = VirtualBlockList(parent, background=theme.BG_PANEL)
         self.tree_list.pack(fill="both", expand=True)
-
-    def _build_search(self, parent: tk.Frame) -> None:
-        self._tree_filter.trace_add("write", lambda *_: self.rebuild_tree())
-        row = tk.Frame(parent, bg=theme.BG_PANEL)
-        row.pack(fill="x", padx=4, pady=3)
-        tk.Label(
-            row,
-            text="🔍",
-            bg=theme.BG_PANEL,
-            fg=theme.TEXT_DIM,
-            font=(theme.UI_FONT, 9),
-        ).pack(side="left", padx=(2, 0))
-        tk.Entry(
-            row,
-            textvariable=self._tree_filter,
-            bg=theme.BG_CARD,
-            fg=theme.TEXT,
-            insertbackground=theme.BLUE,
-            relief="flat",
-            font=(theme.UI_FONT, 9),
-            highlightthickness=1,
-            highlightbackground=theme.BORDER_G,
-        ).pack(side="left", fill="x", expand=True, ipady=3, padx=4)
-        tk.Button(
-            row,
-            text="✕",
-            command=lambda: self._tree_filter.set(""),
-            bg=theme.BG_PANEL,
-            fg=theme.TEXT_DIM,
-            relief="flat",
-            font=(theme.UI_FONT, 8),
-            cursor="hand2",
-            padx=2,
-        ).pack(side="left")
 
     def _build_visibility_buttons(self, parent: tk.Frame) -> None:
         """The buttons that choose which categories the preview shows."""
