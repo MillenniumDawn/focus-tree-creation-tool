@@ -74,6 +74,10 @@ the version by hand. See `AGENTS.md`.
 - The Decision Maker shows the whole form of a targeted decision again. It
   stopped after the war warnings, so effects, map mode and AI were missing, and
   the next decision you selected was overwritten with the targeted one.
+- Importing a categories file or localisation into the Decision Maker also fills
+  in the category or decision that is open in the form. The form used to put its
+  old values back, and saving then removed that category's icon, priority and
+  triggers from the mod's file.
 - Clicking the name of a decision or category in the Decision Maker's list
   selects it. Only a click beside the text did.
 - The two war warnings of a decision each have their own tag field.

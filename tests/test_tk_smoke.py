@@ -1587,6 +1587,56 @@ def test_each_decision_war_warning_has_its_own_tag(app, opened, monkeypatch, tmp
     assert errors == []
 
 
+def test_imported_texts_reach_the_decision_open_in_the_form(
+    app, opened, monkeypatch, tmp_path
+):
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, {}, {})
+    _select_decision(app, win, "Decision 0")
+    texts = tmp_path / "x_l_english.yml"
+    texts.write_text(
+        'l_english:\n TST_0: "First"\n TST_1: "Second"\n', encoding="utf-8-sig"
+    )
+    monkeypatch.setattr(
+        "tkinter.filedialog.askopenfilenames", lambda **_kw: [str(texts)]
+    )
+    _wizard_button(win, tr("common.import_yml_loc", "Import .yml loc")).invoke()
+    _until(app, lambda: _labels_reading(win, "Second"))
+    assert _labels_reading(win, "First")
+    assert [
+        w for w in _descendants(win) if isinstance(w, tk.Entry) and w.get() == "First"
+    ]
+
+
+def test_a_category_file_fills_in_the_category_open_in_the_form(
+    app, opened, monkeypatch, tmp_path
+):
+    decisions = tmp_path / "TST.txt"
+    decisions.write_text("TST_cat = {\n\tTST_buy = { }\n}\n", encoding="utf-8")
+    categories = tmp_path / "TST_categories.txt"
+    categories.write_text("TST_cat = {\n\tpriority = 7\n}\n", encoding="utf-8")
+    picked: list[str] = []
+    monkeypatch.setattr(
+        decision_wizard,
+        "run_bg",
+        lambda _widget, work, on_done, _on_error: on_done(work()),
+    )
+    monkeypatch.setattr(
+        decision_wizard, "autosave_path", lambda name: str(tmp_path / name)
+    )
+    monkeypatch.setattr("tkinter.filedialog.askopenfilenames", lambda **_kw: picked)
+    app._decision_wizard()
+    (win,) = opened()
+    for path in (decisions, categories):
+        picked[:] = [str(path)]
+        _wizard_button(win, tr("common.import_txt", "Import .txt")).invoke()
+        _until(app, lambda: _labels_reading(win, "TST_cat"))
+        _labels_reading(win, "TST_cat")[0].event_generate("<Button-1>")
+        app.update()
+    _decision_code(app, win)
+    _wizard_button(win, "categories .txt").invoke()
+    assert "priority = 7" in _decision_code(app, win).get("1.0", "end")
+
+
 def test_an_unticked_option_leaves_no_gap_in_the_decision_form(
     app, opened, monkeypatch, tmp_path
 ):
