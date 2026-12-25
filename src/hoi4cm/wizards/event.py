@@ -34,7 +34,7 @@ from hoi4cm.ui import (
 )
 from hoi4cm.ui.block_list import Block, VirtualBlockList
 from hoi4cm.ui.dialogs import setup_dialog
-from hoi4cm.ui.widgets import grab_when_visible
+from hoi4cm.ui.widgets import empty_frame, grab_when_visible
 from hoi4cm.wizards import _generators
 from hoi4cm.wizards._graphics import (
     browser_folders,
@@ -954,8 +954,7 @@ def open_event_wizard(app):
 
     # ── Options ──────────────────────────────────────────────────────
     def _refresh_opts():
-        for w in opt_box.winfo_children():
-            w.destroy()
+        empty_frame(opt_box)
         if not sel[0]:
             return
         for i, opt in enumerate(sel[0].options):

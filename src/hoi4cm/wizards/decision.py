@@ -43,6 +43,7 @@ from hoi4cm.ui import (
 from hoi4cm.ui.block_list import Block, VirtualBlockList
 from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.dialogs import setup_dialog
+from hoi4cm.ui.widgets import empty_frame
 from hoi4cm.wizards import _generators
 from hoi4cm.wizards._graphics import find_catalog_image
 from hoi4cm.wizards._image_loader import TkImageLoader
@@ -1005,12 +1006,10 @@ def _war_tag_field(
     def update(*_: object) -> None:
         if not host.winfo_exists():
             return
-        for child in host.winfo_children():
-            child.destroy()
+        empty_frame(host)
         if not wanted.get():
             if tag.get():
                 tag.set("")
-            host.config(height=1)
             return
         tk.Label(
             host,
@@ -1847,25 +1846,6 @@ def open_decision_wizard(app):
             highlightbackground=theme.PURPLE_BD,
         ).pack(side="right", padx=4)
 
-        def _on_drop(e):
-            try:
-                files = win.tk.splitlist(e.data)
-                if files:
-                    stem = os.path.splitext(os.path.basename(files[0]))[0]
-                    sv.set("GFX_decision_" + stem)
-                    drop_outer.configure(highlightbackground=theme.BORDER_G)
-            except (OSError, ValueError, tk.TclError) as exc:
-                get_logger("decision").debug("drop handling failed: %s", exc)
-
-        try:
-            register = getattr(
-                drop_outer, "drop_target_register", lambda *_a, **_k: None
-            )
-            bind_dnd = getattr(drop_outer, "dnd_bind", lambda *_a, **_k: None)
-            register("DND_Files")
-            bind_dnd("<<Drop>>", _on_drop)
-        except tk.TclError:
-            pass
         if prefix_note:
             tk.Label(
                 f,
@@ -2294,8 +2274,7 @@ def open_decision_wizard(app):
         map_host.pack(fill="x")
 
         def _toggle_map(*_):
-            for w in map_host.winfo_children():
-                w.destroy()
+            empty_frame(map_host)
             if not on_map_v.get():
                 return
             cf = tk.Frame(
@@ -2508,8 +2487,7 @@ def open_decision_wizard(app):
         def _rebuild_cost(*_):
             if not cost_host.winfo_exists():
                 return
-            for w in cost_host.winfo_children():
-                w.destroy()
+            empty_frame(cost_host)
             if not use_custom_v.get():
                 _evars["cost_type"] = tk.StringVar(value="pp")
                 # inline field inside cost_host
@@ -2695,8 +2673,7 @@ def open_decision_wizard(app):
         def _rebuild_mission(*_):
             if not miss_host.winfo_exists():
                 return
-            for w in miss_host.winfo_children():
-                w.destroy()
+            empty_frame(miss_host)
             if not miss_v.get():
                 return
             cf = tk.Frame(
@@ -2913,8 +2890,7 @@ def open_decision_wizard(app):
         def _rebuild_tgt(*_):
             if not tgt_host.winfo_exists():
                 return
-            for w in tgt_host.winfo_children():
-                w.destroy()
+            empty_frame(tgt_host)
             targeted = (
                 "country"
                 if tgt_country_v.get()
@@ -3302,8 +3278,7 @@ def open_decision_wizard(app):
         def _rebuild_timer_fx(*_):
             if not timer_host.winfo_exists():
                 return
-            for w in timer_host.winfo_children():
-                w.destroy()
+            empty_frame(timer_host)
             dr = _evars.get("days_remove")
             val = (dr.get() if isinstance(dr, tk.StringVar) else "") if dr else ""
             if not val.strip():
