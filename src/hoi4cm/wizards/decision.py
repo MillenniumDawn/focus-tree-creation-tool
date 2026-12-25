@@ -1108,6 +1108,12 @@ def open_decision_wizard(app):
         """Push current state onto undo stack."""
         push_decision_undo(_undo_stack, dm_cats, dm_decs, _files)
 
+    def _show_changed_records():
+        """Show records that something other than the form has changed."""
+        _evars.clear()  # these fields hold the old values, so don't save them back
+        _rebuild_tree()
+        _rebuild_editor()
+
     def _do_undo():
         nonlocal _files
         if not _undo_stack:
@@ -1117,8 +1123,7 @@ def open_decision_wizard(app):
             return
         *records, _files = _undo_stack.pop()
         restore_decision_state(dm_cats, dm_decs, records)
-        _rebuild_tree()
-        _rebuild_editor()
+        _show_changed_records()
         _dm_status.config(text=tr("common.status.undo_applied", "  undo applied"))
 
     def _autosave():
@@ -4981,6 +4986,7 @@ def open_decision_wizard(app):
             imported, imported_decision_paths, imported_category_paths, errors = (
                 adopt_decision_imports(results, dm_cats, dm_decs)
             )
+            _evars.clear()  # these fields hold the old values, so don't save them back
             for error in errors:
                 report_error(
                     str(error),
@@ -5108,7 +5114,7 @@ def open_decision_wizard(app):
                 count=updated,
             )
         )
-        win.after(30, lambda: (_rebuild_tree(), _rebuild_editor()))
+        _show_changed_records()
 
     def _import_yml_loc():
         """Load a localisation .yml and apply names/descs to existing decisions/cats."""
@@ -5159,7 +5165,7 @@ def open_decision_wizard(app):
                 count=updated,
             )
         )
-        win.after(30, lambda: (_rebuild_tree(), _rebuild_editor()))
+        _show_changed_records()
 
     def _export_txt():
         _collect()
