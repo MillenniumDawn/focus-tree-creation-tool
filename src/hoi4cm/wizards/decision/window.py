@@ -23,6 +23,7 @@ from hoi4cm.wizards.decision.loc_text import strip_loc_codes
 from hoi4cm.wizards.decision.preview import DecisionPreview
 from hoi4cm.wizards.decision.records import (
     DecisionFiles,
+    Records,
     decision_has_tags,
     decision_pp_cost,
     filter_record_list,
@@ -141,7 +142,10 @@ class DecisionWizard:
             close=self.close,
         )
         self.refresh()
-        self.win.after(50, self._offer_autosave)
+        # Read now, because an import here soon replaces the file with its own autosave.
+        saved = self._read_autosave()
+        if saved is not None:
+            self.win.after(50, self._offer_autosave, saved)
         self.win.after(_AUTOSAVE_MS, self._periodic_autosave)
 
     # Records
@@ -225,18 +229,19 @@ class DecisionWizard:
         self.autosave()
         self.win.after(_AUTOSAVE_MS, self._periodic_autosave)
 
-    def _offer_autosave(self) -> None:
+    def _read_autosave(self) -> tuple[Records, Records] | None:
+        """The records of the last session, if it left any."""
         if not os.path.isfile(self.autosave_path):
-            return
+            return None
         try:
             with open(self.autosave_path, encoding="utf-8") as f:
                 data = json.load(f)
         except (OSError, ValueError) as exc:
             get_logger("decision").debug("autosave restore failed: %s", exc)
-            return
-        saved = restore_decision_autosave(data)
-        if saved is None:
-            return
+            return None
+        return restore_decision_autosave(data)
+
+    def _offer_autosave(self, saved: tuple[Records, Records]) -> None:
         cats, decs = saved
         forget_missing_files(cats, self.app.index.root)
         if messagebox.askyesno(

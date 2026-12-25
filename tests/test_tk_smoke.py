@@ -3179,18 +3179,27 @@ def test_hovering_another_menu_button_switches_to_it(app):
     menus.close()
 
 
+def _move_onto_row(panel, index: int) -> None:
+    """Enter a row like a moving pointer.
+
+    The real pointer may rest on another row. Its events can arrive late and must
+    not count as moves.
+    """
+    panel._resting = None
+    panel.rows[index].frame.event_generate("<Enter>")
+    panel._resting = panel.window.winfo_pointerxy()
+
+
 def test_resting_on_a_submenu_row_opens_it_and_leaving_closes_it(app):
     menus = app._menu_controller
     menus.buttons["file"].invoke()
     app.update()
     panel = menus._panel
-    panel._resting = None  # as if the pointer had moved onto the rows
-    tools = _menu_labels(panel).index(tr("menu.tools", "Tools"))
-    panel.rows[tools].frame.event_generate("<Enter>")
+    _move_onto_row(panel, _menu_labels(panel).index(tr("menu.tools", "Tools")))
     _pump(app, 2, until=lambda: panel.child is not None)
     assert tr("menu.event_maker", "Event Maker") in _menu_labels(panel.child)
 
-    panel.rows[0].frame.event_generate("<Enter>")
+    _move_onto_row(panel, 0)
     _pump(app, 2, until=lambda: panel.child is None)
     assert panel.child is None and menus.is_open
     menus.close()
