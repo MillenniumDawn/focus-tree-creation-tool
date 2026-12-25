@@ -81,7 +81,7 @@ the version by hand. See `AGENTS.md`.
   `war_with_on_complete`. Clearing a warning also clears its tag.
 - **Apply edits** in the Decision Maker's Code tab no longer adds a copy of the
   preview below the code, and switching between the files there keeps the syntax
-  colors.
+  colors. The code now fills the tab, and its scrollbar scrolls it.
 - Clearing a checkbox in the Decision Maker's form, or deleting the last option
   of an event, no longer leaves a blank gap where its fields were.
 - Removed two hints in the Decision Maker for things it can't do: dropping image

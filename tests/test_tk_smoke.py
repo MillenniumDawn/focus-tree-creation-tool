@@ -1614,6 +1614,8 @@ def test_decision_code_tab_keeps_its_colors_and_layout(
     errors = _callback_errors(app, monkeypatch)
     win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, {"cost": "11"})
     code = _decision_code(app, win)
+    app.update()
+    assert code.winfo_height() > code.master.winfo_height() * 0.8
     for label in ("categories .txt", "decisions .txt"):
         _wizard_button(win, label).invoke()
     assert code.tag_ranges("kw_block")
@@ -1621,7 +1623,7 @@ def test_decision_code_tab_keeps_its_colors_and_layout(
     text = code.get("1.0", "end-1c").replace("cost = 11", "cost = 22")
     code.delete("1.0", "end")
     code.insert("1.0", text)
-    right = code.master.master
+    right = code.master
     before = [str(w) for w in right.pack_slaves()]
     _wizard_button(win, tr("decision.code.apply_edits", "Apply edits")).invoke()
     app.update()

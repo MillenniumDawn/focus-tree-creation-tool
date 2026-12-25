@@ -43,7 +43,7 @@ from hoi4cm.ui import (
 from hoi4cm.ui.block_list import Block, VirtualBlockList
 from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.dialogs import setup_dialog
-from hoi4cm.ui.widgets import empty_frame
+from hoi4cm.ui.widgets import Tooltip, empty_frame
 from hoi4cm.wizards import _generators
 from hoi4cm.wizards._graphics import find_catalog_image
 from hoi4cm.wizards._image_loader import TkImageLoader
@@ -4378,11 +4378,8 @@ def open_decision_wizard(app):
         sub_f = tk.Frame(right_body, bg=theme.BG_PANEL)
         sub_f.pack(fill="x")
         ctab_v = tk.StringVar(value="decisions")
-        cv = tk.Canvas(right_body, bg=theme.BG_DARK, highlightthickness=0)
-        sb = ThemedScrollbar(right_body, orient="vertical", command=cv.yview)
-        sb_h = ThemedScrollbar(right_body, orient="horizontal")
         code_t = tk.Text(
-            cv,
+            right_body,
             bg=theme.BG_DEEP,
             fg=theme.TEXT_MUTED,
             insertbackground=theme.BLUE,
@@ -4391,17 +4388,13 @@ def open_decision_wizard(app):
             wrap="none",
             undo=True,
             highlightthickness=0,
-            xscrollcommand=sb_h.set,
         )
-        sb_h.config(command=code_t.xview)
-        cv.configure(yscrollcommand=sb.set)
+        sb = ThemedScrollbar(right_body, command=code_t.yview)
+        sb_h = ThemedScrollbar(right_body, orient="horizontal", command=code_t.xview)
+        code_t.config(yscrollcommand=sb.set, xscrollcommand=sb_h.set)
         sb.pack(side="right", fill="y")
-        # Pack sb_h before cv so horizontal scrollbar sits below the canvas
         sb_h.pack(side="bottom", fill="x")
-        cv.pack(fill="both", expand=True)
-        cwin = cv.create_window((0, 0), window=code_t, anchor="nw")
-        code_t.bind("<Configure>", lambda e: cv.configure(scrollregion=cv.bbox("all")))
-        cv.bind("<Configure>", lambda e: cv.itemconfig(cwin, width=e.width))
+        code_t.pack(fill="both", expand=True)
 
         # ── Syntax highlighting config ────────────────────────────────────────
         code_t.tag_config("kw_block", foreground=theme.SYN_KEYWORD)  # block keywords
@@ -4529,7 +4522,7 @@ def open_decision_wizard(app):
             )
             b3.pack(side="left")
         bot = tk.Frame(right_body, bg=theme.BG_DARK)
-        bot.pack(fill="x", before=cv)
+        bot.pack(fill="x", before=sb)
 
         def _apply_code_edits():
             """Re-import whatever is in the code editor back into dm_cats/dm_decs."""
@@ -4627,7 +4620,7 @@ def open_decision_wizard(app):
                 )
                 traceback.print_exc()
 
-        tk.Button(
+        apply_btn = tk.Button(
             bot,
             text=tr("decision.code.apply_edits", "Apply edits"),
             command=_apply_code_edits,
@@ -4640,17 +4633,15 @@ def open_decision_wizard(app):
             pady=3,
             highlightthickness=1,
             highlightbackground=theme.GREEN,
-        ).pack(side="left", padx=6, pady=3)
-        tk.Label(
-            bot,
-            text=tr(
+        )
+        apply_btn.pack(side="left", padx=6, pady=3)
+        Tooltip(
+            apply_btn,
+            tr(
                 "decision.code.edit_hint",
                 "Edit code directly then click Apply to save changes",
             ),
-            bg=theme.BG_DARK,
-            fg=theme.TEXT_DIM,
-            font=(theme.UI_FONT, 8, "italic"),
-        ).pack(side="left")
+        )
         tk.Button(
             bot,
             text=tr("common.copy_to_clipboard", "Copy to Clipboard"),
