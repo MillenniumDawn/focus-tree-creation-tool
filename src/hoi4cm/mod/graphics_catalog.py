@@ -290,7 +290,6 @@ class GraphicsCatalog:
         self._file_order: dict[PathReference, int] = {}
         self._root = ""
         self._use_cache = True
-        self._config = GraphicsScanConfig("", "")
         self._goals_root = ""
         self._ideas_root = ""
         self._gfx_root = ""
@@ -370,7 +369,6 @@ class GraphicsCatalog:
         self._scan_roots = self._extra_scan_roots(root, config, goals_root)
         self._root = root
         self._use_cache = use_cache
-        self._config = config
         self._goals_root = goals_root
         self._ideas_root = _configured_path(root, config.path_ideas_gfx)
         self._gfx_root = os.path.join(root, "gfx")

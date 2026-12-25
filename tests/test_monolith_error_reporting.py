@@ -53,7 +53,7 @@ def _patch_load_background(monkeypatch):
     ):
         try:
             result = work()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             if on_finally is not None:
                 on_finally()
             if on_error is not None:
@@ -173,7 +173,6 @@ def test_load_warns_when_stored_export_paths_are_dropped(shown, monkeypatch):
             "_lines": set(),
             "_grid_item": None,
             "_grid_key": None,
-            "_grid_img": None,
             "_open_workspace": lambda self, _workspace: None,
             "_mark_clean": lambda self: None,
             "_detect_and_apply_tag": lambda self: None,
@@ -211,7 +210,6 @@ def test_load_parses_on_worker_before_installing_workspace(monkeypatch):
         _lines=set(),
         _grid_item=None,
         _grid_key=None,
-        _grid_img=None,
         _open_workspace=lambda value: events.append(("install", value)),
         _last_project_path=None,
         _mark_clean=lambda: events.append("clean"),
@@ -246,7 +244,7 @@ def test_load_parses_on_worker_before_installing_workspace(monkeypatch):
         def worker():
             try:
                 result.append(work())
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 errors.append(exc)
 
         thread = threading.Thread(target=worker)

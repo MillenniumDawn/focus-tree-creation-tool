@@ -735,7 +735,7 @@ def build_dyn_mod_output(
         "# ============================================================",
         "",
         "\t\tcompletion_reward = {",
-        "\t\t\t# Show player which dynamic modifier is being changed",  # noqa: E501
+        "\t\t\t# Show player which dynamic modifier is being changed",
         "\t\t\t# Use adds_dynamic_modifier_tt if this focus also calls add_dynamic_modifier",  # noqa: E501
         "\t\t\t# Use modifies_dynamic_modifier_tt if only changing variables (no add_dynamic_modifier)",  # noqa: E501
         "\t\t\tcustom_effect_tooltip = {",

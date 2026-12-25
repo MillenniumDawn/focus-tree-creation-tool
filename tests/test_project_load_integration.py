@@ -62,7 +62,7 @@ def project_case(monkeypatch, tmp_path):
     app._last_project_path = "old.json"
     app.selected = old
     app._lines = [123]
-    app._grid_item = app._grid_key = app._grid_img = object()
+    app._grid_item = app._grid_key = object()
 
     new = Focus(id=3)
     new.name = "NEW_loaded"
@@ -162,7 +162,7 @@ def test_real_file_load_installs_document_and_resets_history(project_case, histo
     assert app.workspace.default_focus_prefix == "FILE_"
     assert app.selected is None
     assert app._lines == []
-    assert (app._grid_item, app._grid_key, app._grid_img) == (None, None, None)
+    assert (app._grid_item, app._grid_key) == (None, None)
     app.cv.delete.assert_called_once_with("all")
     app._mark_clean.assert_called_once()
     assert app._begin_document_generation.call_args_list == [

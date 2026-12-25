@@ -22,7 +22,6 @@ def _shell():
         _lines=set(),
         _grid_item=None,
         _grid_key=None,
-        _grid_img=None,
         _begin_document_generation=Mock(),
         _reset_canvas_bounds=Mock(),
         _invalidate_tree_badges=Mock(),
@@ -65,7 +64,7 @@ def _patch_import_ui(monkeypatch, warnings, infos):
     def run_background(_app, work, on_done, on_error=None, **_kwargs):
         try:
             result = work()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             if on_error is None:
                 raise
             on_error(exc)

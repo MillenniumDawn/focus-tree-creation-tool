@@ -81,7 +81,6 @@ class CanvasHost(Protocol):
     _pan_start: tuple[int, int] | None
     _drag: dict[str, Any]
     _redraw_state: DirtyRedrawState
-    _redraw_pending: bool
     _redraw_job: AfterJob | None
     _lines_job: AfterJob | None
     _scene_index: SceneIndex
@@ -157,7 +156,6 @@ class ModLoadingHost(Protocol):
     edit_loc_file: str
     edit_ideas_file: str
     edit_events_file: str
-    edit_events_ns: str
     edit_decisions_file: str
     edit_decisions_cat_file: str
     edit_scripted_loc_file: str

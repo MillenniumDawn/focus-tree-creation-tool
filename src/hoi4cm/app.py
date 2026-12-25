@@ -252,14 +252,12 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     wiz_img_caches: WizardImageCaches
     edit_ideas_file: str
     edit_events_file: str
-    edit_events_ns: str
     edit_decisions_file: str
     edit_decisions_cat_file: str
     edit_loc_file: str
     edit_scripted_loc_file: str
     # Widgets and state that the build methods below create.
     _statusbar: tk.Frame
-    _sb_tree_lbl: tk.Label
     _sb_tree_val: tk.Label
     _sb_focus_lbl: tk.Label
     _sb_sel_lbl: tk.Label
@@ -283,11 +281,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     _active_tab: tk.StringVar
     _switch_tab_fn: Callable[[str], None]
     _sb_frm: tk.Frame
-    _sb_frm_props: tk.Frame | None
-    _sb_frm_eff: tk.Frame | None
-    _sb_frm_cond: tk.Frame | None
-    _sb_cv: tk.Canvas | None
-    _sb_scr: tk.Scrollbar | None
     _fv_name: tk.StringVar
     _fv_icon: tk.StringVar
     _fv_gfx: tk.StringVar
@@ -296,7 +289,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     _fv_y: tk.StringVar
     _fv_y_entry: tk.Entry
     _fv_cost: tk.StringVar
-    _fv_ai: tk.StringVar | None
     _fv_ai_raw: tk.Text
     _fv_loc_name: tk.StringVar
     _fv_desc: tk.Text
@@ -352,7 +344,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self.wiz_img_caches = WizardImageCaches()
         self.edit_ideas_file = ""
         self.edit_events_file = ""
-        self.edit_events_ns = ""
         self.edit_decisions_file = ""
         self.edit_decisions_cat_file = ""
         self.edit_loc_file = ""
@@ -380,7 +371,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self.selected = None
         self.offset = [80, 60]
         self.zoom = 1.5
-        self._grid_img = None
         self._validation_issues = []
         self._validation_worst = {}
         self._validation = ValidationController(self)
@@ -588,7 +578,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 self._lines.clear()
                 self._grid_item = None
                 self._grid_key = None
-                self._grid_img = None
                 self._open_workspace(autosaved)
                 self._update_title()
                 self._refresh_tree_meta_panel()
@@ -780,7 +769,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 lbl.config(textvariable=var)
             return lbl
 
-        self._sb_tree_lbl = _sb_item(tr("status.tree", "Tree: "), theme.TEXT_DIM)
+        _sb_item(tr("status.tree", "Tree: "), theme.TEXT_DIM)
         self._sb_tree_val = tk.Label(
             self._statusbar,
             text=tr("status.no_tree", "no tree"),
@@ -1474,11 +1463,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
         tk.Frame(self._tab_outer, bg=theme.BORDER_G, height=1).pack(fill="x")
 
-        # Per-tab scroll frames set up below
-        self._sb_frm_props = None
-        self._sb_frm_eff = None
-        self._sb_frm_cond = None
-
         def _make_scroll_panel(parent):
             cv = tk.Canvas(parent, bg=theme.BG_PANEL, highlightthickness=0)
             scr = ThemedScrollbar(parent, orient="vertical", command=cv.yview)
@@ -1514,7 +1498,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     def _build_sidebar_props(self, p, _make_scroll_panel):
         # ── TAB 1: Properties ─────────────────────────────────────────
         self._sb_frm = _make_scroll_panel(p)
-        self._sb_frm_props = self._sb_frm
 
         self._fv_name = self._sb_entry(
             tr("focus.field.id", "Focus ID (tag):"), "TAG_focus_1"
@@ -1668,7 +1651,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._fv_ai_raw.pack(fill="x")
         # MD convention: use `base` at top level of ai_will_do
         self._fv_ai_raw.insert("1.0", "    base = 1")
-        self._fv_ai = None
 
         self._fv_loc_name = self._sb_entry(
             tr("focus.field.localized_name", "Localized Name (localisation):"),
@@ -1972,7 +1954,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     def _build_sidebar_conditions(self, p, _make_scroll_panel):
         # ── TAB 3: Conditions ──────────────────────────────────────────
         cond_frm = _make_scroll_panel(p)
-        self._sb_frm_cond = cond_frm
 
         # Temporarily point _sb_frm at cond frame for helpers
         _saved = self._sb_frm
@@ -2287,9 +2268,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     def _show_form(self):
         self._sb_none.pack_forget()
         self._tab_host.pack(fill="both", expand=True)
-        # Also expose legacy _sb_cv / _sb_scr references (no-ops now)
-        self._sb_cv = None
-        self._sb_scr = None
 
     def _hide_form(self):
         self._tab_host.pack_forget()
@@ -3189,13 +3167,11 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         var_tag, ent_tag = _row(
             tr("focus.new_tree.country_tag", "Country Tag  (e.g. JAP):")
         )
-        var_name, ent_name = _row(
+        var_name, _ = _row(
             tr("focus.new_tree.country_name", "Country Name (e.g. Japan):")
         )
-        var_tree, ent_tree = _row(
-            tr("focus.new_tree.tree_id", "Tree ID  (auto-filled):")
-        )
-        var_foc, ent_foc = _row(
+        var_tree, _ = _row(tr("focus.new_tree.tree_id", "Tree ID  (auto-filled):"))
+        var_foc, _ = _row(
             tr("focus.new_tree.focus_prefix", "Focus prefix  (auto-filled):")
         )
 
@@ -3292,7 +3268,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 self._lines.clear()
                 self._grid_item = None
                 self._grid_key = None
-                self._grid_img = None
                 self._hide_form()
                 self._redraw_now()
                 self._invalidate_focus_list_structure()
@@ -3572,7 +3547,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._lines.clear()
         self._grid_item = None
         self._grid_key = None
-        self._grid_img = None
         self.workspace.extra_trees.clear()
         self._invalidate_tree_badges()
         self.workspace.main_tree.metadata.shared_focuses.clear()
@@ -3834,16 +3808,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
         win.after(50, se.focus_set)
 
-    def _make_prereq(self, child, parent):
-        for g in child.prereqs:
-            if parent.id in g:
-                return
-        self._push_undo("add prerequisite", touched_ids=(child.id,))
-        self.focuses.link_prerequisite(child.id, (parent.id,))
-        self._redraw()
-        if self.selected:
-            self._refresh_prereqs()
-
     def _rm_prereq(self, gi):
         if not self.selected:
             return
@@ -4054,13 +4018,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         var_tag, ent_tag = _field(
             setup, tr("focus.new_tree.country_tag", "Country Tag  (e.g. JAP):")
         )
-        var_name, ent_name = _field(
+        var_name, _ = _field(
             setup, tr("focus.new_tree.country_name", "Country Name (e.g. Japan):")
         )
-        var_tree, ent_tree = _field(
+        var_tree, _ = _field(
             setup, tr("focus.new_tree.tree_id", "Tree ID  (auto-filled):")
         )
-        var_pfx, ent_pfx = _field(
+        var_pfx, _ = _field(
             setup, tr("focus.new_tree.focus_prefix", "Focus prefix  (auto-filled):")
         )
 
@@ -4465,7 +4429,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._lines.clear()
         self._grid_item = None
         self._grid_key = None
-        self._grid_img = None
         self._hide_form()
 
         self._reset_to_fresh_tree(
@@ -4628,7 +4591,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             self._lines.clear()
             self._grid_item = None
             self._grid_key = None
-            self._grid_img = None
             self.workspace.extra_trees.clear()
             self._invalidate_tree_badges()
             self._refresh_loaded_trees_panel()
@@ -5884,7 +5846,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             self._lines.clear()
             self._grid_item = None
             self._grid_key = None
-            self._grid_img = None
             self._open_workspace(workspace)
             self._last_project_path = None if recovered else path
             if recovered:

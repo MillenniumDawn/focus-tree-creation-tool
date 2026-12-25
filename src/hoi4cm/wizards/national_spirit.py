@@ -899,7 +899,7 @@ def open_national_spirit_wizard(app):
         try:
             text = _build_output()
         # intentional: builder may raise any Exception
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             get_logger("national_spirit").error(
                 "Preview build failed: %s", exc, exc_info=True
             )

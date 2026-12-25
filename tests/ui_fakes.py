@@ -59,7 +59,6 @@ class AppFake(CanvasMixin, ModLoadingMixin, EffectsMixin):
         self.edit_loc_file = ""
         self.edit_ideas_file = ""
         self.edit_events_file = ""
-        self.edit_events_ns = ""
         self.edit_decisions_file = ""
         self.edit_decisions_cat_file = ""
         self.edit_scripted_loc_file = ""

@@ -128,7 +128,7 @@ def run_bg(
         try:
             result = work()
         # intentional: work is arbitrary user code, must capture any Exception
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             log.exception("background task failed")
             error_trace = traceback.format_exc()
             schedule(lambda error_trace=error_trace: add_error(error_trace))

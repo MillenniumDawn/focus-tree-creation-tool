@@ -84,9 +84,7 @@ class ProjectSidebar:
         )
         self.panes.pack(fill="both", expand=True)
         app._left_panel_visible = True
-        app._left_panel = self.panel = tk.Frame(
-            self.panes, bg=theme.SIDEBAR_BG, width=int(280 * scale)
-        )
+        self.panel = tk.Frame(self.panes, bg=theme.SIDEBAR_BG, width=int(280 * scale))
         self.panel.pack_propagate(False)
         self.panes.add(self.panel, minsize=int(230 * scale), width=int(280 * scale))
         self.canvas_host = tk.Frame(self.panes, bg=theme.SIDEBAR_BG)

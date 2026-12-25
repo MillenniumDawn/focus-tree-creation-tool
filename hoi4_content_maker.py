@@ -38,7 +38,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "src"))
 
-from hoi4cm.app import App, main  # noqa: E402
+from hoi4cm.app import App, main
 
 __all__ = ["App", "main"]
 

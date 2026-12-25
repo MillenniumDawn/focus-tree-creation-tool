@@ -99,7 +99,7 @@ def batch_load_trees(
         except FocusTreeParseCancelled:
             stopped_early = True
             break
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             results.append({"path": path, "type": ttype, "ok": False, "error": exc})
     build_context._reconcile_pending()
     return results, stopped_early

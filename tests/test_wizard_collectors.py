@@ -20,7 +20,6 @@ from hoi4cm.wizards._generators import (
     generate_decision_block,
 )
 from hoi4cm.wizards.additional_income import collect_additional_income_state
-from hoi4cm.wizards.decision import collect_decision_state
 from hoi4cm.wizards.dyn_mod import collect_dyn_mod_state
 from hoi4cm.wizards.event import collect_event_state
 from hoi4cm.wizards.national_spirit import collect_national_spirit_state
@@ -53,59 +52,11 @@ class _BadVar:
 # ── decision ──────────────────────────────────────────────────────────
 
 
-def test_collect_decision_state_from_vars():
-    evars = {"targeted": _FakeVar("state"), "cost_type": _FakeVar("custom")}
-    assert collect_decision_state(evars) == {"targeted": "state", "cost_type": "custom"}
-
-
-def test_collect_decision_state_falls_back_to_dec():
-    evars = {}
-    dec = {"targeted": "country", "cost_type": "custom"}
-    assert collect_decision_state(evars, dec) == {
-        "targeted": "country",
-        "cost_type": "custom",
-    }
-
-
-def test_collect_decision_state_literal_defaults_when_no_dec():
-    assert collect_decision_state({}) == {"targeted": "none", "cost_type": "pp"}
-    assert collect_decision_state({}, None) == {"targeted": "none", "cost_type": "pp"}
-
-
-def test_collect_decision_state_var_wins_over_dec():
-    evars = {"targeted": _FakeVar("state")}
-    dec = {"targeted": "country", "cost_type": "pp"}
-    out = collect_decision_state(evars, dec)
-    assert out["targeted"] == "state"
-    assert out["cost_type"] == "pp"
-
-
-def test_collect_decision_state_bad_var_falls_back():
-    evars = {"targeted": _BadVar(), "cost_type": _BadVar()}
-    dec = {"targeted": "country"}
-    out = collect_decision_state(evars, dec)
-    assert out["targeted"] == "country"
-    assert out["cost_type"] == "pp"
-
-
-def test_collect_decision_state_renamed_key_uses_fallback():
-    # Simulate a rename of _evars["targeted"] -> typo; old code would silently
-    # render untargeted.  The helper must fall through to dec/default.
-    evars = {"targeted_typo": _FakeVar("state"), "cost_type": _FakeVar("custom")}
-    dec = {"targeted": "country", "cost_type": "pp"}
-    out = collect_decision_state(evars, dec)
-    assert out["targeted"] == "country"
-    assert out["cost_type"] == "custom"
-
-
-def test_collect_decision_state_into_generator_targeted():
-    # Seam proof: what the closure hands over actually changes the rendered block.
+def test_decision_block_follows_the_target_kind():
     base = default_decision()
-    untargeted = generate_decision_block(base, **collect_decision_state({}))
+    untargeted = generate_decision_block(base, targeted="none", cost_type="pp")
     assert "state_target" not in untargeted
-    targeted = generate_decision_block(
-        base, **collect_decision_state({"targeted": _FakeVar("state")})
-    )
+    targeted = generate_decision_block(base, targeted="state", cost_type="pp")
     assert "state_target = yes" in targeted
 
 
@@ -286,63 +237,19 @@ def test_collect_event_state_into_generators():
     assert 'test.1.t: "T"' not in out  # txt file, not loc
 
 
-def test_collect_decision_state_both_defaults_seam():
-    # Replicates the drift the issue flagged: _gen_decision_txt fell back to
-    # dec values while _gen_decisions_file fell back to literals. Now both
-    # go through the same helper, so the file-level call with no dec matches
-    # the single-decision call with an empty dec.
-    assert collect_decision_state({}) == collect_decision_state({}, {})
-
-
 # ── edge / contract ─────────────────────────────────────────────────
 
 
-def test_collect_decision_state_handles_non_string_and_empty():
-    # Non-string .get() is coerced via str(); empty/whitespace now falls
-    # through to fallback (previously propagated as "" and rendered a
-    # broken targeted block).
-    assert collect_decision_state({"targeted": _FakeVar(123)})["targeted"] == "123"
-    assert collect_decision_state({"targeted": _FakeVar("")})["targeted"] == "none"
-    assert collect_decision_state({"targeted": _FakeVar("  \n")})["targeted"] == "none"
-    assert (
-        collect_decision_state({"targeted": _FakeVar("")}, {"targeted": "state"})[
-            "targeted"
-        ]
-        == "state"
-    )
-    assert (
-        collect_decision_state({"targeted": _FakeVar("")}, {"targeted": ""})["targeted"]
-        == "none"
-    )
-    # evars not a dict -> literal fallback, dec not a dict -> literal fallback
-    assert collect_decision_state(None) == {"targeted": "none", "cost_type": "pp"}
-    assert collect_decision_state({}, dec="not-a-dict") == {
-        "targeted": "none",
-        "cost_type": "pp",
-    }
-    # var without .get falls through
-    assert (
-        collect_decision_state({"targeted": object()}, {"targeted": "country"})[
-            "targeted"
-        ]
-        == "country"
-    )
-
-
-def test_collect_decision_state_cost_type_into_generator():
+def test_decision_block_follows_the_cost_type():
     base = default_decision(
         custom_cost_trigger="has_dlc = 1",
         custom_cost_text="CUSTOM",
         ai_hint_pp_cost="10",
     )
-    pp = generate_decision_block(
-        base, **collect_decision_state({"cost_type": _FakeVar("pp")})
-    )
+    pp = generate_decision_block(base, targeted="none", cost_type="pp")
     assert "cost = 25" in pp
     assert "custom_cost_text" not in pp
-    custom = generate_decision_block(
-        base, **collect_decision_state({"cost_type": _FakeVar("custom")})
-    )
+    custom = generate_decision_block(base, targeted="none", cost_type="custom")
     assert "custom_cost_text = CUSTOM" in custom
     assert "custom_cost_trigger" in custom
 
@@ -429,7 +336,7 @@ def test_national_spirit_and_dyn_mod_integration_roundtrip():
     assert "stability_factor = my_var" in dm_out
 
 
-def test_collect_decision_state_targeted_matrix():
+def test_decision_block_for_every_target_kind():
     # Covers the most-branching generator path (state vs country vs none).
     _base = partial(
         default_decision,
@@ -441,9 +348,7 @@ def test_collect_decision_state_targeted_matrix():
     )
 
     # state-targeted with scope "any" -> state_target = yes
-    state_any = generate_decision_block(
-        _base(), **collect_decision_state({"targeted": _FakeVar("state")})
-    )
+    state_any = generate_decision_block(_base(), targeted="state", cost_type="pp")
     assert "state_target = yes" in state_any
     assert "on_map_mode = map_and_decisions_view" in state_any
     assert "target_root_trigger" in state_any
@@ -452,20 +357,20 @@ def test_collect_decision_state_targeted_matrix():
     # state-targeted with specific scope
     state_specific = generate_decision_block(
         _base(state_target_scope="state:123"),
-        **collect_decision_state({"targeted": _FakeVar("state")}),
+        targeted="state",
+        cost_type="pp",
     )
     assert "state_target = state:123" in state_specific
     # country-targeted -> no state_target, but targets still emitted
     country = generate_decision_block(
         _base(target_array="my_array"),
-        **collect_decision_state({"targeted": _FakeVar("country")}),
+        targeted="country",
+        cost_type="pp",
     )
     assert "state_target" not in country
     assert "target_array = my_array" in country
     # untargeted -> on_map_mode emitted at bottom, state_target not emitted
-    none = generate_decision_block(
-        _base(), **collect_decision_state({"targeted": _FakeVar("none")})
-    )
+    none = generate_decision_block(_base(), targeted="none", cost_type="pp")
     assert "state_target" not in none
     # on_map_mode appears for untargeted (bottom branch)
     assert "on_map_mode = map_and_decisions_view" in none

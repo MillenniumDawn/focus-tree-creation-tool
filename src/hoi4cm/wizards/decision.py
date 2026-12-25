@@ -644,7 +644,7 @@ def read_decision_imports(paths, is_category_path, loc):
             )
             for cat in categories:
                 cat["_category_file" if is_category else "_decisions_file"] = path
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             results.append((path, is_category, [], [], 0, e))
             continue
         results.append((path, is_category, categories, decisions, count, None))
@@ -739,46 +739,6 @@ def apply_decisions_code(raw, old_cats, old_decs):
         if cat["cat_id"] not in in_code and cat["uid"] not in used_uids:
             cats.insert(index, copy.deepcopy(cat))
     return cats, decs
-
-
-def collect_decision_state(evars, dec=None):
-    """Collect decision render knobs from widget vars.
-
-    The two Tk-only knobs ``targeted``/``cost_type`` live in ``evars``
-    (``tk.StringVar`` in the dialog, any ``.get()`` fake in tests).
-    When the var is missing *or* empty/whitespace the ``dec`` fallback
-    is used when given, otherwise the wizard default (``"none"``/``"pp"``)
-    — the two call sites previously disagreed here; this is the single source.
-    Empty strings previously propagated as ``""`` and rendered a broken
-    targeted block; they now fall through to the default.
-    """
-
-    def _resolve(key, fallback):
-        var = evars.get(key) if isinstance(evars, dict) else None
-        if var is not None and hasattr(var, "get"):
-            try:
-                val = var.get()
-                sval = val if isinstance(val, str) else str(val)
-                if isinstance(sval, str) and not sval.strip():
-                    raise ValueError("empty")
-                return sval
-            except Exception:
-                pass
-        if isinstance(dec, dict):
-            dval = dec.get(key, fallback)
-            if isinstance(dval, str) and not dval.strip():
-                return fallback
-            return (
-                dval
-                if isinstance(dval, str)
-                else str(dval) if dval is not None else fallback
-            )
-        return fallback
-
-    return {
-        "targeted": _resolve("targeted", "none"),
-        "cost_type": _resolve("cost_type", "pp"),
-    }
 
 
 def loaded_text_keys(cats, decs):
@@ -4734,7 +4694,7 @@ def open_decision_wizard(app):
                         decisions=imported,
                     )
                 )
-            except Exception as _ex:  # noqa: BLE001
+            except Exception as _ex:
                 dm_cats[:] = old_cats
                 dm_decs[:] = old_decs
                 report_error(

@@ -667,7 +667,7 @@ def open_dyn_mod_wizard(app):
         try:
             text = _dm_get_output()
         # intentional: generator may raise any Exception
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             get_logger("dyn_mod").error("Preview build failed: %s", exc, exc_info=True)
             add_error(
                 f"Dynamic modifier preview failed: {exc}\n{traceback.format_exc()}"
@@ -718,7 +718,7 @@ def open_dyn_mod_wizard(app):
         try:
             text = _build_output()
         # intentional: builder may raise any Exception
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             get_logger("dyn_mod").error("Preview build failed: %s", exc, exc_info=True)
             add_error(
                 f"Dynamic modifier preview failed: {exc}\n{traceback.format_exc()}"

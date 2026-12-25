@@ -100,7 +100,6 @@ class CanvasMixin(_CanvasState):
         self._grid_key: GridKey | None = None
         self._grid_item: int | None = None
         self._redraw_state = DirtyRedrawState()
-        self._redraw_pending = False
         self._redraw_job = None
         self._lines_job = None
         self._scene_index = SceneIndex()
@@ -281,9 +280,6 @@ class CanvasMixin(_CanvasState):
             (cy - self.offset[1]) / (YGRID * self.zoom)
         )
 
-    def snap(self, gx, gy):
-        return int(gx), int(gy)
-
     def _clear_interaction_state(self):
         """Drop multi-selection, drag and mutex picking tied to the old document.
 
@@ -462,7 +458,6 @@ class CanvasMixin(_CanvasState):
 
     def _do_redraw(self):
         self._redraw_job = None
-        self._redraw_pending = False
         request = self._redraw_state.consume()
         self._render_frame(request.channels)
 
@@ -542,7 +537,6 @@ class CanvasMixin(_CanvasState):
         if self._lines_job:
             self.cv.after_cancel(self._lines_job)
             self._lines_job = None
-        self._redraw_pending = False
         self._redraw_state.request(channels, reason)
         request = self._redraw_state.consume()
         self._render_frame(request.channels)

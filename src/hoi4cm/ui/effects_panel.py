@@ -210,7 +210,6 @@ class EffectsMixin:
     def _build_sidebar_effects(self, p, _make_scroll_panel):
         # ── TAB 2: Effects ─────────────────────────────────────────────
         eff_frm_outer = _make_scroll_panel(p)
-        self._sb_frm_eff = eff_frm_outer
 
         # A single button opens the full effect browser popup; the sidebar
         # itself stays focused on the effects you've already added.
@@ -1041,18 +1040,6 @@ class EffectsMixin:
         if text == focus.effects[idx].get("fields", {}).get("raw", "").strip():
             return
         self._write_effect_field(idx, "raw", text)
-
-    def _rename_effect_key(self, idx, old, new):
-        focus = self.selected
-        if not focus or idx >= len(focus.effects):
-            return
-        fields = focus.effects[idx].get("fields", {})
-        if new == old or old not in fields:
-            return
-        self._push_undo("rename effect field", touched_ids=(focus.id,))
-        fields[new] = fields.pop(old)
-        self.focuses.mark_content_changed()
-        self._effects_sig = None
 
     def _add_raw_effect_field(self, idx):
         focus = self.selected

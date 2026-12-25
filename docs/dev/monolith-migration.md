@@ -187,7 +187,7 @@ into:
   `_key_delete`, `_clear_all`, `_toggle_multisel`, `_select_all_focuses`,
   `_duplicate_focus`, `_on_icon_change`.
 - **Prereq/mutex picking**: `_pick_prereq`,
-  `_make_prereq`, `_rm_prereq`, `_toggle_mutex`, `_end_mutex`, `_make_mutex`,
+  `_rm_prereq`, `_toggle_mutex`, `_end_mutex`, `_make_mutex`,
   `_rm_mutex`, `_refresh_prereqs`, `_refresh_mutex`, `_ref_name` (resolves
   row targets through `self.focuses`).
 - **View-code / Code-tab**: `_refresh_code_tab`, `_apply_focus_code`,

@@ -19,7 +19,6 @@ UNDO_LABEL_KEYS: Mapping[str, str] = {
     "add focus": "undo.add_focus",
     "add mutex": "undo.add_mutex",
     "add offset": "undo.add_offset",
-    "add prerequisite": "undo.add_prerequisite",
     "add prerequisite AND group": "undo.add_prerequisite_and_group",
     "add prerequisite OR group": "undo.add_prerequisite_or_group",
     "bulk_rename": "undo.bulk_rename",
@@ -43,7 +42,6 @@ UNDO_LABEL_KEYS: Mapping[str, str] = {
     "remove mutex": "undo.remove_mutex",
     "remove offset": "undo.remove_offset",
     "remove prerequisite group": "undo.remove_prerequisite_group",
-    "rename effect field": "undo.rename_effect_field",
     "rename everywhere": "undo.rename_everywhere",
     "unload extra tree": "undo.unload_extra_tree",
 }

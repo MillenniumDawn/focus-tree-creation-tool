@@ -30,7 +30,6 @@ class _DocumentApp:
     _lines: list
     _grid_item: Any
     _grid_key: Any
-    _grid_img: Any
     _last_project_path: Any
     _import_generation: int
     _undo_stack: UndoStack
@@ -73,7 +72,6 @@ class _DocumentApp:
         self._lines = []
         self._grid_item = None
         self._grid_key = None
-        self._grid_img = None
         self._last_project_path = None
         self._import_generation = 0
         self._undo_stack = UndoStack()

@@ -98,15 +98,14 @@ def retain_edit_targets(
     """Return the edit targets that stay valid after loading ``new_root``.
 
     Reloading the same root keeps everything. Otherwise a path survives only
-    if it resolves inside the new root, and the event namespace is cleared.
+    if it resolves inside the new root.
     """
     kept = dict(targets)
     if previous_root and os.path.realpath(previous_root) == os.path.realpath(new_root):
         return kept
-    for attr in kept.keys() - {"edit_events_ns"}:
+    for attr in kept:
         if kept[attr] and not _inside(kept[attr], new_root):
             kept[attr] = ""
-    kept["edit_events_ns"] = ""
     return kept
 
 
@@ -127,7 +126,6 @@ class ModLoadingMixin:
     wiz_img_caches: WizardImageCaches
     edit_ideas_file: str
     edit_events_file: str
-    edit_events_ns: str
     workspace: EditorWorkspace
     edit_decisions_file: str
     edit_decisions_cat_file: str
@@ -156,10 +154,7 @@ class ModLoadingMixin:
 
     def _drop_stale_edit_targets(self, previous_root: str | None, root: str) -> None:
         """Forget wizard write targets that belong to the previously loaded mod."""
-        current = {
-            attr: getattr(self, attr, "")
-            for attr in (*EDIT_TARGET_PATH_ATTRS, "edit_events_ns")
-        }
+        current = {attr: getattr(self, attr, "") for attr in EDIT_TARGET_PATH_ATTRS}
         main_tree = self.workspace.main_tree
         current["focus_file"] = main_tree.export_path
         kept = retain_edit_targets(current, previous_root, root)
@@ -816,28 +811,6 @@ class ModLoadingMixin:
             )
             self.edit_loc_file = loc_path_var.get().strip()
             self.edit_scripted_loc_file = scripted_loc_path_var.get().strip()
-            # Auto-detect namespace from events file
-            self.edit_events_ns = ""
-            if self.edit_events_file and os.path.isfile(self.edit_events_file):
-                try:
-                    raw, encoding = read_existing_file(
-                        self.edit_events_file, "events file could not be read"
-                    )
-                    m = re.search(r"add_namespace\s*=\s*(\S+)", raw[:4096])
-                    self.edit_events_ns = (
-                        m.group(1).strip()
-                        if m
-                        else os.path.splitext(os.path.basename(self.edit_events_file))[
-                            0
-                        ]
-                    )
-                except (OSError, ValueError, RuntimeError, UnicodeDecodeError) as exc:
-                    log.exception(
-                        "could not read events file %s", self.edit_events_file
-                    )
-                    add_error(
-                        f"Could not read events file {self.edit_events_file}: {exc}"
-                    )
             # Stored base, not a split of the label: "edit:" is translated.
             if hasattr(self, "_mod_lbl"):
                 base = getattr(self, "_mod_label_base", None)

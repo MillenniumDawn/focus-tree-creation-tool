@@ -287,7 +287,7 @@ class ImageBroker:
             return
         try:
             decoded = future.result()
-        except Exception:  # noqa: BLE001 - any failure must still complete the request
+        except Exception:
             log.exception("image worker failed for %s", key.path)
             decoded = None
         if not self._closed:

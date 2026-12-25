@@ -892,7 +892,6 @@ def test_maybe_offer_restore_yes_restores(monkeypatch, tmp_path):
     app._lines = []
     app._grid_item = None
     app._grid_key = None
-    app._grid_img = None
     app._open_workspace = lambda ws: setattr(app, "_installed", ws)
     app._detect_and_apply_tag = lambda: None
     app._refresh_tree_meta_panel = lambda: None

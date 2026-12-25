@@ -18,7 +18,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from hoi4cm.perf import (  # noqa: E402  # pylint: disable=wrong-import-position
+from hoi4cm.perf import (  # pylint: disable=wrong-import-position
     AREAS,
     run_all,
 )

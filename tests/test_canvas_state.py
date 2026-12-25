@@ -13,7 +13,6 @@ from ui_fakes import AppFake
 import hoi4cm.app as app_module
 from hoi4cm.models import Focus
 from hoi4cm.models.document import FocusDocument
-from hoi4cm.ui.focus_list import VirtualFocusList
 from hoi4cm.ui.project_sidebar import ProjectSidebar
 
 
@@ -35,7 +34,6 @@ def _contract_defaults() -> dict[str, object]:
         "_grid_used": 0,
         "_grid_key": None,
         "_grid_item": None,
-        "_redraw_pending": False,
         "_redraw_job": None,
         "_lines_job": None,
         "_rendering_frame": False,
@@ -183,17 +181,6 @@ def test_close_canvas_tasks_finishes_after_a_cancel_error():
     assert fake._redraw_job is None
     assert fake._lines_job is None
     broker.close.assert_called_once_with()
-
-
-def test_dialog_list_deselect_clears_materialized_highlight():
-    row = Mock()
-    focus_list = VirtualFocusList.__new__(VirtualFocusList)
-    focus_list._multi_select = False
-    focus_list._selected_key = 1
-    focus_list._materialized = {1: row}
-    focus_list.update_selection(None)
-    assert focus_list._selected_key is None
-    row.apply_selection.assert_called_once_with(False)
 
 
 def test_deselect_render_clears_project_sidebar_highlight():

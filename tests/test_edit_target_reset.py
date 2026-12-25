@@ -45,9 +45,9 @@ def test_every_wizard_target_is_covered():
     assert set(TARGET_FILES) == set(EDIT_TARGET_PATH_ATTRS)
 
 
-def test_different_root_drops_old_paths_and_namespace(tmp_path):
+def test_different_root_drops_old_paths(tmp_path):
     mod_a, mod_b = tmp_path / "a", tmp_path / "b"
-    targets = {**_make_mod(mod_a), "edit_events_ns": "ns_a"}
+    targets = _make_mod(mod_a)
     mod_b.mkdir()
 
     kept = retain_edit_targets(targets, str(mod_a), str(mod_b))
@@ -55,10 +55,10 @@ def test_different_root_drops_old_paths_and_namespace(tmp_path):
     assert kept == {attr: "" for attr in targets}
 
 
-def test_paths_inside_new_root_are_kept_but_namespace_is_cleared(tmp_path):
+def test_paths_inside_new_root_are_kept(tmp_path):
     mod_a, mod_b = tmp_path / "a", tmp_path / "b"
     mod_a.mkdir()
-    targets = {**_make_mod(mod_b), "edit_events_ns": "ns_a"}
+    targets = _make_mod(mod_b)
     outside = _make_mod(tmp_path / "other")
 
     kept = retain_edit_targets(
@@ -67,7 +67,6 @@ def test_paths_inside_new_root_are_kept_but_namespace_is_cleared(tmp_path):
 
     assert kept["edit_loc_file"] == ""
     assert kept["edit_ideas_file"] == targets["edit_ideas_file"]
-    assert kept["edit_events_ns"] == ""
 
 
 def test_sibling_with_shared_prefix_is_outside_the_root(tmp_path):
@@ -82,7 +81,7 @@ def test_sibling_with_shared_prefix_is_outside_the_root(tmp_path):
 
 def test_reloading_the_same_root_keeps_everything(tmp_path):
     mod_a = tmp_path / "a"
-    targets = {**_make_mod(mod_a), "edit_events_ns": "ns_a"}
+    targets = _make_mod(mod_a)
 
     assert retain_edit_targets(targets, str(mod_a), str(mod_a)) == targets
     assert retain_edit_targets(targets, str(mod_a), str(mod_a) + "/.") == targets
@@ -95,7 +94,6 @@ def test_first_load_drops_paths_outside_the_new_root(tmp_path):
 
     assert retain_edit_targets(imported, None, str(mod_b)) == {
         "edit_ideas_file": "",
-        "edit_events_ns": "",
     }
 
 
@@ -157,14 +155,13 @@ def _app_in_mod_a(mod_a: Path) -> AppFake:
     app.index.root = str(mod_a)
     for attr, value in _make_mod(mod_a).items():
         setattr(app, attr, value)
-    app.edit_events_ns = "ns_a"
     tree = mod_a / "common" / "national_focus" / "a.txt"
     app.workspace.main_tree.file_path = str(tree)
     return app
 
 
 def _targets(app: AppFake) -> dict[str, str]:
-    targets = {attr: getattr(app, attr) for attr in (*TARGET_FILES, "edit_events_ns")}
+    targets = {attr: getattr(app, attr) for attr in TARGET_FILES}
     return {**targets, "focus_file": app.workspace.main_tree.file_path}
 
 
