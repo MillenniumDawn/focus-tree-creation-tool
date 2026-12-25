@@ -1582,6 +1582,27 @@ def test_each_decision_war_warning_has_its_own_tag(app, opened, monkeypatch, tmp
     assert errors == []
 
 
+def test_an_unticked_option_leaves_no_gap_in_the_decision_form(
+    app, opened, monkeypatch, tmp_path
+):
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, {})
+    _select_decision(app, win, "Decision 0")
+    text = "Turn into a MISSION (adds days_mission_timeout)"
+    (label,) = _labels_reading(win, tr("decision.toggle.mission_mode", text))
+    (toggle,) = [
+        w for w in label.master.winfo_children() if isinstance(w, tk.Checkbutton)
+    ]
+    form = label.master.master
+    app.update()
+    before = form.winfo_reqheight()
+    toggle.invoke()
+    app.update()
+    assert form.winfo_reqheight() > before
+    toggle.invoke()
+    app.update()
+    assert form.winfo_reqheight() == before
+
+
 def test_decision_code_tab_keeps_its_colors_and_layout(
     app, opened, monkeypatch, tmp_path
 ):
