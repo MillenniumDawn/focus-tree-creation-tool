@@ -1478,6 +1478,138 @@ def test_a_large_import_builds_only_the_rows_on_screen(
         check(lists()[1])
 
 
+def _open_saved_decisions(app, opened, monkeypatch, tmp_path, *changes):
+    """Open the Decision Maker on one saved decision per dict in `changes`."""
+    saved = _saved_decisions(len(changes))
+    for index, (dec, change) in enumerate(zip(saved["decs"], changes, strict=True)):
+        dec.update(dec_id=f"TST_{index}", loc_name=f"Decision {index}", **change)
+    (tmp_path / "decision.json").write_text(json.dumps(saved), encoding="utf-8")
+    monkeypatch.setattr(
+        decision_wizard, "autosave_path", lambda name: str(tmp_path / name)
+    )
+    monkeypatch.setattr("tkinter.messagebox.askyesno", lambda *a, **kw: True)
+    app._decision_wizard()
+    (win,) = opened()
+    return win
+
+
+def _until(app, ready) -> None:
+    deadline = time.monotonic() + 10
+    while not ready():
+        assert time.monotonic() < deadline, "the window never got there"
+        app.update()
+
+
+def _labels_reading(win, text: str) -> list[tk.Widget]:
+    return [
+        w for w in _descendants(win) if isinstance(w, tk.Label) and w["text"] == text
+    ]
+
+
+def _select_decision(app, win, name: str) -> None:
+    _until(app, lambda: _labels_reading(win, name))
+    _labels_reading(win, name)[0].event_generate("<Button-1>")
+    _until(
+        app,
+        lambda: any(
+            isinstance(w, tk.Entry) and w.get() == name for w in _descendants(win)
+        ),
+    )
+
+
+def _decision_code(app, win) -> tk.Text:
+    _wizard_button(win, tr("tab.code", "Code")).invoke()
+    apply_edits = tr("decision.code.apply_edits", "Apply edits")
+    _until(app, lambda: any(b["text"] == apply_edits for b in _buttons(win)))
+    (code,) = [
+        w
+        for w in _descendants(win)
+        if isinstance(w, tk.Text) and "kw_block" in w.tag_names()
+    ]
+    return code
+
+
+def _callback_errors(app, monkeypatch) -> list[object]:
+    errors: list[object] = []
+    monkeypatch.setattr(
+        app, "report_callback_exception", lambda *exc: errors.append(exc)
+    )
+    return errors
+
+
+@pytest.mark.parametrize("targeted", ["none", "country", "state"])
+def test_decision_form_is_complete_and_leaves_other_decisions_alone(
+    app, opened, monkeypatch, tmp_path, targeted
+):
+    errors = _callback_errors(app, monkeypatch)
+    win = _open_saved_decisions(
+        app,
+        opened,
+        monkeypatch,
+        tmp_path,
+        {"cost": "11"},
+        {"cost": "99", "targeted": targeted, "target_array": "allies"},
+    )
+    _select_decision(app, win, "Decision 0")
+    _select_decision(app, win, "Decision 1")
+    ai_warning = "AI will NEVER take this decision by default - ai_will_do is required"
+    assert _labels_reading(win, tr("decision.warning.ai_will_do_required", ai_warning))
+    _select_decision(app, win, "Decision 0")
+
+    code = _decision_code(app, win).get("1.0", "end")
+    assert code.count("TST_0 = {") == code.count("TST_1 = {") == 1
+    assert code.count("cost = 11") == code.count("cost = 99") == 1
+    assert errors == []
+
+
+def test_each_decision_war_warning_has_its_own_tag(app, opened, monkeypatch, tmp_path):
+    errors = _callback_errors(app, monkeypatch)
+    win = _open_saved_decisions(
+        app, opened, monkeypatch, tmp_path, {"war_remove_tag": "GER"}
+    )
+    _select_decision(app, win, "Decision 0")
+    (tag,) = [
+        w for w in _descendants(win) if isinstance(w, tk.Entry) and w.get() == "GER"
+    ]
+    tag.delete(0, "end")
+    tag.insert(0, "FRA")
+    code = _decision_code(app, win).get("1.0", "end")
+    assert "war_with_on_remove = FRA" in code
+    assert "war_with_on_complete" not in code
+
+    (label,) = _labels_reading(win, "war_with_on_remove = TAG")
+    (toggle,) = [
+        w for w in label.master.winfo_children() if isinstance(w, tk.Checkbutton)
+    ]
+    toggle.invoke()
+    _wizard_button(win, "decisions .txt").invoke()
+    assert "war_with_on" not in _decision_code(app, win).get("1.0", "end")
+    assert errors == []
+
+
+def test_decision_code_tab_keeps_its_colors_and_layout(
+    app, opened, monkeypatch, tmp_path
+):
+    errors = _callback_errors(app, monkeypatch)
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, {"cost": "11"})
+    code = _decision_code(app, win)
+    for label in ("categories .txt", "decisions .txt"):
+        _wizard_button(win, label).invoke()
+    assert code.tag_ranges("kw_block")
+
+    text = code.get("1.0", "end-1c").replace("cost = 11", "cost = 22")
+    code.delete("1.0", "end")
+    code.insert("1.0", text)
+    right = code.master.master
+    before = [str(w) for w in right.pack_slaves()]
+    _wizard_button(win, tr("decision.code.apply_edits", "Apply edits")).invoke()
+    app.update()
+    assert [str(w) for w in right.pack_slaves()] == before
+    assert "cost = 22" in code.get("1.0", "end")
+    assert code.tag_ranges("kw_block")
+    assert errors == []
+
+
 def test_decision_list_forgets_rows_that_scroll_out(app, opened, monkeypatch, tmp_path):
     """Selecting recolors every registered row, so scrolling must not pile up rows
     that no longer exist."""
