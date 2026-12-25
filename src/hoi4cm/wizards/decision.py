@@ -51,7 +51,12 @@ from hoi4cm.ui.dialogs import setup_dialog
 from hoi4cm.wizards import _generators
 from hoi4cm.wizards._graphics import find_catalog_image
 from hoi4cm.wizards._image_loader import TkImageLoader
-from hoi4cm.wizards._layout import WizardLayout, button, on_text_change
+from hoi4cm.wizards._layout import (
+    WizardLayout,
+    bind_click,
+    button,
+    on_text_change,
+)
 from hoi4cm.wizards._saves import save_decisions
 from hoi4cm.wizards._search_list import SearchList
 from hoi4cm.wizards._shared import (
@@ -1023,6 +1028,64 @@ def _bind_preview_cache_release(win, app, cache):
     )
 
 
+def _war_tag_field(
+    card: tk.Frame, label: str, wanted: tk.BooleanVar, tag: tk.StringVar
+) -> None:
+    """A checkbox that shows the entry for `tag` while ticked and clears it when not."""
+    row = tk.Frame(card, bg=theme.BG_CARD)
+    row.pack(fill="x", padx=6, pady=1)
+    tk.Checkbutton(
+        row,
+        variable=wanted,
+        bg=theme.BG_CARD,
+        activebackground=theme.BG_CARD,
+        selectcolor=theme.GREEN,
+        font=(theme.UI_FONT, 9),
+        cursor="hand2",
+    ).pack(side="left")
+    tk.Label(
+        row,
+        text=label,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT_DIM,
+        font=(theme.UI_FONT, 9),
+    ).pack(side="left")
+    host = tk.Frame(card, bg=theme.BG_CARD)
+    host.pack(fill="x", padx=6, pady=(0, 4))
+
+    def update(*_: object) -> None:
+        if not host.winfo_exists():
+            return
+        for child in host.winfo_children():
+            child.destroy()
+        if not wanted.get():
+            if tag.get():
+                tag.set("")
+            host.config(height=1)
+            return
+        tk.Label(
+            host,
+            text=tr("decision.field.target_tag", "TARGET TAG"),
+            bg=theme.BG_CARD,
+            fg=theme.TEXT_DIM,
+            font=(theme.UI_FONT, 8),
+        ).pack(fill="x")
+        tk.Entry(
+            host,
+            textvariable=tag,
+            bg=theme.BG_DARK,
+            fg=theme.TEXT,
+            insertbackground=theme.BLUE,
+            font=(theme.MONO_FONT, 9),
+            relief="flat",
+            highlightthickness=1,
+            highlightbackground=theme.BORDER_G,
+        ).pack(fill="x", ipady=3, pady=(2, 4))
+
+    wanted.trace_add("write", update)
+    update()
+
+
 def open_decision_wizard(app):
     """HOI4 Decision / Decision Category maker — matches mockup layout."""
     win = tk.Toplevel(app)
@@ -1456,9 +1519,7 @@ def open_decision_wizard(app):
             _rebuild_tree()
             _rebuild_editor()
 
-        for w in (crow, inn, info, tag_f):
-            w.bind("<Button-1>", _on_cat)
-        lbar.bind("<Button-1>", _on_cat)
+        bind_click(crow, _on_cat)
         return row
 
     def _tree_dec_row(parent, dec):
@@ -1525,9 +1586,7 @@ def open_decision_wizard(app):
             _tree_rows.highlight(sel["uid"])  # fast highlight, no rebuild
             _rebuild_editor()
 
-        for w in (drow, dinn, dinfo, tagrow):
-            w.bind("<Button-1>", _on_dec)
-        dlbar.bind("<Button-1>", _on_dec)
+        bind_click(drow, _on_dec)
         return row
 
     def _tag(parent, text, fg, bg, bd):
@@ -1813,13 +1872,6 @@ def open_decision_wizard(app):
             highlightthickness=0,
         )
         ent.pack(side="left", fill="x", expand=True, ipady=4)
-        tk.Label(
-            drop_outer,
-            text=tr("gfx.drag_drop_hint", "<- drag .dds/.png/.tga"),
-            bg=theme.BG_CARD,
-            fg=theme.TEXT_DIM,
-            font=(theme.UI_FONT, 7),
-        ).pack(side="left", padx=3)
 
         def _browse():
             def _on_sel(gfx_key, path):
@@ -2938,66 +2990,13 @@ def open_decision_wizard(app):
                     highlightbackground=theme.BORDER_G,
                 )
                 cf.pack(fill="x", padx=14, pady=4)
-                war_c_v = _bv("war_target_complete", dec["war_complete_tag"] != "")
-                war_r_v = _bv("war_target_remove", dec["war_remove_tag"] != "")
-
-                def _mtog2(lbl3, bv2, parent=cf):
-                    rr = tk.Frame(parent, bg=theme.BG_CARD)
-                    rr.pack(fill="x", padx=6, pady=1)
-                    tk.Checkbutton(
-                        rr,
-                        variable=bv2,
-                        bg=theme.BG_CARD,
-                        activebackground=theme.BG_CARD,
-                        selectcolor=theme.GREEN,
-                        font=(theme.UI_FONT, 9),
-                        cursor="hand2",
-                    ).pack(side="left")
-                    tk.Label(
-                        rr,
-                        text=lbl3,
-                        bg=theme.BG_CARD,
-                        fg=theme.TEXT_DIM,
-                        font=(theme.UI_FONT, 9),
-                    ).pack(side="left")
-
-                _mtog2("war_with_on_complete = TAG", war_c_v)
-                _mtog2("war_with_on_remove = TAG", war_r_v)
-                war_host = tk.Frame(cf, bg=theme.BG_CARD)
-                war_host.pack(fill="x", padx=6, pady=(0, 4))
-
-                def _rebuild_war_tag(*_):
-                    if not war_host.winfo_exists():
-                        return
-                    for w in war_host.winfo_children():
-                        w.destroy()
-                    if war_c_v.get() or war_r_v.get():
-                        rr2 = tk.Frame(war_host, bg=theme.BG_CARD)
-                        rr2.pack(fill="x", pady=1)
-                        tk.Label(
-                            rr2,
-                            text=tr("decision.field.target_tag", "TARGET TAG"),
-                            bg=theme.BG_CARD,
-                            fg=theme.TEXT_DIM,
-                            font=(theme.UI_FONT, 8),
-                        ).pack(fill="x")
-                        tk.Entry(
-                            rr2,
-                            textvariable=_sv(
-                                "war_complete_tag", dec["war_complete_tag"]
-                            ),
-                            bg=theme.BG_DARK,
-                            fg=theme.TEXT,
-                            insertbackground=theme.BLUE,
-                            font=(theme.MONO_FONT, 9),
-                            relief="flat",
-                            highlightthickness=1,
-                            highlightbackground=theme.BORDER_G,
-                        ).pack(fill="x", ipady=3, pady=(2, 4))
-
-                war_c_v.trace_add("write", _rebuild_war_tag)
-                war_r_v.trace_add("write", _rebuild_war_tag)
-                _rebuild_war_tag()
+                for flag, tag, label in (
+                    ("war_target_complete", "war_complete_tag", "war_with_on_complete"),
+                    ("war_target_remove", "war_remove_tag", "war_with_on_remove"),
+                ):
+                    _war_tag_field(
+                        cf, f"{label} = TAG", _bv(flag, dec[tag]), _sv(tag, dec[tag])
+                    )
                 return
             # targeted card
             cf = tk.Frame(
@@ -3265,8 +3264,7 @@ def open_decision_wizard(app):
                 fg=theme.RED,
                 font=(theme.UI_FONT, 9, "bold"),
                 padx=6,
-                pady="8 2",
-            ).pack(fill="x")
+            ).pack(fill="x", pady=(8, 2))
 
             def _wt(lbl3, k3, v3):
                 rr = tk.Frame(cf, bg=theme.BG_CARD)
@@ -3556,9 +3554,7 @@ def open_decision_wizard(app):
     _editor_state: dict[str, object] = {"type": None, "uid": None}
 
     def _rebuild_editor():
-        # _collect() here saves the PREVIOUSLY shown object: _editor_state still
-        # holds the old uid because we don't update it until the end of this
-        # function (below), after the new editor is built.
+        # _editor_state still holds the previous record here, so this saves it.
         _collect()  # save current edits before switching
         uid = sel["uid"]
         new_type = sel["type"]
@@ -3571,6 +3567,10 @@ def open_decision_wizard(app):
         for w in mid_frm.winfo_children():
             w.destroy()
         _evars.clear()
+        # Before building: if a field fails to build, the next click must not save
+        # this half-built form into the previous record.
+        _editor_state["type"] = new_type
+        _editor_state["uid"] = uid if obj else None
         if new_type == "cat" and obj:
             _build_cat_editor(obj)
         elif new_type == "dec" and obj:
@@ -3587,8 +3587,6 @@ def open_decision_wizard(app):
                 font=(theme.UI_FONT, 10),
                 justify="center",
             ).pack(pady=40)
-        _editor_state["type"] = new_type
-        _editor_state["uid"] = uid if obj else None
         layout.canvas.yview_moveto(0)
         if _rtab.get() == "preview":
             _rebuild_right()
@@ -4450,41 +4448,15 @@ def open_decision_wizard(app):
             asgn,
             text=tr(
                 "decision.chain.assignment_hint",
-                "  Assign decisions to chains to track sequences. Chains are stored as comments - no engine impact.",
+                "  Set a decision's chain in its form. Chains only group decisions in"
+                " this view. They are not written to the mod.",
             ),
             bg=theme.BG_CARD,
             fg=theme.TEXT_DIM,
             font=(theme.UI_FONT, 9),
             wraplength=360,
             justify="left",
-        ).pack(fill="x", padx=6)
-        inp_row = tk.Frame(asgn, bg=theme.BG_CARD)
-        inp_row.pack(fill="x", padx=6, pady=8)
-        chain_inp = tk.Entry(
-            inp_row,
-            bg=theme.BG_DARK,
-            fg=theme.TEXT,
-            insertbackground=theme.BLUE,
-            font=(theme.MONO_FONT, 10),
-            relief="flat",
-            highlightthickness=1,
-            highlightbackground=theme.BORDER_G,
-        )
-        chain_inp.insert(0, "chain name...")
-        chain_inp.pack(side="left", fill="x", expand=True, ipady=4)
-        tk.Button(
-            inp_row,
-            text=tr("decision.chain.new", "+ New Chain"),
-            bg=theme.CYAN_BG,
-            fg=theme.TEAL,
-            relief="flat",
-            font=(theme.UI_FONT, 9),
-            cursor="hand2",
-            padx=10,
-            pady=4,
-            highlightthickness=1,
-            highlightbackground=theme.CYAN_BD,
-        ).pack(side="right", padx=4)
+        ).pack(fill="x", padx=6, pady=(0, 8))
         return asgn
 
     # ── CODE VIEW ────────────────────────────────────────────────────────────
@@ -4608,6 +4580,8 @@ def open_decision_wizard(app):
                 code_t.insert("1.0", _gen_yml())
             elif tab == "scripted_loc":
                 code_t.insert("1.0", _gen_scripted_loc())
+            _apply_highlight()
+            _update_line_count()
 
         for tid2, tlbl2 in [
             ("decisions", "decisions .txt"),
@@ -4716,10 +4690,9 @@ def open_decision_wizard(app):
                 _dedup_cats()
                 _rebuild_tree()
                 _rebuild_editor()
-                try:
-                    _build_preview()
-                except tk.TclError:
-                    pass
+                top = code_t.yview()[0]
+                _load("decisions")
+                code_t.yview_moveto(top)
                 _autosave()
                 _dm_status.config(
                     text=tr(
@@ -4824,8 +4797,6 @@ def open_decision_wizard(app):
             add=True,
         )
         _load("decisions")
-        _apply_highlight()
-        _update_line_count()
 
     # ── PLACEMENT EDITOR shortcut ────────────────────────────────────────────
     def _open_placement_cat(cat):

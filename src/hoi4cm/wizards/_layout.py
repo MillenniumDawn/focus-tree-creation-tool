@@ -27,6 +27,17 @@ def on_text_change(widget: tk.Text, callback: Callable[[], None]) -> None:
     widget.bind("<<Modified>>", changed, add="+")
 
 
+def bind_click(row: tk.Misc, command: Callable[[tk.Event[tk.Misc]], object]) -> None:
+    """Run `command` on a click anywhere in `row`, apart from its buttons.
+
+    Tk gives a click to the widget under the pointer only, not to its parents."""
+    if isinstance(row, tk.Button):
+        return
+    row.bind("<Button-1>", command)
+    for child in row.winfo_children():
+        bind_click(child, command)
+
+
 def scrolling_form(parent: tk.Frame) -> tuple[tk.Canvas, tk.Frame]:
     """Fit the form to its viewport and scroll only under the pointer."""
     canvas = tk.Canvas(parent, bg=theme.BG_PANEL, highlightthickness=0)

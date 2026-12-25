@@ -66,6 +66,19 @@ the version by hand. See `AGENTS.md`.
 - The lists of events, decisions, dynamic modifiers and spirits behind
   **Browse Mod** have a search box. `Enter` opens the first match.
 - Bulk Rename Prefix starts in the **To** field, and `Enter` runs the rename.
+- The Decision Maker shows the whole form of a targeted decision again. It
+  stopped after the war warnings, so effects, map mode and AI were missing, and
+  the next decision you selected was overwritten with the targeted one.
+- Clicking the name of a decision or category in the Decision Maker's list
+  selects it. Only a click beside the text did.
+- The two war warnings of a decision each have their own tag field.
+  `war_with_on_remove` had none, and a tag typed for it went into
+  `war_with_on_complete`. Clearing a warning also clears its tag.
+- **Apply edits** in the Decision Maker's Code tab no longer adds a copy of the
+  preview below the code, and switching between the files there keeps the syntax
+  colors.
+- Removed two hints in the Decision Maker for things it can't do: dropping image
+  files on an icon field, and the **+ New Chain** button.
 
 ---
 

@@ -107,7 +107,8 @@ A close match of the in-game decision screen:
 
 ### Chain View
 
-Shows decision chains (group tag relationships).
+Groups the decisions by the chain tag set in their form. Chains only exist in
+this view and are not written to the mod.
 
 ### Code
 
