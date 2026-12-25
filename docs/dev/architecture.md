@@ -5,7 +5,8 @@
 `src/hoi4cm/`, one bullet per subpackage:
 
 - **`core/`**: logging, config, paths, i18n, the Pillow import gate
-  (`image.py`, so a missing optional extra degrades to placeholders),
+  (`image.py`, so a missing optional extra degrades to placeholders), a block
+  copy for uncompressed DDS files (`dds.py`, registered with Pillow by `image.py`),
   path/XML sanitizing, the sparse undo stack (`undo.py`, `UndoStack`; a
   keyed `run` folds a stream of edits such as keystrokes in one effect field
   into one entry, and `record` pushes only if the edit changed something),
