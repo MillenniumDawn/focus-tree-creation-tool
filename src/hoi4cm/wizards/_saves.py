@@ -32,6 +32,7 @@ from hoi4cm.script.events import EventIndex, event_definition_ids, event_tokens
 from hoi4cm.script.loc_lines import loc_key, loc_keys
 from hoi4cm.script.syntax import match_brace
 from hoi4cm.wizards._generators import (
+    EVENT_NESTED_BLOCKS,
     build_event_scripted_loc_blocks,
     event_namespaces,
     generate_event_loc_yml,
@@ -334,7 +335,7 @@ def _edited_event(ev, current, render_event):
     if current != loaded:
         # Someone else changed the event since it was loaded. Keep both edits.
         source = {"text": current, "rendered": loaded}
-        edited = keep_source(source, edited, nested=("option",))
+        edited = keep_source(source, edited, nested=EVENT_NESTED_BLOCKS)
     return edited
 
 

@@ -92,6 +92,35 @@ def test_repeated_keys_change_one_at_a_time():
     assert "a = 2" not in merged
 
 
+OPTION = "option = { name = a ai_chance = { base = 1 modifier = { factor = 0 } } }"
+
+
+@pytest.mark.parametrize(
+    ("written", "expected"),
+    [
+        # Everything in the option is rendered, so it can move to several lines.
+        ("option = { name = a }", "option = {\n\tname = a\n\tgold = 5\n}"),
+        # It holds AI modifiers that aren't rendered, so it is only added to.
+        (OPTION, OPTION.replace("name = a", "name = a\n\tgold = 5")),
+    ],
+)
+def test_a_one_line_block_is_laid_out_anew_only_when_nothing_gets_lost(
+    written, expected
+):
+    old = "option = {\n\tname = a\n}"
+    if "ai_chance" in written:
+        old = "option = {\n\tname = a\n\tai_chance = { base = 1 }\n}"
+    new = old.replace("name = a", "name = a\n\tgold = 5")
+    nested = ("option", "ai_chance")
+    assert merge_statements(written, old, new, nested=nested) == expected
+
+
+def test_a_block_that_is_not_rendered_keeps_its_contents_when_it_gets_a_value():
+    written = "time = {\n\tmodifier = { factor = 2 }\n}"
+    merged = merge_statements(written, "", "time = {\n\tdays = 5\n}", nested=["time"])
+    assert merged == "time = {\n\tdays = 5\n\tmodifier = { factor = 2 }\n}"
+
+
 @pytest.mark.parametrize(
     "written",
     [

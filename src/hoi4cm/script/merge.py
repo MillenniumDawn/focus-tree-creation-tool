@@ -117,6 +117,15 @@ def _breaks_line(written: str, merged: str) -> bool:
     return "\n" not in written and "\n" in merged
 
 
+def _shown_in_full(written: _Statement, old: _Statement) -> bool:
+    """Whether the wizard rendered every statement of a written block."""
+    if not written.body or not old.body:
+        return False
+    held = _statements(written.text[slice(*written.body)]) or []
+    shown = _statements(old.text[slice(*old.body)]) or []
+    return {part.same_as for part in held} <= {part.same_as for part in shown}
+
+
 class _Merge:
     """The statements of one written block while an edit is applied to them."""
 
@@ -129,10 +138,11 @@ class _Merge:
     def _replace(self, written: _Statement, old: _Statement, new: _Statement) -> None:
         if written.key in self._nested and written.body and old.body and new.body:
             merged = merge_block(written.text, old.text, new.text, nested=self._nested)
-            if merged is not None and not _breaks_line(written.text, merged):
-                written.text = merged
-                return
-            written.text = new.text
+            if merged is None or (
+                _breaks_line(written.text, merged) and _shown_in_full(written, old)
+            ):
+                merged = new.text
+            written.text = merged
             return
         if not (written.body and _swap_value(written, old, new)):
             written.text = new.text
@@ -186,6 +196,9 @@ class _Merge:
         new: list[_Statement],
     ) -> set[int]:
         """Apply one key's changes; returns the statements still to be added."""
+        if not old and len(written) == len(new) == 1 and written[0].body:
+            # The wizard showed nothing of this block, so all it holds stays.
+            old = (_statements(f"{new[0].key} = {{}}") or [])[:1]
         old_texts = [statement.same_as for statement in old]
         new_texts = [statement.same_as for statement in new]
         if old_texts == new_texts:

@@ -113,6 +113,9 @@ the version by hand. See `AGENTS.md`.
 - **Undo** in the Decision Maker takes back imported localisation too, and no
   longer has steps that change nothing. **+ New Decision** works again after
   **Apply edits** and after you undo a new category.
+- Changing an option's AI chance in the Event Maker no longer deletes its AI
+  modifiers, and a chance written with `factor` stays one. The modifiers of a
+  mean time to happen stay too when you set its days or months.
 
 ---
 
