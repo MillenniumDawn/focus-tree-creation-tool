@@ -1046,6 +1046,34 @@ def test_closing_the_app_applies_the_code_before_it_saves(app, opened, monkeypat
     assert opened() == [wizard]
 
 
+def test_the_error_badge_counts_what_is_in_the_log(app, opened, monkeypatch):
+    monkeypatch.setattr(app._end_error_flash, "_delay_ms", 60)
+    entries = app._error_entries
+    before = entries.copy()
+
+    def badge() -> str:
+        return app._errlog_btn.cget("text")
+
+    app._log_error("first")
+    _pump(app, 0.04)
+    app._log_error("second")
+    seen = {badge()}
+    _pump(app, 2, until=lambda: seen.add(badge()) or len(seen) > 1)
+    count = len(entries)
+    assert seen == {
+        tr("error_log.badge_errors", "! Errors ({count})", count=count),
+        tr("error_log.badge_log_count", "! Log ({count})", count=count),
+    }
+
+    app._log_error("third")
+    app._show_error_log()
+    (log,) = opened()
+    _wizard_button(log, tr("common.clear", "Clear")).invoke()
+    _pump(app, 0.15)
+    assert badge() == tr("error_log.badge_log", "! Log")
+    entries[:] = before
+
+
 def test_focus_code_edits_reach_the_tree_after_an_undo(app, opened):
     focus, window, text = _open_focus_code(app, opened, 180)
     _edit_code(window, text, "cost = 10", "cost = 3")

@@ -172,6 +172,7 @@ from hoi4cm.ui.toolbar import build_toolbar_row2
 from hoi4cm.ui.tree_badges import build_tree_badges
 from hoi4cm.ui.tree_fields import TreeFields
 from hoi4cm.ui.undo_labels import undo_label_text
+from hoi4cm.ui.widgets import Debouncer
 from hoi4cm.wizards._shared import WizardImageCaches, open_trigger_picker
 
 
@@ -225,6 +226,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     TREE_META_REF_CAP = 50
     _mod_lbl: tk.Label
     _errlog_btn: tk.Button
+    _end_error_flash: Debouncer
     _hint_lbl: tk.Label
     _msel_btn: tk.Button
     _mutex_btn: tk.Button
@@ -814,6 +816,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         aliases the shared buffer and registers the badge-flash callback.
         """
         self._error_entries = get_error_entries()
+        self._end_error_flash = Debouncer(self, 3000, self._show_error_count)
         set_error_callback(self._on_error_logged)
         install_excepthook()
 
@@ -829,19 +832,15 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 fg=theme.RED_LIGHT,
                 bg=theme.RED_BG,
             )
-            self.after(
-                3000,
-                lambda: (
-                    self._errlog_btn.config(
-                        text=tr(
-                            "error_log.badge_log_count", "! Log ({count})", count=count
-                        ),
-                        fg=theme.RED_LIGHT,
-                        bg=theme.RED_BG,
-                    )
-                    if count > 0
-                    else None
-                ),
+            self._end_error_flash()
+
+    def _show_error_count(self):
+        count = len(self._error_entries)
+        if count:  # The user can have cleared the log meanwhile.
+            self._errlog_btn.config(
+                text=tr("error_log.badge_log_count", "! Log ({count})", count=count),
+                fg=theme.RED_LIGHT,
+                bg=theme.RED_BG,
             )
 
     def _show_error_log(self):
