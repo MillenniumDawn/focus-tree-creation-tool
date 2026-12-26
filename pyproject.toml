@@ -125,8 +125,13 @@ line-length = 88
 extend-exclude = ["build"]
 
 [tool.ruff.lint]
-# RUF100 reports a `noqa` that no longer hides anything.
-select = ["E", "F", "W", "I", "UP", "B", "RUF100"]
+# D100 and D104 ask every module and package to say what it is for. RUF100
+# reports a `noqa` that no longer hides anything.
+select = ["E", "F", "W", "I", "UP", "B", "D100", "D104", "RUF100"]
+
+[tool.ruff.lint.per-file-ignores]
+# A test file's name says what it tests.
+"tests/**" = ["D100", "D104"]
 
 # Type checking covers the package, tests and scripts, not build/. `mypy_path`
 # includes src/ for hoi4cm and tests/ for standalone benchmark host doubles.

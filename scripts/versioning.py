@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
+"""Work out versions for both publishing channels and write them to every source.
 
-# Version arithmetic for the two publishing channels, and the rewrites that keep
-# every version source in the repo saying the same thing.
-#
-# The channels follow VS Code's convention: stable takes the even minors and
-# pre-release the odd minor directly above, with the Actions run number as the
-# patch. So stable 0.4.1 gives pre-releases 0.5.<run>, and a minor release skips
-# the odd line to land on 0.6.0. The version itself stays numeric; only the Git
-# tag carries the -pre.<attempt> suffix.
-#
-# `pyproject.toml` is the single source of truth. Everything here is a pure
-# function over strings so the tests need no repository; main() is the only part
-# that touches disk.
+The channels follow VS Code's convention: stable takes the even minors and
+pre-release the odd minor directly above, with the Actions run number as the
+patch. So stable 0.4.1 gives pre-releases 0.5.<run>, and a minor release skips
+the odd line to land on 0.6.0. The version itself stays numeric; only the Git
+tag carries the -pre.<attempt> suffix.
+
+`pyproject.toml` is the single source of truth. Everything here is a pure
+function over strings so the tests need no repository; main() is the only part
+that touches disk.
+"""
 
 from __future__ import annotations
 
