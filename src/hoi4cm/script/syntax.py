@@ -215,7 +215,8 @@ def _unmatched_line(lines: Sequence[str]) -> int:
     """The number of the line with an unmatched brace or quote.
 
     A block closes below the start of the line that opens it, so the indentation tells
-    which brace is missing or too many. ``lines`` must have no blank ones.
+    which brace is missing or too many. ``lines`` must have no blank ones and none with
+    only a comment.
     """
     opened: list[tuple[int, int]] = []  # each block's indentation and first line
     last_at: dict[int, int] = {}  # the last line with each indentation
@@ -257,7 +258,7 @@ def unmatched_brace(source: str) -> str:
     block = f"{{{source}\n}}"
     if match_brace(block, 0) == len(block) - 1:
         return ""
-    lines = [line for line in source.split("\n") if line.strip()]
+    lines = [line for line in source.split("\n") if line.strip()[:1] not in ("", "#")]
     first = last = _unmatched_line(lines)
     while first and not lines[first].strip(" \t{}"):
         first -= 1
