@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from hoi4cm.core.logger import get_logger
 from hoi4cm.core.paths import read_existing_file
 from hoi4cm.mod import hydrate_focuses_from_mod
-from hoi4cm.models import Baseline, TreeFiles
+from hoi4cm.models import Baseline
 
 from .build import BuildContext, build_focuses
 from .loc import focus_texts
@@ -121,10 +121,11 @@ def batch_load_trees(
         language=loc_language,
     )
     for result in loaded:
-        files = TreeFiles(
-            result.pop("script"), focus_texts(result["new_focuses"]), loc_language
+        result["baseline"] = Baseline.of(
+            result["path"],
+            result.pop("script"),
+            {loc_language: focus_texts(result["new_focuses"])},
         )
-        result["baseline"] = Baseline.of(result["path"], files)
     return results, stopped_early
 
 

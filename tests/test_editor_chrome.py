@@ -7,7 +7,7 @@ from unittest.mock import Mock
 import pytest
 from tree_fakes import WorkspaceApp, extra_tree, live_workspace
 
-from hoi4cm.models import Baseline, TreeFiles
+from hoi4cm.models import Baseline
 from hoi4cm.ui.editor_chrome import (
     EditorChrome,
     EditorStatus,
@@ -58,7 +58,7 @@ def test_an_export_is_new_to_the_project_but_not_to_the_validation(tree_type):
         tree = app.workspace.extra_trees[0]
     mark_editor_saved(app)
     validation_completed(app, validation_signature(app))
-    tree.baseline.update(Baseline.of("tree.txt", TreeFiles("focus_tree = {}")))
+    tree.baseline.update(Baseline.of("tree.txt", "focus_tree = {}"))
     assert editor_is_dirty(app)
     labels = app._editor_status.labels(project_signature(app))
     assert labels == ("Unsaved", "Validation: current")

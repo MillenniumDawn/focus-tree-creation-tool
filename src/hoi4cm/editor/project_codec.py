@@ -26,6 +26,8 @@ from hoi4cm.models import (
     TreeDocument,
     TreeMetadata,
 )
+from hoi4cm.models.baseline import MOD_FOLDER
+from hoi4cm.script.effects import upgrade_effect
 
 PROJECT_FORMAT = "hoi4cm-project"
 PROJECT_VERSION = 2
@@ -181,7 +183,27 @@ def _encode_tree(tree: TreeDocument, mod_root: str | None) -> dict[str, Any]:
     ]
     if known:
         data["baseline"] = known
+    known = [
+        {"path": path, "packed": file.packed}
+        for file in tree.baseline.known_texts
+        if (path := _place_in_project(file.path, mod_root)) or not file.path
+    ]
+    if known:
+        data["baseline_texts"] = known
     return data
+
+
+def _place_in_project(place: str, mod_root: str | None) -> str:
+    """The folder of a mod, or a file in it, or "" for one that can't be saved."""
+    if place and mod_root and os.path.realpath(place) == os.path.realpath(mod_root):
+        return MOD_FOLDER
+    return project_relative_path(place, mod_root)
+
+
+def _decode_focus(data: Mapping[str, Any], *, legacy: bool = False) -> Focus:
+    focus = Focus.from_dict(data, legacy=legacy)
+    focus.effects = [upgrade_effect(effect) for effect in focus.effects]
+    return focus
 
 
 def _decode_v2(data: Mapping[str, Any], rejected_paths: list[str]) -> EditorWorkspace:
@@ -193,7 +215,7 @@ def _decode_v2(data: Mapping[str, Any], rejected_paths: list[str]) -> EditorWork
     canvas_max = _pair(raw_canvas.get("max"), (9, 9))
     return EditorWorkspace(
         focuses=FocusDocument(
-            Focus.from_dict(focus) for focus in raw_workspace.get("focuses", [])
+            _decode_focus(focus) for focus in raw_workspace.get("focuses", [])
         ),
         main_tree=_decode_tree(
             raw_workspace.get("main_tree", {}), "main", rejected_paths
@@ -231,7 +253,7 @@ def _decode_legacy(data: Mapping[str, Any]) -> EditorWorkspace:
     metadata = TreeMetadata(tree_id=data.get("tree_name", "TAG_focus_tree"))
     return EditorWorkspace(
         focuses=FocusDocument(
-            Focus.from_dict(focus, legacy=True) for focus in data.get("focuses", [])
+            _decode_focus(focus, legacy=True) for focus in data.get("focuses", [])
         ),
         main_tree=TreeDocument(metadata=metadata),
         infer_focus_prefix=True,
@@ -263,6 +285,7 @@ def _decode_tree(
         "focus_ids",
         "country_raw",
         "baseline",
+        "baseline_texts",
     }
     raw_file_path = data.get("file_path", "")
     file_path = validate_project_file_path(raw_file_path)
@@ -283,20 +306,21 @@ def _decode_tree(
             if key not in metadata_fields
         },
         extras={key: value for key, value in data.items() if key not in known},
-        baseline=_decode_baseline(data.get("baseline")),
+        baseline=Baseline(
+            _decode_known(data.get("baseline")),
+            _decode_known(data.get("baseline_texts")),
+        ),
     )
 
 
-def _decode_baseline(data: object) -> Baseline:
+def _decode_known(data: object) -> list[KnownFile]:
     # Pre-releases of 0.5 had a single file here.
     files = data if isinstance(data, list) else [data]
-    return Baseline(
-        [
-            KnownFile(str(file.get("path", "")), str(file.get("packed", "")))
-            for file in files
-            if isinstance(file, Mapping)
-        ]
-    )
+    return [
+        KnownFile(str(file.get("path", "")), str(file.get("packed", "")))
+        for file in files
+        if isinstance(file, Mapping)
+    ]
 
 
 def validate_project_file_path(
@@ -354,6 +378,9 @@ def resolve_project_paths(workspace: EditorWorkspace, mod_root: str | None) -> N
             tree.file_path = validate_project_file_path(tree.file_path, mod_root)
             for file in tree.baseline.known:
                 file.path = validate_project_file_path(file.path, mod_root)
+            for file in tree.baseline.known_texts:
+                if file.path:  # the first one says nothing about where it was read
+                    file.path = validate_project_file_path(file.path, mod_root)
 
 
 def _pair(value: object, default: tuple[int, int]) -> tuple[int, int]:

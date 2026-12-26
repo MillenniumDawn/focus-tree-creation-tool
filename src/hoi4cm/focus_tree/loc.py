@@ -5,6 +5,7 @@ any) and writes the result back; see ``app.py``'s ``_export``.
 """
 
 import json
+import re
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 
@@ -71,13 +72,20 @@ class LocTarget:
         return f"{stem}_{_LOC_SPECS[self.language].filename_suffix}.yml"
 
 
-def loc_file_language(path: str) -> str:
-    """The language that the name of a localisation file says it is for, or ""."""
+_HEADER_RE = re.compile(r"^\ufeff?[ \t]*l_(\w+):", re.MULTILINE)
+
+
+def loc_file_language(path: str, text: str | None = "") -> str:
+    """The language that a localisation file is for, or "" when nothing says so.
+
+    Its name says it, or else the first header in its ``text``.
+    """
     name = path.casefold()
     for language, spec in _LOC_SPECS.items():
         if name.endswith(f"_{spec.filename_suffix}.yml"):
             return language
-    return ""
+    header = _HEADER_RE.search(text or "")
+    return header[1].casefold() if header else ""
 
 
 def parse_loc_values(text: str | None) -> dict[str, str]:

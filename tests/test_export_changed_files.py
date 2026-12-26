@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import base64
 import copy
+import json
+import zlib
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -23,7 +26,7 @@ from hoi4cm.focus_tree.export_plan import ExportResult
 from hoi4cm.focus_tree.parse import NO_REWARD_KEY
 from hoi4cm.mod import hydrate_focuses_from_mod
 from hoi4cm.mod.workspace_files import WorkspaceFiles
-from hoi4cm.models import Baseline, Focus, KnownFile, TreeDocument, TreeFiles
+from hoi4cm.models import Baseline, Focus, KnownFile, TreeDocument
 
 TREE = """focus_tree = {
     id = TST_focus_tree
@@ -92,8 +95,7 @@ class _OpenTree:
             parsed, tree_idx=int(tree_type != "main"), existing_focuses=others
         )
         hydrate_focuses_from_mod(str(self.root), self.focuses)
-        files = TreeFiles(raw, focus_texts(self.focuses), "english")
-        baseline = Baseline.of(path, files)
+        baseline = Baseline.of(path, raw, {"english": focus_texts(self.focuses)})
         self.tree = build_tree_document(parsed, tree_type, path, baseline)
 
     def focus(self, name: str) -> Focus:
@@ -618,12 +620,12 @@ def test_an_export_to_a_copy_does_not_forget_the_file(opened):
 
 
 def test_the_file_a_tree_was_read_from_is_never_forgotten():
-    baseline = Baseline.of("tree.txt", TreeFiles("as read"))
+    baseline = Baseline.of("tree.txt", "as read")
     numbers = (1, 1, 0, 2, 3, 4, 5, 3, 6)
     for count, number in enumerate(numbers):
         name = f"copy{number}.txt" if number else "tree.txt"
-        baseline.update(Baseline.of(name, TreeFiles(f"export {count}")))
-        assert baseline.files(name) == TreeFiles(f"export {count}")
+        baseline.update(Baseline.of(name, f"export {count}"))
+        assert baseline.script(name) == f"export {count}"
     assert [file.path for file in baseline.known] == [
         "tree.txt",
         "copy5.txt",
@@ -632,17 +634,43 @@ def test_the_file_a_tree_was_read_from_is_never_forgotten():
     ]
 
 
-def test_what_is_known_belongs_to_one_file(tmp_path):
-    files = TreeFiles("focus_tree = {}", {"TST_a": "Älpha"}, "english")
-    baseline = Baseline.of(str(tmp_path / "a.txt"), files)
-    assert baseline.files(str(tmp_path / "folder" / ".." / "a.txt")) == files
-    assert baseline.files(str(tmp_path / "b.txt")) is None
-    assert Baseline().files("") is None
+def test_a_script_belongs_to_one_file_and_texts_to_one_mod(tmp_path):
+    read = {"english": {"TST_a": "Älpha"}}
+    baseline = Baseline.of(str(tmp_path / "a.txt"), "focus_tree = {}", read)
+    same = str(tmp_path / "folder" / ".." / "a.txt")
+    assert baseline.script(same) == "focus_tree = {}"
+    assert baseline.script(str(tmp_path / "b.txt")) is None
+    assert baseline.texts(str(tmp_path)) == {}
+
+    written = {"english": {"TST_a": "Mine"}, "german": {"TST_a": "Meins"}}
+    copy = Baseline.of(str(tmp_path / "b.txt"), "copy", written, place=str(tmp_path))
+    baseline.update(copy)
+    assert baseline.script(same) == "focus_tree = {}"
+    assert baseline.read_texts() == read
+    assert baseline.texts(str(tmp_path / "folder" / "..")) == written
+    assert baseline.texts_in("english") == [{"TST_a": "Älpha"}, {"TST_a": "Mine"}]
+    assert baseline.texts_in("german") == [{"TST_a": "Meins"}]
+    assert Baseline().script("") is None and Baseline().read_texts() == {}
+
+
+def test_a_baseline_of_a_pre_release_has_the_texts_beside_the_script():
+    data = json.dumps(["focus_tree = {}", {"TST_a": "Älpha"}, "english"])
+    packed = base64.b64encode(zlib.compress(data.encode())).decode()
+    baseline = Baseline([KnownFile("a.txt", packed)])
+    texts = {"english": {"TST_a": "Älpha"}}
+    assert baseline.script("a.txt") == "focus_tree = {}"
+    assert baseline.read_texts() == texts
+    written = {"english": {"TST_a": "Mine"}}
+    baseline.update(Baseline.of("a.txt", "new", written, place="mod"))
+    assert (baseline.script("a.txt"), baseline.read_texts()) == ("new", texts)
+    assert baseline.texts_in("english") == [*texts.values(), *written.values()]
 
 
 @pytest.mark.parametrize("packed", ["no base64", "bm8gemxpYg==", "eJyLBgAAXgBe"])
 def test_a_broken_baseline_counts_as_none(packed):
-    assert Baseline([KnownFile("a.txt", packed)]).files("a.txt") is None
+    baseline = Baseline([KnownFile("a.txt", packed)], [KnownFile("", packed)])
+    assert baseline.script("a.txt") is None
+    assert baseline.read_texts() == baseline.texts("") == {}
 
 
 def test_the_note_names_each_changed_file_once(opened):

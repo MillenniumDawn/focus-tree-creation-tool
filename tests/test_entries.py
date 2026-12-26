@@ -8,6 +8,7 @@ from hoi4cm.data import (
     MODIFIER_DEFS,
     matching_entries,
     modifier_entries,
+    unknown_fields,
 )
 
 ENTRIES = {
@@ -46,6 +47,14 @@ def test_a_search_stays_in_the_categories():
         found = matching_entries(EFFECT_DEFS, "", [category])
         assert found
         assert {EFFECT_DEFS[name]["cat"] for name in found} == {category}
+
+
+def test_fields_of_an_older_version_are_found():
+    saved = {"state": "1", "tag": "GER", "empty": " ", "_id": 4}
+    assert unknown_fields({"fields": [("state", "entry", "1", "")]}, saved) == [
+        "tag = GER"
+    ]
+    assert unknown_fields({}, {"value": "yes"}) == ["value = yes"]
 
 
 def test_a_modifier_starts_with_the_example_of_its_hint():

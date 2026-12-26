@@ -24,7 +24,6 @@ from hoi4cm.models import (
     Focus,
     FocusDocument,
     TreeDocument,
-    TreeFiles,
     TreeMetadata,
 )
 from hoi4cm.models.focus import MAX_FOCUS_ID
@@ -250,46 +249,79 @@ def test_project_destinations_save_relative_and_resolve_after_moving_the_mod(tmp
 def test_a_project_remembers_the_files_its_trees_were_read_from(tmp_path):
     mod, moved = tmp_path / "mod", tmp_path / "moved"
     paths = [str(mod / name) for name in ("main.txt", "shared.txt")]
-    files = [TreeFiles("focus_tree = {}", {"A": "Älpha"}, "english"), TreeFiles("x")]
+    scripts = ["focus_tree = {}", "x"]
+    texts = [{"english": {"A": "Älpha"}}, {}]
+    written = {"english": {"A": "Mine"}, "german": {"A": "Meins"}}
 
     def copied_in(root: Path) -> str:
         return str(root / "copy.txt")
 
     main, shared = (
-        TreeDocument(file_path=path, baseline=Baseline.of(path, known))
-        for path, known in zip(paths, files, strict=True)
+        TreeDocument(file_path=path, baseline=Baseline.of(path, script, known))
+        for path, script, known in zip(paths, scripts, texts, strict=True)
     )
-    main.baseline.update(Baseline.of(copied_in(mod), TreeFiles("copy")))
+    for place in (mod, tmp_path / "another mod"):
+        path = copied_in(place)
+        main.baseline.update(Baseline.of(path, "copy", written, place=str(place)))
     project = tmp_path / "project.json"
     write_project(
         project, EditorWorkspace(main_tree=main, extra_trees=[shared]), str(mod)
     )
+    assert "another" not in project.read_text(encoding="utf-8")
 
+    moved.mkdir()
     restored = read_project(project)
+    # The mod can be loaded after the project.
+    assert restored.main_tree.baseline.texts(str(moved)) == written
     resolve_project_paths(restored, str(moved))
+    assert restored.main_tree.baseline.texts(str(moved)) == written
+    assert restored.main_tree.baseline.texts(str(tmp_path)) == {}
 
     assert restored.main_tree.extras == {}
-    assert restored.main_tree.baseline.files(copied_in(moved)) == TreeFiles("copy")
-    assert restored.main_tree.baseline.files(copied_in(mod)) is None
+    assert restored.main_tree.baseline.script(copied_in(moved)) == "copy"
+    assert restored.main_tree.baseline.script(copied_in(mod)) is None
     trees = (restored.main_tree, *restored.extra_trees)
     assert [
-        tree.baseline.files(path.replace(str(mod), str(moved)))
+        tree.baseline.script(path.replace(str(mod), str(moved)))
         for tree, path in zip(trees, paths, strict=True)
-    ] == files
+    ] == scripts
+    assert [tree.baseline.read_texts() for tree in trees] == texts
 
 
 def test_a_project_without_known_files_does_not_mention_them(tmp_path):
     outside = str(tmp_path / "outside.txt")
-    tree = TreeDocument(baseline=Baseline.of(outside, TreeFiles("x")))
+    tree = TreeDocument(baseline=Baseline.of(outside, "x"))
     data = encode_project(EditorWorkspace(main_tree=tree), str(tmp_path / "mod"))
     assert "baseline" not in data["workspace"]["main_tree"]
     assert decode_project(data).main_tree.baseline == Baseline()
     data["workspace"]["main_tree"]["baseline"] = "not an object"
+    data["workspace"]["main_tree"]["baseline_texts"] = ["not a text"]
     assert decode_project(data).main_tree.baseline == Baseline()
 
 
+def test_the_texts_of_a_tree_outside_the_mod_are_saved(tmp_path):
+    texts = {"english": {"TST_a": "Alpha"}}
+    baseline = Baseline.of(str(tmp_path / "outside.txt"), "x", texts)
+    workspace = EditorWorkspace(main_tree=TreeDocument(baseline=baseline))
+    tree = decode_project(encode_project(workspace, str(tmp_path / "mod"))).main_tree
+    assert tree.baseline.known == [] and tree.baseline.read_texts() == texts
+    assert tree.extras == {}
+
+
+@pytest.mark.parametrize("version", ["legacy", "current"])
+def test_effects_of_an_older_project_are_upgraded(version):
+    old = {"type": "set_state_owner", "fields": {"tag": "GER"}}
+    saved = {"id": 1, "name": "TST_a", "effects": [old, "broken"]}
+    data = {"tree_name": "TST", "focuses": [saved]}
+    if version == "current":
+        data = encode_project(EditorWorkspace())
+        data["workspace"]["focuses"] = [saved]
+    [focus] = decode_project(data).focuses.values()
+    assert focus.effects == [{"type": "set_state_owner_to", "fields": {"tag": "GER"}}]
+
+
 def test_a_project_of_a_pre_release_remembers_one_file():
-    known = Baseline.of("main.txt", TreeFiles("x"))
+    known = Baseline.of("main.txt", "x")
     data = encode_project(EditorWorkspace(main_tree=TreeDocument(baseline=known)))
     tree = data["workspace"]["main_tree"]
     [tree["baseline"]] = tree["baseline"]

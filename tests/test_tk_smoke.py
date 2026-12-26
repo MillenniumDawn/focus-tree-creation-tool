@@ -2722,13 +2722,16 @@ def test_the_app_stays_open_with_a_wizard_that_the_user_keeps(
     monkeypatch.setattr(
         "tkinter.messagebox.askyesnocancel", lambda *a, **_: questions.append(a[0])
     )
+    app._decision_wizard()
+    (decisions,) = opened()
     app._character_wizard()
-    (win,) = opened()
+    win = next(other for other in opened() if other is not decisions)
     (script,) = [w for w in _descendants(win) if isinstance(w, tk.Text)]
     script.insert("end", "# mine")
     app._on_app_close()  # and Cancel
     assert questions == [tr("wizard.character.title", "Character Editor")]
     assert win.winfo_exists() and app._lifecycle.accepting
+    assert decisions.winfo_exists()
 
     monkeypatch.setattr("tkinter.messagebox.askyesnocancel", lambda *a, **_: False)
     assert close_work_windows(app)
@@ -3406,12 +3409,17 @@ def test_picker_without_a_match_has_nothing_to_insert(app, opened, script_box):
     assert insert["state"] == "normal"
 
 
-def test_enter_leads_through_the_picker(app, opened, script_box):
+# Windows sends <Return> for the Enter key of the number pad, too.
+_ENTER_KEYS = ["<Return>"] if sys.platform == "win32" else ["<Return>", "<KP_Enter>"]
+
+
+@pytest.mark.parametrize("enter", _ENTER_KEYS)
+def test_enter_leads_through_the_picker(app, opened, script_box, enter):
     win, search, _rows, _preview = _open_picker(
         app, opened, open_effect_picker, script_box
     )
     search.insert(0, "add stability")
-    _press(app, search, "<Return>")
+    _press(app, search, enter)
     field = win.focus_get()
     assert isinstance(field, tk.Entry) and field.selection_get() == "0.05"
     field.delete(0, "end")
@@ -3500,8 +3508,15 @@ def test_modifier_fields_have_a_picker_for_their_format(
     constants = boxes[boxes.index(variables) + 1]
     first, second = (b for b in _buttons(win) if b.cget("text") == label)
     line = "army_org = TAG_army_org_var = army_org_tt"
-    assert insert(win, first, variables) == line
-    assert insert(win, second, constants) == "army_org = 5"
+    constants.insert("1.0", "stability_factor = 0.1")
+    for button, box, added in (
+        (first, variables, line),
+        (second, constants, "army_org = 5"),
+    ):
+        before = box.get("1.0", "end-1c")
+        assert insert(win, button, box) == added
+        box.edit_undo()
+        assert box.get("1.0", "end-1c") == before
     win.destroy()
 
     win = _open_saved_decisions(
@@ -4369,6 +4384,14 @@ def test_effect_cards_show_what_an_older_project_saved(app):
     assert (menu.cget("text"), entry.get()) == (saved["effect"], "")
     assert menu["menu"].entrycget(0, "label") == saved["effect"]
     assert _effect_fields(focus) == saved
+    left_out = tr(
+        "focus.effects.left_out",
+        "Saved by an older version, not exported: {fields}",
+        fields="treasury_change = -7.50",
+    )
+    assert left_out in [
+        w.cget("text") for w in _descendants(card) if isinstance(w, tk.Label)
+    ]
 
     menu["menu"].invoke(1)
     assert _effect_fields(focus) == saved | {"effect": "one_random_industrial_complex"}

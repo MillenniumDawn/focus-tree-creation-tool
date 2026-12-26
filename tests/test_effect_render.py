@@ -1,7 +1,7 @@
 import pytest
 
 from hoi4cm.data import EFFECT_DEFS
-from hoi4cm.script.effects import render_effect
+from hoi4cm.script.effects import render_effect, upgrade_effect
 from hoi4cm.script.syntax import match_brace, parse_script
 
 
@@ -86,6 +86,27 @@ def test_an_older_project_gets_no_example_for_a_field_it_does_not_have():
         {"type": "add_resource", "fields": {"type": "oil", "amount": "8"}}
     )
     assert parse_script(rendered) == {"add_resource": {"type": "oil", "amount": "8"}}
+
+
+@pytest.mark.parametrize(
+    ("kind", "fields", "script"),
+    [
+        ("set_state_owner", {"tag": "GER"}, "set_state_owner_to = GER"),
+        ("set_state_controller", {"tag": "GER"}, "set_state_controller_to = GER"),
+        (
+            "set_province_controller",
+            {"province": "42", "tag": "GER"},
+            "GER = { set_province_controller = 42 }",
+        ),
+        # The other forms are the ones of today.
+        ("set_state_owner", {"state": "1", "tag": "GER"}, "set_state_owner = 1"),
+        ("set_state_owner_to", {"tag": "GER"}, "set_state_owner_to = GER"),
+        ("set_province_controller", {"province": "42"}, "set_province_controller = 42"),
+    ],
+)
+def test_an_upgraded_effect_keeps_the_country(kind, fields, script):
+    effect = upgrade_effect({"type": kind, "fields": fields})
+    assert render_effect(effect).split() == script.split()
 
 
 def test_raw_effect_preserves_lines_with_completion_reward_indent():

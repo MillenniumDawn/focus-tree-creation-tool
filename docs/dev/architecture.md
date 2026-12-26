@@ -35,10 +35,12 @@
   `EditorWorkspace.signature()` covers every saved field besides the focuses,
   so a new field on one of the dataclasses counts as an unsaved change without
   further code. `baseline.py` holds what the script and the texts of a tree were
-  when the app last read or wrote them (`Baseline`, compressed). It has them for the
-  file that the tree was read from and for the last ones it was exported to. The copies
-  of a tree that undo keeps share it, and a project saves it. An export changes nothing
-  else, so it leaves the project unsaved but its validation current.
+  when the app last read or wrote them (`Baseline`, compressed). It has the script of the
+  file that the tree was read from and of the last ones it was exported to. The texts
+  belong to a mod and a language instead, because copies of a tree in one mod share its
+  localisation. The copies of a tree that undo keeps share the baseline, and a project
+  saves it. An export changes nothing else, so it leaves the project unsaved but its
+  validation current.
   `ui/tree_fields.py` ties the tree id and continuous focus
   position entries to the workspace. Snapshot a tree with
   `TreeDocument.copy()`, since `dataclasses.replace` shares its metadata and
@@ -247,9 +249,11 @@ generators; worker code does not read mutable global settings. Existing edit
 targets remain explicit overrides, while automatic discovery recursively
 filters `localisation/` for the configured language. New texts of a tree that has
 none in the mod go to `<TAG>_focus_l_<lang>.yml`, or for a shared or joint tree to
-`<its file>_l_<lang>.yml` (`ui/export_targets.py`). A `Baseline` knows the language of
-its texts. When an export is for another one, the texts in the mod are translations, so
-it only adds missing texts and writes the ones edited in the app.
+`<its file>_l_<lang>.yml` (`ui/export_targets.py`). The first language in
+`Baseline.read_texts()` is the one the tree was read in. When an export is for another one,
+the texts in the mod are translations, so it only adds missing texts and writes the ones
+edited in the app. The baseline then remembers those for that language, so that a later
+export doesn't undo what a translator makes of them.
 
 Focus exports use `focus_tree/identifiers.py` to preserve IDs unchanged across
 script declarations, references and localisation keys. Unsafe IDs and duplicate
