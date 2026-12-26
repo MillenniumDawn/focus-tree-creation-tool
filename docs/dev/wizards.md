@@ -36,10 +36,10 @@ class per part of the window, not one function for all of it.
 
 An edit in the form goes to the record at once. In the decision wizard, any other
 change starts with `wizard.snapshot()`, which saves the form and adds an undo
-step, and ends with `wizard.refresh()`, which shows the records anew. `refresh`
-drops what the form showed, so the old value of a field can't overwrite what an
-import or undo set. The event wizard has no undo. Its `select` saves the form and
-builds it again for another event.
+step, and ends with `wizard.refresh()`, which shows the records anew, or with
+`wizard.open_new()` for a record it added. `refresh` drops what the form showed, so
+the old value of a field can't overwrite what an import or undo set. The event wizard
+has no undo. Its `select` saves the form and builds it again for another event.
 
 ## Shared layout
 
@@ -61,7 +61,8 @@ Record lists and previews that show one entry per mod record use
 `VirtualBlockList` from `ui/block_list.py`: the Decision Maker's record list,
 Preview and Chain View, and the Event Maker's event list. Each entry is a
 `Block` with a function that builds its widget, and only the entries on screen
-are built. `scrolling_form` is for forms with a fixed number of fields.
+are built. Give a block the record's ID as its `key`, so that `see(key)` can scroll
+to it. `scrolling_form` is for forms with a fixed number of fields.
 
 Add header buttons before calling `layout.actions` so they wrap on short rows.
 It keeps Save, Generate and Close below both panes. Save calls

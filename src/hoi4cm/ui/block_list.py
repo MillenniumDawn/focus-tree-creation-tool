@@ -11,6 +11,8 @@ from itertools import accumulate
 from hoi4cm.ui import theme
 from hoi4cm.ui.chrome_style import ThemedScrollbar
 
+_SCROLL_STEP = 20
+
 
 @dataclass(frozen=True)
 class Block:
@@ -18,11 +20,13 @@ class Block:
 
     ``build`` creates the block's widget inside the given parent. Blocks that
     share a ``size_key`` must have the same height: only the first is measured.
+    ``see`` finds a block by its ``key``.
     """
 
     build: Callable[[tk.Misc], tk.Widget]
     size_key: Hashable
     gap_before: int = 0
+    key: Hashable = None
 
 
 def visible_block_range(
@@ -37,6 +41,20 @@ def visible_block_range(
     first = bisect_right(bottoms, top - overscan)
     last = bisect_left(tops, top + viewport_height + overscan)
     return range(first, max(first, last))
+
+
+def scroll_to_show(
+    top: int, bottom: int, view_top: float, view_height: int, step: int
+) -> int | None:
+    """Where the view has to start to show a block, or None when it shows already.
+
+    The view moves as little as possible, in whole steps.
+    """
+    if top < view_top or bottom - top > view_height:
+        return top // step * step
+    if bottom > view_top + view_height:
+        return -((view_height - bottom) // step) * step
+    return None
 
 
 class VirtualBlockList(tk.Frame):
@@ -61,11 +79,13 @@ class VirtualBlockList(tk.Frame):
         self._blocks: tuple[Block, ...] = ()
         self._tops: list[int] = []
         self._bottoms: list[int] = []
+        self._total = 0
         self._live: dict[int, tuple[int, tk.Widget]] = {}
+        self._wanted: Hashable = None
         self._refresh_job: str | None = None
 
         self.canvas = tk.Canvas(
-            self, bg=background, highlightthickness=0, yscrollincrement=20
+            self, bg=background, highlightthickness=0, yscrollincrement=_SCROLL_STEP
         )
         self.scrollbar = ThemedScrollbar(self, command=self._scroll)
         self.canvas.configure(yscrollcommand=self.scrollbar.set)
@@ -100,8 +120,8 @@ class VirtualBlockList(tk.Frame):
             end - heights[block.size_key]
             for end, block in zip(ends, self._blocks, strict=True)
         ]
-        total = ends[-1] + bottom_padding if ends else 0
-        self.canvas.configure(scrollregion=(0, 0, 0, total))
+        self._total = ends[-1] + bottom_padding if ends else 0
+        self.canvas.configure(scrollregion=(0, 0, 0, self._total))
         self._schedule_refresh()
 
     def _measure(self, blocks: Sequence[Block]) -> dict[Hashable, int]:
@@ -116,8 +136,32 @@ class VirtualBlockList(tk.Frame):
             widget.destroy()
         return heights
 
+    def see(self, key: Hashable) -> None:
+        """Scroll to the block with this key, unless all of it shows already.
+
+        Call this after ``set_blocks``. A list that isn't on the screen yet scrolls
+        as soon as it is.
+        """
+        self._wanted = key
+        self._schedule_refresh()
+
+    def _scroll_to_wanted(self) -> None:
+        height = self.canvas.winfo_height()
+        if self._wanted is None or height <= 1:
+            return
+        keys = [block.key for block in self._blocks]
+        if self._wanted in keys:
+            index = keys.index(self._wanted)
+            top, bottom = self._tops[index], self._bottoms[index]
+            view_top = self.canvas.canvasy(0)
+            start = scroll_to_show(top, bottom, view_top, height, _SCROLL_STEP)
+            if start is not None:
+                self.canvas.yview_moveto(start / self._total)
+        self._wanted = None
+
     def refresh(self) -> None:
         self._refresh_job = None
+        self._scroll_to_wanted()
         visible = visible_block_range(
             self._tops,
             self._bottoms,
@@ -177,4 +221,4 @@ class VirtualBlockList(tk.Frame):
             self._refresh_job = None
 
 
-__all__ = ["Block", "VirtualBlockList", "visible_block_range"]
+__all__ = ["Block", "VirtualBlockList", "scroll_to_show", "visible_block_range"]

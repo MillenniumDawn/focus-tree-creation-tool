@@ -1662,6 +1662,40 @@ def _select_decision(app, win, name: str) -> None:
     )
 
 
+def _record_list(win) -> VirtualBlockList:
+    return next(w for w in _descendants(win) if isinstance(w, VirtualBlockList))
+
+
+def _record_search(win) -> tk.Entry:
+    return next(w for w in _descendants(win) if isinstance(w, tk.Entry))
+
+
+def _record_id(win) -> str:
+    """The ID of the record in the form of a wizard, empty without a record."""
+    entries, _texts = _event_form(win)
+    return entries[0].get() if entries else ""
+
+
+def _in_view(blocks: VirtualBlockList, text: str) -> bool:
+    """Whether a list shows this name on the screen, all of it."""
+    top = blocks.canvas.winfo_rooty()
+    names = _labels_reading(blocks, text) + _texts_reading(blocks, text)
+    return any(
+        top <= name.winfo_rooty()
+        and name.winfo_rooty() + name.winfo_height()
+        <= top + blocks.canvas.winfo_height()
+        for name in names
+    )
+
+
+def _texts_reading(win, text: str) -> list[tk.Widget]:
+    return [
+        w
+        for w in _descendants(win)
+        if isinstance(w, tk.Text) and w.get("1.0", "end-1c") == text
+    ]
+
+
 def _decision_preview(win) -> VirtualBlockList:
     _records, preview = (
         w for w in _descendants(win) if isinstance(w, VirtualBlockList)
@@ -1830,8 +1864,10 @@ def test_browse_mod_asks_before_it_imports_a_category_twice(
         app.update()
         return dialog
 
+    records = _record_list(win)
     assert not pick_first_file().winfo_exists()
-    assert len(_labels_reading(win, "AAA_cat")) == 2  # its name and its ID
+    assert len(_labels_reading(records, "AAA_cat")) == 2  # its name and its ID
+    assert _record_id(win) == "AAA_cat"
     assert asked == []
 
     dialog = pick_first_file()
@@ -1839,7 +1875,7 @@ def test_browse_mod_asks_before_it_imports_a_category_twice(
     assert "AAA_cat" in asked[0] and "AAA_buy" not in asked[0]
     dialog.destroy()
     assert not pick_first_file().winfo_exists()
-    assert len(_labels_reading(win, "AAA_cat")) == 4
+    assert len(_labels_reading(records, "AAA_cat")) == 4
 
 
 def test_an_edit_shows_in_the_decision_list_and_leaves_the_preview_in_place(
@@ -1968,12 +2004,15 @@ def test_decision_list_forgets_rows_that_scroll_out(app, opened, monkeypatch, tm
         assert time.monotonic() < deadline, "the wizard never showed the records"
         app.update()
 
+    def shown() -> list[tuple[tk.Frame, str, tk.Frame]]:
+        return list(registry.live.values())
+
     def scroll(direction: int) -> set[str]:
         seen = set()
         while True:
             app.update()
             assert len(registry.live) == rows.live_count
-            assert all(w.winfo_exists() for row in registry.live.values() for w in row)
+            assert all(body.winfo_exists() for _bar, _color, body in shown())
             seen |= registry.live.keys()
             before = rows.canvas.yview()
             rows._scroll("scroll", str(direction), "pages")
@@ -1986,13 +2025,166 @@ def test_decision_list_forgets_rows_that_scroll_out(app, opened, monkeypatch, tm
     assert len(scroll(-1)) == 301
     assert registry.live.keys() == top
 
+    def colors(uid: str) -> tuple[str, set[str]]:
+        bar, _color, body = registry.live[uid]
+        return bar["bg"], {w["bg"] for w in (body, *_descendants(body))}
+
     first, second = (str(dec["uid"]) for dec in saved["decs"][:2])
     for picked, other in ((first, second), (second, first)):
-        registry.live[picked][0].event_generate("<Button-1>")
+        registry.live[picked][2].event_generate("<Button-1>")
         app.update()
-        assert registry.live[picked][0].cget("bg") == theme.FC_SEL
-        assert registry.live[other][0].cget("bg") == theme.BG_PANEL
+        # The badge with the cost keeps its color.
+        assert colors(picked) == (theme.BLUE, {theme.FC_SEL, theme.YELLOW_BG})
+        assert colors(other) == (theme.BG_PANEL, {theme.BG_PANEL, theme.YELLOW_BG})
     assert errors == []
+
+
+def test_a_new_decision_comes_into_view_and_an_undo_leads_back(
+    app, opened, monkeypatch, tmp_path
+):
+    changes: list[dict[str, str]] = [{} for _ in range(60)]
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, *changes)
+    lists = _record_list(win), _decision_preview(win)
+    _select_decision(app, win, "Decision 3")
+    for button, new_id, name in (
+        (tr("decision.new_decision", "+ New Decision"), "TAG_my_decision", None),
+        (tr("common.duplicate", "Duplicate"), "TST_3_copy", "Decision 3"),
+        (tr("decision.new_category", "+ New Category"), "TAG_my_category", None),
+    ):
+        # The search leaves the new record out, so it ends.
+        _record_search(win).insert(0, "TST_4")
+        app.update()
+        _wizard_button(win, button).invoke()
+        app.update()
+        assert _record_search(win).get() == ""
+        assert _record_id(win) == new_id
+        assert all(
+            _in_view(rows, name or _event_form(win)[0][1].get()) for rows in lists
+        )
+        assert not any(_in_view(rows, "Decision 4") for rows in lists)
+
+        _wizard_button(win, tr("common.undo", "Undo")).invoke()
+        app.update()
+        assert _record_id(win) == "TST_3"
+        assert all(_in_view(rows, "Decision 3") for rows in lists)
+
+
+def test_a_category_closes_with_its_arrow_or_another_click(
+    app, opened, monkeypatch, tmp_path
+):
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, {}, {})
+    records = _record_list(win)
+
+    def click(text: str) -> None:
+        _labels_reading(records, text)[0].event_generate("<Button-1>")
+        app.update()
+
+    def is_open() -> bool:
+        return _in_view(records, "Decision 0")
+
+    _select_decision(app, win, "Decision 0")
+    click("My Category")
+    assert is_open() and _record_id(win) == "TAG_my_category"
+    form = _event_form(win)
+    click("My Category")
+    assert not is_open() and _event_form(win) == form
+    (in_preview,) = _texts_reading(_decision_preview(win), "Decision 1")
+    in_preview.event_generate("<Button-1>")
+    app.update()
+    assert is_open() and _record_id(win) == "TST_1"
+    form = _event_form(win)
+    click("▼")
+    assert not is_open() and _event_form(win) == form
+    click("My Category")
+    assert is_open() and _record_id(win) == "TAG_my_category"
+
+    # A search lists every match, so there is nothing to close.
+    _record_search(win).insert(0, "Decision")
+    app.update()
+    click("▼")
+    assert is_open()
+    _record_search(win).delete(0, "end")
+    app.update()
+    assert is_open()
+
+
+def test_a_click_on_the_open_decision_keeps_the_form(
+    app, opened, monkeypatch, tmp_path
+):
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, {}, {})
+    _select_decision(app, win, "Decision 1")
+    form = _event_form(win)
+    _labels_reading(win, "Decision 1")[0].event_generate("<Button-1>")
+    app.update()
+    assert _event_form(win) == form
+    _select_decision(app, win, "Decision 0")
+    assert _event_form(win) != form
+
+
+def test_a_search_in_the_decision_list_starts_at_its_top_and_ends_at_the_open_row(
+    app, opened, monkeypatch, tmp_path
+):
+    changes: list[dict[str, str]] = [{} for _ in range(60)]
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, *changes)
+    records, search = _record_list(win), _record_search(win)
+    records._scroll("moveto", "1.0")
+    app.update()
+    assert not _in_view(records, "My Category")
+    search.insert(0, "Decision")
+    app.update()
+    assert _in_view(records, "My Category")
+    search.delete(0, "end")
+    app.update()
+    _labels_reading(records, "▼")[0].event_generate("<Button-1>")
+    search.insert(0, "Decision 55")
+    app.update()
+    _select_decision(app, win, "Decision 55")
+    search.delete(0, "end")
+    app.update()
+    assert _in_view(records, "Decision 55") and not _in_view(records, "My Category")
+
+
+def test_a_tab_of_the_decision_maker_opens_at_the_selected_decision(
+    app, opened, monkeypatch, tmp_path
+):
+    errors: list[object] = []
+    monkeypatch.setattr(
+        app, "report_callback_exception", lambda *exc: errors.append(exc)
+    )
+    changes: list[dict[str, str]] = [{} for _ in range(60)]
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, *changes)
+    _wizard_button(win, tr("tab.code", "Code")).invoke()
+    _record_list(win)._scroll("moveto", "1.0")
+    _select_decision(app, win, "Decision 59")
+    for tab in (
+        tr("decision.tab.chain_view", "Chain View"),
+        tr("decision.tab.preview", "Preview"),
+    ):
+        _wizard_button(win, tab).invoke()
+        app.update()
+        assert _in_view(_decision_preview(win), "Decision 59")
+    assert errors == []
+
+
+def test_a_deleted_decision_makes_way_for_the_next_match_of_a_search(
+    app, opened, monkeypatch, tmp_path
+):
+    changes: list[dict[str, str]] = [{} for _ in range(12)]
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, *changes)
+    _record_search(win).insert(0, "Decision 1")  # and 10 and 11
+    app.update()
+    _select_decision(app, win, "Decision 10")
+    opened_ids = []
+    for _ in range(3):
+        opened_ids.append(_record_id(win))
+        _wizard_button(win, tr("common.delete", "Delete")).invoke()
+        app.update()
+    assert opened_ids == ["TST_10", "TST_11", "TST_1"]
+    assert _record_id(win) == "" and _record_search(win).get() == "Decision 1"
+
+    _wizard_button(win, tr("common.undo", "Undo")).invoke()
+    app.update()
+    assert _record_id(win) == "TST_1" and _in_view(_record_list(win), "Decision 1")
 
 
 def test_block_list_rows_keep_their_height_and_scroll_with_the_wheel(app, opened):
@@ -2034,6 +2226,43 @@ def test_block_list_rows_keep_their_height_and_scroll_with_the_wheel(app, opened
     app.update()
     assert rows.live_count == 0
     assert rows.canvas.winfo_children() == []
+
+
+def test_a_block_list_scrolls_to_a_block_once_it_is_on_the_screen(app, opened):
+    win = tk.Toplevel(app)
+    win.geometry("300x210")
+    opened()
+    rows = VirtualBlockList(win)
+
+    def block(number: int) -> Block:
+        return Block(
+            lambda parent: tk.Label(parent, text=str(number), height=2),
+            "row",
+            key=f"row {number}",
+        )
+
+    rows.set_blocks([block(number) for number in range(100)], bottom_padding=8)
+    rows.see("row 70")
+    app.update()
+    rows.pack(fill="both", expand=True)
+    app.update()
+    assert _in_view(rows, "70") and not _in_view(rows, "71")
+    for key, shown in (
+        ("row 71", "71"),
+        ("row 71", "70"),  # nothing moves for a row that shows already
+        ("row 99", "99"),
+        ("row 0", "0"),
+        ("row 100", "0"),  # there is no such row
+        (None, "0"),
+    ):
+        rows.see(key)
+        app.update()
+        assert _in_view(rows, shown)
+    rows.see("row 100")
+    app.update()
+    rows.set_blocks([block(number) for number in range(150)])
+    app.update()
+    assert _in_view(rows, "0")
 
 
 def _press(app: tk.Tk, widget: tk.Misc, sequence: str) -> None:
@@ -3840,6 +4069,66 @@ def test_deleting_events_goes_on_to_the_next_until_the_form_is_empty(
     delete.invoke()  # does nothing without an event
     _wizard_button(win, tr("event.new", "+ New")).invoke()
     assert _event_form(win)[0][0].get() == "my_namespace.1"
+
+
+def test_the_event_list_shows_the_open_event(app, opened, monkeypatch, tmp_path):
+    events = [{"eid": f"tst.{number}"} for number in range(1, 61)]
+    win = _open_saved_events(app, opened, monkeypatch, tmp_path, *events)
+    records, search = _record_list(win), _record_search(win)
+    records._scroll("moveto", "1.0")
+    search.insert(0, "tst")
+    app.update()
+    assert _in_view(records, "tst.1")
+    search.insert("end", ".55")
+    _select_event(app, win, "tst.55")
+    search.delete(0, "end")
+    app.update()
+    assert _in_view(records, "tst.55")
+
+    form = _event_form(win)
+    _select_event(app, win, "tst.55")
+    assert _event_form(win) == form
+
+    new_event = _wizard_button(win, tr("event.new", "+ New"))
+    new_event.invoke()
+    app.update()
+    assert _record_id(win) == "tst.61" and _in_view(records, "tst.61")
+    # The search leaves the next one out, so it ends.
+    search.insert(0, "tst.1")
+    app.update()
+    new_event.invoke()
+    app.update()
+    assert _record_id(win) == "tst.62" and _in_view(records, "tst.62")
+    assert search.get() == ""
+
+
+def test_a_deleted_event_makes_way_for_the_next_match_of_a_search(
+    app, opened, monkeypatch, tmp_path
+):
+    # An event that is imported twice is in the list twice.
+    events = [{"eid": eid} for eid in ("tst.1", "tst.2", "tst.1", "tst.10", "tst.3")]
+    win = _open_saved_events(app, opened, monkeypatch, tmp_path, *events)
+    records, search = _record_list(win), _record_search(win)
+    search.insert(0, "tst.1")
+    app.update()
+    _labels_reading(records, "tst.1")[1].event_generate("<Button-1>")
+    app.update()
+    opened_ids = []
+    for left in (2, 1, 0):
+        opened_ids.append(_record_id(win))
+        _wizard_button(win, tr("common.delete", "Delete")).invoke()
+        app.update()
+        assert records.block_count == left
+    assert opened_ids == ["tst.1", "tst.10", "tst.1"]
+    assert _record_id(win) == "" and search.get() == "tst.1"
+
+    # An event that the search leaves out makes way for the first match.
+    _set_entry(search, "tst")
+    _select_event(app, win, "tst.3")
+    _set_entry(search, "tst.2")
+    _wizard_button(win, tr("common.delete", "Delete")).invoke()
+    app.update()
+    assert _record_id(win) == "tst.2" and records.block_count == 1
 
 
 def test_an_undo_in_an_event_form_keeps_the_text_it_opened_with(

@@ -184,6 +184,16 @@ the version by hand. See `AGENTS.md`.
   triggers from the mod's file.
 - Clicking the name of a decision or category in the Decision Maker's list
   selects it. Only a click beside the text did.
+- The lists of the Decision Maker and Event Maker scroll to what you add, copy or
+  import, and end a search that would hide it. When you clear a search, the list
+  shows the entry that is open. The Decision Maker's preview scrolls along, and an
+  import opens its first category.
+- After you delete a decision, category or event, the next one in the list opens, also
+  during a search. The Decision Maker used to go back to the first one. **Undo** there
+  opens what was open before the change, where the form was often left empty.
+- Clicking the entry that is open already no longer scrolls its form back to the top.
+  Clicking a category in the Decision Maker's list no longer folds it. Click it again
+  or click its arrow for that.
 - The two war warnings of a decision each have their own tag field.
   `war_with_on_remove` had none, and a tag typed for it went into
   `war_with_on_complete`. Clearing a warning also clears its tag.

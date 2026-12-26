@@ -39,7 +39,9 @@ type Texts = Mapping[str, str]
 # Path, whether it is a categories file, its categories, its decisions, the number of
 # decisions, and the error that stopped the import.
 type ImportResult = tuple[str, bool, Records, Records, int, Exception | None]
-type UndoState = tuple[Records, Records, DecisionFiles | None]
+# Kind ("cat" or "dec") and uid of the selected record, None and None without one.
+type Selection = tuple[str | None, str | None]
+type UndoState = tuple[Records, Records, DecisionFiles | None, Selection]
 
 
 def filter_record_list(
@@ -67,6 +69,37 @@ def filter_record_list(
                 continue
         listed.append((cat, decs))
     return listed
+
+
+def listed_rows(
+    cats: Records, decs_for: Callable[[str], Records], query: str
+) -> list[Selection]:
+    """Every row of the record list with all its categories open, from the top."""
+    rows: list[Selection] = []
+    for cat, decs in filter_record_list(cats, decs_for, query):
+        rows.append(("cat", cat["uid"]))
+        rows.extend(("dec", dec["uid"]) for dec in decs)
+    return rows
+
+
+def row_after_delete(
+    rows: list[Selection], left: list[Selection], deleted: Selection
+) -> Selection:
+    """The row to select once ``deleted`` is gone from ``rows``, which leaves ``left``.
+
+    It is the next decision of the category, else the row above: the decision before
+    it or the category itself. A category makes way for the next one, else for the
+    one before it. A row that a search hid has no neighbors, so nothing is selected.
+    """
+    if deleted not in rows:
+        return None, None
+    place = rows.index(deleted)
+    following, before = left[place : place + 1], left[:place]
+    if deleted[0] == "cat":
+        before = [row for row in before if row[0] == "cat"]
+    elif following and following[0][0] == "cat":
+        following = []
+    return next(iter(following or before[-1:]), (None, None))
 
 
 # A decision with one of these keys is a mission.
@@ -891,14 +924,17 @@ def push_decision_undo(
     cats: Records,
     decs: Records,
     files: DecisionFiles | None = None,
+    selected: Selection = (None, None),
     limit: int = DECISION_UNDO_LIMIT,
 ) -> None:
-    """Append a ``(cats, decs, files)`` copy, keeping at most ``limit`` entries.
+    """Append a ``(cats, decs, files, selected)`` copy, at most ``limit`` entries.
 
     ``files`` is the wizard's :class:`DecisionFiles`. Without it, a save after an
-    undone import would delete what the import had read from those files.
+    undone import would delete what the import had read from those files. ``selected``
+    is the record the undo goes back to.
     """
-    stack.append((*snapshot_decision_state(cats, decs), files and files.copy()))
+    copies = snapshot_decision_state(cats, decs)
+    stack.append((*copies, files and files.copy(), selected))
     if len(stack) > limit:
         stack.pop(0)
 

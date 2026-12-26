@@ -11,10 +11,13 @@ import pytest
 from hoi4cm.script.syntax import parse_script
 from hoi4cm.wizards.decision.records import (
     DECISION_UNDO_LIMIT,
+    Selection,
     dedup_decision_state,
+    listed_rows,
     push_decision_undo,
     restore_decision_autosave,
     restore_decision_state,
+    row_after_delete,
     serialize_decision_state,
     snapshot_decision_state,
 )
@@ -53,6 +56,60 @@ def _dec(uid: str, cat_uid: str = "c1", **extra: Any) -> dict[str, Any]:
     record = {"uid": uid, "cat_uid": cat_uid}
     record.update(extra)
     return record
+
+
+# Rows of the decision list
+
+
+def test_the_record_list_has_a_row_for_each_match():
+    def named(record: dict[str, Any], id_key: str, name: str) -> dict[str, Any]:
+        return {**record, id_key: name, "loc_name": ""}
+
+    cats = [named(_cat(uid), "cat_id", f"{uid}_cat") for uid in ("A", "B")]
+    decs = [
+        named(_dec(uid, cat_uid), "dec_id", f"{uid}_dec")
+        for cat_uid, uid in (("B", "b1"), ("A", "a1"), ("B", "b2"))
+    ]
+
+    def rows(query: str) -> list[str | None]:
+        def decs_for(cat_uid: str) -> list[dict[str, Any]]:
+            return [dec for dec in decs if dec["cat_uid"] == cat_uid]
+
+        listed = listed_rows(cats, decs_for, query)
+        assert [kind for kind, _uid in listed] == [
+            "cat" if uid in ("A", "B") else "dec" for _kind, uid in listed
+        ]
+        return [uid for _kind, uid in listed]
+
+    assert rows("") == ["A", "a1", "B", "b1", "b2"]
+    assert rows("b2") == ["B", "b2"]
+    assert rows("nothing") == []
+
+
+@pytest.mark.parametrize(
+    ("rows", "deleted", "left", "selected"),
+    [
+        ("A a b B c", "a", "A b B c", "b"),
+        ("A a b B c", "b", "A a B c", "a"),
+        ("A a B b", "a", "A B b", "A"),
+        ("A a B b C", "B", "A a C", "C"),
+        ("A a B b", "B", "A a", "A"),
+        ("A a", "A", "", ""),
+        # During a search, a category leaves the list with its last match.
+        ("A a B b c", "a", "B b c", "b"),
+        ("A a B b", "b", "A a", "a"),
+        ("A a", "a", "", ""),
+        # The search hides the deleted decision itself.
+        ("A a", "b", "A a", ""),
+    ],
+)
+def test_a_deleted_row_makes_way_for_its_neighbor(rows, deleted, left, selected):
+    def parsed(names: str) -> list[Selection]:
+        """Rows from their names. A capital letter is a category."""
+        return [("cat" if name.isupper() else "dec", name) for name in names.split()]
+
+    after = row_after_delete(parsed(rows), parsed(left), *parsed(deleted))
+    assert after == (*parsed(selected), (None, None))[0]
 
 
 # Decision undo and autosave helpers
