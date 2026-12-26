@@ -8,16 +8,17 @@ here, which imports the same list, always sees the current Millennium Dawn set.
 
 import json
 import tkinter as tk
-from functools import partial
 from typing import TYPE_CHECKING, cast
 
 from hoi4cm.core import EFFECT_CATS, EFFECT_DEFS, tr
 from hoi4cm.core.app_config import AppConfig
 from hoi4cm.core.undo import UndoStack
+from hoi4cm.data import matching_entries
 from hoi4cm.mod.index import ModIndex
 from hoi4cm.models import Focus, FocusDocument
 from hoi4cm.ui import theme
 from hoi4cm.ui.chrome_style import ThemedScrollbar
+from hoi4cm.ui.entry_form import EntryForm
 from hoi4cm.ui.widgets import grab_when_visible
 
 
@@ -357,28 +358,16 @@ class EffectsMixin:
         self._eb_status = status
         self._mk_btn(foot, tr("common.close", "Close"), win.destroy).pack(side="right")
 
-        def _cur_cat():
-            sel = cat_lb.curselection()
-            return cats[sel[0]] if sel else "All"
-
         CAP = 60
 
         def _refill(*_):
             for w in card_holder.winfo_children():
                 w.destroy()
-            q = search_var.get().lower().strip()
-            cat = _cur_cat()
-            shown = 0
-            total = 0
-            for k, v in EFFECT_DEFS.items():
-                if cat != "All" and v.get("cat") != cat:
-                    continue
-                if q and q not in k.lower() and q not in v["label"].lower():
-                    continue
-                total += 1
-                if shown < CAP:
-                    self._eff_browser_card(card_holder, k, v, _wheel)
-                    shown += 1
+            chosen = [cats[row] for row in cat_lb.curselection() if row]
+            found = matching_entries(EFFECT_DEFS, search_var.get(), chosen or cats)
+            total = len(found)
+            for key in found[:CAP]:
+                self._eff_browser_card(card_holder, key, EFFECT_DEFS[key], _wheel)
             if total == 0:
                 tk.Label(
                     card_holder,
@@ -558,94 +547,17 @@ class EffectsMixin:
 
         form = tk.Frame(pop, bg=theme.BG_DARK)
         form.pack(fill="both", expand=True, padx=14, pady=4)
-        getters = {}
-        for fname, wtype, default, hint in fields:
-            row = tk.Frame(form, bg=theme.BG_DARK)
-            row.pack(fill="x", pady=4)
-            tk.Label(
-                row,
-                text=fname,
-                bg=theme.BG_DARK,
-                fg=theme.TEXT,
-                font=(theme.UI_FONT, 9, "bold"),
-                anchor="w",
-            ).pack(fill="x")
-            if wtype.startswith("dropdown:"):
-                opts = wtype.split(":", 1)[1].split(",")
-                var = tk.StringVar(value=default if default in opts else opts[0])
-                om = tk.OptionMenu(row, var, *opts)
-                om.config(
-                    bg=theme.BG_CARD,
-                    fg=theme.TEXT,
-                    activebackground=theme.BG_HOVER,
-                    font=(theme.UI_FONT, 10),
-                    relief="flat",
-                    highlightthickness=1,
-                    highlightbackground=theme.BORDER_G,
-                    anchor="w",
-                )
-                om["menu"].config(
-                    bg=theme.BG_CARD,
-                    fg=theme.TEXT,
-                    activebackground=theme.SEL_BG,
-                    font=(theme.UI_FONT, 10),
-                )
-                om.pack(fill="x", pady=(2, 0))
-                getters[fname] = var.get
-            elif wtype == "multiline":
-                box = tk.Text(
-                    row,
-                    bg=theme.BG_CARD,
-                    fg=theme.TEXT,
-                    insertbackground=theme.BLUE,
-                    font=(theme.MONO_FONT, 10),
-                    relief="flat",
-                    highlightthickness=1,
-                    highlightbackground=theme.BORDER_G,
-                    width=48,
-                    height=4,
-                    wrap="none",
-                )
-                box.insert("1.0", default)
-                box.pack(fill="x", pady=(2, 0))
-                getters[fname] = partial(box.get, "1.0", "end-1c")
-            else:
-                var = tk.StringVar(value=default)
-                ent = tk.Entry(
-                    row,
-                    textvariable=var,
-                    bg=theme.BG_CARD,
-                    fg=theme.TEXT,
-                    insertbackground=theme.BLUE,
-                    font=(theme.UI_FONT, 10),
-                    relief="flat",
-                    highlightthickness=1,
-                    highlightbackground=theme.BORDER_G,
-                )
-                ent.pack(fill="x", ipady=3, pady=(2, 0))
-                getters[fname] = var.get
-            if hint:
-                tk.Label(
-                    row,
-                    text=hint,
-                    bg=theme.BG_DARK,
-                    fg=theme.TEXT_DIM,
-                    font=(theme.UI_FONT, 8, "italic"),
-                    anchor="w",
-                    justify="left",
-                    wraplength=380,
-                ).pack(fill="x")
+
+        def _confirm():
+            self._add_effect_type(key, rows.values())
+            self._flash_added(defn.get("label", key))
+            pop.destroy()
+
+        rows = EntryForm(form, fields, _confirm)
+        rows.focus()
 
         footer = tk.Frame(pop, bg=theme.BG_DARK)
         footer.pack(fill="x", padx=14, pady=(6, 12))
-
-        def _confirm(event=None):
-            if event is not None and isinstance(event.widget, tk.Text):
-                return  # Enter makes a new line there
-            values = {fn: g() for fn, g in getters.items()}
-            self._add_effect_type(key, values)
-            self._flash_added(defn.get("label", key))
-            pop.destroy()
 
         self._mk_btn(footer, tr("common.cancel", "Cancel"), pop.destroy).pack(
             side="right"
@@ -657,7 +569,6 @@ class EffectsMixin:
             fg=theme.GREEN_LIGHT,
             bg=theme.GREEN_BG,
         ).pack(side="right", padx=(0, 8))
-        pop.bind("<Return>", _confirm)
         pop.bind("<Escape>", lambda e: pop.destroy())
         self._center_window(pop, over=parent if parent is not self else None)
 

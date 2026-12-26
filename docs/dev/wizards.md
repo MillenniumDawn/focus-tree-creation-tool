@@ -79,7 +79,7 @@ replace an untouched template, never an open file or manual edits.
 ## `_shared.py`
 
 State that used to be plain module-level globals in the monolith's
-Tk-handling block, plus the picker popups shared across wizards:
+Tk-handling block, and helpers for dialogs:
 
 - `WizardImageCaches`: the image caches one App instance owns (#349 moved
   the mod state the same way). The decision wizard registers each window's
@@ -90,32 +90,12 @@ Tk-handling block, plus the picker popups shared across wizards:
   open windows' registrations. The monolith owns one instance as
   `App.wiz_img_caches`; `ui/mod_loading.py` and the lifecycle-clear path
   call `wiz_img_caches.clear()` instead of reaching into wizard modules.
-- `open_effect_picker(parent, target_text, on_insert=None)`: the popup
-  effect selector, extracted verbatim from the event wizard's own
-  `_open_effect_picker` (issue #45) and parameterized so the decision
-  wizard can call it too. Renders a snippet into `target_text`; `on_insert`
-  is an optional no-arg callback fired after a successful insert. A form built
-  with `FieldRows` needs none.
-- `open_script_picker(parent, target_text, definitions, categories, *,
-  picker_name="Effect", on_insert=None)`: the shared catalogue picker
-  behind both `open_effect_picker` and `open_trigger_picker` (#151),
-  parameterized over a catalogue table (`EFFECT_DEFS`, `TRIGGER_DEFS`) and
-  its category list. Inserts only into the `target_text` that opened it.
-- `open_trigger_picker(parent, target_text, on_insert=None)`: the trigger
-  flavour of the same picker, rendered from `data/triggers.py`'s
-  `TRIGGER_DEFS` (the vanilla trigger catalogue, same entry shape as
-  `EFFECT_DEFS`). `write_statement` in `script/statements.py` writes the snippet
-  of both, no Tk.
 - `notifying_workspace_files(index, mod_root, on_written=None)`: the
   `WorkspaceFiles` factory the wizards save through. UI callers pass
   `app.note_mod_file_written` to update the catalog, evict stale Tk images,
   and refresh visible canvas icons (see `architecture.md`'s "Writing mod files").
 - `svar_get(var, default)`: safe variable read — coerces to `str` and
   returns `default` when the variable is missing or its read raises.
-- `SearchList(parent, rows, on_pick)` in `_search_list.py`: a search box over
-  a list, for picking from a mod's files. `open_search_dialog` puts it in a dialog
-  of its own. Open every dialog with `setup_dialog` from `ui/dialogs.py`, which
-  centers it and lets `Escape` close it.
 - `make_scrolled_listbox(parent, **options)` and
   `pack_action_footer(dlg, action_text, action_command)`: the themed listbox
   and the action-plus-Cancel footer every "browse mod files" dialog uses.
@@ -131,10 +111,34 @@ Pulling these into one module keeps the wizards free of cross-wizard
 coupling (no wizard imports another wizard's globals directly) while
 still giving the App a single invalidation point.
 
+## Lists and pickers
+
+`SearchList(parent, rows, on_pick)` in `_search_list.py` is a search box over a list,
+for picking from a mod's files. `open_search_dialog` puts it in a dialog of its own. Open
+every dialog with `setup_dialog` from `ui/dialogs.py`, which centers it and lets `Escape`
+close it.
+
+`EntryList` is the same for the effects, triggers and modifiers in `data/`, with a menu
+of their categories. `matching_entries` in `data/entries.py` searches them, there and in
+the focus editor's **Add Effect** window. The modifiers have another format, which
+`modifier_entries` turns into that of the other two.
+
+`_pickers.py` puts an `EntryList` next to the fields of the chosen entry and its script:
+
+- `open_effect_picker`, `open_trigger_picker` and `open_modifier_picker` insert the
+  script into the text box they get. `on_insert` is called after that. A field from
+  `FieldRows` needs none, since it notices the change itself.
+- `picker_button` makes the button that opens one of them.
+- `EntryForm` in `ui/entry_form.py` shows the fields of an entry. The focus editor uses
+  it, too.
+- `write_statement` in `script/statements.py` writes the script, no Tk.
+- `insert_script` puts it on a new line at the end of the box, indented like the lines
+  there.
+
 ## Wizard complexity ratchet
 
 `tests/test_wizard_complexity.py` runs Ruff C901 over only `src/hoi4cm/wizards/`.
-The fixed function-level budgets record the 10 findings at the 10-point
+The fixed function-level budgets record the 9 findings at the 10-point
 threshold (45 when the ratchet was added); lowering a score is allowed, but growth
 past a recorded score or a newly complex function fails. Do not regenerate the
 budget to make a failure green. When an extraction lowers a score, lower its

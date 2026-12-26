@@ -291,18 +291,4 @@ TRIGGER_DEFS: dict[str, dict[str, Any]] = {
 TRIGGER_CATS = ["Logic", "Script", "Focus", "Diplomacy", "War", "Politics", "Military", "Research", "Economy", "State", "Character", "Date", "Scope"]
 # fmt: on
 
-_TRIGGERS_BY_CAT = None
-
-
-def triggers_in_cat(cat):
-    """Return ``[(key, label), ...]`` for every trigger in *cat*."""
-    global _TRIGGERS_BY_CAT
-    if _TRIGGERS_BY_CAT is None:
-        index: dict[str, list[tuple[str, str]]] = {}
-        for key, definition in TRIGGER_DEFS.items():
-            index.setdefault(definition["cat"], []).append((key, definition["label"]))
-        _TRIGGERS_BY_CAT = index
-    return list(_TRIGGERS_BY_CAT.get(cat, []))
-
-
-__all__ = ["TRIGGER_DEFS", "TRIGGER_CATS", "triggers_in_cat"]
+__all__ = ["TRIGGER_CATS", "TRIGGER_DEFS"]

@@ -77,9 +77,10 @@ and **Offsets** (conditional position shifts).
 
 ### Effects
 
-The completion reward. **+ Add Effect** opens a searchable effect picker. Effects
-imported from an existing file that the app has no form for are kept verbatim
-and stay editable as raw HOI4 script.
+The completion reward. **+ Add Effect** opens a list of all effects, where you
+can search for any words. Fill in the fields of an effect and press `Enter` to
+add it. Effects imported from an existing file that the app has no form for are
+kept verbatim and stay editable as raw HOI4 script.
 
 ### Advanced settings
 

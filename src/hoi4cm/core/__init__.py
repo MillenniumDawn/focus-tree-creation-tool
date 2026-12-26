@@ -7,9 +7,6 @@ from hoi4cm.data import (
     MODIFIER_DEFS,
     TRIGGER_CATS,
     TRIGGER_DEFS,
-    effects_in_cat,
-    modifiers_in_cat,
-    triggers_in_cat,
 )
 from hoi4cm.focus_tree import (
     BuildContext,
@@ -123,7 +120,6 @@ __all__ = [
     "default_hoi4_mod_dir",
     "dict_to_raw",
     "drawio_to_focus_data",
-    "effects_in_cat",
     "execute_export_plans",
     "export_focus_tree",
     "export_main_tree",
@@ -136,7 +132,6 @@ __all__ = [
     "log_startup",
     "make_extra_export_plan",
     "make_main_export_plan",
-    "modifiers_in_cat",
     "parse_drawio_graph",
     "parse_focus_tree",
     "parse_loc_values",
@@ -153,7 +148,6 @@ __all__ = [
     "set_error_callback",
     "set_language",
     "tr",
-    "triggers_in_cat",
     "validate_document",
     "worst_severity_per_focus",
 ]
