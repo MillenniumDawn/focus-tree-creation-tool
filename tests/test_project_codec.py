@@ -251,10 +251,15 @@ def test_a_project_remembers_the_files_its_trees_were_read_from(tmp_path):
     mod, moved = tmp_path / "mod", tmp_path / "moved"
     paths = [str(mod / name) for name in ("main.txt", "shared.txt")]
     files = [TreeFiles("focus_tree = {}", {"A": "Älpha"}, "english"), TreeFiles("x")]
+
+    def copied_in(root: Path) -> str:
+        return str(root / "copy.txt")
+
     main, shared = (
         TreeDocument(file_path=path, baseline=Baseline.of(path, known))
         for path, known in zip(paths, files, strict=True)
     )
+    main.baseline.update(Baseline.of(copied_in(mod), TreeFiles("copy")))
     project = tmp_path / "project.json"
     write_project(
         project, EditorWorkspace(main_tree=main, extra_trees=[shared]), str(mod)
@@ -264,6 +269,8 @@ def test_a_project_remembers_the_files_its_trees_were_read_from(tmp_path):
     resolve_project_paths(restored, str(moved))
 
     assert restored.main_tree.extras == {}
+    assert restored.main_tree.baseline.files(copied_in(moved)) == TreeFiles("copy")
+    assert restored.main_tree.baseline.files(copied_in(mod)) is None
     trees = (restored.main_tree, *restored.extra_trees)
     assert [
         tree.baseline.files(path.replace(str(mod), str(moved)))
@@ -279,6 +286,14 @@ def test_a_project_without_known_files_does_not_mention_them(tmp_path):
     assert decode_project(data).main_tree.baseline == Baseline()
     data["workspace"]["main_tree"]["baseline"] = "not an object"
     assert decode_project(data).main_tree.baseline == Baseline()
+
+
+def test_a_project_of_a_pre_release_remembers_one_file():
+    known = Baseline.of("main.txt", TreeFiles("x"))
+    data = encode_project(EditorWorkspace(main_tree=TreeDocument(baseline=known)))
+    tree = data["workspace"]["main_tree"]
+    [tree["baseline"]] = tree["baseline"]
+    assert decode_project(data).main_tree.baseline == known
 
 
 def test_project_relative_path_keeps_a_safe_relative_path(tmp_path):

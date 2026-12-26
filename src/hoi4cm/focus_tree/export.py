@@ -13,6 +13,7 @@ from .codec import (
     place_focus_comments,
     render_focus_body,
     render_focus_icon,
+    script_extras,
     typed_scripts,
     unmatched_line,
 )
@@ -154,7 +155,7 @@ def _refuse_unmatched_brace(focus, body):
 
 def _outer_keyword(focus):
     """``shared_focus`` or ``joint_focus`` for a block outside the wrapper."""
-    return (getattr(focus, "_script_extras", None) or {}).get(FOCUS_BLOCK_KEY)
+    return script_extras(focus).get(FOCUS_BLOCK_KEY)
 
 
 def _split_outer_blocks(focuses):

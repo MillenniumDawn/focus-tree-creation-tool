@@ -5102,7 +5102,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             if result.plan.extra_tree_idx is not None:
                 tree = self.workspace.extra_trees[result.plan.extra_tree_idx - 1]
                 tree.file_path = result.plan.focus_path
-            result.plan.baseline.replace(result.baseline)
+            result.plan.baseline.update(result.baseline)
             if self.index.loaded and self.index.root:
                 for path in result.written_paths:
                     self.note_mod_file_written(path)

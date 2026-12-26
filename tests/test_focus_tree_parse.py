@@ -7,6 +7,7 @@ import pytest
 from hoi4cm.focus_tree.parse import (
     FOCUS_BLOCK_KEY,
     NO_CONTINUOUS_POSITION_KEY,
+    NO_REWARD_KEY,
     TREE_COMMENTS_KEY,
     EmptyFocusTreeError,
     FocusTreeParseCancelled,
@@ -861,7 +862,9 @@ shared_focus = {
 
     parsed = parse_focus_tree(source, "/tmp/shared.txt")
 
-    assert parsed.focuses_data == [{"id": "second", FOCUS_BLOCK_KEY: "shared_focus"}]
+    assert parsed.focuses_data == [
+        {"id": "second", FOCUS_BLOCK_KEY: "shared_focus", NO_REWARD_KEY: True}
+    ]
     assert parsed.tree_extras == {
         TREE_COMMENTS_KEY: {"focus:second": ["# about the second"]}
     }

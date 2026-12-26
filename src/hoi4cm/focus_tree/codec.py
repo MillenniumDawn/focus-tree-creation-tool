@@ -6,7 +6,7 @@ import re
 from collections.abc import Callable, Mapping
 from copy import deepcopy
 from operator import attrgetter
-from typing import Literal
+from typing import Any, Literal
 
 from hoi4cm.models import Focus
 from hoi4cm.models.document import offset_in_file
@@ -20,13 +20,19 @@ from hoi4cm.script.syntax import (
 
 from .build import build_focuses
 from .identifiers import focus_identifier
-from .parse import FOCUS_BLOCK_KEY, TREE_COMMENTS_KEY, parse_focus_tree
+from .parse import (
+    FOCUS_BLOCK_KEY,
+    NO_REWARD_KEY,
+    TREE_COMMENTS_KEY,
+    parse_focus_tree,
+)
 
 __all__ = [
     "apply_focus_code",
     "place_focus_comments",
     "render_focus_block",
     "render_focus_body",
+    "script_extras",
     "typed_scripts",
     "unmatched_line",
 ]
@@ -151,6 +157,8 @@ _typed_fields = attrgetter(
     "ai_will_do_raw",
 )
 _BRACE_OR_QUOTE = re.compile(r'[{}"]')
+# What the Code tab shows for a focus without effects.
+_EFFECTS_HINT = "# add effects here"
 
 
 def typed_scripts(focus: Focus) -> tuple[str, ...]:
@@ -195,6 +203,43 @@ def _reindent_effect(text: str, indent: str) -> str:
     )
 
 
+def script_extras(focus: Focus) -> dict[str, Any]:
+    """The keys of an imported focus that the app doesn't know, and notes about it.
+
+    A note has a key that starts with ``#``, see parse.py.
+    """
+    return getattr(focus, "_script_extras", None) or {}
+
+
+def _render_reward(
+    focus: Focus,
+    indent: str,
+    effect_renderer: EffectRenderer,
+    policy: CompletionRewardPolicy,
+) -> list[str]:
+    if NO_REWARD_KEY in script_extras(focus) and not focus.effects:
+        return []
+    inner_indent = indent + "\t"
+    out = ["", f"{indent}completion_reward = {{"]
+    has_raw_reward = any(effect.get("type") == "_raw_block" for effect in focus.effects)
+    if policy == "main" and not has_raw_reward:
+        focus_label = focus.name.replace('"', "_")
+        out.append(
+            f'{inner_indent}log = "[GetDateText]: [Root.GetName]: Focus {focus_label}"'
+        )
+    if focus.effects:
+        for effect in focus.effects:
+            rendered = _reindent_effect(effect_renderer(effect), inner_indent)
+            if rendered.strip():
+                out.append(rendered)
+    elif policy == "main":
+        out.append(f"{inner_indent}# TODO: add effects")
+    elif policy == "preview":
+        out.append(f"{inner_indent}{_EFFECTS_HINT}")
+    out.append(f"{indent}}}")
+    return out
+
+
 def render_focus_body(
     focus: Focus,
     *,
@@ -229,19 +274,16 @@ def render_focus_body(
                 f"{inner_indent}y = {offset['y']}",
             )
         )
-        trigger = offset.get("trigger", "").strip()
-        if trigger:
-            out.append(f"{inner_indent}trigger = {{")
-            out.extend(
-                f"{inner_indent}\t{line.strip()}" for line in trigger.splitlines()
-            )
-            out.append(f"{inner_indent}}}")
+        trigger = str(offset.get("trigger", ""))
+        _emit_preserved_block(
+            out, "trigger", trigger, inner_indent, f"{inner_indent}\t"
+        )
         out.append(f"{indent}}}")
 
     extras = {
         key: value
-        for key, value in (getattr(focus, "_script_extras", None) or {}).items()
-        if key not in (TREE_COMMENTS_KEY, FOCUS_BLOCK_KEY)
+        for key, value in script_extras(focus).items()
+        if key not in (TREE_COMMENTS_KEY, FOCUS_BLOCK_KEY, NO_REWARD_KEY)
     }
     if extras:
         rendered_extras = serialize_block(
@@ -326,28 +368,7 @@ def render_focus_body(
     if focus.available_if_capitulated:
         out.append(f"{indent}available_if_capitulated = yes")
 
-    out.extend(("", f"{indent}completion_reward = {{"))
-    has_raw_reward = bool(
-        focus.effects
-        and any(effect.get("type") == "_raw_block" for effect in focus.effects)
-    )
-    if completion_reward_policy == "main" and not has_raw_reward:
-        focus_label = focus.name.replace('"', "_")
-        out.append(
-            f'{inner_indent}log = "[GetDateText]: [Root.GetName]: Focus {focus_label}"'
-        )
-    if focus.effects:
-        for effect in focus.effects:
-            rendered = _reindent_effect(effect_renderer(effect), inner_indent)
-            if rendered.strip():
-                out.append(rendered)
-    elif completion_reward_policy == "main":
-        out.append(f"{inner_indent}# TODO: add effects")
-    elif completion_reward_policy == "extra":
-        pass
-    else:
-        out.append(f"{inner_indent}# add effects here")
-    out.append(f"{indent}}}")
+    out.extend(_render_reward(focus, indent, effect_renderer, completion_reward_policy))
     _emit_block(out, "bypass_effect", getattr(focus, "bypass_effect", ""), indent)
 
     out.append("")
@@ -373,7 +394,7 @@ def place_focus_comments(lines: list[str], focus: Focus, indent: str) -> list[st
     before the first line for its key; one whose key is no longer written, and
     the ones that closed the block, go at the end.
     """
-    stored = (getattr(focus, "_script_extras", None) or {}).get(TREE_COMMENTS_KEY)
+    stored = script_extras(focus).get(TREE_COMMENTS_KEY)
     if not stored:
         return lines
     pending = {anchor: list(texts) for anchor, texts in stored.items()}
@@ -467,6 +488,11 @@ def apply_focus_code(
         raw = fields.get("raw")
         if isinstance(raw, str):
             fields["raw"] = raw.strip()
+    candidate.effects = [
+        effect
+        for effect in candidate.effects
+        if _effect_script(effect) != _EFFECTS_HINT
+    ]
     for offset in candidate.offsets:
         trigger = offset.get("trigger", "")
         if isinstance(trigger, str):
@@ -474,10 +500,12 @@ def apply_focus_code(
 
     _preserve_raw_coordinates(focus, candidate, focus_lookup)
     # The Code tab shows every block as ``focus``, so its text can't tell.
-    keyword = (getattr(focus, "_script_extras", None) or {}).get(FOCUS_BLOCK_KEY)
+    keyword = script_extras(focus).get(FOCUS_BLOCK_KEY)
     if keyword:
-        extras = getattr(candidate, "_script_extras", None) or {}
-        candidate._script_extras = {FOCUS_BLOCK_KEY: keyword, **extras}
+        candidate._script_extras = {
+            FOCUS_BLOCK_KEY: keyword,
+            **script_extras(candidate),
+        }
 
     values = {
         field: deepcopy(getattr(candidate, field))
