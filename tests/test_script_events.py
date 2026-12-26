@@ -1,8 +1,8 @@
-"""Splitting events script into tokens."""
+"""Splitting events script into tokens, and finding the events in it."""
 
 import pytest
 
-from hoi4cm.script.events import event_tokens
+from hoi4cm.script.events import EventIndex, event_tokens
 
 
 def test_comments_are_left_out_and_strings_stay_whole():
@@ -31,3 +31,15 @@ def test_the_line_with_an_unmatched_brace_or_quote_is_named(line, newline):
 
 def test_an_empty_string_is_complete():
     assert event_tokens('a = ""') == ["a", "=", '""']
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_of_several_definitions_the_most_similar_one_is_found(newline):
+    short = "country_event = {\n\tid = a.1\n}"
+    long = "country_event = {\n\tid = a.1\n\thidden = yes\n}"
+    source = f"{long}\n{short}\n".replace("\n", newline)
+    index = EventIndex(source)
+    for text in (long, short):
+        span = index.find("a.1", text)
+        assert span and source[slice(*span)] == text.replace("\n", newline)
+    assert index.find("a.2", long) is None
