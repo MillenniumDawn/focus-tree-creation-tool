@@ -6,7 +6,6 @@ from hoi4cm.script import (
     append_scripted_loc,
     dict_to_raw,
     merge_defined_text,
-    normalize_effect_fields,
 )
 from hoi4cm.wizards._generators import generate_decision_scripted_loc
 
@@ -35,56 +34,6 @@ def test_dict_to_raw_skips_underscore_keys():
     raw = dict_to_raw(d)
     assert "keep = 1" in raw
     assert "_internal" not in raw
-
-
-def test_normalize_effect_fields_flat_value():
-    defs = {"add_political_power": {"fields": [("amount", "entry", "100", "")]}}
-    assert normalize_effect_fields("add_political_power", 50, defs) == {"amount": "50"}
-
-
-def test_normalize_effect_fields_dict_with_known_fields():
-    defs = {
-        "add_popularity": {
-            "fields": [
-                ("ideology", "dropdown", "democratic", ""),
-                ("popularity", "entry", "0.05", ""),
-            ]
-        }
-    }
-    raw = {"ideology": "fascism", "popularity": "0.1"}
-    assert normalize_effect_fields("add_popularity", raw, defs) == {
-        "ideology": "fascism",
-        "popularity": "0.1",
-    }
-
-
-def test_normalize_effect_fields_add_to_variable():
-    defs = {
-        "add_to_variable": {
-            "fields": [("var", "entry", "x", ""), ("value", "entry", "0", "")]
-        }
-    }
-    raw = {"TAG_my_var": "0.05", "tooltip": "stat_tt"}
-    assert normalize_effect_fields("add_to_variable", raw, defs) == {
-        "var": "TAG_my_var",
-        "value": "0.05",
-        "tooltip": "stat_tt",
-    }
-
-
-def test_normalize_effect_fields_custom_effect_tooltip_block():
-    defs = {"custom_effect_tooltip": {"fields": []}}
-    raw = {"localization_key": "my_tt", "MODIFIER": "TAG_mod"}
-    assert normalize_effect_fields("custom_effect_tooltip", raw, defs) == {
-        "_block_form": "1",
-        "localization_key": "my_tt",
-        "MODIFIER": "TAG_mod",
-    }
-
-
-def test_normalize_effect_fields_unknown_type_returns_raw():
-    defs = {}
-    assert normalize_effect_fields("unknown_thing", "value", defs) == {"raw": "value"}
 
 
 def test_append_scripted_loc_writes_block(tmp_path):

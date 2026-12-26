@@ -8,6 +8,7 @@ here, which imports the same list, always sees the current Millennium Dawn set.
 
 import json
 import tkinter as tk
+from functools import partial
 from typing import TYPE_CHECKING, cast
 
 from hoi4cm.core import EFFECT_CATS, EFFECT_DEFS, tr
@@ -591,6 +592,23 @@ class EffectsMixin:
                 )
                 om.pack(fill="x", pady=(2, 0))
                 getters[fname] = var.get
+            elif wtype == "multiline":
+                box = tk.Text(
+                    row,
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT,
+                    insertbackground=theme.BLUE,
+                    font=(theme.MONO_FONT, 10),
+                    relief="flat",
+                    highlightthickness=1,
+                    highlightbackground=theme.BORDER_G,
+                    width=48,
+                    height=4,
+                    wrap="none",
+                )
+                box.insert("1.0", default)
+                box.pack(fill="x", pady=(2, 0))
+                getters[fname] = partial(box.get, "1.0", "end-1c")
             else:
                 var = tk.StringVar(value=default)
                 ent = tk.Entry(
@@ -621,7 +639,9 @@ class EffectsMixin:
         footer = tk.Frame(pop, bg=theme.BG_DARK)
         footer.pack(fill="x", padx=14, pady=(6, 12))
 
-        def _confirm(_=None):
+        def _confirm(event=None):
+            if event is not None and isinstance(event.widget, tk.Text):
+                return  # Enter makes a new line there
             values = {fn: g() for fn, g in getters.items()}
             self._add_effect_type(key, values)
             self._flash_added(defn.get("label", key))
@@ -842,8 +862,8 @@ class EffectsMixin:
 
         if known:
             # Render structured fields from EFFECT_DEFS
-            for fname, wtype, default, hint in defn.get("fields", []):
-                saved = eff.get("fields", {}).get(fname, default)
+            for fname, wtype, _default, hint in defn.get("fields", []):
+                saved = eff.get("fields", {}).get(fname, "")
                 self._draw_effect_field(ef, i, etype, fname, wtype, saved, hint)
         else:
             # Unknown / imported effect — show raw key=value fields as editable entries
@@ -895,18 +915,19 @@ class EffectsMixin:
                         continue
                     _entry_row(ef, fkey, fval, i, fkey)
 
-            # add-field button for raw effects
-            tk.Button(
-                ef,
-                text=tr("focus.effects.add_field", "+ add field"),
-                command=lambda: self._add_raw_effect_field(i),
-                bg=theme.BG_CARD,
-                fg=theme.TEXT_DIM,
-                relief="flat",
-                font=(theme.UI_FONT, 8),
-                cursor="hand2",
-                pady=1,
-            ).pack(anchor="w", padx=6, pady=(0, 3))
+            # Verbatim code has no fields to add to.
+            if etype != "_raw_block":
+                tk.Button(
+                    ef,
+                    text=tr("focus.effects.add_field", "+ add field"),
+                    command=lambda: self._add_raw_effect_field(i),
+                    bg=theme.BG_CARD,
+                    fg=theme.TEXT_DIM,
+                    relief="flat",
+                    font=(theme.UI_FONT, 8),
+                    cursor="hand2",
+                    pady=1,
+                ).pack(anchor="w", padx=6, pady=(0, 3))
 
     def _draw_effect_field(self, card, i, etype, fname, wtype, saved, hint):
         """Draw the row for one field of the known effect number ``i``."""
@@ -931,6 +952,7 @@ class EffectsMixin:
                 relief="flat",
                 highlightthickness=1,
                 highlightbackground=theme.BORDER_G,
+                width=1,  # it fills the row and leaves room for the hint
                 height=4,
                 wrap="none",
             )
@@ -942,7 +964,9 @@ class EffectsMixin:
             )
         elif wtype.startswith("dropdown:"):
             opts = wtype.split(":")[1].split(",")
-            var = tk.StringVar(value=saved if saved in opts else opts[0])
+            if saved not in opts:
+                opts.insert(0, saved)
+            var = tk.StringVar(value=saved)
             om = tk.OptionMenu(ff, var, *opts)
             om.config(
                 bg=theme.BG_CARD,
