@@ -117,6 +117,19 @@ the version by hand. See `AGENTS.md`.
   Tooltip** always the same key, and the occupation laws had names the game doesn't know.
   Effects that are in a project already are exported in the new form, too. A field that
   such an effect didn't have is empty in the **Effects** tab, so fill it in there.
+- The windows that insert an effect or trigger have a new layout, with the whole list on
+  the left. Search for any words, or choose a category. The preview shows the script of
+  what you choose and type, and it goes on a line of its own at the end of the field.
+  `Enter` takes you to the fields and then inserts. Before, long lists didn't fit on the
+  screen, the preview stayed at the first entry, a search without a match still inserted
+  the previous one, and the script could end up in the last line of the field.
+- The **modifier** field of a decision and both lists of modifiers in Dynamic Modifier
+  have such a window, too. In National Spirit, the same list replaces the menus.
+- A modifier that you add starts with a usual value. Before, 182 modifiers that need a
+  part of 1 started with 1. For `political_power_factor`, that is +100%.
+- **Add Effect** in the focus editor finds effects by any words as well, and you can type
+  the value and press `Enter` right away. For other mods, no list has the effects and
+  modifiers of Millennium Dawn.
 - The trigger picker offers 250 conditions, and the game knows all of them. Before, 72 of
   169 didn't exist, and 45 more had the wrong form.
 - The effects of Millennium Dawn match the current version of the mod. **Build (Random

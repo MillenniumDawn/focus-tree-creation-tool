@@ -17,6 +17,7 @@ import subprocess
 import sys
 import time
 import tkinter as tk
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
@@ -26,7 +27,8 @@ from tree_fakes import extra_tree
 from ui_fakes import AppFake
 
 import hoi4cm.app as main_mod
-from hoi4cm.core import tr
+from hoi4cm.core import EFFECT_CATS, EFFECT_DEFS, MODIFIER_CATS, MODIFIER_DEFS, tr
+from hoi4cm.data import modifier_entries
 from hoi4cm.editor.project_codec import read_project
 from hoi4cm.editor.workspace_autosave import sibling_autosave_path
 from hoi4cm.mod.index import ModIndex, ScanSettings
@@ -47,8 +49,13 @@ from hoi4cm.ui.lifecycle import TkOwner
 from hoi4cm.ui.theme import XGRID, YGRID
 from hoi4cm.ui.thumbnail_grid import ThumbnailItem, VirtualThumbnailGrid
 from hoi4cm.ui.widgets import grab_when_visible
-from hoi4cm.wizards._search_list import SearchList
-from hoi4cm.wizards._shared import open_effect_picker, open_trigger_picker
+from hoi4cm.wizards._pickers import (
+    insert_script,
+    open_effect_picker,
+    open_modifier_picker,
+    open_trigger_picker,
+)
+from hoi4cm.wizards._search_list import EntryList, SearchList
 from hoi4cm.wizards.decision import files as decision_files
 from hoi4cm.wizards.decision import window as decision_window
 from hoi4cm.wizards.decision.images import _bind_cache_release
@@ -804,6 +811,23 @@ def test_effect_form_takes_script_of_several_lines(app, opened):
     next(b for b in _buttons(form) if b.cget("text") == add).invoke()
 
     assert focus.effects == [{"type": "if", "fields": typed}]
+    app._rm_effect(0)
+
+
+def test_enter_adds_the_effect_from_its_first_field(app, opened):
+    app._new_focus_at(120 + len(app.focuses) * 2, 48)
+    focus = app.selected
+    app._open_effect_params("add_timed_idea")
+    (form,) = opened()
+    field = form.focus_lastfor()
+    assert isinstance(field, tk.Entry)
+    field.delete(0, "end")
+    field.insert(0, "GER_idea")
+    _press(app, field, "<KP_Enter>")
+
+    assert not form.winfo_exists()
+    fields = {"idea": "GER_idea", "days": "180"}
+    assert focus.effects == [{"type": "add_timed_idea", "fields": fields}]
     app._rm_effect(0)
 
 
@@ -2380,24 +2404,239 @@ def test_edit_targets_retains_offline_destination_only_on_skip(
     assert app.workspace.main_tree.file_path == (relative if keep else "")
 
 
+@pytest.fixture
+def script_box(app):
+    """A script field with undo, as the wizards have it."""
+    box = tk.Text(app, undo=True)
+    yield box
+    box.destroy()
+
+
+def _open_picker(app, opened, open_picker, box):
+    """The picker's window, search box, list and preview."""
+    open_picker(app, box)
+    (win,) = opened()
+    return win, *(
+        next(w for w in _descendants(win) if isinstance(w, kind))
+        for kind in (tk.Entry, tk.Listbox, tk.Text)
+    )
+
+
 @pytest.mark.parametrize(
     ("picker", "script"),
     [
-        (open_effect_picker, "\tadd_political_power = 100\n"),
-        (open_trigger_picker, "\talways = yes\n"),
+        (open_effect_picker, "add_political_power = 100"),
+        (open_trigger_picker, "always = yes"),
+        (open_modifier_picker, "ai_badass_factor = 0.1"),
+        (
+            partial(open_modifier_picker, variables=True),
+            "ai_badass_factor = TAG_ai_badass_factor_var = ai_badass_factor_tt",
+        ),
     ],
 )
-def test_script_picker_inserts_the_entry_it_shows(app, opened, picker, script):
-    target = tk.Text(app)
-    try:
-        picker(app, target)
-        (win,) = opened()
-        win.update()
-        next(b for b in _buttons(win) if "Insert" in b.cget("text")).invoke()
-        assert target.get("1.0", "end-1c") == script
-        assert not win.winfo_exists()
-    finally:
-        target.destroy()
+def test_script_picker_inserts_the_entry_it_shows(
+    app, opened, script_box, picker, script
+):
+    win, _search, _rows, preview = _open_picker(app, opened, picker, script_box)
+    assert preview.get("1.0", "end-1c") == script
+
+    next(b for b in _buttons(win) if "Insert" in b.cget("text")).invoke()
+
+    assert script_box.get("1.0", "end-1c") == script
+    assert not win.winfo_exists()
+
+
+def test_picker_preview_follows_the_search_the_list_and_the_fields(
+    app, opened, script_box
+):
+    win, search, rows, preview = _open_picker(
+        app, opened, open_effect_picker, script_box
+    )
+
+    def shown() -> str:
+        return preview.get("1.0", "end-1c")
+
+    def field(kind):
+        """The last field of this kind; the search box is the first entry."""
+        return [w for w in _descendants(win) if isinstance(w, kind)][-1]
+
+    search.insert(0, "add popularity")
+    assert shown().startswith("add_popularity = {")
+    field(tk.Entry).insert("end", "9")
+    assert "popularity = 0.059" in shown()
+    search.insert("end", "")
+    assert "popularity = 0.059" in shown(), "the entry stays, and so do its values"
+
+    search.delete(0, "end")
+    search.insert(0, "if")
+    field(tk.Text).insert("end", "\nadd_stability = 0.1")
+    win.update()
+    assert shown().startswith("if = {")
+    assert "\n\tadd_stability = 0.1\n" in shown()
+
+    _press(app, search, "<Down>")
+    _press(app, rows, "<Down>")
+    assert shown().split()[0] == rows.get(1).split()[0] != "if"
+
+
+def test_picker_without_a_match_has_nothing_to_insert(app, opened, script_box):
+    win, search, rows, preview = _open_picker(
+        app, opened, open_trigger_picker, script_box
+    )
+    search.insert(0, "no such trigger")
+
+    assert rows.size() == 0 and preview.get("1.0", "end-1c") == ""
+    assert _labels_reading(win, tr("trigger_picker.none_found", "No triggers found"))
+    insert = next(b for b in _buttons(win) if "Insert" in b.cget("text"))
+    assert insert["state"] == "disabled"
+    _press(app, search, "<Return>")
+    assert win.winfo_exists()
+
+    search.delete(0, "end")
+    assert insert["state"] == "normal"
+
+
+def test_enter_leads_through_the_picker(app, opened, script_box):
+    win, search, _rows, _preview = _open_picker(
+        app, opened, open_effect_picker, script_box
+    )
+    search.insert(0, "add stability")
+    _press(app, search, "<Return>")
+    field = win.focus_get()
+    assert isinstance(field, tk.Entry) and field.selection_get() == "0.05"
+    field.delete(0, "end")
+    field.insert(0, "0.2")
+    _press(app, field, "<Return>")
+    assert not win.winfo_exists()
+
+    win, search, _rows, _preview = _open_picker(
+        app, opened, open_trigger_picker, script_box
+    )
+    search.insert(0, "has_attache")
+    _press(app, search, "<Return>")  # it has no fields
+    assert not win.winfo_exists()
+    lines = script_box.get("1.0", "end-1c").splitlines()
+    assert lines == ["add_stability = 0.2", "has_attache = yes"]
+
+
+@pytest.mark.parametrize(
+    ("typed", "expected"),
+    [
+        ("", "x = {\n\ty = z\n}"),
+        ("  \n\n", "x = {\n\ty = z\n}"),
+        ("a = b", "a = b\nx = {\n\ty = z\n}"),
+        ("a = {\n\tb = c\n}\n \n", "a = {\n\tb = c\n}\nx = {\n\ty = z\n}"),
+        # A wizard's older session can have all of it indented.
+        ("\ta = b\n\n\tc = {\n\t}", "\ta = b\n\n\tc = {\n\t}\n\tx = {\n\t\ty = z\n\t}"),
+    ],
+)
+def test_inserted_script_gets_its_own_lines_and_can_be_undone(
+    script_box, typed, expected
+):
+    script_box.insert("1.0", typed)
+
+    insert_script(script_box, "x = {\n\ty = z\n}")
+    assert script_box.get("1.0", "end-1c") == expected
+
+    insert_script(script_box, "last = yes")
+    script_box.edit_undo()
+    assert script_box.get("1.0", "end-1c") == expected
+    script_box.edit_undo()
+    assert script_box.get("1.0", "end-1c") == typed
+
+
+def test_entry_list_narrows_a_search_to_a_category(app, opened):
+    window, told = tk.Toplevel(app), []
+    entries = {
+        "a_flag": {"label": "A Flag", "cat": "Flags"},
+        "war_flag": {"label": "At War", "cat": "War"},
+        "war": {"label": "War", "cat": "War"},
+        "hidden_war": {"label": "Hidden", "cat": "Other mod"},
+    }
+    picker = EntryList(
+        window, entries, ["Flags", "War"], lambda: None, on_select=told.append
+    )
+    picker.entry.insert(0, "flag")
+    picker._category.set("War")
+    assert picker.listbox.get(0, "end") == ("  war_flag  —  At War",)
+    picker.entry.delete(0, "end")
+    assert picker.selected() == ["war_flag"]
+    picker._category.set("Flags")
+    picker.entry.insert(0, "war")
+    assert picker.selected() == []
+    picker._category.set("")
+
+    assert picker.listbox.get(0, "end") == ("  war_flag  —  At War", "  war")
+    assert told == ["a_flag", "war_flag", "a_flag", "", "war_flag"]
+
+
+def test_modifier_fields_have_a_picker_for_their_format(
+    app, opened, monkeypatch, tmp_path
+):
+    label = tr("modifier_picker.button", "+ Insert modifier")
+
+    def insert(win, button, box):
+        button.invoke()
+        picker = next(w for w in win.winfo_children() if isinstance(w, tk.Toplevel))
+        search = next(w for w in _descendants(picker) if isinstance(w, tk.Entry))
+        search.insert(0, "army_org")
+        next(b for b in _buttons(picker) if "+ Insert" in b.cget("text")).invoke()
+        return box.get("1.0", "end-1c").splitlines()[-1]
+
+    app._dyn_mod_wizard()
+    (win,) = opened()
+    boxes = [w for w in _descendants(win) if isinstance(w, tk.Text)]
+    variables = next(b for b in boxes if "= TAG_" in b.get("1.0", "end"))
+    constants = boxes[boxes.index(variables) + 1]
+    first, second = (b for b in _buttons(win) if b.cget("text") == label)
+    line = "army_org = TAG_army_org_var = army_org_tt"
+    assert insert(win, first, variables) == line
+    assert insert(win, second, constants) == "army_org = 5"
+    win.destroy()
+
+    win = _open_saved_decisions(
+        app, opened, monkeypatch, tmp_path, {"modifier": "a = b", "days_remove": "5"}
+    )
+    _select_decision(app, win, "Decision 0")
+    box = next(
+        w
+        for w in _descendants(win)
+        if isinstance(w, tk.Text) and w.get("1.0", "end-1c") == "a = b"
+    )
+    assert insert(win, _wizard_button(win, label), box) == "army_org = 5"
+
+
+def test_national_spirit_adds_the_modifier_with_a_usual_value(app, opened):
+    app._national_spirit_wizard()
+    (win,) = opened()
+    rows = next(w for w in _descendants(win) if isinstance(w, tk.Listbox))
+    search = next(
+        w for w in _descendants(rows.master.master) if isinstance(w, tk.Entry)
+    )
+    search.insert(0, "army org")
+    _wizard_button(win, tr("modifier.add", "+ Add Modifier")).invoke()
+    search.delete(0, "end")
+    search.insert(0, "political_power_f")
+    _press(app, search, "<Return>")
+
+    entries = modifier_entries()
+    for name in ("army_org", "political_power_factor"):
+        value = entries[name]["fields"][0][2]
+        assert any(
+            isinstance(w, tk.Text) and f"{name} = {value}" in w.get("1.0", "end")
+            for w in _descendants(win)
+        )
+
+
+def test_lists_offer_millennium_dawn_only_for_that_mod(app):
+    lists = ((EFFECT_CATS, EFFECT_DEFS), (MODIFIER_CATS, MODIFIER_DEFS))
+    for is_md in (True, False):
+        app.index.is_md = is_md
+        app._apply_md_visibility()
+        for shown, entries in lists:
+            categories = {entry["cat"] for entry in entries.values()}
+            of_md = {name for name in categories if name.startswith("MD ")}
+            assert of_md and set(shown) == categories - (set() if is_md else of_md)
 
 
 def test_gfx_browsers_open(app, opened, tmp_path, monkeypatch) -> None:

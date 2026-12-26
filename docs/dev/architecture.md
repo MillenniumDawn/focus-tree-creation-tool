@@ -103,7 +103,8 @@
   and `_fields.py` the form's fields, tied to a record. The Decision Maker is a
   package, `decision/`, with one module per part of its window.
   `_saves.py` writes what the wizards save, and `_texts.py` its localisation.
-  `_shared.py` holds cross-wizard state and the effect and trigger pickers.
+  `_shared.py` holds cross-wizard state. `_pickers.py` is the window that inserts an
+  effect, trigger or modifier into a field, also for the focus editor.
   `character_codec.py` keeps character-file assignments as ordered
   occurrences so duplicate roles/portraits and unknown fields survive edits.
   Each menu callback in `app.py` imports its wizard from the submodule, and
@@ -112,7 +113,8 @@
 - **`ui/`**: Tk-facing code: the three mixins `App` is built from —
   `CanvasMixin` (`canvas.py`), `EffectsMixin` (`effects_panel.py`, the
   sidebar Effects tab, the effect browser popup and the per-effect
-  parameter form), and `ModLoadingMixin` (`mod_loading.py`). Their shared
+  parameter form, whose fields come from `entry_form.py`), and `ModLoadingMixin`
+  (`mod_loading.py`). Their shared
   host-state requirements are recorded as `CanvasHost`, `EffectsHost`, and
   `ModLoadingHost` protocols in `app_contracts.py`, checked against `App`
   without adding runtime inheritance. `CanvasMixin` additionally binds
