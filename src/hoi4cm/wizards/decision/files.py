@@ -181,9 +181,13 @@ class DecisionFileActions:
         """
         wizard = self.wizard
         wizard.snapshot()
+        known = len(wizard.cats)
         count, errors = adopt_decision_imports(results, wizard.cats, wizard.decs)
         wizard.files.note_imports(results, texts_from)
-        wizard.refresh()
+        if added := wizard.cats[known:]:
+            wizard.open_new("cat", added[0]["uid"])
+        else:
+            wizard.refresh()
         wizard.autosave()
         wizard.show_status(
             tr(

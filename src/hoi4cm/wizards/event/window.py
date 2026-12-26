@@ -78,11 +78,19 @@ class EventWizard:
     # Events
 
     def select(self, event: EventRecord | None) -> None:
-        """Show another event, once the form has saved the one it shows."""
+        """Show another event, once the form has saved the one it shows.
+
+        A search that would hide the event ends.
+        """
+        if event is self.selected:
+            return
         self.form.save()
         self.selected = event
         self.form.show_selected()
+        if event and event not in self._listed():
+            self._filter.set("")
         self._show_events()
+        self._list.see(id(event))
 
     def _show_events(self) -> None:
         self._rebuild_list()
@@ -109,9 +117,11 @@ class EventWizard:
             parent=self.win,
         ):
             return
-        index = self.events.index(event)
-        del self.events[index]
-        following = self.events[index:] or self.events[-1:]
+        listed = self._listed()
+        place = listed.index(event) if event in listed else 0
+        self.events.remove(event)
+        left = self._listed()
+        following = left[place:] or left[-1:]
         self.select(following[0] if following else None)
 
     # Autosave and closing
@@ -147,17 +157,33 @@ class EventWizard:
     def _build_event_list(self) -> None:
         parent = self.layout.records
         self._filter = record_list_head(
-            parent, tr("event.list_header", "  EVENTS"), self._rebuild_list
+            parent, tr("event.list_header", "  EVENTS"), self._show_matches
         )
         self._list = VirtualBlockList(parent, padx=4, background=theme.BG_PANEL)
         self._list.pack(fill="both", expand=True)
 
+    def _listed(self) -> list[EventRecord]:
+        """The events that match the search."""
+        return matching_events(self.events, self._filter.get())
+
+    def _show_matches(self) -> None:
+        """List what matches the search. Its end leads back to the selected event."""
+        self._rebuild_list()
+        if self._filter.get().strip():
+            self._list.canvas.yview_moveto(0)
+        else:
+            self._list.see(id(self.selected))
+
     def _rebuild_list(self) -> None:
-        events = matching_events(self.events, self._filter.get())
         self._list.set_blocks(
             [
-                Block(partial(self._event_row, event), "event", 4 if i else 2)
-                for i, event in enumerate(events)
+                Block(
+                    partial(self._event_row, event),
+                    "event",
+                    gap_before=4 if i else 2,
+                    key=id(event),
+                )
+                for i, event in enumerate(self._listed())
             ],
             bottom_padding=2,
         )

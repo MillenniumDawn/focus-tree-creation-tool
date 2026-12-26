@@ -106,10 +106,12 @@ class _Session:
             files=DecisionFiles(),
             cats=[],
             decs=[],
+            selected=(None, None),
             undo_stack=[],
             autosave_path=str(self.root / "autosave.json"),
             show_status=lambda _text: None,
-            _show_records=lambda: None,
+            refresh=lambda: None,
+            open_new=lambda _kind, _uid: None,
         )
         window.file_actions = decision_files.DecisionFileActions(window)
         return window
