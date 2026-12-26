@@ -25,7 +25,7 @@ from hoi4cm.mod import (
 )
 from hoi4cm.script.events import EventIndex, event_definition_ids, event_tokens
 from hoi4cm.script.merge import merge_versions
-from hoi4cm.script.syntax import match_brace
+from hoi4cm.script.syntax import match_brace, unmatched_brace
 from hoi4cm.wizards._generators import (
     build_event_scripted_loc_blocks,
     event_namespaces,
@@ -348,12 +348,22 @@ def _known_event_texts(ev, mod_root):
     return ev.known_texts if is_known and is_in_mod(source["file"], mod_root) else ()
 
 
+def _checked_script(ev, render_event):
+    """The script of an event. One with an unmatched brace would break its file."""
+    script = render_event(ev)
+    if line := unmatched_brace(script):
+        raise ValueError(
+            f"Event {ev.eid} has an unmatched brace or quote in this line:\n{line}"
+        )
+    return script
+
+
 def _edited_event(ev, current, render_event):
     """The new text of a loaded event that reads ``current``, or None if unedited."""
     loaded = ev.source["text"]
-    edited = render_event(ev)
-    if edited == loaded:
+    if render_event(ev) == loaded:
         return None
+    edited = _checked_script(ev, render_event)
     if current != loaded:
         # Someone else changed the event since it was loaded. Keep both edits.
         return merge_versions(current, loaded, edited) or edited
@@ -437,7 +447,7 @@ def _append_events(
         warnings.append("Already in file (skipped): " + ", ".join(skipped))
 
     if to_append:
-        scripts = [render_event(ev) for ev in to_append]
+        scripts = [_checked_script(ev, render_event) for ev in to_append]
         lines: list[str] = []
         missing_ns = [n for n in event_namespaces(to_append) if n not in declared]
         if not file_exists:

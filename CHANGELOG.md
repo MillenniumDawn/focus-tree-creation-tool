@@ -23,6 +23,8 @@ the version by hand. See `AGENTS.md`.
 - When a `{` or `}` is missing or left over in a decision, **Save to Mod** leaves the
   file alone and tells you why. Before, it wrote the whole file anew, without your
   comments.
+- The Event Maker no longer saves an event with an unmatched brace or quote, which broke
+  every event after it in the file. The message names the event and the line.
 - Moved lines and new comments in the effects of an event option are saved. Before,
   **Save to Mod** left them out.
 - Export keeps the layout of a focus when you move lines or change comments in its

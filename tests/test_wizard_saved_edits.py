@@ -263,6 +263,16 @@ def test_the_texts_are_saved_when_the_script_can_not_be(mod):
     assert warnings[0].endswith("not saved: ukr.1.d")
 
 
+@pytest.mark.parametrize("is_new", [False, True])
+def test_an_event_with_an_unmatched_brace_is_not_written(mod, is_new):
+    event = EventRecord("ukr.9") if is_new else mod.events[0]
+    event.immediate = line = "add_stability = 0.1 }"
+    message = f"Event {event.eid} has an unmatched brace or quote in this line:\n{line}"
+    _save(mod, [event], [f"Events file: {message}"])
+    assert _script(mod) == EVENTS
+    assert not (mod.root / "events" / "new.txt").exists()
+
+
 def test_only_the_first_keys_that_were_left_alone_are_listed(mod):
     keys = [f"ukr.9.{number}" for number in range(12)]
     mod.texts.write_text(
