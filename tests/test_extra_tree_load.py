@@ -33,6 +33,7 @@ def _shell() -> WorkspaceApp:
         selected=None,
     )
     app._install_extra_tree = MethodType(m.App._install_extra_tree, app)
+    app._adopt_focuses = MethodType(m.App._adopt_focuses, app)
     app._push_undo = MethodType(m.App._push_undo, app)
     app._restore_extra_tree_state = MethodType(m.App._restore_extra_tree_state, app)
     app._undo = MethodType(m.App._undo, app)

@@ -39,6 +39,7 @@ def _app(focuses=()):
         _begin_document_generation=Mock(),
         _autosave=Mock(),
     )
+    app._adopt_focuses = MethodType(m.App._adopt_focuses, app)
     app._push_undo = MethodType(m.App._push_undo, app)
     app._restore_extra_tree_state = MethodType(m.App._restore_extra_tree_state, app)
     app._undo = MethodType(m.App._undo, app)

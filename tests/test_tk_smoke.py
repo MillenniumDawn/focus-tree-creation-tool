@@ -4024,3 +4024,55 @@ def test_an_export_keeps_what_changed_in_the_tree_file_meanwhile(
     assert script.read_text(encoding="utf-8") == theirs
     app._undo()
     assert [focus.name for focus in app.focuses.values()] == before
+
+
+@pytest.mark.parametrize("load_all", [False, True], ids=["one", "all"])
+def test_the_form_follows_a_focus_that_a_loaded_tree_moves(
+    app, opened, monkeypatch, tmp_path, load_all
+):
+    waiting = "shared_focus = { id = TST_waits relative_position_id = TST_anchor "
+    waiting += "x = 2 y = 1 }\nshared_focus = { id = TST_other x = 9 y = 9 }\n"
+    anchor = "shared_focus = { id = TST_anchor x = 5 y = 3 }\n"
+    (tmp_path / "waiting.txt").write_text(waiting, encoding="utf-8")
+    (tmp_path / "anchor.txt").write_text(anchor, encoding="utf-8")
+    before = [focus.name for focus in app.focuses.values()]
+    trees = list(app.workspace.extra_trees)
+
+    def load(name: str) -> None:
+        loaded = len(app.workspace.extra_trees)
+        monkeypatch.setattr(
+            "tkinter.filedialog.askopenfilename", lambda **_kw: str(tmp_path / name)
+        )
+        app._load_extra_tree("shared")
+        _run_loop_until(app, lambda: len(app.workspace.extra_trees) > loaded)
+
+    load("waiting.txt")
+    app._select(app.focuses.find_by_name("TST_waits"))
+    app._fv_loc_name.set("Typed")
+    if load_all:
+        monkeypatch.setattr(
+            "tkinter.filedialog.askdirectory", lambda **_kw: str(tmp_path)
+        )
+        app._load_all_trees()
+        (win,) = opened()
+        _wizard_button(
+            win, tr("load_all.select_all_extra", "All Shared+Joint")
+        ).invoke()
+        _wizard_button(win, tr("load_all.load_selected", "Load Selected")).invoke()
+        _run_loop_until(app, lambda: len(app.workspace.extra_trees) > 1)
+    else:
+        load("anchor.txt")
+
+    def shown() -> tuple[object, ...]:
+        focus = app.focuses.find_by_name("TST_waits")
+        return focus.loc_name, focus.x, focus.y
+
+    assert (app._fv_x.get(), app._fv_y.get()) == ("7", "4")
+    assert app._select(app.focuses.find_by_name("TST_other"))
+    assert shown() == ("Typed", 7, 4)
+
+    app._deselect()
+    for _ in range(3):
+        app._undo()
+    assert [focus.name for focus in app.focuses.values()] == before
+    assert app.workspace.extra_trees == trees

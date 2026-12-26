@@ -213,7 +213,7 @@ into:
 - **Multi-tree** (shared/joint trees loaded alongside the main one):
   `_get_tree_badge`/`_invalidate_tree_badges` (the badge table comes from
   `ui/tree_badges.py`, rebuilt when the extra trees change),
-  `_install_extra_tree`, `_load_extra_tree`,
+  `_adopt_focuses`, `_install_extra_tree`, `_load_extra_tree`,
   `_unload_extra_tree`, `_refresh_loaded_trees_panel` (rows rendered by
   `ui/loaded_trees.py`'s `VirtualLoadedTreesList`),
   `_export_extra_tree`, `_batch_load_trees_worker` (one-line delegate into
