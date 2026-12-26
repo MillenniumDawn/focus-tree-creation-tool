@@ -272,6 +272,104 @@ def test_a_new_ai_chance_keeps_the_ai_modifiers(key):
     event = _import_one(source, {})
     event.options[0]["ai_chance"] = "9"
     assert render_event_txt(event) == source.replace(f"{key} = 5", f"{key} = 9")
+    event.options[0]["ai_chance"] = ""
+    assert render_event_txt(event) == source.replace(f" {key} = 5", "")
+
+
+def test_a_comment_after_the_brace_leaves_the_effects_unindented():
+    option = "{ # Pray\n\t\tname = a\n\t\tif = {\n\t\t\ttag = AAA\n\t\t}\n\t}"
+    event = _import_one(
+        f"country_event = {{\n\tid = tst.1\n\toption = {option}\n}}", {}
+    )
+    assert event.options[0]["effects"] == "# Pray\n\nif = {\n\ttag = AAA\n}"
+
+
+AI_CHANCE = """ai_chance = {
+\t\t\tbase = 5 # often
+\t\t\tmodifier = {
+\t\t\t\tfactor = 0
+\t\t\t\ttag = AAA
+\t\t\t}
+\t\t\t# Allies
+\t\t\tmodifier = { factor = 2 is_in_faction_with = AAA }
+\t\t}"""
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "changed"),
+    [
+        ("\ttag = AAA", "\ttag = BBB", [("tag = AAA\n", "tag = BBB\n")]),
+        (
+            "\n# Allies\nmodifier = { factor = 2 is_in_faction_with = AAA }",
+            "\nmodifier = { factor = 3 has_war = yes }",
+            [
+                ("\t\t\t# Allies\n", ""),
+                (
+                    "{ factor = 2 is_in_faction_with = AAA }",
+                    "{ factor = 3 has_war = yes }",
+                ),
+            ],
+        ),
+        (
+            "= AAA }",
+            "= AAA }\nmodifier = { factor = 4 }",
+            [("= AAA }\n", "= AAA }\n\t\t\tmodifier = { factor = 4 }\n")],
+        ),
+    ],
+)
+def test_ai_modifiers_can_be_edited(old, new, changed):
+    before = "ai_chance = { factor = 5 modifier = { factor = 0 tag = AAA } }"
+    assert before in FULL_EVENT
+    event = _import_one(FULL_EVENT.replace(before, AI_CHANCE), {})
+    assert event.options[0]["ai_chance"] == "5"
+    modifiers = event.options[0]["ai_modifiers"]
+    assert modifiers.count(old) == 1
+    event.options[0]["ai_modifiers"] = modifiers.replace(old, new)
+
+    ai_chance = AI_CHANCE
+    for there, now in changed:
+        assert ai_chance.count(there) == 1
+        ai_chance = ai_chance.replace(there, now)
+    assert render_event_txt(event) == FULL_EVENT.replace(before, ai_chance)
+
+
+@pytest.mark.parametrize("before", ["ai_chance = { base = 3 }", "ai_chance = 3", ""])
+def test_the_first_ai_modifier_of_an_option(before):
+    old = "modifier = { factor = 0 tag = AAA } "
+    source = FULL_EVENT.replace(f"ai_chance = {{ factor = 5 {old}}}", before)
+    assert old not in source
+    event = _import_one(source, {})
+    event.options[0]["ai_modifiers"] = "modifier = { factor = 2 }"
+    chance = event.options[0]["ai_chance"]
+    assert chance == ("3" if before else "1")
+    assert (
+        render_event_txt(event)
+        .split("name = tst.1.a\n")[1]
+        .startswith(
+            f"\t\tai_chance = {{\n\t\t\tbase = {chance}\n"
+            "\t\t\tmodifier = { factor = 2 }\n\t\t}\n"
+        )
+    )
+
+
+def test_an_option_with_two_ai_chances_can_be_edited():
+    second = "ai_chance = { modifier = { factor = 2 tag = BBB } }"
+    before = "modifier = { factor = 0 tag = AAA } }\n"
+    event = _import_one(FULL_EVENT.replace(before, f"{before}\t\t{second}\n"), {})
+    option = event.options[0]
+    assert (option["ai_chance"], option["ai_key"]) == ("5", "factor")
+    option["ai_modifiers"] = option["ai_modifiers"].replace("BBB", "CCC")
+    script = render_event_txt(event)
+    assert script.count("factor = 5") == script.count("tag = CCC") == 1
+    assert "tag = BBB" not in script
+    assert "[" not in script
+
+
+def test_a_factor_beside_a_base_is_one_of_the_ai_modifiers():
+    source = FULL_EVENT.replace("factor = 5", "base = 5 factor = 2")
+    option = _import_one(source, {}).options[0]
+    assert option["ai_chance"] == "5"
+    assert option["ai_modifiers"].startswith("factor = 2 modifier = {")
 
 
 def test_a_new_mean_time_to_happen_keeps_its_modifiers():
@@ -320,8 +418,15 @@ def test_an_exported_event_reads_back_the_same():
                 "text": "Go",
                 "effects": 'log = "x"\nadd_stability = 0.05',
                 "ai_chance": "5",
+                "ai_modifiers": "# AAA\nmodifier = {\n\tfactor = 0\n\ttag = AAA\n}",
             },
-            {"name": "tst.9.b", "text": "Stay", "effects": "", "ai_chance": "1"},
+            {
+                "name": "tst.9.b",
+                "text": "Stay",
+                "effects": "",
+                "ai_chance": "1",
+                "ai_modifiers": "",
+            },
         ],
     )
     script = generate_events_txt([event])

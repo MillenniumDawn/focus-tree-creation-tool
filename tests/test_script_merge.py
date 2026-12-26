@@ -513,6 +513,39 @@ def test_a_list_gets_what_both_added(theirs, ours, is_same):
         assert merged == f"{loaded}{ours}\n{theirs}\n"
 
 
+OPTION_B = """	option = {{
+		name = ukr.1.b
+		log = "[GetDateText]: [This.GetName]: ukr.1.b executed"
+{}		ai_chance = {{ base = {} }}
+	}}
+"""
+
+
+@pytest.mark.parametrize(
+    ("theirs", "ours", "is_same"),
+    [
+        ("add_stability = 0.1", "add_war_support = 0.1", False),
+        ("add_stability = 0.1", "", False),
+        ("", "", True),
+        ("a = 1 b = 1 c = 1", "a = 1 b = 1 d = 1", True),
+        ("a = 1 b = 1 c = 1", "a = 1 e = 1 d = 1", False),
+    ],
+)
+def test_two_new_options_with_one_name_both_stay(theirs, ours, is_same):
+    event = "country_event = {{\n\tid = ukr.1\n{}}}\n"
+    theirs, ours = (
+        OPTION_B.format(f"\t\t{effects}\n" if effects else "", chance)
+        for effects, chance in ((theirs, 1), (ours, 5 if is_same else 1))
+    )
+    merged = merge_versions(event.format(theirs), event.format(""), event.format(ours))
+    assert merged is not None
+    if is_same:
+        assert merged.count("option = {") == 1
+        assert "ai_chance = { base = 5 }" in merged
+    else:
+        assert merged == event.format(ours + theirs)
+
+
 def test_the_first_ones_of_a_list_are_kept_from_both_sides():
     theirs, ours = (f"prerequisite = {{ focus = {name} }}\n" for name in "AB")
     loaded = "id = 1\n"
