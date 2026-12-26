@@ -35,11 +35,11 @@ from hoi4cm.wizards._loaded import apply_source, find_definition, make_source
 from hoi4cm.wizards._saves import save_dyn_mod
 from hoi4cm.wizards._search_list import SearchList
 from hoi4cm.wizards._session import (
+    Autosave,
     SessionSchema,
     apply_session,
     choose_restore,
     load_session,
-    save_session,
     snapshot_session,
 )
 from hoi4cm.wizards._shared import (
@@ -176,9 +176,8 @@ def open_dyn_mod_wizard(app):
     grab_when_visible(win)
     _dm_autosave_p = autosave_path("dyn_mod.json")
 
-    def _dynmod_close():
-        save_session(_dm_autosave_p, snapshot_session(_dm_svars, _dm_texts))
-        win.destroy()
+    def _session():
+        return snapshot_session(_dm_svars, _dm_texts)
 
     _dm_svars = {}  # scalar StringVars, filled once the form is built
     _dm_texts = {}  # editable text boxes, filled once the form is built
@@ -787,7 +786,7 @@ def open_dyn_mod_wizard(app):
             return
         saved = choose_restore(
             load_session(_dm_autosave_p, DYN_MOD_SESSION_SCHEMA),
-            snapshot_session(_dm_svars, _dm_texts),
+            _session(),
             lambda: messagebox.askyesno(
                 tr(
                     "dynamic_modifier.dialog.restore_session.title",
@@ -806,6 +805,7 @@ def open_dyn_mod_wizard(app):
         _preview()
 
     win.after(50, _try_restore)
+    autosave = Autosave(win, _dm_autosave_p, _session)
 
     def _save_file():
         mid = v_id.get().strip() or "TAG_my_dynamic_modifier"
@@ -1033,5 +1033,5 @@ def open_dyn_mod_wizard(app):
         save=_save_file,
         save_hint=tr("common.save_to_mod_folder", "Save to Mod Folder"),
         generate=lambda: preview.get("1.0", "end-1c"),
-        close=_dynmod_close,
+        close=autosave.close,
     )

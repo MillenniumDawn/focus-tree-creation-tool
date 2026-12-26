@@ -137,7 +137,7 @@ from hoi4cm.ui.checklist import (
     is_loadable,
 )
 from hoi4cm.ui.chrome_style import ThemedScrollbar
-from hoi4cm.ui.dialogs import setup_dialog
+from hoi4cm.ui.dialogs import close_work_windows, setup_dialog
 from hoi4cm.ui.editor_chrome import (
     EditorChrome,
     configure_validation_style,
@@ -399,6 +399,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 return
             if ans and not self._save():
                 return
+        if not close_work_windows(self):
+            return
         assert self._lifecycle is not None
         controller = vars(self).get("_recovery")
         if controller is not None:

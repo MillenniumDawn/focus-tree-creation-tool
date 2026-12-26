@@ -13,7 +13,12 @@ Drag the divider to resize the panes. The bottom bar stays in view:
   extra brace or quote stops it before anything is written, and the message names the
   line.
 - **Generate** copies the script to the clipboard without writing files.
-- **Close** works like closing the window, including any unsaved changes prompt.
+- **Close** works like closing the window, including any unsaved changes prompt. So does
+  closing the app.
+
+The National Spirit Builder, Dynamic Modifier and Event Maker keep what you have open,
+every minute and when you close them. The Event Maker shows it again the next time, the
+other two ask first.
 
 ## National Spirit Builder
 

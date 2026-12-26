@@ -4,25 +4,24 @@ from __future__ import annotations
 
 import copy
 import json
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
 from hoi4cm.wizards._session import (
+    Autosave,
     SessionSchema,
     apply_session,
     choose_restore,
     load_session,
-    save_session,
+    read_session,
     snapshot_session,
     validate_session,
 )
 from hoi4cm.wizards.dyn_mod import DYN_MOD_SESSION_SCHEMA
-from hoi4cm.wizards.national_spirit import (
-    SPIRIT_SESSION_SCHEMA,
-    spirit_autosave_snapshot,
-)
+from hoi4cm.wizards.national_spirit import SPIRIT_SESSION_SCHEMA
 
 
 class _Var:
@@ -50,6 +49,42 @@ class _Text:
 
     def insert(self, index: str, chars: str) -> None:
         self.value += chars
+
+
+class _Window:
+    """A window whose timer the test runs out itself."""
+
+    def __init__(self) -> None:
+        self.is_open = True
+        self._job: Callable[[], None] | None = None
+
+    def bind(self, _event: str, _handler: object, add: str) -> None: ...
+
+    def after(self, _delay_ms: int, job: Callable[[], None]) -> str:
+        assert self._job is None, "one timer is enough"
+        self._job = job
+        return "job"
+
+    def minute(self) -> None:
+        job, self._job = self._job, None
+        assert job is not None, "the autosave has stopped"
+        job()
+
+    def destroy(self) -> None:
+        self.is_open = False
+
+
+def _autosave(path: Path, session: Callable[[], object]) -> tuple[_Window, Autosave]:
+    window = _Window()
+    return window, Autosave(cast(Any, window), str(path), session)
+
+
+def _save(path: Path, session: dict[str, Any]) -> None:
+    """Save the session of a window in which the user has typed all of it."""
+    form: dict[str, Any] = {}
+    _window, autosave = _autosave(path, lambda: form)
+    form.update(session)
+    autosave.save()
 
 
 def _spirit_form(**over: str) -> tuple[dict[str, _Var], dict[str, _Text]]:
@@ -85,8 +120,7 @@ def _blank_spirit_form() -> tuple[dict[str, _Var], dict[str, _Text]]:
 
 def _spirit_session(modifiers: list[dict[str, str]]) -> dict[str, Any]:
     svars, texts = _spirit_form()
-    values = snapshot_session(svars, texts)
-    return spirit_autosave_snapshot(values, modifiers)
+    return {**snapshot_session(svars, texts), "modifiers": modifiers}
 
 
 MODS = [
@@ -104,10 +138,10 @@ def test_spirit_snapshot_holds_scalars_text_and_modifiers() -> None:
 
 
 def test_spirit_round_trip_through_tmp_sidecar(tmp_path: Path) -> None:
-    path = str(tmp_path / "national_spirit.json")
-    save_session(path, _spirit_session(MODS))
+    path = tmp_path / "national_spirit.json"
+    _save(path, _spirit_session(MODS))
 
-    loaded = load_session(path, SPIRIT_SESSION_SCHEMA)
+    loaded = load_session(str(path), SPIRIT_SESSION_SCHEMA)
     assert loaded is not None
 
     svars, texts = _blank_spirit_form()
@@ -133,10 +167,10 @@ def test_dyn_mod_round_trip_through_tmp_sidecar(tmp_path: Path) -> None:
         "mods": _Text("a = b = c\nd = e"),
         "const": _Text("political_power_gain = 0.1"),
     }
-    path = str(tmp_path / "dyn_mod.json")
-    save_session(path, snapshot_session(svars, texts))
+    path = tmp_path / "dyn_mod.json"
+    _save(path, snapshot_session(svars, texts))
 
-    loaded = load_session(path, DYN_MOD_SESSION_SCHEMA)
+    loaded = load_session(str(path), DYN_MOD_SESSION_SCHEMA)
     assert loaded is not None
     fresh_vars = {k: _Var("") for k in svars}
     fresh_texts = {k: _Text("") for k in texts}
@@ -288,14 +322,67 @@ def test_choose_restore_does_not_ask_without_a_usable_difference() -> None:
     assert choose_restore(saved, copy.deepcopy(saved), never) is None
 
 
-def test_save_session_failure_is_swallowed(tmp_path: Path) -> None:
-    save_session(str(tmp_path / "missing_dir" / "x.json"), {"a": "b"})
-
-
-def test_save_session_leaves_no_temp_file(tmp_path: Path) -> None:
+def test_an_autosave_writes_what_changed_every_minute(tmp_path: Path) -> None:
     path = tmp_path / "s.json"
-    save_session(str(path), {"a": "b"})
+    form = {"title": "sample"}
+    window, _ = _autosave(path, lambda: form)
+    for title in ("one", "two"):
+        form["title"] = title
+        assert read_session(str(path)) != form
+        window.minute()
+        assert read_session(str(path)) == form
     assert [p.name for p in tmp_path.iterdir()] == ["s.json"]
+
+
+def test_a_window_without_changes_leaves_the_file_alone(tmp_path: Path) -> None:
+    path = tmp_path / "s.json"
+    path.write_text("last time", encoding="utf-8")
+    form = {"title": "sample"}
+    window, autosave = _autosave(path, lambda: form)
+    window.minute()
+    assert path.read_text(encoding="utf-8") == "last time"
+
+    form["title"] = "mine"
+    window.minute()
+    path.write_text("another window", encoding="utf-8")
+    window.minute()
+    autosave.close()
+    assert path.read_text(encoding="utf-8") == "another window"
+
+
+def test_an_autosave_that_failed_is_tried_again(tmp_path: Path) -> None:
+    path = tmp_path / "s.json"
+    path.write_text("last time", encoding="utf-8")
+    in_the_way = tmp_path / "s.json.tmp"
+    in_the_way.mkdir()
+    form = {"title": "sample"}
+    window, _ = _autosave(path, lambda: form)
+    form["title"] = "mine"
+    window.minute()
+    assert path.read_text(encoding="utf-8") == "last time"
+
+    in_the_way.rmdir()
+    window.minute()
+    assert read_session(str(path)) == form
+
+
+def test_closing_saves_the_session(tmp_path: Path) -> None:
+    path = tmp_path / "s.json"
+    form = {"title": "sample"}
+    window, autosave = _autosave(path, lambda: form)
+    form["title"] = "Gründung 🎖 \udc80"
+    autosave.close()
+    assert read_session(str(path)) == form
+    assert not window.is_open
+
+
+def test_a_window_closes_even_when_its_session_cannot_be_read(tmp_path: Path) -> None:
+    form: dict[str, Any] = {}
+    window, autosave = _autosave(tmp_path / "s.json", lambda: form)
+    form["title"] = object()
+    with pytest.raises(TypeError):
+        autosave.close()
+    assert not window.is_open
 
 
 def test_schema_without_modifiers_rejects_modifier_key() -> None:
