@@ -167,6 +167,8 @@ the version by hand. See `AGENTS.md`.
   changes then. Before, most of them only saved when you closed their own window.
 - When you answer **No** to restoring the last session of a wizard, that session stays
   until you change something. Before, the empty window replaced it.
+- When you close the window behind **View Focus Code**, or the app, it asks about edits
+  that you have not applied yet. Before, they were gone without a question.
 - Saving a dynamic modifier no longer declares its icon a second time when the
   mod already has it, and a new declaration names the folder the picture is
   really in. Issue #604.

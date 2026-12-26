@@ -386,6 +386,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         editor = self.__dict__.get("_focus_editor")
         if editor is not None and not editor.flush_or_discard():
             return
+        # First, so that the project is saved with what the user applies from them.
+        if not close_work_windows(self, of_project=True):
+            return
         if self._is_dirty():
             ans = messagebox.askyesnocancel(
                 tr("dialog.unsaved_changes.title", "Unsaved Changes"),

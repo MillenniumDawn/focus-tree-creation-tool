@@ -7,8 +7,9 @@ from typing import Any
 
 from .widgets import grab_when_visible
 
-# The bindtag of the windows that `close_work_windows` closes.
-_HOLDS_WORK = "HoldsWork"
+# The bindtags of the windows that `close_work_windows` closes, by whether their work
+# is part of the open project.
+_WORK_TAGS = {False: "HoldsWork", True: "HoldsProjectWork"}
 
 
 def centered_position(
@@ -60,21 +61,22 @@ def close_dialog(win: tk.Toplevel) -> None:
         win.destroy()
 
 
-def mark_work_window(win: tk.Toplevel) -> None:
+def mark_work_window(win: tk.Toplevel, *, of_project: bool = False) -> None:
     """Have ``close_work_windows`` close ``win``, whose X saves its work or asks."""
-    win.bindtags((*win.bindtags(), _HOLDS_WORK))
+    win.bindtags((*win.bindtags(), _WORK_TAGS[of_project]))
 
 
-def close_work_windows(app: tk.Misc) -> bool:
+def close_work_windows(app: tk.Misc, *, of_project: bool = False) -> bool:
     """Close every window that holds work, the way its title bar's X does.
 
+    With ``of_project`` those with edits to the open project, otherwise the rest.
     False when one stays open, because the user cancels or its work can't be saved.
     """
     for win in app.winfo_children():
         # The user can close a window while another one asks its question.
         if not isinstance(win, tk.Toplevel) or not win.winfo_exists():
             continue
-        if _HOLDS_WORK in win.bindtags():
+        if _WORK_TAGS[of_project] in win.bindtags():
             close_dialog(win)
             if win.winfo_exists():
                 return False

@@ -994,6 +994,58 @@ def test_escape_keeps_focus_code_open_while_it_is_edited(app, opened):
     assert not opened()
 
 
+def _type_code(window, text, old: str, new: str) -> None:
+    """Replace a part of the script in the Focus Code window without applying it."""
+    _wizard_button(window, tr("focus_code.edit_code", "Edit Code")).invoke()
+    start = text.search(old, "1.0")
+    text.replace(start, f"{start}+{len(old)}c", new)
+
+
+def test_closing_focus_code_asks_about_edits(app, opened, monkeypatch):
+    answers = [None, True, False]  # and no answer left for a needless question
+    monkeypatch.setattr(
+        "tkinter.messagebox.askyesnocancel", lambda *_a, **_kw: answers.pop(0)
+    )
+    monkeypatch.setattr("tkinter.messagebox.showerror", lambda *_a, **_kw: None)
+    focus, window, text = _open_focus_code(app, opened, 78)
+    _type_code(window, text, "cost = 10", "cost = 3")
+    close = _wizard_button(window, "✕")
+    close.invoke()  # Cancel
+    assert opened() == [window] and "cost = 3" in text.get("1.0", "end")
+    broken = text.search("{", "1.0")
+    text.delete(broken)
+    close_dialog(window)  # Yes, but the code can't be applied
+    assert opened() == [window] and focus.cost == 10
+    text.insert(broken, "{")
+    close.invoke()  # No
+    assert not opened() and focus.cost == 10
+
+    focus, window, _text = _open_focus_code(app, opened, 81)
+    _wizard_button(window, tr("focus_code.edit_code", "Edit Code")).invoke()
+    close_dialog(window)  # nothing was typed
+    assert not opened() and not answers
+
+
+def test_closing_the_app_applies_the_code_before_it_saves(app, opened, monkeypatch):
+    focus, window, text = _open_focus_code(app, opened, 84)
+    _type_code(window, text, "cost = 10", "cost = 3")
+    wizard = tk.Toplevel(app)
+    mark_work_window(wizard)
+    # Cancel closing, then apply the code and save. That fails, so the app stays open.
+    answers = [None, True, True]
+    monkeypatch.setattr(
+        "tkinter.messagebox.askyesnocancel", lambda *_a, **_kw: answers.pop(0)
+    )
+    saved = []
+    monkeypatch.setattr(app, "_is_dirty", lambda: True)
+    monkeypatch.setattr(app, "_save", lambda: saved.append(focus.cost))
+    app._on_app_close()
+    assert not saved and len(opened()) == 2
+    app._on_app_close()
+    assert saved == [3] and not answers
+    assert opened() == [wizard]
+
+
 def test_focus_code_edits_reach_the_tree_after_an_undo(app, opened):
     focus, window, text = _open_focus_code(app, opened, 180)
     _edit_code(window, text, "cost = 10", "cost = 3")
