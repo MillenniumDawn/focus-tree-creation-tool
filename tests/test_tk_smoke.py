@@ -2045,10 +2045,11 @@ def test_a_new_decision_comes_into_view_and_an_undo_leads_back(
     changes: list[dict[str, str]] = [{} for _ in range(60)]
     win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, *changes)
     lists = _record_list(win), _decision_preview(win)
-    _select_decision(app, win, "Decision 3")
+    # On a small screen the list shows only the first rows, and a click needs one.
+    _select_decision(app, win, "Decision 1")
     for button, new_id, name in (
         (tr("decision.new_decision", "+ New Decision"), "TAG_my_decision", None),
-        (tr("common.duplicate", "Duplicate"), "TST_3_copy", "Decision 3"),
+        (tr("common.duplicate", "Duplicate"), "TST_1_copy", "Decision 1"),
         (tr("decision.new_category", "+ New Category"), "TAG_my_category", None),
     ):
         # The search leaves the new record out, so it ends.
@@ -2065,8 +2066,8 @@ def test_a_new_decision_comes_into_view_and_an_undo_leads_back(
 
         _wizard_button(win, tr("common.undo", "Undo")).invoke()
         app.update()
-        assert _record_id(win) == "TST_3"
-        assert all(_in_view(rows, "Decision 3") for rows in lists)
+        assert _record_id(win) == "TST_1"
+        assert all(_in_view(rows, "Decision 1") for rows in lists)
 
 
 def test_a_category_closes_with_its_arrow_or_another_click(
