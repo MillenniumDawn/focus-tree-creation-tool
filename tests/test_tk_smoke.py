@@ -1626,7 +1626,8 @@ def _open_saved_decisions(app, opened, monkeypatch, tmp_path, *changes):
     """Open the Decision Maker on one saved decision per dict in `changes`."""
     saved = _saved_decisions(len(changes))
     for index, (dec, change) in enumerate(zip(saved["decs"], changes, strict=True)):
-        dec.update(dec_id=f"TST_{index}", loc_name=f"Decision {index}", **change)
+        names = {"dec_id": f"TST_{index}", "loc_name": f"Decision {index}"}
+        dec.update(names | change)
     (tmp_path / "decision.json").write_text(json.dumps(saved), encoding="utf-8")
     monkeypatch.setattr(
         decision_window, "autosave_path", lambda name: str(tmp_path / name)
@@ -1736,6 +1737,83 @@ def test_each_decision_war_warning_has_its_own_tag(app, opened, monkeypatch, tmp
     toggle.invoke()
     _wizard_button(win, "decisions .txt").invoke()
     assert "war_with_on" not in _decision_code(app, win).get("1.0", "end")
+    assert errors == []
+
+
+def _boxes_reading(win, text: str) -> list[tk.Text]:
+    boxes = [w for w in _descendants(win) if isinstance(w, tk.Text)]
+    return [box for box in boxes if box.get("1.0", "end-1c") == text]
+
+
+def test_a_description_has_a_box_that_shows_its_lines(
+    app, opened, monkeypatch, tmp_path
+):
+    text = "Icon\n\nThree\nFour\nFive\nSix"
+    changes = {"loc_desc": text}, {"loc_desc": "\n" * 40}
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, *changes)
+    _select_decision(app, win, "Decision 0")
+    (box,) = _boxes_reading(win, text)
+    assert int(box["height"]) == 6
+    box.insert("end", "\nMore")
+    # Tab leaves the box, as it leaves the fields around it.
+    _press(app, box, "<Tab>")
+    icon = win.focus_lastfor()
+    _press(app, box, "<Shift-Tab>")
+    name = win.focus_lastfor()
+    assert isinstance(icon, tk.Entry) and isinstance(name, tk.Entry)
+    assert name.get() == "Decision 0" and icon.winfo_rooty() > box.winfo_rooty()
+    assert box.get("1.0", "end-1c") == text + "\nMore"
+
+    _select_decision(app, win, "Decision 1")
+    (box,) = _boxes_reading(win, "\n" * 40)
+    assert int(box["height"]) == 12
+    # Categories have a box, too.
+    _labels_reading(win, "My Category")[0].event_generate("<Button-1>")
+    app.update()
+    assert int(_boxes_reading(win, "")[0]["height"]) == 4
+    _decision_code(app, win)
+    _wizard_button(win, "localisation .yml").invoke()
+    assert 'TST_0_desc: "Icon\\n\\nThree\\nFour\\nFive\\nSix\\nMore"' in _decision_code(
+        app, win
+    ).get("1.0", "end")
+
+
+def test_a_long_id_leaves_room_for_the_buttons_of_a_decision(
+    app, opened, monkeypatch, tmp_path
+):
+    record_id = "TST_" + "long_" * 20
+    win = _open_saved_decisions(
+        app, opened, monkeypatch, tmp_path, {"dec_id": record_id}
+    )
+    _select_decision(app, win, "Decision 0")
+    title = next(w for w in _labels_reading(win, record_id) if w["anchor"] == "w")
+    app.update()
+    buttons = _buttons(title.master)
+    assert len(buttons) == 2
+    assert all(button.winfo_width() >= button.winfo_reqwidth() for button in buttons)
+
+
+def test_a_text_field_shows_and_changes_its_variable(app, monkeypatch):
+    from hoi4cm.wizards._fields import text_field
+
+    errors = _callback_errors(app, monkeypatch)
+    variable = tk.StringVar(app, "One")
+    box = text_field(app, variable)
+    assert box.get("1.0", "end-1c") == "One" and int(box["height"]) == 4
+    variable.set("word " * 60)  # wraps
+    assert int(box["height"]) == 5
+    variable.set("Two\n" * 6)
+    app.update()
+    assert box.get("1.0", "end-1c") == "Two\n" * 6 and int(box["height"]) == 7
+    # Ctrl+Z takes back what was typed, not the text of another record.
+    box.insert("end", "!")
+    app.update()
+    assert variable.get() == "Two\n" * 6 + "!"
+    box.edit_undo()
+    app.update()
+    assert variable.get() == "Two\n" * 6 and not box.edit("canundo")
+    box.destroy()
+    variable.set("Three")
     assert errors == []
 
 
@@ -2175,6 +2253,33 @@ def _wizard_panes(win: tk.Toplevel) -> tuple[tk.Misc, tk.Misc]:
 def _wizard_button(win: tk.Toplevel, label: str) -> tk.Button:
     (button,) = [w for w in _buttons(win) if w.cget("text") == label]
     return button
+
+
+@pytest.mark.parametrize(
+    ("command", "text"),
+    [
+        ("_national_spirit_wizard", "A spirit granting special bonuses."),
+        ("_dyn_mod_wizard", "Scaling bonuses from economic variables."),
+        (
+            "_additional_income_wizard",
+            "Our open trade policies generate additional government revenue.",
+        ),
+    ],
+)
+def test_a_line_break_in_a_description_reaches_the_script(
+    app, opened, command, text, monkeypatch
+):
+    monkeypatch.setattr(app.index, "is_md", True)
+    getattr(app, command)()
+    (win,) = opened()
+    for choice in _descendants(win):
+        if isinstance(choice, tk.Radiobutton) and choice["value"] == "also_spirit":
+            choice.invoke()
+    (box,) = _boxes_reading(win, text)
+    box.insert("1.0", "New\n")
+    app.update()
+    _wizard_button(win, tr("common.generate", "Generate")).invoke()
+    assert f'_desc: "New\\n{text}"' in win.clipboard_get()
 
 
 @pytest.mark.parametrize(

@@ -33,6 +33,7 @@ from hoi4cm.ui import (
 )
 from hoi4cm.ui.dialogs import setup_dialog
 from hoi4cm.ui.widgets import grab_when_visible
+from hoi4cm.wizards._fields import text_field
 from hoi4cm.wizards._generators import build_national_spirit_output, name_and_desc
 from hoi4cm.wizards._graphics import browser_folders, collect_image_pairs
 from hoi4cm.wizards._layout import WizardLayout, button, on_text_change, raw_preview
@@ -835,7 +836,8 @@ def open_national_spirit_wizard(app):
     v_loc_name = tk.StringVar(value="My National Spirit")
     v_loc_desc = tk.StringVar(value="A spirit granting special bonuses.")
     _field(tr("common.display_name", "Display name:"), v_loc_name)
-    _field(tr("common.description", "Description:"), v_loc_desc)
+    _lbl(tr("common.description", "Description:"))
+    text_field(lfrm, v_loc_desc).pack(fill="x", padx=10, pady=2)
 
     _sep()
     # ── AI ────────────────────────────────────────────────────────────

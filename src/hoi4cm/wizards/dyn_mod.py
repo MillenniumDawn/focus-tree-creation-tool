@@ -23,6 +23,7 @@ from hoi4cm.ui import (
 )
 from hoi4cm.ui.dialogs import setup_dialog
 from hoi4cm.ui.widgets import grab_when_visible
+from hoi4cm.wizards._fields import text_field
 from hoi4cm.wizards._generators import (
     build_dyn_mod_output,
     name_and_desc,
@@ -447,7 +448,7 @@ def open_dyn_mod_wizard(app):
     entry(v_loc_name)
     lbl(tr("common.description_no_colon", "Description"))
     v_loc_desc = tk.StringVar(value="Scaling bonuses from economic variables.")
-    entry(v_loc_desc)
+    text_field(frm, v_loc_desc).pack(fill="x", padx=12, pady=2)
 
     sep()
     # ── Right pane: preview header + text ────────────────

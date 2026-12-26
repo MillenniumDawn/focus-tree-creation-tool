@@ -55,7 +55,8 @@ insertions also refresh the preview.
 record, and a `RecordFields` writes every edit to that record. `part` holds the
 rows that depend on another field and builds them again when it changes. `card`
 puts rows in a bordered box. It can take the fields of another record, as for each
-option of an event.
+option of an event. Use `text` for every description, because most have several lines.
+A wizard that keeps its values in variables gets the same box from `text_field`.
 
 Record lists and previews that show one entry per mod record use
 `VirtualBlockList` from `ui/block_list.py`: the Decision Maker's record list,

@@ -12,6 +12,9 @@ from hoi4cm.ui.widgets import empty_frame
 from hoi4cm.wizards._layout import badge, on_text_change
 from hoi4cm.wizards._shared import open_effect_picker, open_trigger_picker
 
+# The least and the most lines that the box of a longer text shows.
+_LINES = (4, 12)
+
 
 class RecordFields:
     """The fields that edit one record, by the key of the value each one shows.
@@ -81,6 +84,7 @@ class FieldRows:
         self.parent = parent
         self.in_card = in_card
         self.background = theme.BG_CARD if in_card else theme.BG_PANEL
+        self.field_background = theme.BG_DARK if in_card else theme.BG_CARD
         self.margin = 6 if in_card else 14
 
     def value(self, key: str) -> Any:
@@ -156,15 +160,16 @@ class FieldRows:
         if hint:
             self._hint(row, hint)
 
-    def text(self, label: str, key: str, *, lines: int = 4) -> None:
+    def text(self, label: str, key: str, *, hint: str = "") -> None:
         """A box for a longer text."""
         row = self._row(2)
         self._name(row, label).pack(fill="x")
-        box = self._text_box(
-            row, lines, fg=theme.TEXT, font=(theme.UI_FONT, 10), wrap="word"
-        )
+        box = _prose_box(row, self.field_background)
         box.pack(fill="x", pady=(2, 0))
         self.fields.add_text(key, box)
+        _fit(box)
+        if hint:
+            self._hint(row, hint)
 
     def script(
         self,
@@ -179,8 +184,13 @@ class FieldRows:
         row = self._row(2)
         header = tk.Frame(row, bg=self.background)
         header.pack(fill="x")
-        text = self._text_box(
-            row, lines, fg=theme.GREEN, font=(theme.MONO_FONT, 9), wrap="none"
+        text = _text_box(
+            row,
+            self.field_background,
+            fg=theme.GREEN,
+            font=(theme.MONO_FONT, 9),
+            height=lines,
+            wrap="none",
         )
         # Packed first, so a long name can't push the button out.
         if picker:
@@ -365,36 +375,13 @@ class FieldRows:
         return tk.Entry(
             parent,
             textvariable=self.fields.variable(key),
-            bg=theme.BG_DARK if self.in_card else theme.BG_CARD,
+            bg=self.field_background,
             fg=theme.TEXT,
             insertbackground=theme.BLUE,
             font=(font, 9 if self.in_card else 10),
             relief="flat",
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
-        )
-
-    def _text_box(
-        self,
-        parent: tk.Frame,
-        lines: int,
-        *,
-        fg: str,
-        font: tuple[str, int],
-        wrap: Literal["word", "none"],
-    ) -> tk.Text:
-        return tk.Text(
-            parent,
-            bg=theme.BG_DARK if self.in_card else theme.BG_CARD,
-            fg=fg,
-            insertbackground=theme.BLUE,
-            font=font,
-            relief="flat",
-            highlightthickness=1,
-            highlightbackground=theme.BORDER_G,
-            height=lines,
-            wrap=wrap,
-            undo=True,
         )
 
     def _checkbox(
@@ -452,4 +439,67 @@ class FieldRows:
         )
 
 
-__all__ = ["FieldRows", "RecordFields"]
+def text_field(parent: tk.Misc, variable: tk.StringVar) -> tk.Text:
+    """A box for a longer text, which shows and changes ``variable``."""
+    box = _prose_box(parent, theme.BG_CARD)
+
+    def show(*_: object) -> None:
+        if box.winfo_exists() and box.get("1.0", "end-1c") != variable.get():
+            box.replace("1.0", "end", variable.get())
+            box.edit_reset()  # an undo must not bring back the text of another record
+            _fit(box)
+
+    def keep() -> None:
+        text = box.get("1.0", "end-1c")
+        if text != variable.get():
+            variable.set(text)
+
+    variable.trace_add("write", show)
+    on_text_change(box, keep)
+    show()
+    return box
+
+
+def _prose_box(parent: tk.Misc, background: str) -> tk.Text:
+    """A box for a longer text, where Tab goes to the next field."""
+    box = _text_box(
+        parent,
+        background,
+        fg=theme.TEXT,
+        font=(theme.UI_FONT, 10),
+        height=_LINES[0],
+        wrap="word",
+    )
+
+    def go_to(field: tk.Misc | None) -> str:
+        if field is not None:
+            box.tk.call("tk::TabToWindow", field)
+        return "break"
+
+    box.bind("<Tab>", lambda _event: go_to(box.tk_focusNext()))
+    box.bind("<<PrevWindow>>", lambda _event: go_to(box.tk_focusPrev()))
+    return box
+
+
+def _fit(box: tk.Text) -> None:
+    """Make a box about as high as its text needs."""
+    lines = box.get("1.0", "end-1c").split("\n")
+    height = sum(len(line) // 70 + 1 for line in lines)
+    least, most = _LINES
+    box.config(height=min(max(height, least), most))
+
+
+def _text_box(parent: tk.Misc, background: str, **options: Any) -> tk.Text:
+    return tk.Text(
+        parent,
+        bg=background,
+        insertbackground=theme.BLUE,
+        relief="flat",
+        highlightthickness=1,
+        highlightbackground=theme.BORDER_G,
+        undo=True,
+        **options,
+    )
+
+
+__all__ = ["FieldRows", "RecordFields", "text_field"]
