@@ -486,16 +486,18 @@ def _plans(app):
 
 
 @pytest.mark.parametrize(
-    ("name", "language", "is_kept"),
+    ("name", "text", "language", "is_kept"),
     [
-        ("MD_focus_TST_l_english.yml", "english", True),
-        ("MD_focus_TST_l_english.yml", "german", False),
-        ("names.yml", "german", True),  # the user chose it
+        ("MD_focus_TST_l_english.yml", "l_english:\n", "english", True),
+        ("MD_focus_TST_l_english.yml", "l_english:\n", "german", False),
+        ("names.yml", "", "german", True),  # the user chose it
+        ("names.yml", "l_german:\n", "german", True),
+        ("names.yml", "l_english:\n", "german", False),
     ],
 )
-def test_texts_go_into_a_file_of_the_language(mod_files, name, language, is_kept):
+def test_texts_go_into_a_file_of_the_language(mod_files, name, text, language, is_kept):
     path = mod_files.loc.with_name(name)
-    path.write_text("l_english:\n", encoding="utf-8")
+    path.write_text(text, encoding="utf-8")
     app = _App([_focus("TST_main")], mod_files=mod_files)
     app.edit_loc_file = str(path)
     app.app_config.loc_language = language

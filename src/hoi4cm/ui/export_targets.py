@@ -7,7 +7,8 @@ from pathlib import Path
 from tkinter import filedialog
 
 from hoi4cm.core.i18n import tr
-from hoi4cm.focus_tree.loc import LocTarget
+from hoi4cm.core.paths import read_file
+from hoi4cm.focus_tree.loc import LocTarget, loc_file_language
 
 
 def new_loc_file(
@@ -40,6 +41,16 @@ def new_loc_file(
     return None, chosen or os.path.join(folder, name)
 
 
+def is_loc_file_for(path: str, language: str) -> bool:
+    """Whether ``path`` is a localisation file that can take texts in ``language``.
+
+    After a change of the language, the tree still has the file of the other one.
+    """
+    if not os.path.isfile(path):
+        return False
+    return loc_file_language(path, read_file(path)) in ("", language)
+
+
 def _is_in(folder: str, mod_root: str) -> bool:
     return Path(folder).resolve().is_relative_to(Path(mod_root).resolve())
 
@@ -56,4 +67,4 @@ def _mod_of(folder: str) -> str | None:
     return None
 
 
-__all__ = ["new_loc_file"]
+__all__ = ["is_loc_file_for", "new_loc_file"]

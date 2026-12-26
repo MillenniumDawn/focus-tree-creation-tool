@@ -87,7 +87,14 @@ the version by hand. See `AGENTS.md`.
   the tree again to see them.
 - When you change the HOI4 localisation language, an export keeps the translations that
   your mod has in that language, and only adds the texts that are missing. Before, it
-  replaced them with the texts of the language you had opened the tree in.
+  replaced them with the texts of the language you had opened the tree in. That goes for
+  exports to a new file, too, and what a translator makes of a text you edited stays.
+- When the name of a localisation file doesn't say its language, its header does. An
+  export for German no longer writes into an English file with such a name.
+- When two localisation files have the same key, an edited name or description in a
+  shared or joint tree goes to the one that the game shows.
+- When you export a tree to a copy in the same mod and then change a name or description
+  back, the next export to the first file writes that, too.
 - An option text that two events share can be edited in either of them. The title of a
   new decision can be edited again after the first save, and a title you clear is
   cleared where it stands. Before, these edits were lost or went to a second file.
@@ -145,7 +152,10 @@ the version by hand. See `AGENTS.md`.
   **Hidden Effect** and **Effect Tooltip** exported an empty block, **Custom Effect
   Tooltip** always the same key, and the occupation laws had names the game doesn't know.
   Effects that are in a project already are exported in the new form, too. A field that
-  such an effect didn't have is empty in the **Effects** tab, so fill it in there.
+  such an effect didn't have is empty in the **Effects** tab, so fill it in there. The tab
+  also names saved values that the game has no place for. **Set Province Controller**
+  still gives the province to the country you had chosen. **Set State Owner** and **Set
+  State Controller** keep it, too, but the game wants them inside a state, so add that.
 - The windows that insert an effect or trigger have a new layout, with the whole list on
   the left. Search for any words, or choose a category. The preview shows the script of
   what you choose and type, and it goes on a line of its own at the end of the field.
@@ -224,6 +234,7 @@ the version by hand. See `AGENTS.md`.
   Decision Maker, National Spirit or Dynamic Modifier. All four save it every
   minute and when the app closes, and the Character Editor asks about unsaved
   changes then. Before, most of them only saved when you closed their own window.
+  When a session can't be saved, the window asks before it closes.
 - When you answer **No** to restoring the last session of a wizard, that session stays
   until you change something. Before, the empty window replaced it.
 - Opening the Decision Maker again shows the window that is open already. A second one
@@ -326,7 +337,9 @@ the version by hand. See `AGENTS.md`.
   where the canvas shows them. Before, a rename or delete left the old ID in
   their `relative_position_id`, and in shared and joint trees a move also
   shifted them in the exported file. When you delete a focus that has **Offsets**,
-  they get those too, because in the game the offsets move them as well.
+  they get those too, because in the game the offsets move them as well. Focuses of the
+  main tree don't get the ones for its own country from a shared or joint tree, because
+  their place includes them already.
 - When several offsets of a focus are for the country of a shared or joint tree, the
   canvas shows the focus moved by all of them. Before, only the first one counted.
 - Renaming a focus that has no `completion_reward` no longer adds an empty one to its

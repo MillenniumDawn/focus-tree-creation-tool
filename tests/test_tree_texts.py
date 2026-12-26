@@ -20,8 +20,8 @@ from hoi4cm.focus_tree import (
 from hoi4cm.focus_tree.loc import LocTarget
 from hoi4cm.mod.localisation import LocFinder
 from hoi4cm.mod.workspace_files import WorkspaceFiles
-from hoi4cm.models import Baseline, Focus, TreeDocument, TreeFiles
-from hoi4cm.ui.export_targets import new_loc_file
+from hoi4cm.models import Baseline, Focus, TreeDocument
+from hoi4cm.ui.export_targets import is_loc_file_for, new_loc_file
 
 ENGLISH = """l_english:
  TST_a: "Alpha"
@@ -109,8 +109,7 @@ def _write(*plans: ExportPlan) -> list[ExportResult]:
 
 def _export(tree: TreeDocument, plan: ExportPlan) -> ExportResult:
     [result] = _write(plan)
-    assert result.baseline is not None
-    tree.baseline = result.baseline
+    tree.baseline.update(result.baseline)
     return result
 
 
@@ -137,10 +136,9 @@ def test_a_loaded_shared_tree_has_its_names(mod):
         ("The game shows this", "About beta"),
         ("Gamma", ""),
     ]
-    files = tree.baseline.files(str(mod.script))
-    assert files is not None and files.language == "english"
-    assert files.texts["TST_a_desc"] == "About alpha"
-    assert files.script == mod.script.read_text("utf-8")
+    [(language, texts)] = tree.baseline.read_texts().items()
+    assert language == "english" and texts["TST_a_desc"] == "About alpha"
+    assert tree.baseline.script(str(mod.script)) == mod.script.read_text("utf-8")
 
 
 def test_a_tree_from_outside_a_mod_has_no_names(mod):
@@ -173,8 +171,8 @@ def test_an_older_project_writes_the_names_typed_into_it(mod):
     script = mod.script.read_text("utf-8")
     for baseline in (
         Baseline(),
-        Baseline.of(str(mod.script), TreeFiles(script)),
-        Baseline.of(str(mod.script), TreeFiles(script, {}, "english")),
+        Baseline.of(str(mod.script), script),
+        Baseline.of(str(mod.script), script, {"english": {}}),
     ):
         tree.baseline = baseline
         focuses[1].loc_name += "My beta "
@@ -184,8 +182,7 @@ def test_an_older_project_writes_the_names_typed_into_it(mod):
         )
         assert mod.other.read_text("utf-8-sig") == OTHER
         assert len(list(mod.english.parent.iterdir())) == 2
-        files = tree.baseline.files(str(mod.script))
-        assert files is not None and files.language == "english"
+        assert list(tree.baseline.texts(str(mod.root))) == ["english"]
 
 
 def test_a_new_focus_gets_its_texts_next_to_the_others(mod):
@@ -320,10 +317,120 @@ def test_an_export_in_another_language_leaves_translations_alone(mod, tree_type)
     assert mod.german.read_text("utf-8-sig") == text
 
 
-def test_the_name_of_a_file_says_its_language():
+def test_a_translator_can_change_what_the_app_wrote(mod):
+    [(tree, focuses)] = mod.load()
+    focuses[0].loc_name = "Mein Alpha"
+    _export(tree, mod.plan(tree, focuses, "german"))
+    text = mod.german.read_text("utf-8-sig").replace("Mein Alpha", "Unser Alpha")
+    mod.german.write_text(text, encoding="utf-8")
+    result = _export(tree, mod.plan(tree, focuses, "german"))
+    assert result.written_paths == ()
+    assert result.changed_elsewhere == (str(mod.german),)
+
+    focuses[0].loc_name = "Mein neues Alpha"
+    _export(tree, mod.plan(tree, focuses, "german"))
+    assert mod.german.read_text("utf-8-sig") == text.replace(
+        "Unser Alpha", "Mein neues Alpha"
+    )
+
+
+@pytest.mark.parametrize("known", ["the first file", "only the texts"])
+def test_an_export_to_a_new_file_leaves_translations_alone(mod, known):
+    [(tree, focuses)] = mod.load()
+    if known == "only the texts":  # as in a project of a tree outside the mod
+        tree.baseline = Baseline(known_texts=tree.baseline.known_texts)
+    tree.file_path = str(mod.script.with_name("copy.txt"))
+    focuses[1].desc = "Meins"
+    result = _export(tree, mod.plan(tree, focuses, "german"))
+    assert mod.german.read_text("utf-8-sig") == GERMAN
+    assert result.loc_path == str(mod.german.with_name("union_l_german.yml"))
+    text = Path(result.loc_path).read_text("utf-8-sig")
+    assert ' TST_b_desc: "Meins"\n' in text and "TST_a" not in text
+    # The base game has the description of TST_c.
+    assert ("TST_c_desc" in text) is (known == "only the texts")
+
+
+def test_a_text_can_go_back_to_what_it_was_before_an_export_to_a_copy(mod):
+    [(tree, focuses)] = mod.load()
+    for name, file in (("Mine", "copy.txt"), ("Alpha", mod.script.name)):
+        focuses[0].loc_name = name
+        tree.file_path = str(mod.script.with_name(file))
+        _export(tree, mod.plan(tree, focuses))
+        text = ENGLISH.replace('"Alpha"', f'"{name}"')
+        assert mod.english.read_text("utf-8-sig") == text
+
+
+@pytest.mark.parametrize("file", ["union.txt", "new.txt"])
+@pytest.mark.parametrize("order", ["original first", "copy first"])
+def test_a_copy_for_another_mod_has_its_own_texts(tmp_path, order, file):
+    mod, other = _Mod(tmp_path / "one"), _Mod(tmp_path / "two")
+    [(tree, focuses)] = mod.load()
+    paths = {mod: mod.script, other: other.script.with_name(file)}
+    for text in ("Mine", "Newer", "Alpha"):
+        focuses[0].loc_name = text
+        for target in (mod, other) if order == "original first" else (other, mod):
+            tree.file_path = str(paths[target])
+            result = _export(tree, target.plan(tree, focuses))
+            expected = ENGLISH.replace('"Alpha"', f'"{text}"')
+            assert target.english.read_text("utf-8-sig") == expected
+            assert result.changed_elsewhere == ()
+
+    # What someone changes in one of them stays there.
+    theirs = ENGLISH.replace("Beta", "Theirs")
+    mod.english.write_text(theirs, encoding="utf-8")
+    focuses[0].loc_name = "Last"
+    for target in (other, mod):
+        tree.file_path = str(paths[target])
+        _export(tree, target.plan(tree, focuses))
+    last = theirs.replace('"Alpha"', '"Last"')
+    assert mod.english.read_text("utf-8-sig") == last
+    assert "Theirs" not in other.english.read_text("utf-8-sig")
+
+
+def test_an_edit_that_is_exported_is_no_edit_for_a_translation(mod):
+    [(tree, focuses)] = mod.load()
+    focuses[0].loc_name = "Mine"
+    _export(tree, mod.plan(tree, focuses))
+    assert _export(tree, mod.plan(tree, focuses, "german")).changed_elsewhere == ()
+    assert ' TST_a: "Das Alpha"\n' in mod.german.read_text("utf-8-sig")
+
+
+def test_an_edit_goes_to_the_text_that_the_game_shows(mod):
+    replace = mod.english.parent / "replace" / "names_l_english.yml"
+    replace.parent.mkdir()
+    replace.write_text('l_english:\n TST_b: "Shown"\n', "utf-8")
+    [(tree, focuses)] = mod.load()
+    result = _export(tree, mod.plan(tree, focuses))
+    assert result.written_paths == () and result.changed_elsewhere == ()
+
+    focuses[0].loc_name = "My alpha"
+    focuses[1].loc_name = "My beta"
+    _export(tree, mod.plan(tree, focuses))
+    assert replace.read_text("utf-8-sig") == 'l_english:\n TST_b: "My beta"\n'
+    # The tree's own file has the text as well, but the game doesn't show it.
+    assert mod.english.read_text("utf-8-sig") == ENGLISH.replace('"Alpha', '"My alpha')
+    assert mod.load()[0][1][1].loc_name == "My beta"
+
+
+def test_the_name_or_the_header_of_a_file_says_its_language():
     assert loc_file_language("mod/localisation/german/Names_l_German.yml") == "german"
     assert loc_file_language("mod/names_l_braz_por.yml") == "braz_por"
+    assert loc_file_language("mod/names_l_braz_por.yml", GERMAN) == "braz_por"
     assert loc_file_language("mod/localisation/german/names.yml") == ""
+    assert loc_file_language("names.yml", f"\ufeff# Names\n{GERMAN}") == "german"
+    assert loc_file_language("names.yml", ' TST_a: "l_german: no"\n') == ""
+
+
+def test_a_file_takes_only_texts_in_its_own_language(mod):
+    # The files of Millennium Dawn have a few names like this one.
+    misnamed = mod.english.with_name("MD_focus_MON_I_english.yml")
+    mod.english.rename(misnamed)
+    empty = mod.english.with_name("names.yml")
+    empty.write_text("", encoding="utf-8")
+    assert is_loc_file_for(str(misnamed), "english")
+    assert not is_loc_file_for(str(misnamed), "german")
+    assert is_loc_file_for(str(empty), "german")
+    assert not is_loc_file_for(str(mod.english), "english")  # it is gone
 
 
 def test_new_texts_go_into_the_mod_of_the_focus_file(mod, monkeypatch):

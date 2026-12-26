@@ -80,16 +80,19 @@ replace an untouched template, never an open file or manual edits.
 
 `layout.actions` also marks the window with `mark_work_window` from `ui/dialogs.py`.
 When the app closes, `close_work_windows` closes these windows the way their own Close
-does, and the app stays open when one of them does.
+does, and the app stays open when one of them does. Pass `may_stay=True` for a window
+that asks or can refuse to close. Those come first, so that a Cancel there leaves the
+other windows open.
 
 ## Sessions
 
 `Autosave` in `_session.py` keeps what is open in the Event Maker, the Decision Maker,
 National Spirit and Dynamic Modifier in a JSON file under `~/.hoi4cm/autosave/`. It takes
 a function that returns the content, writes it every minute when it has changed, and its
-`close` saves before it closes the window. The content a window opens with counts as
-saved. So when the user declines to restore the last session, it stays in the file until
-something changes. `read_session` reads it back.
+`close` saves before it closes the window. When that fails, it asks whether to close it
+anyway. The content a window opens with counts as saved. So when the user declines to
+restore the last session, it stays in the file until something changes. `read_session`
+reads it back.
 
 ## `_shared.py`
 

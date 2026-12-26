@@ -359,6 +359,7 @@ def open_national_spirit_wizard(app):
             highlightbackground=theme.BORDER_G,
             height=height,
             wrap="none",
+            undo=True,
         )
         t.pack(fill="x", ipady=2)
         if picker:
@@ -946,6 +947,7 @@ def open_national_spirit_wizard(app):
         save_hint=tr("common.save_to_mod_folder", "Save to Mod Folder"),
         generate=preview.get,
         close=_on_spirit_close,
+        may_stay=True,
     )
 
     def _try_restore():
