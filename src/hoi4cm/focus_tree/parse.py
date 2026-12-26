@@ -65,6 +65,9 @@ NO_CONTINUOUS_POSITION_KEY = "#no_continuous_focus_position"
 # Key of a focus written as a shared_focus or joint_focus block outside the
 # focus_tree wrapper; the value is that keyword, so export writes it back.
 FOCUS_BLOCK_KEY = "#block"
+# Key of a focus that has no completion_reward, so export leaves it out until the
+# focus gets an effect.
+NO_REWARD_KEY = "#no_completion_reward"
 
 
 class EmptyFocusTreeError(ValueError):
@@ -306,6 +309,8 @@ def _read_focus(
 
     code = mask_spans(script.code, contents, "", block.opening, block.end)
     fields = _parse_block(code, path)
+    if "completion_reward" not in fields:
+        fields[NO_REWARD_KEY] = True
     for key in ("id", "relative_position_id"):  # each is the name of one focus
         if key in fields:
             fields[key] = _text(fields[key])

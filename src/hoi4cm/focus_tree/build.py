@@ -431,7 +431,6 @@ def build_focuses(
                 ):
                     rx, ry, rel = raw_pos[fid_s]
                     raw_pos[fid_s] = (rx + off["x"], ry + off["y"], rel)
-                    break  # apply only the first matching offset per focus
 
     # Resolve relative positions — within this tree first, then cross-tree.
     pending_by_name: dict[str, bool] = {}

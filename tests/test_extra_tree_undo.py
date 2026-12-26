@@ -11,7 +11,7 @@ import hoi4cm.app as m
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.editor.extra_tree_undo import ExtraTreeUndoHistory
 from hoi4cm.mod.index import ModIndex
-from hoi4cm.models import Baseline, Focus
+from hoi4cm.models import Baseline, Focus, KnownFile
 
 
 def _app(focuses=()):
@@ -504,7 +504,7 @@ def test_batch_load_is_one_undo_redo_action(monkeypatch, tmp_path):
                 "type": "shared",
                 "parsed": parsed("shared_tree"),
                 "new_focuses": [shared_focus],
-                "baseline": Baseline("shared.txt"),
+                "baseline": Baseline([KnownFile("shared.txt", "")]),
             },
             {
                 "path": "joint.txt",
@@ -512,7 +512,7 @@ def test_batch_load_is_one_undo_redo_action(monkeypatch, tmp_path):
                 "type": "joint",
                 "parsed": parsed("joint_tree"),
                 "new_focuses": [joint_focus],
-                "baseline": Baseline("joint.txt"),
+                "baseline": Baseline([KnownFile("joint.txt", "")]),
             },
         ],
         False,
@@ -555,7 +555,7 @@ def test_batch_load_is_one_undo_redo_action(monkeypatch, tmp_path):
     assert app.workspace.extra_trees == []
     app._redo()
     assert len(app.focuses) == 3
-    assert [tree.baseline.path for tree in app.workspace.extra_trees] == [
+    assert [tree.baseline.known[0].path for tree in app.workspace.extra_trees] == [
         "shared.txt",
         "joint.txt",
     ]

@@ -64,10 +64,11 @@ the app doesn't show them until you import the file again.
 If the file has a mistake that makes this impossible, such as a missing `}`,
 export leaves it alone and says so.
 
-A project remembers what the files held at your last import or export. That is why
-the project counts as unsaved after an export: save it then as well. A project from
-an older version of the app doesn't have this yet, so its first export writes every
-difference between the tree and the file.
+A project remembers what the files held at your last import or export, for the file
+you imported and the last three others you exported to. That is why the project counts
+as unsaved after an export: save it then as well. A project from an older version of
+the app doesn't have this yet, so its first export writes every difference between the
+tree and the file.
 
 ## Other tools
 

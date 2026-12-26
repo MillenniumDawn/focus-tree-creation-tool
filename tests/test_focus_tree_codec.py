@@ -1,3 +1,4 @@
+import textwrap
 from copy import deepcopy
 
 import pytest
@@ -137,6 +138,48 @@ def test_code_apply_refuses_an_unmatched_brace(written, typed, line):
 
     assert str(error.value).splitlines()[-1] == line
     assert focus.__dict__ == before
+
+
+@pytest.mark.parametrize("reward", ["", "completion_reward = { army_experience = 5 }"])
+def test_code_has_no_reward_for_an_imported_focus_without_one(reward):
+    source = "focus = { id = TST_a x = 1 y = 1 }"
+    [focus] = build_focuses(parse_focus_tree(source, "TST.txt"), 0)
+    lookup = {focus.id: focus}
+    names = build_focus_name_lookup(lookup.values())
+
+    code = render_focus_block(focus, focus_lookup=lookup, focus_name_lookup=names)
+    assert "completion_reward" not in code
+    end = code.rindex("}")
+    apply_focus_code(focus, f"{code[:end]}{reward}\n}}", focus_lookup=lookup)
+
+    assert len(focus.effects) == bool(reward)
+    code = render_focus_block(focus, focus_lookup=lookup, focus_name_lookup=names)
+    assert code.count("completion_reward") == bool(reward)
+
+
+def test_the_hint_for_effects_in_the_code_is_no_effect():
+    focus = Focus(id=1, x=1, y=1)
+    focus.name = "TST_new"
+    lookup = {focus.id: focus}
+    names = build_focus_name_lookup(lookup.values())
+    code = render_focus_block(focus, focus_lookup=lookup, focus_name_lookup=names)
+    assert "# add effects here" in code
+
+    apply_focus_code(focus, code.replace("x = 1", "x = 2"), focus_lookup=lookup)
+
+    assert (focus.x, focus.effects) == (2, [])
+    code = render_focus_block(focus, focus_lookup=lookup, focus_name_lookup=names)
+    assert "# add effects here" in code
+
+
+def test_the_condition_of_an_offset_keeps_its_indentation():
+    trigger = "NOT = {\n\thas_war = yes\n}"
+    focus = Focus(id=1)
+    focus.offsets = [{"x": 1, "y": 0, "trigger": trigger}]
+    code = render_focus_block(focus, focus_lookup={}, focus_name_lookup={})
+    before = "\t\toffset = {\n\t\t\tx = 1\n\t\t\ty = 0\n\t\t\ttrigger = {\n"
+    after = "\n\t\t\t}\n\t\t}\n"
+    assert f"{before}{textwrap.indent(trigger, chr(9) * 4)}{after}" in code
 
 
 def test_code_block_apply_preserves_joint_trigger():
