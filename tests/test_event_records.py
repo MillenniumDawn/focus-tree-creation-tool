@@ -96,6 +96,11 @@ def test_a_saved_event_remembers_its_script_and_what_the_form_shows():
     assert "GFX_b" in event.source["rendered"]
 
 
+def test_a_block_without_its_closing_brace_is_not_shown():
+    (event,) = read_events("country_event = { id = ns.1 immediate = { x = 15", {})
+    assert (event.eid, event.immediate) == ("ns.1", "")
+
+
 def test_an_autosave_keeps_every_field():
     event = sample_event("ns.1")
     event.title_key, event.desc_key = "custom_title", "custom_desc"

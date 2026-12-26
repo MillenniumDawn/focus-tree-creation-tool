@@ -57,6 +57,12 @@ rows that depend on another field and builds them again when it changes. `card`
 puts rows in a bordered box. It can take the fields of another record, as for each
 option of an event.
 
+A wizard for one record shows its output in an `EditablePreview`. The user can edit the
+script of the record there, and **Apply Changes**, Save, Generate and Close each put
+the edit into the form. When the script is broken, the edit stays open, and `apply`
+returns False. The output is what the form writes, so don't keep a text that the user
+typed next to it.
+
 Record lists and previews that show one entry per mod record use
 `VirtualBlockList` from `ui/block_list.py`: the Decision Maker's record list,
 Preview and Chain View, and the Event Maker's event list. Each entry is a
@@ -130,7 +136,7 @@ still giving the App a single invalidation point.
 ## Wizard complexity ratchet
 
 `tests/test_wizard_complexity.py` runs Ruff C901 over only `src/hoi4cm/wizards/`.
-The fixed function-level budgets record the 17 findings at the 10-point
+The fixed function-level budgets record the 10 findings at the 10-point
 threshold (45 when the ratchet was added); lowering a score is allowed, but growth
 past a recorded score or a newly complex function fails. Do not regenerate the
 budget to make a failure green. When an extraction lowers a score, lower its
@@ -152,7 +158,8 @@ there, so the rendering logic is testable headlessly (see `testing.md`):
   `generate_decision_categories_file`, `generate_decision_scripted_loc`,
   `generate_decision_loc_yml`
 - national spirit: `build_national_spirit_output`
-- dynamic modifier: `parse_dyn_mod_lines`, `build_dyn_mod_output`
+- dynamic modifier: `parse_dyn_mod_lines`, `build_dyn_mod_output`. The definition in
+  the output is the `render_dyn_mod_block` that a save writes
 - additional income: `build_income_output` includes the optional spirit snippet.
   The preview and the money file writer both use `build_income_blocks`.
 
@@ -178,6 +185,14 @@ keep that source as a session value. `_loaded.py` builds it on load, applies it
 to the preview and updates the record in the file it came from on save. The save
 hands back the source for the next one (`on_saved`). A renamed record is saved as
 a new one with the same script.
+
+`_readers.py` is the reverse of the generators for these two. `read_spirit` and
+`read_modifier` give the values of the form for a script, whether it comes from the mod
+or from the preview. What the user typed there becomes the `edit` of the source, with
+what the generator renders for the new values, so comments, layout and statements
+without a field stay. When the form has changed during the edit, `read_edit` merges
+both. A generator that writes a new field needs it in its reader, too, or an edit in the
+preview doesn't reach that field.
 
 Each generator carries a golden test that asserts the whole rendered block,
 not just that a field appears somewhere in it. Field order is load-bearing
@@ -278,8 +293,8 @@ thread, so don't read every localisation file a second time.
 `tests/test_tk_smoke.py` checks the split, live updates, bottom bar, Generate
 and Close in all six wizards. `tests/test_character_unsaved.py` checks the
 Character buffer guard. `tests/test_wizard_saves.py` checks file writes
-headlessly. Manual checks still include Save Raw, Decision "Export .txt"
-and code-apply rollback, and overwrite prompts.
+headlessly. Manual checks still include Decision "Export .txt" and code-apply
+rollback, and overwrite prompts.
 
 Two behaviors the removed dialog tests used to pin, kept here as design notes.
 The wizard and focus hydration share `focus_tree.loc.parse_loc_values` instead

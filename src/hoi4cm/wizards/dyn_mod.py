@@ -1,21 +1,17 @@
 """Dynamic Modifier builder wizard."""
 
 import os
-import re
 import tkinter as tk
-import traceback
 from tkinter import filedialog, messagebox
 
 from hoi4cm.core import (
-    add_error,
     autosave_path,
-    get_logger,
-    parse_loc_values,
+    read_existing_file,
     read_file_with_encoding,
     tr,
 )
 from hoi4cm.mod import glob_script_paths, lookup_localisation
-from hoi4cm.script.syntax import parse_script, serialize_block
+from hoi4cm.script.syntax import parse_script
 from hoi4cm.ui import (
     open_folder_gfx_browser,
     report_error,
@@ -25,13 +21,28 @@ from hoi4cm.ui.dialogs import setup_dialog
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards._generators import (
     build_dyn_mod_output,
+    dyn_mod_fields,
     name_and_desc,
-    parse_dyn_mod_lines,
-    render_dyn_mod_block,
 )
 from hoi4cm.wizards._graphics import browser_folders, collect_image_pairs
-from hoi4cm.wizards._layout import WizardLayout, button, on_text_change, raw_preview
-from hoi4cm.wizards._loaded import apply_source, find_definition, make_source
+from hoi4cm.wizards._layout import (
+    EditablePreview,
+    WizardLayout,
+    button,
+    on_text_change,
+)
+from hoi4cm.wizards._loaded import (
+    apply_source,
+    definition,
+    edited_source,
+    make_source,
+)
+from hoi4cm.wizards._readers import (
+    keep_tooltips,
+    read_edit,
+    read_modifier,
+    record_script,
+)
 from hoi4cm.wizards._saves import save_dyn_mod
 from hoi4cm.wizards._search_list import SearchList
 from hoi4cm.wizards._session import (
@@ -54,24 +65,8 @@ DYN_MOD_SCOPES = ("country", "state", "unit_leader")
 DYN_MOD_SESSION_SCHEMA = SessionSchema(
     scalar_keys=("mod_id", "scope", "icon", "loc_name", "loc_desc"),
     text_keys=("enable", "mods", "const"),
-    choices={"scope": DYN_MOD_SCOPES},
     optional_keys=("source",),
 )
-
-
-def dyn_mod_block_fields(state):
-    """The ``render_dyn_mod_block`` arguments, bar the ID, for a collected form."""
-    return {
-        "scope": state["scope"].strip(),
-        "icon": state["icon"].strip(),
-        "enable": state["enable"].strip(),
-        "mod_entries": parse_dyn_mod_lines(state["mods_raw"]),
-        "const_lines": [
-            line.strip()
-            for line in state["const"].splitlines()
-            if line.strip() and not line.strip().startswith("#")
-        ],
-    }
 
 
 def collect_dyn_mod_state(svars, text_widgets):
@@ -99,16 +94,6 @@ def collect_dyn_mod_state(svars, text_widgets):
             svars.get("loc_desc") if isinstance(svars, dict) else None
         ),
     }
-
-
-def show_loaded_modifier(output, state, source):
-    """``output`` with a loaded modifier's block as a save would write it."""
-    mid = state["mod_id"].strip()
-    span = find_definition(output, mid) if source and mid else None
-    if span is None:
-        return output
-    block = render_dyn_mod_block(mid=mid, **dyn_mod_block_fields(state))
-    return output[: span[0]] + apply_source(source, block, mid) + output[span[1] :]
 
 
 def _show_save_summary(win, mod_root, results, errors):
@@ -177,14 +162,52 @@ def open_dyn_mod_wizard(app):
     _dm_autosave_p = autosave_path("dyn_mod.json")
 
     def _dynmod_close():
+        if not preview.apply():
+            return
         save_session(_dm_autosave_p, snapshot_session(_dm_svars, _dm_texts))
         win.destroy()
 
-    _dm_svars = {}  # scalar StringVars, filled once the form is built
-    _dm_texts = {}  # editable text boxes, filled once the form is built
-    v_source = tk.StringVar()  # the block a loaded modifier came from
+    # The fields, filled once the form is built
+    _dm_svars: dict[str, tk.StringVar] = {}
+    _dm_texts: dict[str, tk.Text] = {}
+    v_source = tk.StringVar()  # the script a loaded or edited modifier came from
+
+    # ── Output and edits to it ───────────────────────────────
+    def _modifier_id():
+        return v_id.get().strip() or "TAG_my_dynamic_modifier"
+
+    def _state():
+        return collect_dyn_mod_state(_dm_svars, _dm_texts)
+
+    def _form_output():
+        return build_dyn_mod_output(
+            **_state(), loc_language=app.app_config.loc_language
+        )
+
+    def _output():
+        return apply_source(v_source.get(), _form_output(), _modifier_id())
+
+    def _modifier_script():
+        return record_script(v_source.get(), _form_output(), _modifier_id())
+
+    def _fill_form(values):
+        """Show the values of a modifier. What isn't in ``values`` stays as it is."""
+        session = {**snapshot_session(_dm_svars, _dm_texts), **values}
+        apply_session(session, _dm_svars, _dm_texts)
+
+    def _take_edit(shown, typed):
+        script, values = read_edit(read_modifier, shown, typed, _modifier_script())
+        if "mods" in values:
+            values["mods"] = keep_tooltips(values["mods"], _state()["mods_raw"])
+        _fill_form(values)
+        v_source.set(
+            edited_source(v_source.get(), script, _form_output(), _modifier_id())
+        )
 
     frm = layout.form
+    preview = EditablePreview(
+        layout.preview, output=_output, script=_modifier_script, take=_take_edit
+    )
 
     def lbl(text, fg=theme.TEXT_DIM, bold=False):
         tk.Label(
@@ -348,7 +371,7 @@ def open_dyn_mod_wizard(app):
     tk.Button(
         frm,
         text=tr("trigger_picker.button", "+ Insert trigger"),
-        command=lambda: open_trigger_picker(win, v_enable, on_insert=_preview),
+        command=lambda: open_trigger_picker(win, v_enable, on_insert=preview.refresh),
         bg=theme.BG_CARD,
         fg=theme.BLUE,
         relief="flat",
@@ -449,292 +472,6 @@ def open_dyn_mod_wizard(app):
     v_loc_desc = tk.StringVar(value="Scaling bonuses from economic variables.")
     entry(v_loc_desc)
 
-    sep()
-    # ── Right pane: preview header + text ────────────────
-    preview, _dm_edit_btn, _dm_save_raw_btn, _dm_lock_lbl = raw_preview(layout.preview)
-    _dm_edit_mode = [False]
-    _dm_raw_override: list[str | None] = [None]
-
-    def _dm_get_output():
-        if _dm_raw_override[0] is not None:
-            return _dm_raw_override[0]
-        return _build_output()
-
-    def _dm_toggle_edit():
-        _dm_edit_mode[0] = not _dm_edit_mode[0]
-        if _dm_edit_mode[0]:
-            preview.config(
-                state="normal",
-                bg=theme.GREEN_BG_DIM,
-                highlightbackground=theme.GREEN_LIGHT,
-            )
-            _dm_edit_btn.config(
-                text=tr("common.cancel_edit", "Cancel Edit"),
-                fg=theme.TEXT_DIM,
-                bg=theme.BG_CARD,
-            )
-            _dm_lock_lbl.config(
-                text=tr("common.editing", "editing..."), fg=theme.YELLOW
-            )
-        else:
-            preview.config(
-                state="normal", bg=theme.BG_DARK, highlightbackground=theme.BORDER_G
-            )
-            _dm_show_preview()
-            preview.config(state="disabled")
-            _dm_raw_override[0] = None
-            _dm_edit_btn.config(
-                text=tr("common.edit", "Edit"), fg=theme.TEXT_DIM, bg=theme.BG_CARD
-            )
-            _dm_save_raw_btn.config(
-                text=tr("common.save_raw", "Save Raw"),
-                fg=theme.TEXT_DIM,
-                bg=theme.BG_CARD,
-            )
-            preview.config(bg=theme.BG_DARK, highlightbackground=theme.BORDER_G)
-            _dm_lock_lbl.config(text=tr("common.live", "live"), fg=theme.TEXT_DIM)
-
-    def _dm_save_raw():
-        """Save raw preview: sync safe scalar fields back, store override,
-        notify user of anything that couldn't be auto-synced."""
-        preview.config(state="normal")
-        txt = preview.get("1.0", "end").strip()
-        _dm_raw_override[0] = txt
-        _dm_edit_mode[0] = False
-        preview.config(
-            state="disabled", bg=theme.BG_DARK, highlightbackground=theme.ORANGE
-        )
-        _dm_edit_btn.config(
-            text=tr("common.edit", "Edit"), fg=theme.TEXT_DIM, bg=theme.BG_CARD
-        )
-
-        changes = []
-        warnings = []
-
-        # Only parse up to the FOCUS SNIPPET section
-        stop_at = next(
-            (
-                i
-                for i, line in enumerate(txt.splitlines())
-                if line.strip().startswith(("# FOCUS SNIPPET", "# LOCALISATION"))
-            ),
-            None,
-        )
-        dm_lines = (
-            txt.splitlines()[:stop_at] if stop_at is not None else txt.splitlines()
-        )
-
-        in_block = False
-        in_enable = False
-        enable_depth = 0
-        enable_buf: list[str] = []
-
-        for ln in dm_lines:
-            s = ln.strip()
-            if not s or s.startswith("#"):
-                continue
-
-            if not in_block:
-                m = re.match(r"^(\w+)\s*=\s*\{", s)
-                if m:
-                    new_id = m.group(1)
-                    if new_id != v_id.get():
-                        v_id.set(new_id)
-                        changes.append(
-                            tr(
-                                "dynamic_modifier.change.modifier_id",
-                                "Modifier ID → {value}",
-                                value=repr(new_id),
-                            )
-                        )
-                    in_block = True
-                continue
-
-            if s == "}" and enable_depth == 0 and not in_enable:
-                in_block = False
-                continue
-
-            if in_enable:
-                if "{" in s:
-                    enable_depth += 1
-                if "}" in s:
-                    enable_depth -= 1
-                    if enable_depth == 0:
-                        in_enable = False
-                        content = "\n".join(
-                            line[2:] if line.startswith("\t\t") else line
-                            for line in enable_buf
-                        ).strip()
-                        old = v_enable.get("1.0", "end").strip()
-                        if content != old:
-                            v_enable.delete("1.0", "end")
-                            if content:
-                                v_enable.insert("1.0", content)
-                            changes.append(
-                                tr(
-                                    "dynamic_modifier.change.enable_updated",
-                                    "enable trigger updated",
-                                )
-                            )
-                        enable_buf = []
-                        continue
-                enable_buf.append(ln)
-                continue
-
-            m = re.match(r"scope\s*=\s*(\w+)", s)
-            if m:
-                if m.group(1) != v_scope.get():
-                    v_scope.set(m.group(1))
-                    changes.append(
-                        tr(
-                            "dynamic_modifier.change.scope",
-                            "Scope → {value}",
-                            value=repr(m.group(1)),
-                        )
-                    )
-                continue
-            m = re.match(r"icon\s*=\s*(\S+)", s)
-            if m:
-                if m.group(1) != v_icon.get():
-                    v_icon.set(m.group(1))
-                    changes.append(
-                        tr(
-                            "dynamic_modifier.change.icon_gfx",
-                            "Icon GFX → {value}",
-                            value=repr(m.group(1)),
-                        )
-                    )
-                continue
-            if re.match(r"enable\s*=\s*\{", s):
-                in_enable = True
-                enable_depth = 1
-                enable_buf = []
-                continue
-
-            # Variable / constant modifiers — can't safely map back to v_mods lines
-            m = re.match(r"^(\w+)\s*=\s*(\S+)$", s)
-            if m:
-                key, val = m.group(1), m.group(2)
-                if key in ("scope", "icon"):
-                    continue
-                try:
-                    float(val)
-                    warnings.append(
-                        tr(
-                            "dynamic_modifier.warning.constant_modifier",
-                            "Constant modifier {modifier} = {value} "
-                            "— check Constant Modifiers field",
-                            modifier=key,
-                            value=val,
-                        )
-                    )
-                except ValueError:
-                    warnings.append(
-                        tr(
-                            "dynamic_modifier.warning.variable_modifier",
-                            "Variable modifier {modifier} = {value} "
-                            "— check Variable Modifiers field",
-                            modifier=key,
-                            value=val,
-                        )
-                    )
-
-        # Localisation — accept both `key: "value"` and legacy `key:0 "value"`
-        loc_idx = next(
-            (i for i, line in enumerate(txt.splitlines()) if "# LOCALISATION" in line),
-            None,
-        )
-        if loc_idx:
-            loc_text = "\n".join(txt.splitlines()[loc_idx:])
-            for key, val in parse_loc_values(loc_text).items():
-                if key.endswith("_desc"):
-                    if val != v_loc_desc.get():
-                        v_loc_desc.set(val)
-                        changes.append(
-                            tr(
-                                "dynamic_modifier.change.description",
-                                "Description → {value}",
-                                value=repr(val),
-                            )
-                        )
-                elif "_tt" not in key:
-                    if val != v_loc_name.get():
-                        v_loc_name.set(val)
-                        changes.append(
-                            tr(
-                                "dynamic_modifier.change.display_name",
-                                "Display name → {value}",
-                                value=repr(val),
-                            )
-                        )
-
-        _dm_lock_lbl.config(
-            text=tr("common.raw_override_active", "raw override active"),
-            fg=theme.ORANGE,
-        )
-
-        parts = []
-        if changes:
-            parts.append(
-                tr(
-                    "dynamic_modifier.review.fields_updated",
-                    "Fields updated from your code:",
-                )
-                + "\n"
-                + "\n".join(f"  • {c}" for c in changes)
-            )
-        if warnings:
-            parts.append(
-                tr(
-                    "dynamic_modifier.review.check_fields",
-                    "Please check these fields manually:",
-                )
-                + "\n"
-                + "\n".join(f"  ⚠ {w}" for w in warnings)
-            )
-        if not changes and not warnings:
-            parts.append(
-                tr(
-                    "dynamic_modifier.review.no_changes",
-                    "No field changes detected. Raw override saved.",
-                )
-            )
-        parts.append(
-            "\n"
-            + tr(
-                "dynamic_modifier.review.exports_as_shown",
-                "The output will export exactly as shown in the preview.",
-            )
-        )
-
-        messagebox.showinfo(
-            tr("dialog.saved_review.title", "Saved — Review Changes"),
-            "\n\n".join(parts),
-            parent=win,
-        )
-
-    def _dm_show_preview():
-        try:
-            text = _dm_get_output()
-        # intentional: generator may raise any Exception
-        except Exception as exc:
-            get_logger("dyn_mod").error("Preview build failed: %s", exc, exc_info=True)
-            add_error(
-                f"Dynamic modifier preview failed: {exc}\n{traceback.format_exc()}"
-            )
-            return
-        try:
-            preview.config(state="normal")
-            preview.delete("1.0", "end")
-            preview.insert("1.0", text)
-            if not _dm_edit_mode[0]:
-                preview.config(state="disabled")
-        except tk.TclError:
-            pass
-
-    _dm_edit_btn.config(command=_dm_toggle_edit)
-    _dm_save_raw_btn.config(command=_dm_save_raw)
-
     _dm_svars.update(
         {
             "mod_id": v_id,
@@ -747,40 +484,12 @@ def open_dyn_mod_wizard(app):
     )
     _dm_texts.update({"enable": v_enable, "mods": v_mods, "const": v_const})
 
-    # The real builder lives in _generators.py (headless-testable).
-    def _build_output():
-        state = collect_dyn_mod_state(_dm_svars, _dm_texts)
-        output = build_dyn_mod_output(**state, loc_language=app.app_config.loc_language)
-        return show_loaded_modifier(output, state, v_source.get())
-
-    def _preview(*_):
-        if _dm_edit_mode[0]:
-            return
-        if _dm_raw_override[0] is not None:
-            return
-        try:
-            text = _build_output()
-        # intentional: builder may raise any Exception
-        except Exception as exc:
-            get_logger("dyn_mod").error("Preview build failed: %s", exc, exc_info=True)
-            add_error(
-                f"Dynamic modifier preview failed: {exc}\n{traceback.format_exc()}"
-            )
-            return
-        try:
-            preview.config(state="normal")
-            preview.delete("1.0", "end")
-            preview.insert("1.0", text)
-            preview.config(state="disabled")
-        except tk.TclError:
-            pass
-
     # live preview on any change
     for sv in (v_id, v_scope, v_icon, v_loc_name, v_loc_desc):
-        sv.trace_add("write", _preview)
+        sv.trace_add("write", preview.refresh)
     for t in (v_enable, v_mods, v_const):
-        on_text_change(t, _preview)
-    _preview()
+        on_text_change(t, preview.refresh)
+    preview.refresh()
 
     def _try_restore():
         if not win.winfo_exists():
@@ -802,19 +511,15 @@ def open_dyn_mod_wizard(app):
         )
         if saved is None:
             return
-        apply_session(saved, _dm_svars, _dm_texts)
-        _preview()
+        _fill_form(saved)
+        preview.refresh()
 
     win.after(50, _try_restore)
 
     def _save_file():
-        mid = v_id.get().strip() or "TAG_my_dynamic_modifier"
-        name = v_loc_name.get().strip()
-        desc = v_loc_desc.get().strip()
-        fields = dyn_mod_block_fields(collect_dyn_mod_state(_dm_svars, _dm_texts))
-
-        # ── Ask for mod root ──────────────────────────────────
-        mod_root = filedialog.askdirectory(
+        if not preview.apply():
+            return
+        mod_root = app.index.root or filedialog.askdirectory(
             title=tr(
                 "filedialog.dynamic_modifier_mod_root",
                 "Select your MOD ROOT folder "
@@ -830,12 +535,12 @@ def open_dyn_mod_wizard(app):
             app,
             mod_root,
             on_written=app.note_mod_file_written,
-            mid=mid,
-            name=name,
-            desc=desc,
+            mid=_modifier_id(),
+            name=v_loc_name.get().strip(),
+            desc=v_loc_desc.get().strip(),
             source=v_source.get(),
             on_saved=v_source.set,
-            **fields,
+            **dyn_mod_fields(_state()),
         )
 
         _show_save_summary(win, mod_root, results, errors)
@@ -919,40 +624,30 @@ def open_dyn_mod_wizard(app):
             lambda: _load_selected(),
         )
 
-        def _block_to_enable_text(blk, depth=0):
-            return serialize_block(blk, indent="\t" * depth, include_bare_values=True)
-
         def _load_selected():
             selected = picker.selected()
             if not selected:
                 return
             modifier_id, fp = selected[0]
             try:
-                src, encoding = read_file_with_encoding(fp)
-                if src is None or encoding is None:
-                    report_error(
-                        tr(
-                            "dynamic_modifier.error.read_modifier",
-                            "Could not read modifier '{name}'",
-                            name=modifier_id,
-                        ),
-                        parent=dlg,
-                        title=tr("dialog.read_error.title", "Read Error"),
-                    )
-                    return
-                parsed = parse_script(src)
-                blk = parsed.get(modifier_id, {})
-                if not isinstance(blk, dict):
-                    report_error(
+                src, _encoding = read_existing_file(
+                    fp,
+                    tr(
+                        "dynamic_modifier.error.read_modifier",
+                        "Could not read modifier '{name}'",
+                        name=modifier_id,
+                    ),
+                )
+                script = definition(src, modifier_id)
+                if not script:
+                    raise ValueError(
                         tr(
                             "dynamic_modifier.error.parse_modifier",
                             "Could not parse modifier '{name}'",
                             name=modifier_id,
-                        ),
-                        parent=dlg,
-                        title=tr("dialog.parse_error.title", "Parse Error"),
+                        )
                     )
-                    return
+                values = read_modifier(script)
             except (OSError, ValueError, TypeError, RuntimeError) as exc:
                 report_error(
                     str(exc),
@@ -962,51 +657,14 @@ def open_dyn_mod_wizard(app):
                 )
                 return
 
-            # Populate identity fields
-            v_id.set(modifier_id)
-            v_scope.set(blk.get("scope", "country"))
-            v_icon.set(blk.get("icon", ""))
-
-            # Enable trigger block
-            enable_blk = blk.get("enable", {})
-            v_enable.delete("1.0", "end")
-            if enable_blk:
-                v_enable.insert("1.0", _block_to_enable_text(enable_blk))
-
-            # Split modifier entries: variable vs constant
-            var_lines = []
-            const_lines = []
-            skip_keys = {"scope", "icon", "enable", "_values"}
-            for k, v in blk.items():
-                if k in skip_keys or isinstance(v, dict):
-                    continue
-                val_str = str(v)
-                # If value looks like a number, it's a constant modifier
-                try:
-                    float(val_str)
-                    const_lines.append(f"{k} = {val_str}")
-                except ValueError:
-                    # It's a variable reference — format as "modifier = var"
-                    var_lines.append(f"{k} = {val_str}")
-
-            v_mods.delete("1.0", "end")
-            if var_lines:
-                v_mods.insert("1.0", "\n".join(var_lines))
-            v_const.delete("1.0", "end")
-            if const_lines:
-                v_const.insert("1.0", "\n".join(const_lines))
-
             loc_name, loc_desc = lookup_localisation(
                 app.index.root, modifier_id, language=app.app_config.loc_language
             )
-            v_loc_name.set(loc_name)
-            v_loc_desc.set(loc_desc)
-            fields = dyn_mod_block_fields(collect_dyn_mod_state(_dm_svars, _dm_texts))
-            block = render_dyn_mod_block(mid=modifier_id, **fields)
-            texts = name_and_desc(modifier_id, loc_name.strip(), loc_desc.strip())
-            v_source.set(make_source(fp, src, modifier_id, block, texts))
+            _fill_form({**values, "loc_name": loc_name, "loc_desc": loc_desc})
+            known = name_and_desc(modifier_id, loc_name.strip(), loc_desc.strip())
+            v_source.set(make_source(fp, src, modifier_id, _form_output(), known))
 
-            _preview()
+            preview.stop_editing()
             dlg.destroy()
             app._hint(
                 tr(
@@ -1021,7 +679,6 @@ def open_dyn_mod_wizard(app):
             dlg, tr("common.load_selected", "Load Selected"), _load_selected
         )
 
-    button(layout.footer, tr("common.refresh", "Refresh"), _preview)
     if app.index.loaded:
         button(
             layout.header,
@@ -1032,6 +689,6 @@ def open_dyn_mod_wizard(app):
     layout.actions(
         save=_save_file,
         save_hint=tr("common.save_to_mod_folder", "Save to Mod Folder"),
-        generate=lambda: preview.get("1.0", "end-1c"),
+        generate=preview.get,
         close=_dynmod_close,
     )

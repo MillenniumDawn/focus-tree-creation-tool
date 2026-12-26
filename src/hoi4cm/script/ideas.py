@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 
-__all__ = ["find_idea_block", "iter_idea_blocks"]
+__all__ = ["iter_idea_blocks"]
 
 
 def _child_blocks(value: object) -> Iterator[tuple[str, dict[str, object]]]:
@@ -34,17 +34,3 @@ def iter_idea_blocks(
             for idea_id, block in _child_blocks(slot_block):
                 if not idea_id.startswith("_"):
                     yield slot, idea_id, block
-
-
-def find_idea_block(
-    parsed: Mapping[str, object], slot: str, idea_id: str
-) -> dict[str, object] | None:
-    """Return the first block for ``idea_id`` in ``slot``, or ``None``."""
-    return next(
-        (
-            block
-            for block_slot, block_id, block in iter_idea_blocks(parsed)
-            if block_slot == slot and block_id == idea_id
-        ),
-        None,
-    )

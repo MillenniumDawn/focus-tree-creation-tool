@@ -13,7 +13,7 @@ from hoi4cm.core import paths as paths_module
 from hoi4cm.core.app_config import AppConfig
 from hoi4cm.mod import localisation
 from hoi4cm.mod.index import ModIndex, ScanSettings
-from hoi4cm.script.ideas import find_idea_block, iter_idea_blocks
+from hoi4cm.script.ideas import iter_idea_blocks
 from hoi4cm.script.syntax import parse_script
 from hoi4cm.wizards._generators import render_event_txt
 from hoi4cm.wizards._texts import TextChanges
@@ -73,7 +73,7 @@ def _save_spirit(mod, root, ideas_path, name="My National Spirit", desc="A desc.
         str(ideas_path),
         sid=SID,
         slot="country",
-        ideas_block=SPIRIT_BLOCK,
+        rendered=SPIRIT_BLOCK,
         loc_name=name,
         loc_desc=desc,
     )
@@ -147,7 +147,7 @@ def test_spirit_new_files_are_created_under_the_mod_root(tmp_path, mod):
 
     saved, warnings, errs = _save_spirit(mod, root, ideas_path)
 
-    assert ideas_path.read_text(encoding="utf-8") == SPIRIT_BLOCK
+    assert ideas_path.read_text(encoding="utf-8") == f"{SPIRIT_BLOCK}\n"
     loc_path = root / "localisation" / "english" / mod.config.loc_target.filename(SID)
     assert loc_path.read_bytes().startswith(BOM)
     assert f' {SID}: "My National Spirit"' in loc_path.read_text(encoding="utf-8-sig")
@@ -269,7 +269,7 @@ def test_spirit_in_a_missing_slot_stays_listed_after_notification_and_rescan(
         str(ideas_path),
         sid=SID,
         slot="hidden",
-        ideas_block=hidden_block,
+        rendered=hidden_block,
         loc_name="Hidden",
         loc_desc="A desc.",
     )
@@ -278,13 +278,11 @@ def test_spirit_in_a_missing_slot_stays_listed_after_notification_and_rescan(
     parsed = parse_script(ideas_path.read_text(encoding="utf-8"))
     assert isinstance(parsed["ideas"], list)
     assert mod.index.idea_ids == ["OTHER_spirit", SID]
-    # The browser lists and loads from these two calls.
-    assert [(slot, idea_id) for slot, idea_id, _block in iter_idea_blocks(parsed)] == [
-        ("country", "OTHER_spirit"),
-        ("hidden", SID),
+    # The browser lists what this call gives.
+    assert list(iter_idea_blocks(parsed)) == [
+        ("country", "OTHER_spirit", {"cost": "10"}),
+        ("hidden", SID, {"name": SID}),
     ]
-    assert find_idea_block(parsed, "country", "OTHER_spirit") == {"cost": "10"}
-    assert find_idea_block(parsed, "hidden", SID) == {"name": SID}
     mod.index.scan(str(root), scan)
     fresh = ModIndex()
     fresh.scan(str(root), scan)

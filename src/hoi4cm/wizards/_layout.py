@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import tkinter as tk
+import traceback
 from collections.abc import Callable
 from tkinter import ttk
 from typing import Literal
 
-from hoi4cm.core import tr
-from hoi4cm.ui import theme
+from hoi4cm.core import add_error, get_logger, tr
+from hoi4cm.ui import report_error, theme
 from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.dialogs import place_over
 from hoi4cm.ui.toolbar import wrap_commands
 from hoi4cm.ui.widgets import Tooltip
+
+_log = get_logger("wizard_preview")
 
 
 def on_text_change(widget: tk.Text, callback: Callable[[], None]) -> None:
@@ -348,16 +351,119 @@ def preview_header(parent: tk.Frame) -> tk.Frame:
     return header
 
 
-def raw_preview(parent: tk.Frame) -> tuple[tk.Text, tk.Button, tk.Button, tk.Label]:
-    header = preview_header(parent)
-    edit = button(header, tr("common.edit", "Edit"), None, side="right")
-    save = button(header, tr("common.save_raw", "Save Raw"), None, side="right")
-    lock = tk.Label(
-        header,
-        text=tr("common.live", "live"),
-        bg=theme.BG_DARK,
-        fg=theme.TEXT_DIM,
-        font=(theme.UI_FONT, 7, "italic"),
-    )
-    lock.pack(side="right")
-    return script_preview(parent), edit, save, lock
+class EditablePreview:
+    """The live output of a wizard. The user can edit the script of the record in it.
+
+    ``output`` gives all of it, and ``script`` only what the user can edit. ``take``
+    gets that script before and after an edit, and puts the edit into the form. The
+    last two raise ValueError for broken script.
+    """
+
+    def __init__(
+        self,
+        parent: tk.Frame,
+        *,
+        output: Callable[[], str],
+        script: Callable[[], str],
+        take: Callable[[str, str], None],
+    ) -> None:
+        self._output = output
+        self._script = script
+        self._take = take
+        self._editing = False
+        self._shown = ""  # the script before the edit
+        header = preview_header(parent)
+        self._edit_button = button(header, "", self._edit_or_apply, side="right")
+        self._discard_button = button(
+            header, tr("focus_code.discard", "Discard"), self.stop_editing, side="right"
+        )
+        self._mode = tk.Label(
+            header, bg=theme.BG_DARK, font=(theme.UI_FONT, 8, "italic")
+        )
+        self._mode.pack(side="right", padx=4)
+        self.text = script_preview(parent)
+        self._set_editing(False)
+
+    def _set_editing(self, editing: bool) -> None:
+        self._editing = editing
+        if editing:
+            self._edit_button.config(
+                text=tr("focus_code.apply_changes", "Apply Changes"),
+                bg=theme.GREEN_BG,
+                fg=theme.GREEN_LIGHT,
+            )
+            self._discard_button.pack(side="right", padx=3, before=self._mode)
+            self._mode.config(text=tr("common.editing", "editing..."), fg=theme.YELLOW)
+            self.text.config(
+                state="normal",
+                undo=True,
+                bg=theme.GREEN_BG_DIM,
+                highlightbackground=theme.GREEN_LIGHT,
+            )
+        else:
+            self._edit_button.config(
+                text=tr("common.edit", "Edit"), bg=theme.BG_CARD, fg=theme.TEXT
+            )
+            self._discard_button.pack_forget()
+            self._mode.config(text=tr("common.live", "live"), fg=theme.TEXT_DIM)
+            self.text.config(
+                state="disabled",
+                undo=False,
+                bg=theme.BG_DARK,
+                highlightbackground=theme.BORDER_G,
+            )
+
+    def refresh(self, *_event: object) -> None:
+        """Show the output for the form as it is now, unless it is being edited."""
+        if self._editing:
+            return
+        try:
+            output = self._output()
+        except Exception as exc:  # Whatever is wrong, the form stays usable.
+            _log.error("Preview build failed: %s", exc, exc_info=True)
+            add_error(f"Preview build failed: {exc}\n{traceback.format_exc()}")
+            return
+        self.text.config(state="normal")
+        self.text.replace("1.0", "end", output)  # keeps the scroll position
+        self.text.config(state="disabled")
+
+    def _edit_or_apply(self) -> None:
+        if self._editing:
+            self.apply()
+            return
+        try:
+            self._shown = self._script()
+        except ValueError as exc:
+            self._report(exc)
+            return
+        self._set_editing(True)
+        self.text.replace("1.0", "end", self._shown)
+        self.text.edit_reset()
+        self.text.focus_set()
+
+    def apply(self) -> bool:
+        """Put an edit into the form. False when it can't be read and is still open."""
+        if not self._editing:
+            return True
+        typed = self.text.get("1.0", "end-1c")
+        if typed != self._shown:
+            try:
+                self._take(self._shown, typed)
+            except ValueError as exc:
+                self._report(exc)
+                return False
+        self.stop_editing()
+        return True
+
+    def _report(self, exc: ValueError) -> None:
+        title = tr("dialog.parse_error.title", "Parse Error")
+        report_error(str(exc), parent=self.text, title=title)
+
+    def stop_editing(self) -> None:
+        """Leave an edit without taking it, and show the output of the form."""
+        self._set_editing(False)
+        self.refresh()
+
+    def get(self) -> str:
+        """The output with an edit put into the form, or "" when it can't be read."""
+        return self._output() if self.apply() else ""

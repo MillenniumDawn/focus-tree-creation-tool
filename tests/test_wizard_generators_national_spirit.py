@@ -2,7 +2,7 @@
 
 import pytest
 
-from hoi4cm.wizards._generators import build_national_spirit_output
+from hoi4cm.wizards._generators import build_national_spirit_output, file_script
 
 
 def test_build_national_spirit_minimum_fields():
@@ -16,6 +16,22 @@ def test_build_national_spirit_minimum_fields():
     assert "allowed_civil_war = { always = yes }" in out
     assert 'TAG_my_spirit: ""' in out
     assert out.rstrip().endswith('TAG_my_spirit_desc: ""')
+
+
+def test_the_ideas_file_gets_the_script_without_the_headings():
+    out = build_national_spirit_output(mod_id="TAG_s", slot="hidden_ideas")
+    assert file_script(out) == (
+        "ideas = {\n\thidden_ideas = {\n\t\tTAG_s = {\n\t\t\tpicture = TAG_s\n"
+        "\t\t}\n\t}\n}"
+    )
+
+
+def test_a_comment_like_a_heading_stays_in_the_script():
+    rule = f"# {'=' * 60}"
+    code = f"{rule}\n# War\n{rule}\nadd_stability = 0.1"
+    script = file_script(build_national_spirit_output(mod_id="TAG_s", on_add=code))
+    assert [line.strip() for line in script.splitlines()].count(rule) == 2
+    assert script.count("{") == script.count("}")
 
 
 def test_build_national_spirit_default_id_when_blank():
@@ -175,12 +191,23 @@ def test_build_national_spirit_emits_cost_and_removal():
     assert "removal_cost = 30" in out
 
 
-def test_build_national_spirit_emits_ai_will_do_when_nonzero():
-    out = build_national_spirit_output(mod_id="TAG_s", ai_factor="5")
-    assert "ai_will_do = { factor = 5 }" in out
+@pytest.mark.parametrize(
+    ("ai", "written"),
+    [
+        ({"ai_factor": "5"}, "ai_will_do = { factor = 5 }"),
+        ({"ai_factor": "5", "ai_key": "base"}, "ai_will_do = { base = 5 }"),
+        # The AI never takes this one. Without the block it would.
+        ({"ai_factor": "0", "ai_key": "factor"}, "ai_will_do = { factor = 0 }"),
+    ],
+)
+def test_build_national_spirit_writes_the_ai_value(ai, written):
+    out = build_national_spirit_output(mod_id="TAG_s", **ai)
+    assert f"\n\t\t\t{written}\n" in out
 
-    out_zero = build_national_spirit_output(mod_id="TAG_s", ai_factor="0")
-    assert "ai_will_do" not in out_zero
+
+def test_build_national_spirit_leaves_out_a_blank_ai_value():
+    out = build_national_spirit_output(mod_id="TAG_s", ai_factor=" ", ai_key="base")
+    assert "ai_will_do" not in out
 
 
 def test_build_national_spirit_emits_loc_block():
