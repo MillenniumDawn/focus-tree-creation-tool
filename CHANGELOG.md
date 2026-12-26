@@ -303,6 +303,11 @@ the version by hand. See `AGENTS.md`.
 - Deleting an event in the Event Maker selects the next one. After the last one
   the form is empty, instead of still showing the deleted event.
 - Opening an event in the Event Maker no longer trims the end of its description.
+- Descriptions of decisions, categories, national spirits and dynamic modifiers have a
+  box that shows all their lines, and `Enter` adds a line break. They were in a field
+  with one line, where line breaks showed as small boxes. The box of an event grows
+  with its text, too, and `Tab` goes from a description to the next field.
+- A long ID in the Decision Maker no longer cuts off the **Delete** button.
 - An event without a picture, or an option without an AI chance, no longer gets
   an empty `picture =` or `base =` that breaks the event in the game.
 - One missing brace or quote in a focus no longer breaks the exported tree. The
