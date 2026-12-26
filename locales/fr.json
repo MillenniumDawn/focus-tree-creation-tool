@@ -437,7 +437,7 @@
   "filetype.hoi4_focus_tree": "Arbre de focus HOI4",
   "filetype.json_project": "Projet JSON",
   "filetype.yml_localisation": "Localisation YML",
-  "export.localisation_added": "Localisation : {file}  ({count} textes écrits)",
+  "export.localisation_added": "Localisation : {file}  (textes écrits : {count})",
   "export.localisation_skipped": "Localisation : toutes les clés sont déjà présentes dans {file} - ignoré",
   "focus_code.apply_changes": "Appliquer les modifications",
   "focus_code.discard": "Abandonner",

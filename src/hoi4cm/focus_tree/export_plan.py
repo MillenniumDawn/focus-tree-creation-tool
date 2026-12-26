@@ -99,7 +99,7 @@ def localisation_note(result: ExportResult) -> str:
         return ""
     return "\n" + tr(
         "export.localisation_added",
-        "Localisation: {file}  ({count} texts written)",
+        "Localisation: {file}  (texts written: {count})",
         file=os.path.basename(result.loc_path),
         count=result.localisation_added,
     )

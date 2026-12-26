@@ -452,7 +452,7 @@
   "filetype.hoi4_txt": "TXT de HOI4",
   "filetype.txt": "TXT",
   "filetype.yml": "YML",
-  "export.localisation_added": "Localización: {file}  ({count} textos escritos)",
+  "export.localisation_added": "Localización: {file}  (textos escritos: {count})",
   "export.localisation_skipped": "Localización: todas las claves ya están en {file} - se omite",
   "focus_code.apply_changes": "Aplicar cambios",
   "focus_code.discard": "Descartar",
