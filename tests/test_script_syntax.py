@@ -225,6 +225,7 @@ def test_the_line_of_an_unmatched_brace_or_quote_is_found(written, typed, line):
         ("a = b\n\t}", "a = b }"),
         ("a = {\n\tb = {", "b = {"),
         ("a =\n\n\tb = c\n}", "a ="),
+        ("a =\n\tb = c\n# not this }\n}", "a ="),
     ],
 )
 def test_an_unmatched_brace_is_found_without_a_tidy_layout(source, line):
