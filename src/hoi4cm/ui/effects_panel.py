@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, cast
 from hoi4cm.core import EFFECT_CATS, EFFECT_DEFS, tr
 from hoi4cm.core.app_config import AppConfig
 from hoi4cm.core.undo import UndoStack
-from hoi4cm.data import matching_entries
+from hoi4cm.data import matching_entries, unknown_fields
 from hoi4cm.mod.index import ModIndex
 from hoi4cm.models import Focus, FocusDocument
 from hoi4cm.ui import theme
@@ -776,6 +776,20 @@ class EffectsMixin:
             for fname, wtype, _default, hint in defn.get("fields", []):
                 saved = eff.get("fields", {}).get(fname, "")
                 self._draw_effect_field(ef, i, etype, fname, wtype, saved, hint)
+            if left_out := unknown_fields(defn, eff.get("fields", {})):
+                tk.Label(
+                    ef,
+                    text=tr(
+                        "focus.effects.left_out",
+                        "Saved by an older version, not exported: {fields}",
+                        fields=", ".join(left_out),
+                    ),
+                    bg=theme.BG_CARD,
+                    fg=theme.ORANGE,
+                    font=(theme.UI_FONT, 8),
+                    justify="left",
+                    wraplength=260,
+                ).pack(anchor="w", padx=6, pady=(1, 3))
         else:
             # Unknown / imported effect — show raw key=value fields as editable entries
             fields = eff.get("fields", {})

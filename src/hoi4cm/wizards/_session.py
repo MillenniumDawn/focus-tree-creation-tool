@@ -14,9 +14,10 @@ import os
 import tkinter as tk
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from tkinter import messagebox
 from typing import Any, Protocol
 
-from hoi4cm.core import get_logger
+from hoi4cm.core import get_logger, tr
 from hoi4cm.ui.widgets import Debouncer
 
 _log = get_logger("wizard_session")
@@ -38,6 +39,8 @@ class _TextBox(Protocol):
     def delete(self, index1: str, index2: str) -> None: ...
 
     def insert(self, index: str, chars: str) -> None: ...
+
+    def edit_reset(self) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -109,6 +112,7 @@ def apply_session(
     for key, box in texts.items():
         box.delete("1.0", "end")
         box.insert("1.0", session[key])
+        box.edit_reset()  # an undo must not bring back what was open before
     if modifiers is not None:
         modifiers[:] = copy.deepcopy(session["modifiers"])
 
@@ -135,11 +139,11 @@ class Autosave:
         self._schedule()
         self.save()
 
-    def save(self) -> None:
-        """Write the session if it changed. A failed write is logged, not raised."""
+    def save(self) -> OSError | None:
+        """Write the session if it changed. Returns why that failed."""
         text = json.dumps(self._session())
         if hash(text) == self._saved:
-            return
+            return None
         temporary = f"{self._path}.tmp"
         try:
             with open(temporary, "w", encoding="utf-8") as file:
@@ -147,15 +151,32 @@ class Autosave:
             os.replace(temporary, self._path)
         except OSError as exc:
             _log.warning("session save failed: %s", exc)
-        else:
-            self._saved = hash(text)
+            return exc
+        self._saved = hash(text)
+        return None
 
     def close(self) -> None:
-        """Save the session, then close the window, even when saving fails."""
+        """Save the session and close the window. If that fails, the user decides."""
+        stays = False
         try:
-            self.save()
+            error = self.save()
+            stays = error is not None and not self._closes_without(error)
         finally:
-            self._win.destroy()
+            if not stays:
+                self._win.destroy()
+
+    def _closes_without(self, error: OSError) -> bool:
+        return messagebox.askyesno(
+            tr("wizard.session_not_saved.title", "Session not saved"),
+            tr(
+                "wizard.session_not_saved.body",
+                "What is open in this window could not be saved:\n{error}\n\n"
+                "Close it anyway?",
+                error=error,
+            ),
+            icon="warning",
+            parent=self._win,
+        )
 
 
 def read_session(path: str) -> Any:

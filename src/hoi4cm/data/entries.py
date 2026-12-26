@@ -51,4 +51,14 @@ def matching_entries(
     return sorted(found, key=lambda name: not name.casefold().startswith(start))
 
 
-__all__ = ["matching_entries", "modifier_entries"]
+def unknown_fields(entry: Mapping[str, Any], saved: Mapping[str, object]) -> list[str]:
+    """What an older version saved in fields that ``entry`` no longer has."""
+    names = {name for name, *_ in entry.get("fields", ())}
+    return [
+        f"{name} = {value}"
+        for name, value in saved.items()
+        if name not in names and name[:1] != "_" and str(value).strip()
+    ]
+
+
+__all__ = ["matching_entries", "modifier_entries", "unknown_fields"]

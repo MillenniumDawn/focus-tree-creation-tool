@@ -237,7 +237,10 @@ class WizardLayout:
         save_hint: str,
         generate: Callable[[], str],
         close: Callable[[], None],
+        may_stay: bool = False,
     ) -> None:
+        """Add the buttons at the bottom. ``may_stay`` is for ``mark_work_window``."""
+
         def copy_output():
             text = generate()
             if text:
@@ -247,7 +250,7 @@ class WizardLayout:
 
         wrap_commands(self.header)
         self.win.protocol("WM_DELETE_WINDOW", close)
-        mark_work_window(self.win)
+        mark_work_window(self.win, may_stay=may_stay)
         button(self.footer, tr("common.close", "Close"), close, side="right")
         generate_button = button(
             self.footer, tr("common.generate", "Generate"), copy_output, side="right"

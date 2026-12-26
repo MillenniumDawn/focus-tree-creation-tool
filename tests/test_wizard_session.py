@@ -50,6 +50,8 @@ class _Text:
     def insert(self, index: str, chars: str) -> None:
         self.value += chars
 
+    def edit_reset(self) -> None: ...
+
 
 class _Window:
     """A window whose timer the test runs out itself."""
@@ -367,6 +369,28 @@ def test_closing_saves_the_session(tmp_path: Path) -> None:
     autosave.close()
     assert read_session(str(path)) == form
     assert not window.is_open
+
+
+def test_the_user_decides_when_the_session_cannot_be_saved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "s.json.tmp").mkdir()  # in the way
+    form = {"title": "sample"}
+    window, autosave = _autosave(tmp_path / "s.json", lambda: form)
+    questions: list[str] = []
+    answers = iter([False, True])
+
+    def ask(_title: str, body: str, **_options: object) -> bool:
+        questions.append(body)
+        return next(answers)
+
+    monkeypatch.setattr("tkinter.messagebox.askyesno", ask)
+    form["title"] = "mine"
+    autosave.close()
+    assert window.is_open
+    autosave.close()
+    assert not window.is_open
+    assert len(questions) == 2 and "s.json.tmp" in questions[0]
 
 
 def test_a_window_closes_even_when_its_session_cannot_be_read(tmp_path: Path) -> None:

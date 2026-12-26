@@ -85,7 +85,6 @@ from hoi4cm.focus_tree import (
     focus_loc_keys,
     focus_texts,
     kept_changes_note,
-    loc_file_language,
     localisation_note,
 )
 from hoi4cm.mod import (
@@ -101,7 +100,6 @@ from hoi4cm.models import (
     Baseline,
     EditorWorkspace,
     FocusSidebarValues,
-    TreeFiles,
     apply_sidebar_values,
     form_focus_id,
     parse_ai_will_do_status,
@@ -152,7 +150,7 @@ from hoi4cm.ui.editor_chrome import (
     validation_signature,
 )
 from hoi4cm.ui.effects_panel import EffectsMixin
-from hoi4cm.ui.export_targets import new_loc_file
+from hoi4cm.ui.export_targets import is_loc_file_for, new_loc_file
 from hoi4cm.ui.focus_actions import FocusActions
 from hoi4cm.ui.focus_code import FocusCodeWindow
 from hoi4cm.ui.focus_editor import FocusEditor, flush_pending_editor
@@ -1848,9 +1846,11 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 wrap="none",
                 highlightthickness=1,
                 highlightbackground=theme.BORDER_G,
+                undo=True,
             )
             trig_text.pack(fill="x", padx=4, pady=(0, 2))
             trig_text.insert("1.0", off.get("trigger", "").strip())
+            trig_text.edit_reset()  # an undo must not take the saved trigger out
             tk.Button(
                 row,
                 text=tr("trigger_picker.button", "+ Insert trigger"),
@@ -3250,7 +3250,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._push_undo("delete selected", touched_ids=touched_ids)
         for fid in del_ids:
             self.cv.delete("F" + str(fid))
-        self.focuses.delete_many(del_ids)
+        country_tag = self.workspace.main_tree.metadata.country_tag
+        self.focuses.delete_many(del_ids, country_tag=country_tag)
         self._multi_sel.clear()
         if self.selected and self.selected.id not in self.focuses:
             self.selected = None
@@ -3285,7 +3286,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         touched_ids.update(self.focuses.reverse_mutex.get(fid, ()))
         self._push_undo("delete focus", touched_ids=touched_ids)
         self.cv.delete("F" + str(fid))
-        self.focuses.delete_many((fid,))
+        country_tag = self.workspace.main_tree.metadata.country_tag
+        self.focuses.delete_many((fid,), country_tag=country_tag)
         self.selected = None
         self._hide_form()
         self._redraw()
@@ -4325,9 +4327,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 (t2 - t1) * 1000,
                 len(new_focuses),
             )
-            baseline = Baseline.of(
-                path, TreeFiles(raw, focus_texts(new_focuses), loc_language)
-            )
+            baseline = Baseline.of(path, raw, {loc_language: focus_texts(new_focuses)})
             return parsed, new_focuses, loc_path, baseline
 
         def on_done(result):
@@ -4533,8 +4533,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 (t2 - t1) * 1000,
                 len(new_focuses),
             )
-            files = TreeFiles(raw, focus_texts(new_focuses), loc_language)
-            return parsed, new_focuses, Baseline.of(path, files)
+            texts = {loc_language: focus_texts(new_focuses)}
+            return parsed, new_focuses, Baseline.of(path, raw, texts)
 
         def on_done(result):
             modal.close()
@@ -5353,11 +5353,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         loc_path = (
             validate_project_file_path(self.edit_loc_file, mod_root) if mod_root else ""
         )
-        # After a change of the language, that is still the file of the other one.
-        has_loc_file = os.path.isfile(loc_path) and loc_file_language(loc_path) in (
-            "",
-            self.app_config.loc_language,
-        )
+        has_loc_file = is_loc_file_for(loc_path, self.app_config.loc_language)
         if not has_loc_file:
             mod_root, loc_path = new_loc_file(
                 path, f"{country_tag}_focus", mod_root, self.app_config.loc_target

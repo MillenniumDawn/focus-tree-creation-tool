@@ -10,6 +10,8 @@ from .widgets import grab_when_visible
 # The bindtags of the windows that `close_work_windows` closes, by whether their work
 # is part of the open project.
 _WORK_TAGS = {False: "HoldsWork", True: "HoldsProjectWork"}
+# The bindtag of those that the user can keep open instead.
+_MAY_STAY_TAG = "MayStayOpen"
 
 
 def centered_position(
@@ -61,9 +63,15 @@ def close_dialog(win: tk.Toplevel) -> None:
         win.destroy()
 
 
-def mark_work_window(win: tk.Toplevel, *, of_project: bool = False) -> None:
-    """Have ``close_work_windows`` close ``win``, whose X saves its work or asks."""
-    win.bindtags((*win.bindtags(), _WORK_TAGS[of_project]))
+def mark_work_window(
+    win: tk.Toplevel, *, of_project: bool = False, may_stay: bool = False
+) -> None:
+    """Have ``close_work_windows`` close ``win``, whose X saves its work or asks.
+
+    A window that ``may_stay`` asks, or refuses to close with a mistake in it.
+    """
+    tags = (_WORK_TAGS[of_project], *([_MAY_STAY_TAG] if may_stay else []))
+    win.bindtags((*win.bindtags(), *tags))
 
 
 def close_work_windows(app: tk.Misc, *, of_project: bool = False) -> bool:
@@ -71,10 +79,13 @@ def close_work_windows(app: tk.Misc, *, of_project: bool = False) -> bool:
 
     With ``of_project`` those with edits to the open project, otherwise the rest.
     False when one stays open, because the user cancels or its work can't be saved.
+    Those that may stay come first, so that the others are still open then.
     """
-    for win in app.winfo_children():
+    windows = [win for win in app.winfo_children() if isinstance(win, tk.Toplevel)]
+    windows.sort(key=lambda win: _MAY_STAY_TAG not in win.bindtags())
+    for win in windows:
         # The user can close a window while another one asks its question.
-        if not isinstance(win, tk.Toplevel) or not win.winfo_exists():
+        if not win.winfo_exists():
             continue
         if _WORK_TAGS[of_project] in win.bindtags():
             close_dialog(win)

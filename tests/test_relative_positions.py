@@ -295,6 +295,53 @@ def test_the_offset_of_a_deleted_focus_counts_when_its_anchor_is_loaded_later():
     assert (focus._raw_gx, focus._raw_gy) == (1 + 2, 1 + 1)
 
 
+@pytest.mark.parametrize("country_tag", ["TST", "OTH"])
+@pytest.mark.parametrize("deleted", [["TST_middle"], ["TST_middle", "TST_top"]])
+def test_a_main_focus_stays_in_place_when_a_shared_one_is_deleted(
+    deleted: list[str], country_tag: str
+):
+    """The canvas has the offsets for the country in its place already."""
+    offsets = {
+        "TST_top": "\t\toffset = { x = 3 y = 2 trigger = { original_tag = TST } }\n",
+        "TST_middle": (
+            # Another country with the same offset comes first in the alphabet.
+            "\t\toffset = { x = 20 y = 0 trigger = { original_tag = AAA } }\n"
+            "\t\toffset = { x = 20 y = 0 trigger = { original_tag = TST } }\n"
+            "\t\toffset = { x = 1 y = 0 trigger = { has_war = yes } }\n"
+        ),
+    }
+    shared = _SHARED_FILE
+    for name, offset in offsets.items():
+        shared = shared.replace(f"\t\tid = {name}\n", f"\t\tid = {name}\n{offset}")
+    main = "focus_tree = {\n\tid = M\n\tfocus = { id = TST_main x = 1 y = 4 "
+    main += "relative_position_id = TST_middle }\n}\n"
+    app = _load(1, shared, country_tag)
+    [focus] = build_focuses(
+        parse_focus_tree(main, "main.txt"), 0, existing_focuses=app.focuses.values()
+    )
+    app.focuses.extend([focus])
+    app.workspace.main_tree.metadata.country_tag = country_tag
+    middle = _focus(app, "TST_middle")
+    x, y = focus.x, focus.y
+    assert (x, y) == (middle.x + 1, middle.y + 4)
+
+    for name in deleted:
+        _delete(name)(app)
+
+    assert (focus.x, focus.y) == (x, y)
+    info: dict[str, Any] = {"tree_id": "M", "country_tag": country_tag}
+    text = export_main_tree([focus], info, focus_lookup=app.focuses)
+    [block] = parse_focus_tree(text, "main.txt").focuses_data
+    anchor = _focus(app, "TST_top") if len(deleted) == 1 else Focus(id=1)
+    # In the game, the anchor and the offsets that are left move it from there.
+    assert (int(block["x"]) + anchor.x, int(block["y"]) + anchor.y) == (x, y)
+    left = [str(offset["trigger"]).strip() for offset in focus.offsets]
+    if country_tag == "TST":
+        assert left == ["original_tag = AAA", "has_war = yes"]
+    else:
+        assert left.count("original_tag = TST") == len(deleted)
+
+
 _RENAMED: Places = {
     "TST_top": (5, 1, None),
     "TST_new": (1, 1, "TST_top"),

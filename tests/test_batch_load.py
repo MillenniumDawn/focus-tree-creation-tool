@@ -43,7 +43,7 @@ def test_batch_load_worker_returns_all_files_when_not_cancelled(tmp_path):
     assert [item["path"] for item in results] == [first, second]
     assert all(item["ok"] for item in results)
     assert seen == ["a.txt", "b.txt"]
-    assert [item["baseline"].files(item["path"]).script for item in results] == [
+    assert [item["baseline"].script(item["path"]) for item in results] == [
         _TREE.replace("{name}", name) for name in ("a", "b")
     ]
 

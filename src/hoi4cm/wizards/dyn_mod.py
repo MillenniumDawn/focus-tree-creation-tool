@@ -367,6 +367,7 @@ def open_dyn_mod_wizard(app):
         highlightbackground=theme.BORDER_G,
         height=3,
         wrap="none",
+        undo=True,
     )
     v_enable.pack(fill="x", padx=12, pady=2)
     tk.Button(
@@ -413,6 +414,7 @@ def open_dyn_mod_wizard(app):
         highlightbackground=theme.BORDER_G,
         height=8,
         wrap="none",
+        undo=True,
     )
     v_mods.pack(fill="x", padx=12, pady=2)
     v_mods.insert(
@@ -423,6 +425,7 @@ def open_dyn_mod_wizard(app):
         " industrial_capacity_factory_tt\npolitical_power_factor ="
         " TAG_political_power_var = political_power_gain_tt",
     )
+    v_mods.edit_reset()  # an undo must not take the example out
     picker_button(frm, v_mods, "variable").pack(anchor="e", padx=12)
 
     sep()
@@ -451,6 +454,7 @@ def open_dyn_mod_wizard(app):
         highlightbackground=theme.BORDER_G,
         height=4,
         wrap="none",
+        undo=True,
     )
     v_const.pack(fill="x", padx=12, pady=2)
     picker_button(frm, v_const, "modifier").pack(anchor="e", padx=12)
@@ -695,4 +699,5 @@ def open_dyn_mod_wizard(app):
         save_hint=tr("common.save_to_mod_folder", "Save to Mod Folder"),
         generate=preview.get,
         close=_dynmod_close,
+        may_stay=True,
     )

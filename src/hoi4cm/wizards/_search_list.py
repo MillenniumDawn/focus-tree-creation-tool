@@ -69,7 +69,8 @@ class SearchList:
         self.listbox = make_scrolled_listbox(frame, **options)
         self.listbox.bind("<Double-Button-1>", self._pick)
         for widget in (self.entry, self.listbox):
-            widget.bind("<Return>", self._pick)
+            for key in ("<Return>", "<KP_Enter>"):
+                widget.bind(key, self._pick)
         self.entry.bind("<Down>", self._enter_list)
         self._query.trace_add("write", self._refresh)
         self._refresh()

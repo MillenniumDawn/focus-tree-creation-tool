@@ -94,6 +94,7 @@ class CharacterWizard:
             save_hint=tr("wizard.character.save", "Save"),
             generate=lambda: self.editor.get("1.0", "end-1c"),
             close=self._close,
+            may_stay=True,
         )
         form = layout.form
         tk.Label(

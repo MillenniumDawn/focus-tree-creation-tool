@@ -9,7 +9,6 @@ via ``existing_focuses``.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable
 from copy import deepcopy
 from textwrap import dedent
@@ -21,7 +20,7 @@ from hoi4cm.models import (
     TreeDocument,
     TreeMetadata,
 )
-from hoi4cm.models.focus import imported_focus_cost
+from hoi4cm.models.focus import imported_focus_cost, offset_countries
 from hoi4cm.script import dict_to_raw
 
 from .parse import FOCUS_BLOCK_KEY, TREE_COMMENTS_KEY, ParsedFocusTree, block_to_str
@@ -55,8 +54,6 @@ _KNOWN_FOCUS_FIELDS = frozenset(
         "joint_trigger",
     }
 )
-# A country named in here is one that the trigger leaves out.
-_NOT_BLOCK = re.compile(r"\bNOT\s*=\s*\{(?:[^{}]|\{[^{}]*\})*\}")
 
 
 class BuildContext:
@@ -427,10 +424,7 @@ def build_focuses(
     if active_tag:
         for fid_s in list(raw_pos.keys()):
             for off in raw_rewards.get((fid_s, "_offsets"), []):
-                trig = _NOT_BLOCK.sub("", off.get("trigger", ""))
-                if re.search(
-                    r"\boriginal_tag\s*=\s*" + re.escape(active_tag) + r"\b", trig
-                ):
+                if active_tag in offset_countries(off):
                     rx, ry, rel = raw_pos[fid_s]
                     raw_pos[fid_s] = (rx + off["x"], ry + off["y"], rel)
 

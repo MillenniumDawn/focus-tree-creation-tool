@@ -6,7 +6,7 @@ import os
 import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import NamedTuple
 
 from hoi4cm.core.i18n import tr
@@ -14,7 +14,7 @@ from hoi4cm.core.logger import get_logger
 from hoi4cm.core.paths import convert_newlines, read_file
 from hoi4cm.mod import LocDefinition, LocFinder, append_sprite_types
 from hoi4cm.mod.workspace_files import WriteEntry
-from hoi4cm.models import Baseline, Focus, TreeFiles
+from hoi4cm.models import Baseline, Focus, TreeTexts
 from hoi4cm.script.loc_lines import loc_keys
 
 from .build import build_focuses
@@ -396,15 +396,34 @@ class _LocFiles(NamedTuple):
     # How many keys change.
     changed: int
     changed_elsewhere: set[str]
+    # What ``Baseline.texts`` has to return for the mod after the export.
+    texts: TreeTexts
 
 
 _ID = re.compile(r'\bid\s*=\s*"?([^\s{}="#]+)')
 
 
+def _keys_in(script: str, plan: ExportPlan) -> set[str]:
+    """The keys of the plan's focuses that a focus file already has."""
+    names = set(_ID.findall(script))
+    return focus_loc_keys(focus for focus in plan.focuses if focus.name in names)
+
+
+def _is_same_path(one: str, other: str) -> bool:
+    return os.path.normcase(os.path.normpath(one)) == os.path.normcase(
+        os.path.normpath(other)
+    )
+
+
+def _place(plan: ExportPlan) -> str:
+    """What the localisation of an export belongs to, for the baseline."""
+    return plan.mod_root or plan.loc_path or ""
+
+
 def _loc_files(
     plan: ExportPlan,
     loc_path: str,
-    known: TreeFiles,
+    source: str,
     found_texts: _FoundTexts,
     read_text: Callable[[str], str | None],
     is_file: Callable[[str], bool],
@@ -412,14 +431,22 @@ def _loc_files(
     """Put the names and descriptions of the plan's focuses into the localisation.
 
     Text that another file of the mod defines is not repeated in the tree's own
-    file, ``loc_path``. When it was edited, that other file is updated. ``known`` has
-    the texts of the mod as the app last read or wrote them. One that is still the same
-    here wasn't edited, and is left alone.
+    file, ``loc_path``. When it was edited, that other file is updated. A text that is
+    still the one that the app last read or wrote wasn't edited, and is left alone.
+    ``source`` is the focus file before the edits.
     """
+    read = plan.baseline.read_texts()
+    language = next(iter(read), plan.loc_language)
+    translated = language != plan.loc_language
+    known = plan.baseline.texts(_place(plan))
+    written = known.get(plan.loc_language)
+    if written is None:
+        # The first export to a copy writes all texts: its mod can have older ones.
+        is_copy = plan.baseline.script(plan.focus_path) is None
+        written = {} if translated or is_copy else read.get(language, {})
     found = found_texts.get((plan.mod_root, plan.loc_language), {})
     keys = focus_loc_keys(plan.focuses)
-    old = set(_ID.findall(known.script))
-    old_keys = focus_loc_keys(focus for focus in plan.focuses if focus.name in old)
+    old_keys = _keys_in(source, plan)
     if plan.finds_loc_file:
         files = Counter(found[key].path for key in sorted(old_keys & found.keys()))
         for path, _count in files.most_common(1):
@@ -429,20 +456,33 @@ def _loc_files(
         existing = _read_existing(loc_path, read_text, "localisation")
     missing = keys - loc_keys(existing or "")
     if plan.finds_loc_file:
-        elsewhere = {key: found[key] for key in missing & found.keys()}
+        # The game shows the text of the file that was found, also when the one of the
+        # tree has the key as well.
+        elsewhere = {
+            key: found[key]
+            for key in keys & found.keys()
+            if key in missing or not _is_same_path(found[key].path, loc_path)
+        }
     else:
         elsewhere = LocFinder().find(
             plan.mod_root, missing, language=plan.loc_language, exclude=loc_path
         )
     texts = focus_texts(plan.focuses)
-    unedited = {key for key, text in texts.items() if known.texts.get(key) == text}
-    translated = known.language not in ("", plan.loc_language)
+    originals = plan.baseline.texts_in(language) if translated else []
+    unedited = {
+        key
+        for key, text in texts.items()
+        if any(record.get(key) == text for record in (written, *originals))
+    }
     if existing is None or translated:
         # The tree's own file is gone, or the texts are in another language than the
         # files. Add those that no file has, and leave the translated ones alone.
         unedited &= (keys - missing) | elsewhere.keys()
     if plan.tree_type != "main":
         # A focus that came without a text can have one in the base game.
+        if plan.baseline.known:
+            first_script = plan.baseline.script(plan.baseline.known[0].path)
+            old_keys |= _keys_in(first_script or "", plan)
         unedited |= old_keys - texts.keys()
     new_text, added = build_loc_yml(
         existing,
@@ -450,7 +490,7 @@ def _loc_files(
         str(plan.tree_info["country_tag" if plan.tree_type == "main" else "tree_id"]),
         language=plan.loc_language,
         defined_elsewhere=elsewhere,
-        unedited=unedited,
+        unedited=unedited | elsewhere.keys(),
     )
     writes: list[WriteEntry] = []
     if new_text is not None:
@@ -471,9 +511,18 @@ def _loc_files(
     changed_elsewhere = {
         elsewhere[key].path if key in elsewhere else loc_path
         for key in unedited & changed.keys()
-        if not translated
+        if texts[key] == written.get(key)
     }
-    return _LocFiles(loc_path, writes, added + len(edits), changed_elsewhere)
+    if translated:
+        # Of the others, only the text in the language of the tree is known.
+        texts = {key: text for key, text in texts.items() if key not in unedited}
+    return _LocFiles(
+        loc_path,
+        writes,
+        added + len(edits),
+        changed_elsewhere,
+        {**known, plan.loc_language: {**written, **texts}},
+    )
 
 
 class RenderedExport(NamedTuple):
@@ -504,27 +553,25 @@ def render_export_plan(
         focus_lookup=plan.focus_lookup,
         focus_name_lookup=plan.focus_name_lookup,
     )
-    loaded = plan.baseline.files(plan.focus_path)
-    script = _focus_file(
-        plan, out_text, loaded.script if loaded else None, read_text, is_file
-    )
+    loaded = plan.baseline.script(plan.focus_path)
+    script = _focus_file(plan, out_text, loaded, read_text, is_file)
     writes: list[WriteEntry] = []
     if script.text is not None:
         writes.append((plan.focus_path, script.text, "utf-8"))
     changed_elsewhere = [plan.focus_path] if script.changed_elsewhere else []
-    known = replace(loaded or TreeFiles(""), script=script.source)
     loc_path = ""
     added_count = 0
+    texts: TreeTexts = {}
     if plan.loc_path is not None:
         found_texts = _find_texts([plan]) if found_texts is None else found_texts
-        loc = _loc_files(plan, plan.loc_path, known, found_texts, read_text, is_file)
+        loc = _loc_files(
+            plan, plan.loc_path, script.source, found_texts, read_text, is_file
+        )
         loc_path = loc.path
         writes += loc.writes
         added_count = loc.changed
         changed_elsewhere += sorted(loc.changed_elsewhere)
-        if known.language in ("", plan.loc_language):
-            texts = {**known.texts, **focus_texts(plan.focuses)}
-            known = TreeFiles("", texts, plan.loc_language)
+        texts = loc.texts
 
     if plan.gfx_path is not None and plan.gfx_entries:
         existing_gfx = None
@@ -536,7 +583,7 @@ def render_export_plan(
     return RenderedExport(
         tuple(writes),
         added_count,
-        Baseline.of(plan.focus_path, replace(known, script=script.baseline)),
+        Baseline.of(plan.focus_path, script.baseline, texts, place=_place(plan)),
         tuple(changed_elsewhere),
         loc_path,
     )

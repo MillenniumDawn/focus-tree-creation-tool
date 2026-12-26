@@ -49,6 +49,17 @@ def parse_focus_cost(raw: str, current: object = None) -> FocusCost:
     return int(number) if number.is_integer() else number
 
 
+# A country named in here is one that the trigger leaves out.
+_NOT_BLOCK = re.compile(r"\bNOT\s*=\s*\{(?:[^{}]|\{[^{}]*\})*\}")
+_ORIGINAL_TAG = re.compile(r"\boriginal_tag\s*=\s*(\w+)")
+
+
+def offset_countries(offset: Mapping[str, object]) -> set[str]:
+    """The tags of the countries for which the game applies an offset of a focus."""
+    trigger = _NOT_BLOCK.sub("", str(offset.get("trigger", "")))
+    return set(_ORIGINAL_TAG.findall(trigger))
+
+
 def imported_focus_cost(value: object) -> FocusCost:
     if isinstance(value, bool) or not isinstance(value, (int, float, str)):
         return 10

@@ -10,7 +10,7 @@ from hoi4cm.data import EFFECT_DEFS
 from .statements import write_statement
 from .syntax import serialize_block
 
-__all__ = ["render_effect"]
+__all__ = ["render_effect", "upgrade_effect"]
 
 # The indentation of a statement in a focus's ``completion_reward``.
 _INDENT = "\t\t\t"
@@ -34,6 +34,24 @@ def render_effect(eff: Mapping[str, object]) -> str:
     else:
         script = _unlisted_effect(kind, fields)
     return textwrap.indent(script, _INDENT)
+
+
+def upgrade_effect(effect: dict[str, object]) -> dict[str, object]:
+    """An effect of a saved project in the form that the list has now.
+
+    These three had the country in a field ``tag``, where the game takes it from the
+    scope. The province would go to the focus's own country without it. A state has its
+    own effects with a tag, which the game only takes inside a state.
+    """
+    kind, fields = effect.get("type"), effect.get("fields")
+    if not isinstance(fields, Mapping) or not (tag := str(fields.get("tag", ""))):
+        return effect
+    if kind in ("set_state_owner", "set_state_controller") and not fields.get("state"):
+        return {"type": f"{kind}_to", "fields": {"tag": tag}}
+    if kind == "set_province_controller":
+        raw = f"{tag} = {{\n\t{kind} = {fields.get('province', '')}\n}}"
+        return {"type": "_raw_block", "fields": {"raw": raw}}
+    return effect
 
 
 def _unlisted_effect(kind: str, fields: Mapping[str, object]) -> str:

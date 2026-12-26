@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .baseline import Baseline
-from .focus import MAX_FOCUS_ID, Focus
+from .focus import MAX_FOCUS_ID, Focus, offset_countries
 
 
 def _discard[K](index: dict[K, set[int]], key: K, focus_id: int) -> None:
@@ -62,6 +62,26 @@ def _imported(focus: Focus, kind: str) -> tuple[int, int] | None:
     """
     x, y = getattr(focus, f"{kind}_gx", None), getattr(focus, f"{kind}_gy", None)
     return None if x is None or y is None else (x, y)
+
+
+def _canvas_offsets(focus: Focus, country_tag: str) -> list[dict[str, Any]]:
+    """The offsets of an imported focus that its place on the canvas includes.
+
+    They are the ones for ``country_tag``, unless the tree had another when the focus
+    was loaded.
+    """
+    raw, build = _imported(focus, "_raw"), _imported(focus, "_build")
+    if raw is None or build is None or raw == build:
+        return []
+    moved = build[0] - raw[0], build[1] - raw[1]
+    countries = sorted(set().union(*map(offset_countries, focus.offsets)))
+    for country in (country_tag.upper().strip(), *countries):
+        applied: list[Any] = [
+            offset for offset in focus.offsets if country in offset_countries(offset)
+        ]
+        if moved == tuple(sum(offset[axis] for offset in applied) for axis in "xy"):
+            return applied
+    return []
 
 
 class _FocusNameMap(Mapping[str, Focus]):
@@ -403,13 +423,18 @@ class FocusDocument(MutableMapping[int, Focus]):
         self._changed()
 
     def delete_many(
-        self, focus_ids: Iterable[int], *, clean_references: bool = True
+        self,
+        focus_ids: Iterable[int],
+        *,
+        clean_references: bool = True,
+        country_tag: str = "",
     ) -> set[int]:
+        """Delete focuses. ``country_tag`` is the one of the main tree."""
         deleted = set(focus_ids) & self._focuses.keys()
         if not deleted:
             return set()
         if clean_references:
-            self._clean_references(deleted)
+            self._clean_references(deleted, country_tag)
         removed = [self._focuses.pop(focus_id) for focus_id in deleted]
         self._id_set_cache = None
         self._changed()
@@ -605,7 +630,7 @@ class FocusDocument(MutableMapping[int, Focus]):
             self._unindex_links(old)
         self._index_links(focus)
 
-    def _clean_references(self, deleted: set[int]) -> None:
+    def _clean_references(self, deleted: set[int], country_tag: str) -> None:
         """Strip deleted ids from the survivors that the reverse indexes name."""
         referrers: set[int] = set()
         for focus_id in deleted:
@@ -628,9 +653,9 @@ class FocusDocument(MutableMapping[int, Focus]):
             focus._unresolved_prereqs = retained_unresolved
             focus.mutex = [other for other in focus.mutex if other not in deleted]
         for focus_id in self.with_anchored(deleted) - deleted:
-            self._leave_anchor(self._focuses[focus_id], deleted)
+            self._leave_anchor(self._focuses[focus_id], deleted, country_tag)
 
-    def _leave_anchor(self, focus: Focus, deleted: set[int]) -> None:
+    def _leave_anchor(self, focus: Focus, deleted: set[int], country_tag: str) -> None:
         """Place ``focus`` relative to what its deleted anchor is placed relative to."""
         for _step in deleted:  # The next anchor can be a deleted one, too.
             anchor = self._anchor_of(focus)
@@ -639,12 +664,19 @@ class FocusDocument(MutableMapping[int, Focus]):
             x, y = anchor.x, anchor.y
             if (base := self._anchor_of(anchor)) is not None:
                 x, y = x - base.x, y - base.y
-            x, y = _imported(anchor, "_raw") or (x, y)
+            # The main tree is written with its places on the canvas, and those have the
+            # offsets for its country already when the anchor is in another tree.
+            is_main = not getattr(focus, "tree_idx", 0)
+            applied = _canvas_offsets(anchor, country_tag) if is_main else []
+            x, y = _imported(anchor, "_build" if applied else "_raw") or (x, y)
             _shift(focus, _raw_gx=x, _raw_gy=y, _rel_dx=x, _rel_dy=y)
             x, y = _imported(anchor, "_build") or (x, y)
             _shift(focus, _build_gx=x, _build_gy=y)
             # In the game, the offsets of the anchor move this focus along with it.
-            focus.offsets = [*focus.offsets, *copy.deepcopy(anchor.offsets)]
+            focus.offsets = [
+                *focus.offsets,
+                *copy.deepcopy([o for o in anchor.offsets if o not in applied]),
+            ]
             _discard(self.anchored, anchor.name, focus.id)
             focus.relative_position_id = anchor.relative_position_id
             if focus.relative_position_id:
