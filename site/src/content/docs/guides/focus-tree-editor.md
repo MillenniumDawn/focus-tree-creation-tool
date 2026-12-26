@@ -139,6 +139,9 @@ below its lowest focus.
 - **Load All** scans the mod's `national_focus` folder and loads the trees you check.
 - **Save All** exports every loaded tree at once.
 
+The names and descriptions of all these focuses come from the localization of your mod,
+in the language chosen in [Settings](/focus-tree-creation-tool/reference/settings/).
+
 The project explorer in the sidebar also lists unopened tree files from
 `common/national_focus`. Double-click one, or press `Enter`, to open it.
 

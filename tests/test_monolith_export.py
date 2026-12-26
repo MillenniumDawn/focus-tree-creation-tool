@@ -476,6 +476,73 @@ def test_run_export_plans_uses_document_scope_and_closes_modal(monkeypatch, mod_
     assert callable(calls[0]["on_error"])
 
 
+def _plans(app):
+    """What "Save All Trees" would export."""
+    _bind_export_shells(app)
+    plans = []
+    app._run_export_plans = lambda queued, _on_done, *, title: plans.extend(queued)
+    MethodType(m.App._save_all_trees, app)()
+    return plans
+
+
+@pytest.mark.parametrize(
+    ("name", "language", "is_kept"),
+    [
+        ("MD_focus_TST_l_english.yml", "english", True),
+        ("MD_focus_TST_l_english.yml", "german", False),
+        ("names.yml", "german", True),  # the user chose it
+    ],
+)
+def test_texts_go_into_a_file_of_the_language(mod_files, name, language, is_kept):
+    path = mod_files.loc.with_name(name)
+    path.write_text("l_english:\n", encoding="utf-8")
+    app = _App([_focus("TST_main")], mod_files=mod_files)
+    app.edit_loc_file = str(path)
+    app.app_config.loc_language = language
+    [plan] = _plans(app)
+    german = mod_files.root / "localisation" / "german" / "TST_focus_l_german.yml"
+    assert plan.loc_path == str(path if is_kept else german)
+    assert plan.finds_loc_file is not is_kept
+    assert (plan.loc_language, plan.mod_root) == (language, str(mod_files.root))
+
+
+def test_an_exported_shared_tree_takes_its_texts_along(dialogs, mod_files, tmp_path):
+    shared = tmp_path / "MD_shared_focuses.txt"
+    extra = _focus("TST_shared")
+    extra.tree_idx = 1
+    extra.loc_name = "Shared"
+    app = _App([extra], mod_files=mod_files)
+    app.workspace.extra_trees = [
+        extra_tree("TST_shared_focuses", file_path=str(shared), had_wrapper=False)
+    ]
+    shared.write_text("", encoding="utf-8")
+    _export_extra_tree(app, 1)
+    loc_file = mod_files.loc.with_name("MD_shared_focuses_l_english.yml")
+    assert ' TST_shared: "Shared"\n' in loc_file.read_text(encoding="utf-8-sig")
+    [(_title, message)] = dialogs.info
+    assert loc_file.name in message
+    _export_extra_tree(app, 1)
+    assert loc_file.name not in dialogs.info[-1][1]
+
+
+def test_texts_of_a_shared_tree_outside_a_mod(mod_files, tmp_path, monkeypatch):
+    shared = tmp_path / "common" / "national_focus" / "shared.txt"
+    extra = _focus("TST_shared")
+    extra.tree_idx = 1
+    app = _App([extra], mod_files=mod_files)
+    app.index.root = None
+    app.app_config.loc_language = "german"
+    app.workspace.extra_trees = [extra_tree("TST_shared_focuses", had_wrapper=False)]
+    monkeypatch.setattr(m.filedialog, "asksaveasfilename", lambda **_options: shared)
+    [plan] = _plans(app)
+    assert plan.loc_path is None
+    extra.desc = "Typed here"
+    [plan] = _plans(app)
+    assert (plan.mod_root, plan.loc_language) == (str(tmp_path), "german")
+    german = tmp_path / "localisation" / "german" / "shared_l_german.yml"
+    assert plan.loc_path == str(german)
+
+
 def test_save_all_uses_one_plan_per_loaded_tree(dialogs, mod_files, tmp_path):
     shared = tmp_path / "MD_shared_focuses.txt"
     shared.write_text("shared_focus = { }\n", encoding="utf-8")

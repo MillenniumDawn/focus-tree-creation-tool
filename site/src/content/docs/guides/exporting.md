@@ -38,9 +38,10 @@ the focus before them. Blank lines, comments and formatting everywhere else stay
 as they were, so the change reads as a small diff in git. An unedited tree is
 not written at all.
 
-Localization goes to the tree's existing `.yml` file when the app knows it.
-Otherwise it goes to `localisation/<language>/TAG_focus_l_<language>.yml` in the
-mod. Export adds missing keys and updates the names and descriptions you edited.
+Localization goes to the `.yml` file that already has the texts of the tree. If your
+mod has none, it goes to `localisation/<language>/TAG_focus_l_<language>.yml`. For a
+shared or joint tree, the name of its own file takes the place of `TAG_focus`. Export
+adds missing keys and updates the names and descriptions you edited.
 
 **Save All** in Tree Settings exports every loaded tree, including shared and
 joint trees.
@@ -82,3 +83,7 @@ events files new content is appended to.
 Choose the HOI4 localization language in
 [Settings](/focus-tree-creation-tool/reference/settings/). It sets the `.yml`
 header, folder and file name. English is the default.
+
+Open trees keep the texts of the language you opened them in. When you change the
+language, export keeps the translations your mod has in the new one. It only adds the
+texts that are missing there and writes the ones you edited in the app.
