@@ -247,25 +247,25 @@ def save_spirit(
     *,
     sid,
     slot,
-    ideas_block,
+    rendered,
     loc_name,
     loc_desc,
     source="",
-    rendered="",
     on_saved=lambda source: None,
     on_written=None,
 ):
     """Add one national spirit to the ideas and localisation files.
 
+    ``rendered`` is the ``ideas = { ... }`` that the wizard writes for the form alone.
     A spirit with a :mod:`_loaded` ``source`` is updated in its own file instead.
     ``on_saved`` gets the source of a spirit that was saved, for the next save.
-    ``rendered`` is the wizard's output for it, without the script it was loaded from.
     Returns ``(saved, warnings, errs)`` for ``format_save_summary``.
     """
     try:
-        check_records([(sid, ideas_block)])
+        check_records([(sid, rendered)])
     except ValueError as exc:
         return [], [], [f"Ideas: {exc}"]
+    ideas_block = apply_source(source, rendered, sid)
 
     saved: list[str] = []
     errs: list[str] = []
@@ -306,11 +306,10 @@ def save_spirit(
                 rel = os.path.relpath(ideas_path, mod_root)
                 saved.append(rel + "  (spirit appended into existing file)")
         else:
-            # New file — write as-is
-            wf.write_text(ideas_path, ideas_block, encoding="utf-8")
+            file_text = f"{ideas_block}\n"
+            wf.write_text(ideas_path, file_text, encoding="utf-8")
             rel = os.path.relpath(ideas_path, mod_root)
             saved.append(rel + "  (new file created)")
-            file_text = ideas_block
 
     except (OSError, ValueError, RuntimeError, UnicodeDecodeError) as exc:
         errs.append("Ideas: " + str(exc))

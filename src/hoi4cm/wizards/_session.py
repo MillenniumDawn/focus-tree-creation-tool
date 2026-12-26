@@ -11,7 +11,7 @@ import copy
 import json
 import os
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Protocol
 
 from hoi4cm.core import get_logger
@@ -37,12 +37,11 @@ class _TextBox(Protocol):
 
 @dataclass(frozen=True)
 class SessionSchema:
-    """The exact keys a sidecar must hold, and any closed value sets."""
+    """The exact keys a sidecar must hold."""
 
     scalar_keys: Sequence[str]
     text_keys: Sequence[str] = ()
     with_modifiers: bool = False
-    choices: Mapping[str, Sequence[str]] = field(default_factory=dict)
     # Scalar keys an older sidecar may lack; they restore as "".
     optional_keys: Sequence[str] = ()
 
@@ -69,9 +68,6 @@ def validate_session(data: object, schema: SessionSchema) -> Session | None:
     for key in string_keys:
         value = data[key]
         if not isinstance(value, str):
-            return None
-        allowed = schema.choices.get(key)
-        if allowed is not None and value not in allowed:
             return None
         session[key] = value
     if schema.with_modifiers:

@@ -7,7 +7,7 @@ from hoi4cm.core.paths import read_existing_file
 from hoi4cm.mod.workspace_files import WorkspaceFiles
 
 from .effects import render_effect
-from .ideas import find_idea_block, iter_idea_blocks
+from .ideas import iter_idea_blocks
 from .syntax import (
     emit_scalar,
     extract_block,
@@ -29,7 +29,6 @@ __all__ = [
     "extract_block",
     "extract_named_block",
     "find_blocks",
-    "find_idea_block",
     "iter_idea_blocks",
     "mask_comments",
     "match_brace",

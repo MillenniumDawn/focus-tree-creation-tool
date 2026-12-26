@@ -9,6 +9,7 @@ from hoi4cm.mod import ModIndex, ScanSettings, WorkspaceFiles
 from hoi4cm.wizards import _loaded, _saves
 from hoi4cm.wizards._generators import (
     build_national_spirit_output,
+    file_script,
     name_and_desc,
     render_dyn_mod_block,
 )
@@ -287,7 +288,6 @@ class _SpiritForm:
 
     def save(self, stability="0.05", name="", desc=""):
         output = _spirit_output(stability, self.spirit_id)
-        shown = _loaded.apply_source(self.source, output, self.spirit_id)
         return _saves.save_spirit(
             ModIndex(),
             AppConfig(),
@@ -296,11 +296,10 @@ class _SpiritForm:
             str(self.path),
             sid=self.spirit_id,
             slot="country",
-            ideas_block=shown.split("# LOCALISATION")[0],
+            rendered=file_script(output),
             loc_name=name,
             loc_desc=desc,
             source=self.source,
-            rendered=output,
             on_saved=self.tie,
         )
 
@@ -425,7 +424,122 @@ def test_the_texts_of_a_record_are_known_when_its_file_has_another_name(root):
     assert _loaded.known_texts(source, "UKR_spirit", str(root / "other")) == ()
 
 
-@pytest.mark.parametrize("raw", ["", "{", "[]", '{"file": "x"}'])
+def test_the_mod_has_no_texts_for_a_new_record_with_an_edit(root, monkeypatch):
+    monkeypatch.chdir(root)
+    source = _loaded.edited_source("", "UKR_new = { }", "UKR_new = { }", "UKR_new")
+    assert _loaded.known_texts(source, "UKR_new", str(root)) == ()
+
+
+def _type_over(source, output, block_id, old, new):
+    """The script of a record in which the user typed over ``old``, and its source."""
+    shown = _loaded.definition(_loaded.apply_source(source, output, block_id), block_id)
+    assert old in shown
+    typed = shown.replace(old, new)
+    return typed, _loaded.edited_source(source, typed, output, block_id)
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("# a constant", "# a constant\n\t# soon: war_support_factor"),
+        ("{ always = yes }", "{\n\t\talways = yes\n\t}"),
+    ],
+)
+def test_a_typed_edit_is_saved_as_typed(root, modifier, old, new):
+    path, source = modifier
+    before = _loaded.definition(MODIFIERS, "UKR_first")
+    output = render_dyn_mod_block(mid="UKR_first", **_fields())
+    typed, source = _type_over(source, output, "UKR_first", old, new)
+
+    assert _save_modifier(root, source)[0][1] == "updated"
+
+    assert path.read_text("utf-8") == MODIFIERS.replace(before, typed)
+
+
+def test_the_form_changes_only_its_own_line_of_a_typed_script(root, modifier):
+    path, source = modifier
+    before = _loaded.definition(MODIFIERS, "UKR_first")
+    output = render_dyn_mod_block(mid="UKR_first", **_fields("0.25"))
+    typed, source = _type_over(source, output, "UKR_first", "# a constant", "# mine")
+
+    _save_modifier(root, source, **_fields("0.30"))
+
+    typed = typed.replace("0.25", "0.30")
+    assert path.read_text("utf-8") == MODIFIERS.replace(before, typed)
+
+
+def test_a_typed_edit_keeps_what_others_changed_in_the_file(root, modifier):
+    path, source = modifier
+    output = render_dyn_mod_block(mid="UKR_first", **_fields())
+    _typed, source = _type_over(source, output, "UKR_first", "= no }", "= no } #")
+    theirs = MODIFIERS.replace("0.10", "0.15")
+    path.write_text(theirs, encoding="utf-8")
+
+    _save_modifier(root, source)
+
+    assert path.read_text("utf-8") == theirs.replace("= no }", "= no } #")
+
+
+def test_a_new_modifier_is_saved_as_typed_and_then_updated(root):
+    fields = {**_fields(), "icon": ""}
+    output = render_dyn_mod_block(mid="UKR_new", **fields)
+    typed, source = _type_over("", output, "UKR_new", "0.10", "0.10 # mine")
+    sources = [source]
+
+    _save_modifier(root, source, "UKR_new", on_saved=sources.append, **fields)
+    path = root / "common" / "dynamic_modifiers" / "UKR_new.txt"
+    assert path.read_text("utf-8") == f"{typed}\n"
+
+    fields["const_lines"] = ["political_power_gain = 0.2"]
+    _save_modifier(root, sources[-1], "UKR_new", **fields)
+    assert path.read_text("utf-8") == f"{typed}\n".replace("0.10", "0.2")
+
+
+def test_a_typed_edit_goes_along_when_the_modifier_gets_a_new_id(root, modifier):
+    path, source = modifier
+    output = render_dyn_mod_block(mid="UKR_first", **_fields())
+    typed, source = _type_over(source, output, "UKR_first", "# a constant", "# mine")
+
+    _save_modifier(root, source, mid="UKR_copy")
+
+    assert path.read_text("utf-8") == MODIFIERS
+    copy = (path.parent / "UKR_copy.txt").read_text("utf-8")
+    assert copy == typed.replace("UKR_first", "UKR_copy") + "\n"
+
+
+def test_a_new_ai_value_leaves_the_modifiers_of_ai_will_do_alone():
+    block = """UKR_spirit = {
+	picture = ukr
+	ai_will_do = {
+		base = 1
+		modifier = { factor = 0 has_war = yes } # not in a war
+	}
+}"""
+    ideas = f"ideas = {{ country = {{\n{block}\n}} }}"
+    fields = {"mod_id": "UKR_spirit", "picture": "ukr", "ai_key": "base"}
+    output = build_national_spirit_output(ai_factor="1", **fields)
+    source = _loaded.make_source("ideas.txt", ideas, "UKR_spirit", output, [])
+
+    output = build_national_spirit_output(ai_factor="5", **fields)
+    shown = _loaded.apply_source(source, output, "UKR_spirit")
+
+    assert block.replace("base = 1", "base = 5") in shown
+
+
+_DAMAGED_EDIT = '{"file": "", "id": "A", "text": "", "rendered": "", "edit": %s}'
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "",
+        "{",
+        "[]",
+        '{"file": "x"}',
+        _DAMAGED_EDIT % "5",
+        _DAMAGED_EDIT % '{"text": "A = { }"}',
+    ],
+)
 def test_a_damaged_source_is_ignored(raw, tmp_path):
     assert _loaded.read_source(raw) is None
     assert _loaded.apply_source(raw, "A = { }", "A") == "A = { }"
