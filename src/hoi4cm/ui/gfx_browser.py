@@ -101,7 +101,8 @@ def _pairs_from_paths(paths, prefix, *, search="", catalog=None):
     """``(sprite name, path)`` of each image, filtered by either of them.
 
     ``catalog`` knows the sprites the mod declares. Without it, and for an image
-    without a sprite, the name is ``prefix`` plus the file name.
+    without a sprite, the name is ``prefix`` plus the file name. An image without a
+    sprite is left out when another image has that name.
     """
     search_text = search.strip().casefold()
     pairs = {}
@@ -110,10 +111,14 @@ def _pairs_from_paths(paths, prefix, *, search="", catalog=None):
             name = prefix + Path(path).stem
         else:
             name = catalog.sprite_name(path, prefix)
-        if name in pairs or (
-            search_text
-            and search_text not in path.casefold()
-            and search_text not in name.casefold()
+        if (
+            name is None
+            or name in pairs
+            or (
+                search_text
+                and search_text not in path.casefold()
+                and search_text not in name.casefold()
+            )
         ):
             continue
         pairs[name] = path

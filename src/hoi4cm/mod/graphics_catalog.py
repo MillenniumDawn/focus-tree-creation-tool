@@ -281,9 +281,10 @@ class GraphicsCatalog:
         self._sprite_claims: dict[str, PathReference] = {}
         self._idea_claims: dict[str, tuple[tuple[int, ...], PathReference]] = {}
         self._decision_claims: dict[str, PathReference] = {}
-        # Declaration name -> count, per resolved texture path: the names whose
-        # decoded image goes stale when that file is rewritten in place.
-        self._declared_names_by_texture: dict[str, dict[str, int]] = {}
+        # Resolved texture path -> the sprites that show it: the names whose
+        # decoded image goes stale when that file is rewritten in place. A name
+        # with several declarations shows the texture of the last one.
+        self._names_by_texture: dict[str, set[str]] = {}
         # name -> (file position, gfx file) of the last declaration of name,
         # so an edited .gfx file knows in O(1) whether it still has the last
         # word or must defer to a later file.
@@ -463,11 +464,11 @@ class GraphicsCatalog:
             self._upsert_declared_at(absolute_path, delta)
             self._rebuild_image_query_index()
         if gfx_record is not None:
-            for declaration in gfx_record.declarations:
-                self._unindex_declaration(declaration)
-                last = self._last_declarer.get(declaration.name)
+            declared = {item.name: item for item in gfx_record.declarations}
+            for name, declaration in declared.items():
+                last = self._last_declarer.get(name)
                 if last is not None and last[1] == reference:
-                    self._remove_declared_name(declaration.name, declaration, delta)
+                    self._remove_declared_name(name, declaration, delta)
         self.generation += 1
         self._cache_dirty = True
         return self._materialize_delta(delta)
@@ -533,19 +534,22 @@ class GraphicsCatalog:
     def declared_names(self) -> frozenset[str]:
         return frozenset(self._last_declarer)
 
-    def sprite_name(self, path: str, prefix: str) -> str:
+    def sprite_name(self, path: str, prefix: str) -> str | None:
         """The name that shows the image at ``path`` when script uses it.
 
-        Of the sprites declared for the image, that is the one closest to ``prefix``
-        plus the file name. An image without a sprite gets exactly that name.
+        Of the sprites that show the image, that is the one closest to ``prefix`` plus
+        the file name. An image without a sprite gets exactly that name, or None when
+        it is the name of a sprite with another image.
         """
         stem = os.path.splitext(os.path.basename(path))[0]
         usual = prefix + stem
-        declared = self._declared_names_at(path)
-        if not declared or usual in declared:
+        names = self._names_at(path)
+        if usual in names:
             return usual
+        if not names:
+            return None if self.declares(usual) else usual
         return min(
-            declared,
+            names,
             key=lambda name: (
                 name.endswith("_shine"),
                 not name.startswith(prefix),
@@ -657,14 +661,12 @@ class GraphicsCatalog:
             self._file_order[reference] = position
 
         for name, old_declaration in old_by_name.items():
-            self._unindex_declaration(old_declaration)
             if name in new_by_name:
                 continue
             last = self._last_declarer.get(name)
             if last is not None and last[1] == reference:
                 self._remove_declared_name(name, old_declaration, delta)
         for name, new_declaration in new_by_name.items():
-            self._index_declaration(new_declaration)
             old_declaration = old_by_name.get(name)
             if old_declaration is not None:
                 # A re-declared name can switch families (texture path, or the
@@ -691,6 +693,7 @@ class GraphicsCatalog:
             families_changed = old_declaration is not None and set(
                 _declaration_families(old_declaration)
             ) != set(_declaration_families(new_declaration))
+            self._index_name(name, new_declaration.texture_path)
             for family in _declaration_families(new_declaration):
                 self._refs_for(family)[name] = new_declaration.texture_path
                 if old_texture != new_declaration.texture_path or families_changed:
@@ -703,6 +706,7 @@ class GraphicsCatalog:
     def _remove_declared_name(
         self, name: str, old_declaration: SpriteDeclaration, delta: _MapDelta
     ) -> None:
+        self._index_name(name, None)
         for family in _declaration_families(old_declaration):
             refs = self._refs_for(family)
             if refs.get(name) == old_declaration.texture_path:
@@ -715,7 +719,7 @@ class GraphicsCatalog:
         for file_ref, gfx_record in self._gfx_files.items():
             file_position = self._file_order.get(file_ref, 0)
             for declaration in gfx_record.declarations:
-                if declaration.name == name and file_position > winner_position:
+                if declaration.name == name and file_position >= winner_position:
                     winner = (file_position, file_ref, declaration)
                     winner_position = file_position
         if winner is None:
@@ -724,6 +728,7 @@ class GraphicsCatalog:
         else:
             winner_position, file_ref, declaration = winner
             self._last_declarer[name] = (winner_position, file_ref)
+            self._index_name(name, declaration.texture_path)
             for family in _declaration_families(declaration):
                 self._refs_for(family)[name] = declaration.texture_path
                 delta.upsert[family].add(name)
@@ -857,36 +862,31 @@ class GraphicsCatalog:
                 decisions.append(f"GFX_{stem}")
         return _ImageClaims(tuple(sprites), tuple(ideas), tuple(decisions))
 
-    def _index_declaration(self, declaration: SpriteDeclaration) -> None:
-        key = self._texture_key(declaration)
-        counts = self._declared_names_by_texture.setdefault(key, {})
-        counts[declaration.name] = counts.get(declaration.name, 0) + 1
+    def _index_name(self, name: str, texture: PathReference | None) -> None:
+        """Move ``name`` to the sprites that show ``texture``.
 
-    def _unindex_declaration(self, declaration: SpriteDeclaration) -> None:
-        key = self._texture_key(declaration)
-        counts = self._declared_names_by_texture.get(key)
-        if counts is None:
-            return
-        count = counts.get(declaration.name, 0) - 1
-        if count > 0:
-            counts[declaration.name] = count
-        else:
-            counts.pop(declaration.name, None)
-            if not counts:
-                self._declared_names_by_texture.pop(key, None)
+        Call this before the change to ``_decision_refs``, which has the old texture.
+        """
+        shown = self._decision_refs.get(name)
+        if shown is not None:
+            self._names_by_texture.get(self._texture_key(shown), set()).discard(name)
+        if texture is not None:
+            key = self._texture_key(texture)
+            self._names_by_texture.setdefault(key, set()).add(name)
 
-    def _texture_key(self, declaration: SpriteDeclaration) -> str:
-        return _query_key(declaration.texture_path.resolve(self._source_roots))
+    def _texture_key(self, texture: PathReference) -> str:
+        return _query_key(texture.resolve(self._source_roots))
 
-    def _declared_names_at(self, absolute_path: str) -> set[str]:
+    def _names_at(self, absolute_path: str) -> set[str]:
+        """The sprites that show the image at ``absolute_path``."""
         names: set[str] = set()
         for key in _texture_keys(absolute_path):
-            names.update(self._declared_names_by_texture.get(key, ()))
+            names.update(self._names_by_texture.get(key, ()))
         return names
 
     def _upsert_declared_at(self, absolute_path: str, delta: _MapDelta) -> None:
         """Mark declared names whose displayed image is ``absolute_path``."""
-        for name in self._declared_names_at(absolute_path):
+        for name in self._names_at(absolute_path):
             for family in ("sprites", "ideas", "decisions"):
                 ref = self._refs_for(family).get(name)
                 if self._shows_image(ref, absolute_path):
@@ -1295,16 +1295,17 @@ class GraphicsCatalog:
         self._sprite_claims = sprite_claims
         self._idea_claims = idea_claims
         self._decision_claims = decision_claims
-        self._declared_names_by_texture = {}
+        self._names_by_texture = {}
         self._last_declarer = {}
         self._file_order = {}
         for position, (file_ref, gfx_record) in enumerate(self._gfx_files.items()):
             self._file_order[file_ref] = position
             for declaration in gfx_record.declarations:
                 self._last_declarer[declaration.name] = (position, file_ref)
-                self._index_declaration(declaration)
                 for family in _declaration_families(declaration):
                     self._refs_for(family)[declaration.name] = declaration.texture_path
+        for name, path in self._decision_refs.items():
+            self._names_by_texture.setdefault(self._texture_key(path), set()).add(name)
         # Declared entries win; disk-derived claims only fill gaps.
         for name, path in sprite_claims.items():
             self._sprite_refs.setdefault(name, path)
