@@ -598,6 +598,7 @@
   "event.option.name": "name",
   "event.option.text": "text",
   "event.option.ai_chance": "ai_chance",
+  "event.option.ai_modifiers": "ai_chance modifiers  (optional)",
   "spirit.field.slot": "Slot:",
   "spirit.hint.removal_cost": "  removal_cost = -1  means the spirit cannot be manually removed",
   "spirit.section.extra_modifiers": "EXTRA / CUSTOM MODIFIERS  (free text  key = value)",

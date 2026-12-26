@@ -583,6 +583,7 @@
   "event.option.name": "nom",
   "event.option.text": "texte",
   "event.option.ai_chance": "ai_chance",
+  "event.option.ai_modifiers": "modificateurs de ai_chance  (facultatif)",
   "spirit.field.slot": "Emplacement :",
   "spirit.hint.removal_cost": "  removal_cost = -1  signifie que l'esprit ne peut pas être retiré manuellement",
   "spirit.section.extra_modifiers": "MODIFICATEURS SUPPLÉMENTAIRES / PERSONNALISÉS  (texte libre  clé = valeur)",

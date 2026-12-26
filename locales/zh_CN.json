@@ -598,6 +598,7 @@
   "event.option.name": "名称",
   "event.option.text": "文本",
   "event.option.ai_chance": "AI 概率",
+  "event.option.ai_modifiers": "ai_chance 的 modifier（可选）",
   "spirit.field.slot": "槽位：",
   "spirit.hint.removal_cost": "  removal_cost = -1 表示该精神不能被手动移除",
   "spirit.section.extra_modifiers": "额外 / 自定义修正（自由文本 key = value）",

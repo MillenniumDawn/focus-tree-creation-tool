@@ -169,7 +169,7 @@ the block as written plus what the generator rendered for it unedited
 (`imported_source`). On save, `keep_source` hands both and the new rendering to
 `script/merge.py`, which changes only the statements that differ. A new field
 in a generator needs nothing extra, unless it shows only part of a block, as the
-AI chance of an event option does with `ai_chance`. Name such a block in
+days of an event do with `mean_time_to_happen`. Name such a block in
 `_EVENT_NESTED_BLOCKS`, or an edit replaces all of it. A record without a source
 renders in full.
 

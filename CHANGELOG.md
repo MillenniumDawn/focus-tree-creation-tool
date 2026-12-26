@@ -206,9 +206,12 @@ the version by hand. See `AGENTS.md`.
 - **Undo** in the Decision Maker takes back imported localisation too, and no
   longer has steps that change nothing. **+ New Decision** works again after
   **Apply edits** and after you undo a new category.
-- Changing an option's AI chance in the Event Maker no longer deletes its AI
-  modifiers, and a chance written with `factor` stays one. The modifiers of a
-  mean time to happen stay too when you set its days or months.
+- The Event Maker shows the modifiers of an option's AI chance, and you can edit them
+  there. Changing or clearing the chance no longer deletes them, and a chance written
+  with `factor` stays one. The modifiers of a mean time to happen stay too when you set
+  its days or months.
+- When you and someone else add an option with the same name to an event, both options
+  stay in its file.
 - The Event Maker's form looks like the Decision Maker's: a colored heading for
   each part, and each name above its field.
 - Options named after their event, like `my_event.1.a`, get a new name when you

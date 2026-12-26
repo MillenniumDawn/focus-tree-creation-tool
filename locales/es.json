@@ -598,6 +598,7 @@
   "event.option.name": "nombre",
   "event.option.text": "texto",
   "event.option.ai_chance": "ai_chance",
+  "event.option.ai_modifiers": "modificadores de ai_chance  (opcional)",
   "spirit.field.slot": "Ranura:",
   "spirit.hint.removal_cost": "  removal_cost = -1  significa que el espíritu no se puede eliminar manualmente",
   "spirit.section.extra_modifiers": "MODIFICADORES EXTRA / PERSONALIZADOS  (texto libre  clave = valor)",

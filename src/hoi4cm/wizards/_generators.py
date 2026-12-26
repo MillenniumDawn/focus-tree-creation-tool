@@ -218,8 +218,8 @@ def _event_text_lines(ev):
     return lines
 
 
-# The wizard shows these blocks of an event only in part. The rest of them, such
-# as AI modifiers, stays when an edit changes the part it shows.
+# These blocks of an event have several fields, or parts that the form doesn't show, as
+# the modifiers of ``mean_time_to_happen``. An edit leaves the rest of them alone.
 _EVENT_NESTED_BLOCKS = ("option", "ai_chance", "mean_time_to_happen")
 
 
@@ -260,7 +260,8 @@ def render_event_fields(ev):
 
     Optional ``title_key`` / ``desc_key`` pin a custom localisation key; blank
     or absent means ``<eid>.t`` / ``<eid>.d``. An option's ``ai_key`` says how its
-    script gives the AI chance: ``base`` when absent, or ``factor``.
+    script gives the AI chance: ``base`` when absent, or ``factor``. ``ai_modifiers``
+    is the rest of that block (raw).
     """
     out = [f"{ev.etype} = {{", f"\tid = {ev.eid}", *_event_text_lines(ev)]
     if ev.picture:
@@ -303,9 +304,14 @@ def _event_option_lines(option):
         if "log = " not in effects:
             lines.append(f'\t\tlog = "[GetDateText]: [This.GetName]: {name} executed"')
         lines.append(_indent_lines(effects, 2))
-    if ai_chance := option.get("ai_chance", "1"):
-        ai_key = option.get("ai_key", "base")
-        lines.append(f"\t\tai_chance = {{ {ai_key} = {ai_chance} }}")
+    chance = option.get("ai_chance", "1")
+    if chance:
+        chance = f"{option.get('ai_key', 'base')} = {chance}"
+    if modifiers := option.get("ai_modifiers", "").strip():
+        script = f"{chance}\n{modifiers}".strip()
+        lines += ["\t\tai_chance = {", _indent_lines(script, 3), "\t\t}"]
+    elif chance:
+        lines.append(f"\t\tai_chance = {{ {chance} }}")
     lines.append("\t}")
     return lines
 

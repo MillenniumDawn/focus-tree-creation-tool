@@ -11,7 +11,11 @@ from hoi4cm.focus_tree.loc import parse_loc_values
 from hoi4cm.mod import localisation
 from hoi4cm.mod.index import ModIndex
 from hoi4cm.wizards import _saves as saves
-from hoi4cm.wizards._generators import generate_event_loc_yml, render_event_txt
+from hoi4cm.wizards._generators import (
+    generate_event_loc_yml,
+    render_event_fields,
+    render_event_txt,
+)
 from hoi4cm.wizards.event.records import (
     EventRecord,
     import_events,
@@ -144,18 +148,67 @@ def test_an_ai_chance_and_ai_modifiers_edited_in_two_places_are_both_kept(mod):
     assert _script(mod) == changed.replace("{ factor = 1 ", "{ factor = 7 ")
 
 
-def test_an_ai_chance_from_an_older_autosave_stays_a_factor(mod):
-    saved = json.loads(json.dumps([vars(event) for event in mod.events]))
-    source = saved[0]["source"]
-    source["rendered"] = source["rendered"].replace("factor = 1", "base = 1")
-    assert saved[0]["options"][0].pop("ai_key") == "factor"
+def _older_autosave(events, unknown):
+    """An autosave of a version that didn't know the ``unknown`` keys of an option."""
+    saved = json.loads(json.dumps([vars(event) for event in events]))
+    for event in saved:
+        for option in event["options"]:
+            for key in unknown:
+                option.pop(key, None)
+        event["source"]["rendered"] = render_event_fields(SimpleNamespace(**event))
+    return saved
+
+
+# The second modifier isn't indented the way the wizard does it.
+TWO_MODIFIERS = """modifier = { factor = 0 has_war = yes }
+			modifier = {
+			factor = 3
+			}
+		}
+"""
+
+
+@pytest.mark.parametrize("unknown", [["ai_modifiers"], ["ai_modifiers", "ai_key"], []])
+def test_an_autosave_of_any_version_has_the_whole_ai_chance(mod, unknown):
+    script = EVENTS.replace(
+        "modifier = { factor = 0 has_war = yes } }\n", TWO_MODIFIERS
+    )
+    assert script != EVENTS
+    mod.path.write_text(script, "utf-8")
+    events = import_events(str(mod.path), str(mod.root), "english")
+    mod.events[:] = restore_events(_older_autosave(events, unknown))
+    _save(mod)
+    assert _script(mod) == script
+
+    saved = _older_autosave(events, unknown)
+    saved[0]["options"][0]["ai_chance"] = "7"
     mod.events[:] = restore_events(saved)
     _save(mod)
-    assert _script(mod) == EVENTS
+    assert _script(mod) == script.replace("factor = 1 ", "factor = 7 ")
+    assert mod.events[0].options[0]["ai_modifiers"] == (
+        "modifier = { factor = 0 has_war = yes }\nmodifier = {\nfactor = 3\n}"
+    )
 
-    mod.events[0].options[0]["ai_chance"] = "7"
+
+def test_a_renamed_option_of_an_older_autosave_keeps_its_ai_modifiers(mod):
+    saved = _older_autosave(mod.events, ["ai_modifiers"])
+    saved[0]["options"][0]["name"] = "ukr.1.z"
+    mod.events[:] = restore_events(saved)
     _save(mod)
-    assert _script(mod) == EVENTS.replace("{ factor = 1 mod", "{ factor = 7 mod")
+    assert _script(mod) == EVENTS.replace("name = ukr.1.a", "name = ukr.1.z")
+
+
+def test_an_older_autosave_leaves_an_option_that_others_added(mod):
+    # Such an autosave has their option in the text of the event, but not in the form.
+    theirs = "\toption = { name = ukr.1.b ai_chance = { modifier = { factor = 2 } } }\n"
+    picture = "\tpicture = GFX_first\n"
+    saved = _older_autosave(mod.events, ["ai_modifiers"])
+    source = saved[0]["source"]
+    source["text"] = source["text"].replace(picture, picture + theirs)
+    mod.path.write_text(EVENTS.replace(picture, picture + theirs), "utf-8")
+    mod.events[:] = restore_events(saved)
+    _save(mod)
+    assert _script(mod) == EVENTS.replace(picture, picture + theirs)
 
 
 def test_an_option_added_to_the_file_since_the_import_is_kept(mod):
@@ -276,6 +329,19 @@ def test_only_the_first_keys_that_were_left_alone_are_listed(mod):
     new = EventRecord("ukr.9", options=[{"name": key, "text": "Mine"} for key in keys])
     _saved, warnings = _save(mod, [new])
     assert warnings[0].endswith("ukr.9.8, ukr.9.9 and 2 more")
+
+
+def test_a_new_option_stays_apart_from_one_that_others_named_the_same(mod):
+    picture = "\tpicture = GFX_first\n"
+    theirs = "\toption = { name = ukr.1.b gold = 1 }\n"
+    mod.path.write_text(EVENTS.replace(picture, picture + theirs), "utf-8")
+    mod.events[0].options.append(new_option(mod.events[0]))
+    mod.events[0].options[1]["effects"] = "army = 1"
+    _save(mod)
+    event = read_events(_script(mod), {})[0]
+    assert [option["name"][-1] for option in event.options] == ["b", "a", "b"]
+    assert event.options[0]["effects"] == "gold = 1"
+    assert event.options[2]["effects"].endswith('executed"\narmy = 1')
 
 
 def test_an_option_added_again_gets_a_new_text(mod):
