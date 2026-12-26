@@ -8,6 +8,10 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+---
+
+## [0.4.10] — 2026-12-26
+
 - **Save to Mod** in the Decision Maker keeps what has changed in the files of your
   mod since you imported them, for example in a text editor or through Git. Before,
   it put every category and decision back to how it was at the import. This also
