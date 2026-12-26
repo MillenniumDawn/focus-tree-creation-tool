@@ -125,18 +125,22 @@ def _export_of_source(plan: ExportPlan, source: str) -> str | None:
     """The tool's export of ``source`` in place of the plan's tree, or None.
 
     ``source`` is parsed and exported the same way as the tree, so its text
-    can be compared with the plan's export. A file that cannot be parsed
-    gives None.
+    can be compared with the plan's export. A file that cannot be parsed or
+    exported gives None.
     """
     tree_idx = 0 if plan.tree_type == "main" else plan.extra_tree_idx
     if tree_idx is None:
         return None
     try:
-        parsed = parse_focus_tree(source, plan.focus_path)
-        focuses = build_focuses(parsed, tree_idx=tree_idx)
+        return _export_script(plan, source, tree_idx)
     except (OSError, ValueError, RecursionError) as error:
         _log.debug("could not compare with %s: %s", plan.focus_path, error)
         return None
+
+
+def _export_script(plan: ExportPlan, source: str, tree_idx: int) -> str:
+    parsed = parse_focus_tree(source, plan.focus_path)
+    focuses = build_focuses(parsed, tree_idx=tree_idx)
     info = {
         **plan.tree_info,
         "tree_id": parsed.tree_id,

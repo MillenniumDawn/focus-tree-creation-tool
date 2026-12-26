@@ -66,6 +66,12 @@ the version by hand. See `AGENTS.md`.
 - The lists of events, decisions, dynamic modifiers and spirits behind
   **Browse Mod** have a search box. `Enter` opens the first match.
 - Bulk Rename Prefix starts in the **To** field, and `Enter` runs the rename.
+- One missing brace or quote in a focus no longer breaks the exported tree. The
+  export stops, leaves the file as it is and names the focus and the line, and
+  **Validate Tree** lists it. Apply Changes in Focus Code names the line too.
+  Before, it dropped the rest of the focus without a message.
+- A tree whose file has the same focus ID twice can be exported once you rename or
+  delete one of the two in the app.
 
 ---
 

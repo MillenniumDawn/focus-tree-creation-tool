@@ -1,7 +1,10 @@
+import pytest
+
 from hoi4cm.focus_tree import validate as validate_mod
 from hoi4cm.focus_tree.validate import (
     DEFAULT_GFX,
     Issue,
+    capture_validation_snapshot,
     collect_loc_keys_from_text,
     validate_document,
     worst_severity_per_focus,
@@ -100,6 +103,40 @@ def test_empty_effects_is_warning_not_error():
     assert empty
     assert empty[0].severity == "warning"
     assert empty[0].field == "effects"
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("allow_branch", "NOT = { has_war = yes"),
+        ("available_cond", "NOT = { has_war = yes"),
+        ("bypass_cond", "has_war = yes }"),
+        ("cancel_cond", 'has_country_flag = "at_war'),
+        ("will_lead_to_war_with", "NOT = { has_war = yes"),
+        ("complete_tooltip", "has_war = yes }"),
+        ("select_effect", "NOT = { has_war = yes"),
+        ("bypass_effect", "has_war = yes }"),
+        ("ai_will_do_raw", "base = 1 }"),
+        ("search_filters", "FOCUS_FILTER_POLITICAL }"),
+        ("effects", [{"type": "_raw_block", "fields": {"raw": "if = {"}}]),
+        ("offsets", [{"x": 1, "y": 1, "trigger": "has_war = yes }"}]),
+    ],
+)
+@pytest.mark.parametrize("capture", [FocusDocument, capture_validation_snapshot])
+def test_unmatched_brace_is_an_error(capture, field, value):
+    fine, broken = _focus(1), _focus(2, name="B", x=1)
+    fine.available_cond = "NOT = { has_war = yes } # one } too many"
+    fine.effects = [{"type": "add_political_power", "fields": {"value": 50}}]
+    fine.offsets = [{"x": 1, "y": 1}]
+    setattr(broken, field, value)
+
+    issues = validate_document(capture({1: fine, 2: broken}))
+
+    (issue,) = issues
+    assert (issue.severity, issue.code) == ("error", "unmatched_brace")
+    assert (issue.focus_id, issue.focus_name) == (2, "B")
+    line = issue.message.removeprefix("[B] unmatched brace or quote: ")
+    assert line in str(value)
 
 
 def test_default_icon_is_warning():

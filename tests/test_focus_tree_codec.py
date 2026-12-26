@@ -114,6 +114,31 @@ def test_code_apply_failure_does_not_mutate_existing_focus():
     assert focus.__dict__ == before
 
 
+@pytest.mark.parametrize(
+    ("written", "typed", "line"),
+    [
+        ("has_war = yes }", "has_war = yes", "NOT = { has_war = yes"),
+        ("has_war = yes }", "has_war = yes } }", "NOT = { has_war = yes } }"),
+        ('log = "x"', 'log = "x', 'log = "x'),
+    ],
+)
+def test_code_apply_refuses_an_unmatched_brace(written, typed, line):
+    """The parser would read on, and drop the parts of the focus after it."""
+    focus = Focus(id=1)
+    focus.available_cond = "NOT = { has_war = yes }"
+    focus.select_effect = 'log = "x"'
+    focus.ai_will_do_raw = "base = 3"
+    before = deepcopy(focus.__dict__)
+    code = render_focus_block(focus, focus_lookup={}, focus_name_lookup={})
+    assert code.count(written) == 1
+
+    with pytest.raises(ValueError, match="unmatched brace or quote") as error:
+        apply_focus_code(focus, code.replace(written, typed), focus_lookup={})
+
+    assert str(error.value).splitlines()[-1] == line
+    assert focus.__dict__ == before
+
+
 def test_code_block_apply_preserves_joint_trigger():
     focus = Focus(id=5, x=1, y=2)
     focus.name = "TST_joint"
