@@ -53,6 +53,19 @@ def test_build_national_spirit_emits_trigger_blocks_indented():
     assert "cancel = {" in out
 
 
+def test_build_national_spirit_indents_nested_conditions():
+    out = build_national_spirit_output(
+        mod_id="TAG_s", available="NOT = {\n\thas_war = yes\n}"
+    )
+    assert (
+        "\t\t\tavailable = {\n"
+        "\t\t\t\tNOT = {\n"
+        "\t\t\t\t\thas_war = yes\n"
+        "\t\t\t\t}\n"
+        "\t\t\t}\n"
+    ) in out
+
+
 def test_build_national_spirit_collects_modifiers_from_list():
     out = build_national_spirit_output(
         mod_id="TAG_s",

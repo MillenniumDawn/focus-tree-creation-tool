@@ -12,7 +12,6 @@ from hoi4cm.core import (
     get_logger,
     parse_loc_values,
     read_file_with_encoding,
-    sanitize_component,
     tr,
 )
 from hoi4cm.mod import glob_script_paths, lookup_localisation
@@ -110,6 +109,61 @@ def show_loaded_modifier(output, state, source):
         return output
     block = render_dyn_mod_block(mid=mid, **dyn_mod_block_fields(state))
     return output[: span[0]] + apply_source(source, block, mid) + output[span[1] :]
+
+
+def _show_save_summary(win, mod_root, results, errors):
+    """Tell the user what a save wrote, and what is left for them to do."""
+    if errors:
+        report_error(
+            "\n".join(errors),
+            parent=win,
+            title=tr(
+                "dynamic_modifier.dialog.generation_errors.title",
+                "Errors during file generation",
+            ),
+        )
+    if not results:
+        return
+
+    lines = [
+        tr("dynamic_modifier.summary.mod_root", "Mod root: {path}", path=mod_root)
+        + "\n"
+    ]
+    for rel, action, note in results:
+        note_str = f"  ({note})" if note else ""
+        lines.append(f"  [{action}]  {rel}{note_str}")
+    lines += [
+        "",
+        tr("dynamic_modifier.summary.next_steps", "Next steps:"),
+        tr(
+            "dynamic_modifier.summary.step_copy_snippet",
+            "  1. Copy snippet from _focus_snippets/ into your focus .txt",
+        ),
+        tr(
+            "dynamic_modifier.summary.step_add_effect",
+            "  2. Add add_dynamic_modifier effect to activate the modifier",
+        ),
+        tr(
+            "dynamic_modifier.summary.step_add_icon",
+            "  3. Add icon .dds to gfx/interface/ideas/ if needed",
+        ),
+        tr(
+            "dynamic_modifier.summary.step_restart",
+            "  4. Restart HOI4 (dynamic modifiers require full restart)",
+        ),
+    ]
+    messagebox.showinfo(
+        (
+            tr("dynamic_modifier.dialog.done.title", "Done")
+            if not errors
+            else tr(
+                "dynamic_modifier.dialog.done_with_errors.title",
+                "Done (with errors)",
+            )
+        ),
+        "\n".join(lines),
+        parent=win,
+    )
 
 
 def open_dyn_mod_wizard(app):
@@ -754,10 +808,7 @@ def open_dyn_mod_wizard(app):
     win.after(50, _try_restore)
 
     def _save_file():
-        mid = sanitize_component(
-            v_id.get().strip() or "TAG_my_dynamic_modifier",
-            fallback="TAG_my_dynamic_modifier",
-        )
+        mid = v_id.get().strip() or "TAG_my_dynamic_modifier"
         name = v_loc_name.get().strip()
         desc = v_loc_desc.get().strip()
         fields = dyn_mod_block_fields(collect_dyn_mod_state(_dm_svars, _dm_texts))
@@ -787,54 +838,7 @@ def open_dyn_mod_wizard(app):
             **fields,
         )
 
-        # ── Summary ───────────────────────────────────────────
-        if errors:
-            report_error(
-                "\n".join(errors),
-                title=tr(
-                    "dynamic_modifier.dialog.generation_errors.title",
-                    "Errors during file generation",
-                ),
-            )
-
-        lines = [
-            tr("dynamic_modifier.summary.mod_root", "Mod root: {path}", path=mod_root)
-            + "\n"
-        ]
-        for rel, action, note in results:
-            note_str = f"  ({note})" if note else ""
-            lines.append(f"  [{action}]  {rel}{note_str}")
-        lines += [
-            "",
-            tr("dynamic_modifier.summary.next_steps", "Next steps:"),
-            tr(
-                "dynamic_modifier.summary.step_copy_snippet",
-                "  1. Copy snippet from _focus_snippets/ into your focus .txt",
-            ),
-            tr(
-                "dynamic_modifier.summary.step_add_effect",
-                "  2. Add add_dynamic_modifier effect to activate the modifier",
-            ),
-            tr(
-                "dynamic_modifier.summary.step_add_icon",
-                "  3. Add icon .dds to gfx/interface/ideas/ if needed",
-            ),
-            tr(
-                "dynamic_modifier.summary.step_restart",
-                "  4. Restart HOI4 (dynamic modifiers require full restart)",
-            ),
-        ]
-        messagebox.showinfo(
-            (
-                tr("dynamic_modifier.dialog.done.title", "Done")
-                if not errors
-                else tr(
-                    "dynamic_modifier.dialog.done_with_errors.title",
-                    "Done (with errors)",
-                )
-            ),
-            "\n".join(lines),
-        )
+        _show_save_summary(win, mod_root, results, errors)
 
     def _browse_mod_dynmods():
         if not app.index.loaded or not app.index.root:

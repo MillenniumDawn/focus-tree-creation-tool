@@ -48,9 +48,9 @@ from hoi4cm.wizards._session import (
     snapshot_session,
 )
 from hoi4cm.wizards._shared import (
-    format_save_summary,
     open_trigger_picker,
     pack_action_footer,
+    show_save_summary,
     svar_get,
     text_get,
 )
@@ -201,7 +201,8 @@ def _ideas_target(app, sid, loaded_from):
     )
     if not mod_root:
         return None
-    return mod_root, os.path.join(mod_root, "common", "ideas", f"{sid}.txt")
+    file_name = f"{sanitize_component(sid)}.txt"
+    return mod_root, os.path.join(mod_root, "common", "ideas", file_name)
 
 
 def open_national_spirit_wizard(app):
@@ -1262,9 +1263,7 @@ def open_national_spirit_wizard(app):
     _refresh_preview()
 
     def _save_to_mod():
-        sid = sanitize_component(
-            v_id.get().strip() or "TAG_my_spirit", fallback="TAG_my_spirit"
-        )
+        sid = v_id.get().strip() or "TAG_my_spirit"
         full_txt = _get_output_text()
 
         split_idx = full_txt.find("# LOCALISATION")
@@ -1294,10 +1293,7 @@ def open_national_spirit_wizard(app):
             ),
             on_saved=v_source.set,
         )
-        msg = format_save_summary(saved, warnings, errs)
-        messagebox.showinfo(
-            tr("dialog.saved_to_mod.title", "Saved to Mod"), msg, parent=win
-        )
+        show_save_summary(win, saved, warnings, errs)
 
     def _browse_existing_spirits():
         if not app.index.loaded or not app.index.root:

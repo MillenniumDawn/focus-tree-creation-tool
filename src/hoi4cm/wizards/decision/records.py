@@ -26,7 +26,7 @@ from hoi4cm.script.syntax import (
     extract_named_block,
     find_blocks,
     parse_script,
-    tokenize,
+    unmatched_brace,
 )
 from hoi4cm.wizards import _generators
 from hoi4cm.wizards._loaded import is_in_mod
@@ -360,10 +360,9 @@ def _edited_file(path: str, loaded: str, edited: str) -> str:
         return text
     merged = merge_versions(text, loaded, edited)
     if merged is None:
-        raise ValueError(
-            f"{name} was not saved, because the braces in it or in an edited "
-            "decision don't pair up. Correct them and save again."
-        )
+        line = unmatched_brace(text)
+        place = f" This line has an unmatched brace or quote:\n{line}" if line else ""
+        raise ValueError(f"{name} was not saved. Correct its script first.{place}")
     return merged
 
 
@@ -789,9 +788,8 @@ def apply_decisions_code(
     kept. Decisions keep their uid, localisation and chain by ID. Returns
     ``(cats, decs)``; raises ``ValueError`` for unusable code.
     """
-    tokens = tokenize(raw)
-    if tokens.count("{") != tokens.count("}"):
-        raise ValueError("unbalanced braces in decisions text")
+    if line := unmatched_brace(raw):
+        raise ValueError(f"This line has an unmatched brace or quote:\n{line}")
     category_blocks = [
         block
         for block in find_blocks(raw)

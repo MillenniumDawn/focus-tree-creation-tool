@@ -3,7 +3,8 @@
 import re
 from collections.abc import Iterator
 
-from hoi4cm.script.syntax import match_brace
+from hoi4cm.core.paths import convert_newlines
+from hoi4cm.script.syntax import match_brace, unmatched_brace
 
 _EVENT_TYPES = (
     "country_event",
@@ -26,12 +27,12 @@ def event_tokens(source: str) -> list[str]:
         elif token == "}":
             depth -= 1
             if depth < 0:
-                raise ValueError("events file contains unbalanced braces")
+                break
     # A string without its closing quote takes up the rest of the file.
-    if tokens and tokens[-1][0] == '"' and not tokens[-1].endswith('"', 1):
-        raise ValueError("events file contains an unterminated quoted string")
-    if depth:
-        raise ValueError("events file contains unbalanced braces")
+    open_string = tokens and tokens[-1][0] == '"' and not tokens[-1].endswith('"', 1)
+    if depth or open_string:
+        line = unmatched_brace(convert_newlines(source, "\n"))
+        raise ValueError(f"this line has an unmatched brace or quote:\n{line}")
     return tokens
 
 

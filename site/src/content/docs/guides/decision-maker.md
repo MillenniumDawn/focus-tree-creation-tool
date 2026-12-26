@@ -201,8 +201,10 @@ Display names and descriptions work the same way: only the ones you edited chang
 your mod already has another text for the ID of a new category or decision, that text
 stays, and the summary lists the ID.
 
-If a `{` or `}` is missing or left over in a decision, its file stays as it was, and
-the summary names it.
+A missing or extra brace or quote in a decision stops the save before anything is
+written. The message names the decision and the line: correct it and save again. If the
+mistake is in the file, for example after an edit in a text editor, that file stays as
+it was. **Export .txt** makes the same check.
 
 ## Autosave
 

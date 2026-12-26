@@ -6,6 +6,7 @@ that made the script/loc renderers untestable in CI (see issue #51 and
 functions in `hoi4cm.wizard._generators`.
 """
 
+import textwrap
 from types import SimpleNamespace
 
 import pytest
@@ -165,6 +166,52 @@ def test_render_event_txt_includes_trigger_block_when_set():
     assert "\t\tdate > 1939.1.1" in out
 
 
+SCRIPT = """if = {
+	limit = { NOT = {
+			has_war = yes
+		} }
+
+	add_stability = 0.1 # this } closes nothing
+	custom_effect_tooltip = "{"
+}
+else = {
+	country_event = {
+		id = ns.2
+	}
+}"""
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        SCRIPT,
+        textwrap.indent(SCRIPT, "\t"),  # as the button inserts an effect
+        textwrap.indent(SCRIPT, "    "),
+        textwrap.indent(SCRIPT, "\t\t\t").lstrip(),  # copied from a file
+        "\n".join(line.strip() for line in SCRIPT.splitlines()),
+    ],
+)
+def test_script_is_indented_by_its_blocks(typed):
+    out = render_event_txt(_make_event(immediate=typed))
+    code = textwrap.indent(SCRIPT, "\t\t")
+    assert f"\n\timmediate = {{\n{code}\n\t}}\n" in out
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        "OR = {\n\t\ta = { b = c\n\td = e\n}",
+        "a = {\n\t\t\tb = c } }",
+        "a = b\n}\n\t\tc = {",
+        "a = b\n} c = {\n\t\t\td = e",
+    ],
+)
+def test_script_with_an_unmatched_brace_keeps_its_indentation(typed):
+    out = render_event_txt(_make_event(trigger_code=typed))
+    code = textwrap.indent(typed, "\t\t")
+    assert f"\n\ttrigger = {{\n{code}\n\t}}\n" in out
+
+
 def test_generate_events_txt_groups_namespaces():
     e1 = _make_event(eid="alpha.1")
     e2 = _make_event(eid="alpha.2")
@@ -222,6 +269,18 @@ def test_generate_event_loc_yml_uses_option_name_when_text_missing():
     out = generate_event_loc_yml([e])
     # Falls back to the option's id when "text" is missing.
     assert ' ns.1.a: "ns.1.a"' in out
+
+
+def test_an_option_without_a_name_gets_no_text():
+    option = {"name": "", "text": "Fine", "effects": "", "ai_chance": "1"}
+    event = _make_event(options=[option])
+    assert "\toption = {\n\t\tai_chance = " in render_event_txt(event)
+    assert "Fine" not in generate_event_loc_yml([event])
+
+
+def test_an_option_name_that_is_not_a_bare_word_is_quoted():
+    event = _make_event(options=[{"name": "Not now", "text": "Not now"}])
+    assert '\t\tname = "Not now"\n' in render_event_txt(event)
 
 
 def test_generate_event_loc_yml_escapes_quotes_in_values():

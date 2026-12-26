@@ -396,6 +396,12 @@ def test_generate_decision_categories_file_on_map_area():
     assert "\t\tzoom = 500" in out
 
 
+def test_blank_fields_of_a_map_area_are_left_out():
+    cats = [_cat(on_map_area=True, map_state="", map_name="area", map_zoom=" ")]
+    out = generate_decision_categories_file(cats, [])
+    assert "\ton_map_area = {\n\t\tname = area\n\t}\n" in out
+
+
 def test_generate_decisions_file_groups_by_cat():
     cats = [_cat(uid="c1", cat_id="CAT_ONE")]
     decs = [

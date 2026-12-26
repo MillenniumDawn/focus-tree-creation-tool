@@ -10,9 +10,9 @@ from hoi4cm.mod import WorkspaceFiles, glob_script_paths
 from hoi4cm.ui import report_error, run_bg, theme
 from hoi4cm.wizards import _generators
 from hoi4cm.wizards._layout import button
-from hoi4cm.wizards._saves import event_file, save_events
+from hoi4cm.wizards._saves import check_records, event_file, save_events
 from hoi4cm.wizards._search_list import open_search_dialog
-from hoi4cm.wizards._shared import format_save_summary
+from hoi4cm.wizards._shared import show_save_summary
 from hoi4cm.wizards.event.records import (
     EventRecord,
     import_events,
@@ -180,6 +180,15 @@ class EventFileActions:
         self.wizard.form.save()
         return _generators.generate_events_txt(self.wizard.events)
 
+    def _checked_txt(self) -> str:
+        """The script of all events, unless one of them would break it."""
+        text = self.generate_txt()
+        check_records(
+            (event.eid, _generators.render_event_txt(event))
+            for event in self.wizard.events
+        )
+        return text
+
     def _generate_yml(self) -> str:
         """The localisation of all events."""
         self.wizard.form.save()
@@ -207,7 +216,7 @@ class EventFileActions:
         if not path:
             return
         try:
-            WorkspaceFiles().write_text(path, self.generate_txt(), encoding="utf-8")
+            WorkspaceFiles().write_text(path, self._checked_txt(), encoding="utf-8")
         except (OSError, ValueError, TypeError, RuntimeError) as error:
             report_error(
                 str(error),
@@ -276,11 +285,7 @@ class EventFileActions:
             render_event=_generators.render_event_txt,
             on_saved=tie_event,
         )
-        messagebox.showinfo(
-            tr("dialog.saved_to_mod.title", "Saved to Mod"),
-            format_save_summary(saved, warnings, errors),
-            parent=self.win,
-        )
+        show_save_summary(self.win, saved, warnings, errors)
         if saved:
             self.wizard.show_status(
                 tr("common.status.saved_to_mod", "  ok  Saved to mod")

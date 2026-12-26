@@ -15,9 +15,15 @@ the version by hand. See `AGENTS.md`.
 - When you undo an import in the Decision Maker, **Save to Mod** no longer writes to
   the file of that import. Decisions from another mod, or from a file outside your
   mod, are saved to new files in the mod that is loaded.
-- When a `{` or `}` is missing or left over in a decision, **Save to Mod** leaves the
-  file alone and tells you why. Before, it wrote the whole file anew, without your
-  comments.
+- One missing brace or quote in an event, decision, national spirit or dynamic modifier
+  no longer breaks the file it is saved to. **Save to Mod** and **Export .txt** stop,
+  leave your files as they are and name the entry and the line. The same goes for an
+  entry without an ID, or with a space in it. Before, the game could misread everything
+  after it, a spirit could lose its modifiers, and a decisions file lost your comments.
+  The Character Editor names the line, too.
+- Nested conditions and effects are indented by their blocks in all wizards. National
+  Spirit and Dynamic Modifier used to write them on one level, and script from the
+  pickers was indented unevenly. A new spirit is lined up with the others in its file.
 - Moved lines and new comments in the effects of an event option are saved. Before,
   **Save to Mod** left them out.
 - Export keeps the layout of a focus when you move lines or change comments in its

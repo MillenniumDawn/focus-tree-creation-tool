@@ -16,11 +16,26 @@ from hoi4cm.script.loc_lines import loc_line
 from hoi4cm.script.merge import is_mergeable, merge_block
 from hoi4cm.script.syntax import emit_scalar, match_brace
 
+_BRACE = re.compile(r'"[^"]*"?|#.*|[{}]')
+
 
 def _indent_lines(text, n=1):
-    """Indent every non-blank line by n tabs."""
-    tab = "\t" * n
-    return "\n".join(tab + line if line.strip() else line for line in text.splitlines())
+    """Indent each line of a script by the blocks it is in, plus ``n`` tabs.
+
+    With an unmatched brace, the lines keep the indentation they have. It shows
+    ``unmatched_brace`` which one that is.
+    """
+    lines = []
+    depth = lowest = n
+    for line in map(str.strip, text.splitlines()):
+        braces = _BRACE.findall(line)
+        tabs = depth - line.startswith("}")
+        lines.append(line and "\t" * tabs + line)
+        depth += braces.count("{") - braces.count("}")
+        lowest = min(lowest, tabs)
+    if lowest < n or depth != n:
+        return textwrap.indent(text, "\t" * n)
+    return "\n".join(lines)
 
 
 _DECISION_MODELED_KEYS = frozenset(
@@ -280,7 +295,9 @@ def render_event_fields(ev):
 def _event_option_lines(option):
     """The ``option`` block of one option of an event."""
     name = option.get("name", "opt")
-    lines = ["\toption = {", f"\t\tname = {name}"]
+    lines = ["\toption = {"]
+    if name:
+        lines.append(f"\t\tname = {emit_scalar(name)}")
     if effects := option.get("effects", "").strip():
         # MD logs an option only when it has effects.
         if "log = " not in effects:
@@ -321,7 +338,9 @@ def event_texts(event):
         )
         for field, suffix in _EVENT_TEXT_FIELDS
     ] + [
-        (option["name"], option.get("text", option["name"])) for option in event.options
+        (name, option.get("text", name))
+        for option in event.options
+        if (name := option["name"])
     ]
 
 
@@ -630,9 +649,7 @@ def render_dyn_mod_block(*, mid, scope, icon, enable, mod_entries, const_lines):
     if icon_gfx:
         lines.append(f"\ticon = {icon_gfx}")
     if enable:
-        lines.append("\tenable = {")
-        lines.extend(f"\t\t{ln.strip()}" for ln in enable.splitlines() if ln.strip())
-        lines.append("\t}")
+        lines += ["\tenable = {", _indent_lines(enable, 2), "\t}"]
     lines.append("")
     lines.extend(f"\t{modifier} = {var}" for modifier, var, _ in mod_entries)
     if const_lines:
@@ -680,11 +697,7 @@ def build_dyn_mod_output(
     if icon:
         dm.append(f"\ticon = {icon}")
     if enable:
-        dm.append("\tenable = {")
-        for line in enable.splitlines():
-            if line.strip():
-                dm.append(f"\t\t{line.strip()}")
-        dm.append("\t}")
+        dm += ["\tenable = {", _indent_lines(enable, 2), "\t}"]
     dm.append("")
     if mod_entries:
         dm.append("\t# Variable modifiers — read daily from variables")
@@ -786,13 +799,8 @@ def build_national_spirit_output(
     ai_f = (ai_factor or "").strip()
     loc_target = LocTarget(loc_language)
 
-    def _block(name, body, indent="\t\t\t"):
-        lines = [f"{indent}{name} = {{"]
-        for line in body.splitlines():
-            if line.strip():
-                lines.append(f"{indent}\t{line.strip()}")
-        lines.append(f"{indent}}}")
-        return lines
+    def _block(name, body):
+        return [f"\t\t\t{name} = {{", _indent_lines(body, 4), "\t\t\t}"]
 
     out = []
     out.append("# ============================================================")
@@ -928,6 +936,12 @@ def generate_decision_scripted_loc(cats, decs):
     return "\n".join(out)
 
 
+def _value_lines(record, fields, tabs):
+    """``key = value`` for each ``{key: field}`` whose field isn't blank."""
+    values = {key: _strip_val(record.get(field)) for key, field in fields.items()}
+    return [f"{tabs}{key} = {value}" for key, value in values.items() if value]
+
+
 def render_category_fields(cat):
     """Render one decision category block from its record's fields."""
     T1 = "\t"
@@ -940,10 +954,7 @@ def render_category_fields(cat):
     if _strip_val(cat["visible"]):
         vis_ind = _indent_lines(_strip_val(cat["visible"]), 2)
         out.append(f"{T1}visible = {{\n{vis_ind}\n{T1}}}")
-    if _strip_val(cat["icon"]):
-        out.append(f"{T1}icon = {_strip_val(cat['icon'])}")
-    if _strip_val(cat["picture"]):
-        out.append(f"{T1}picture = {_strip_val(cat['picture'])}")
+    out += _value_lines(cat, {"icon": "icon", "picture": "picture"}, T1)
     if _strip_val(cat["priority"]) not in ("", "1"):
         out.append(f"{T1}priority = {_strip_val(cat['priority'])}")
     if cat.get("visible_when_empty"):
@@ -958,9 +969,8 @@ def render_category_fields(cat):
             out.append(_indent_lines(hs, 1))
     if cat["on_map_area"]:
         out.append(f"{T1}on_map_area = {{")
-        out.append(f"{T2}state = {_strip_val(cat.get('map_state', ''))}")
-        out.append(f"{T2}name = {_strip_val(cat.get('map_name', ''))}")
-        out.append(f"{T2}zoom = {_strip_val(cat.get('map_zoom', '850'))}")
+        fields = {"state": "map_state", "name": "map_name", "zoom": "map_zoom"}
+        out += _value_lines(cat, fields, T2)
         if _strip_val(cat.get("map_trigger", "")):
             trig_ind = _indent_lines(_strip_val(cat["map_trigger"]), 3)
             out.append(f"{T2}target_root_trigger = {{\n{trig_ind}\n{T2}}}")
@@ -973,6 +983,16 @@ def render_category_fields(cat):
 def generate_category_block(cat):
     """One category definition; an imported one keeps the script it was read from."""
     return keep_source(cat.get("_source"), render_category_fields(cat))
+
+
+def decision_scripts(cats, decs):
+    """Each category and decision as its ID and script, in the order of the list."""
+    for cat in cats:
+        yield cat["cat_id"], generate_category_block(cat)
+        for dec in _decs_for_uid(decs, cat["uid"]):
+            yield dec["dec_id"], generate_decision_block(
+                dec, targeted=dec.get("targeted"), cost_type=dec.get("cost_type")
+            )
 
 
 def generate_decision_categories_file(cats, decs):

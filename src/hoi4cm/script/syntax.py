@@ -20,6 +20,7 @@ __all__ = [
     "serialize_block",
     "strip_comments",
     "tokenize",
+    "unmatched_brace",
 ]
 
 
@@ -208,6 +209,60 @@ def match_brace(source: str, open_index: int, end_index: int | None = None) -> i
             if depth == 0:
                 return match.start()
     return len(source) if end_index is None else end_index
+
+
+def _unmatched_line(lines: Sequence[str]) -> int:
+    """The number of the line with an unmatched brace or quote.
+
+    A block closes below the start of the line that opens it, so the indentation tells
+    which brace is missing or too many. ``lines`` must have no blank ones and none with
+    only a comment.
+    """
+    opened: list[tuple[int, int]] = []  # each block's indentation and first line
+    last_at: dict[int, int] = {}  # the last line with each indentation
+    # The last line that closes a block from further up behind other script. If the next
+    # ``}`` then finds its own block closed already, that one was too many.
+    early = -1
+    for number, line in enumerate(lines):
+        indent = len(line) - len(line.lstrip())
+        for match in _BRACE_RE.finditer(line):
+            token = match.group()
+            if token == "{":
+                opened.append((indent, number))
+            elif token == "}":
+                block, first = opened.pop() if opened else (-1, -1)
+                if match.start() > indent:
+                    if first < 0:
+                        return number
+                    if first < number:
+                        early = number
+                elif block > indent:
+                    return first
+                elif block < indent:
+                    if early >= 0:
+                        return early
+                    # The line above has lost its ``{``, unless that is a ``}`` too.
+                    above = last_at.get(indent, number)
+                    return number if lines[above].lstrip()[0] == "}" else above
+            elif token[0] == '"' and token.count('"') == 1:
+                return number
+        last_at[indent] = number
+    return opened[-1][1]
+
+
+def unmatched_brace(source: str) -> str:
+    """The line of ``source`` with an unmatched brace or quote, or "" if there is none.
+
+    A line of nothing but braces comes with the ones above it, to be found by.
+    """
+    block = f"{{{source}\n}}"
+    if match_brace(block, 0) == len(block) - 1:
+        return ""
+    lines = [line for line in source.split("\n") if line.strip()[:1] not in ("", "#")]
+    first = last = _unmatched_line(lines)
+    while first and not lines[first].strip(" \t{}"):
+        first -= 1
+    return " ".join(line.strip() for line in lines[first : last + 1])
 
 
 def extract_block(source: str, open_index: int = 0) -> tuple[str, int]:
