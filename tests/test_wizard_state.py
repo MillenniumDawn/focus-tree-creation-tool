@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any
 
 import pytest
 
@@ -17,11 +17,10 @@ from hoi4cm.wizards.decision.records import (
     restore_decision_autosave,
     restore_decision_state,
     row_after_delete,
-    serialize_decision_state,
     snapshot_decision_state,
 )
 from hoi4cm.wizards.decision.window import record_shortcut_applies
-from hoi4cm.wizards.national_spirit import _ideas_target, spirit_autosave_snapshot
+from hoi4cm.wizards.national_spirit import _ideas_target
 
 
 def test_without_a_mod_the_selected_ideas_file_tells_its_folder(tmp_path):
@@ -150,19 +149,6 @@ def test_restore_decision_state_rejects_malformed_snapshot_atomically():
     assert id(cats) == before[1] and id(decs) == before[2]
 
 
-def test_serialize_decision_state_is_detached_and_preserves_unknown_fields():
-    cats = [_cat("c1", note={"nested": [1]})]
-    decs = [_dec("d1", note={"nested": [2]})]
-    payload = serialize_decision_state(cats, decs)
-
-    cats[0]["note"]["nested"].append(3)
-    decs[0]["note"]["nested"].append(4)
-    assert payload == {
-        "cats": [_cat("c1", note={"nested": [1]})],
-        "decs": [_dec("d1", note={"nested": [2]})],
-    }
-
-
 def test_restore_decision_autosave_deduplicates_by_uid_and_drops_orphans():
     payload = {
         "cats": [
@@ -192,10 +178,10 @@ def test_restore_decision_autosave_deduplicates_by_uid_and_drops_orphans():
 
 
 def test_decision_autosave_json_round_trip_keeps_extra_fields():
-    payload = serialize_decision_state(
-        [_cat("c1", "TAG_é", old_field=["kept"])],
-        [_dec("d1", old_decision_field={"nested": True})],
-    )
+    payload = {
+        "cats": [_cat("c1", "TAG_é", old_field=["kept"])],
+        "decs": [_dec("d1", old_decision_field={"nested": True})],
+    }
     restored = restore_decision_autosave(json.loads(json.dumps(payload)))
     assert restored is not None
     assert restored == (payload["cats"], payload["decs"])
@@ -254,26 +240,3 @@ def test_decision_dedup_is_non_mutating_and_keeps_same_cat_id():
 )
 def test_record_shortcuts_yield_to_text_editing_widgets(widget_class, applies):
     assert record_shortcut_applies(widget_class) is applies
-
-
-# National-spirit autosave snapshot
-
-
-def test_spirit_snapshot_takes_collected_values_and_deep_copies_modifiers():
-    values = {"mod_id": "MD", "loc_name": "Gründung"}
-    modifiers: list[dict[str, Any]] = [
-        {"key": "stability_weekly", "value": "0.1", "nested": ["a"]}
-    ]
-    snapshot = cast(dict[str, Any], spirit_autosave_snapshot(values, modifiers))
-
-    values["mod_id"] = "changed"
-    modifiers[0]["nested"].append("live")
-    snapshot["modifiers"][0]["nested"].append("snapshot")
-    assert snapshot["mod_id"] == "MD"
-    assert snapshot["loc_name"] == "Gründung"
-    assert snapshot["modifiers"][0]["nested"] == ["a", "snapshot"]
-    assert modifiers[0]["nested"] == ["a", "live"]
-
-
-def test_spirit_snapshot_accepts_empty_state():
-    assert spirit_autosave_snapshot({}, []) == {"modifiers": []}

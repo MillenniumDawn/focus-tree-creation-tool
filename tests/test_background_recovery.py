@@ -36,6 +36,7 @@ class _Owner:
         self._cancel_autosave = Mock()
         self._log_error = Mock()
         self._invalidate_canvas_images = Mock()
+        self.winfo_children = list
         self._recovery = recovery_ui.RecoveryController(self)
         self.saved_revision = -1
 

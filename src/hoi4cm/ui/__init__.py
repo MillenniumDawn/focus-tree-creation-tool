@@ -52,6 +52,7 @@ from hoi4cm.ui.tree_badges import build_tree_badges
 from hoi4cm.ui.tutorial import TutorialController
 from hoi4cm.ui.validation import ValidationController
 from hoi4cm.ui.widgets import (
+    Debouncer,
     ScrollableDropdown,
     Tooltip,
     UnderlinedTabButton,
@@ -81,6 +82,7 @@ __all__ = [
     "check_tk_startup",
     "BOX",
     "ICONS",
+    "Debouncer",
     "ScrollableDropdown",
     "SpriteImageCache",
     "ThumbnailItem",
