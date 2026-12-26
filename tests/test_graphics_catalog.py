@@ -517,8 +517,9 @@ def test_cached_graphics_paths_are_relative(graphics_tree):
     connection.close()
     assert str(graphics_tree) not in encoded
     data = json.loads(encoded)
-    assert all(
-        not item["path"]["relative_path"].startswith("/") for item in data["images"]
+    assert data["images"]
+    assert not any(
+        relative_path.startswith("/") for _, relative_path, *_ in data["images"]
     )
 
 
@@ -636,6 +637,33 @@ def test_uppercase_gfx_file_is_decision_only(graphics_tree):
     assert maps.decision_sprites["GFX_idea_upper"].endswith(
         "gfx/interface/ideas/upper.dds"
     )
+
+
+@pytest.mark.parametrize(
+    "image",
+    [
+        ["mod", "gfx/a.dds", 1, 2],
+        ["mod", "/etc/a.dds", 1, 2, 3],
+        ["mod", "gfx/a.dds", 1, 2, "3"],
+        ["mod", 7, 1, 2, 3],
+        "mod",
+    ],
+    ids=["short", "absolute", "text size", "number path", "not a list"],
+)
+def test_malformed_cached_image_is_refused(image):
+    data = {"directories": [], "images": [image], "gfx_files": []}
+
+    with pytest.raises((TypeError, ValueError)):
+        GraphicsSnapshot.from_data(data)
+
+
+def test_snapshot_survives_a_round_trip(graphics_tree):
+    catalog = GraphicsCatalog()
+    catalog.refresh(str(graphics_tree), _config(), read_text=read_file)
+
+    data = json.loads(json.dumps(catalog._snapshot.to_data()))
+
+    assert GraphicsSnapshot.from_data(data) == catalog._snapshot
 
 
 def test_corrupt_graphics_snapshot_degrades_to_rescan(graphics_tree):
