@@ -108,6 +108,7 @@ from hoi4cm.models import (
 from hoi4cm.ui import (
     ICONS,
     ApplicationLifecycle,
+    Debouncer,
     ProjectSidebar,
     RecoveryController,
     Tooltip,
@@ -172,7 +173,6 @@ from hoi4cm.ui.toolbar import build_toolbar_row2
 from hoi4cm.ui.tree_badges import build_tree_badges
 from hoi4cm.ui.tree_fields import TreeFields
 from hoi4cm.ui.undo_labels import undo_label_text
-from hoi4cm.ui.widgets import Debouncer
 from hoi4cm.wizards._shared import WizardImageCaches, open_trigger_picker
 
 
