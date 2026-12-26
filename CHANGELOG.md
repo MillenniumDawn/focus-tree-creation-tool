@@ -8,6 +8,14 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- **Edit** and **Lock** in the Code tab keep what has changed in the focus since you
+  opened the tab. Before, they took back a move on the canvas, a new or removed link,
+  and what you had typed on the other tabs.
+- The form of the selected focus follows a bulk rename and an undo. Before, your next
+  click wrote the old ID back, or offsets that you had just undone.
+- When you leave a tree while the script of a focus is open for editing in the Code tab,
+  the first focus of the next tree no longer gets that script.
+- The canvas shows a new title as soon as the form is saved, for example with `Ctrl+S`.
 - **Save to Mod** in the Decision Maker keeps what has changed in the files of your
   mod since you imported them, for example in a text editor or through Git. Before,
   it put every category and decision back to how it was at the import. This also

@@ -325,6 +325,7 @@ def test_autosave_timer_persists_sidebar_cost_and_description_edits(
     app._invalidate_focus_list_structure = lambda: None
     app._populate = lambda focus: populate_sidebar(app, focus)
     app._offset_entries = []
+    app._code_tab = Mock(edited=Mock(return_value=False))
     app._fv_name = _Var()
     app._fv_icon = _Var()
     app._fv_gfx = _Var()
@@ -525,7 +526,7 @@ def test_selection_recomputes_sidebar_validation_borders():
         "_refresh_prereqs",
         "_refresh_mutex",
         "_refresh_effects",
-        "_refresh_code_tab",
+        "_code_tab",
     ):
         setattr(app, name, Mock())
     app._populate(invalid)

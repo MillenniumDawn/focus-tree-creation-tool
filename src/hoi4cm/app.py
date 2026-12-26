@@ -154,7 +154,7 @@ from hoi4cm.ui.editor_chrome import (
 from hoi4cm.ui.effects_panel import EffectsMixin
 from hoi4cm.ui.export_targets import new_loc_file
 from hoi4cm.ui.focus_actions import FocusActions
-from hoi4cm.ui.focus_code import FocusCodeWindow
+from hoi4cm.ui.focus_code import CodeTab, FocusCodeWindow
 from hoi4cm.ui.focus_editor import FocusEditor, flush_pending_editor
 from hoi4cm.ui.focus_list import (
     FocusListItem,
@@ -311,10 +311,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     _conn_btn: tk.Button
     _mutex_box: tk.Frame
     _mutex_sig: object | None
-    _code_edit_mode: list[bool]
-    _code_edit_btn: tk.Button
-    _code_mode_lbl: tk.Label
-    _code_txt: tk.Text
+    _code_tab: CodeTab
     _import_generation: object
 
     if TYPE_CHECKING:
@@ -1045,7 +1042,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         if self.selected and self.selected.id in removed_ids:
             self.selected = None
             self._hide_form()
-        elif self.selected and self.selected.id in changed_ids:
+        elif self.selected:
+            # Its links and its script have the names of other focuses.
             self.selected = self.focuses[self.selected.id]
             self._populate(self.selected)
             self._refresh_prereqs()
@@ -1096,7 +1094,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         if self.selected and self.selected.id in removed_ids:
             self.selected = None
             self._hide_form()
-        elif self.selected and self.selected.id in changed_ids:
+        elif self.selected:
+            # Its links and its script have the names of other focuses.
             self.selected = self.focuses[self.selected.id]
             self._populate(self.selected)
             self._refresh_prereqs()
@@ -1422,6 +1421,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                     )
                     panel.pack_forget()
                     line.config(bg=theme.BG_DARK)
+            if name == "Code":
+                self._code_tab.open()
 
         tab_names = [
             ("Properties", tr("tab.properties", "Properties")),
@@ -1478,7 +1479,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._build_sidebar_conditions(
             self._tab_btns["Conditions"][1], _make_scroll_panel
         )
-        self._build_sidebar_code(self._tab_btns["Code"][1])
+        self._code_tab = CodeTab(self, self._tab_btns["Code"][1])
         # ── Show tab container (hidden until focus selected) ───────────
         # _show_form / _hide_form manage this; _tab_host alias set above.
 
@@ -1743,13 +1744,20 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         if f is None:
             f = self.selected
         offsets = getattr(f, "offsets", []) if f else []
-        sig = (
-            getattr(f, "id", None),
-            tuple((o.get("x"), o.get("y"), o.get("trigger")) for o in offsets),
-        )
+        rows = [
+            (str(o.get("x", 0)), str(o.get("y", 0)), o.get("trigger", "").strip())
+            for o in offsets
+        ]
+        # What the user typed since then has to go as well, for example after an undo.
+        typed = [
+            (x_var.get(), y_var.get(), trig_text.get("1.0", "end").strip())
+            for x_var, y_var, trig_text in self._offset_entries
+        ]
+        sig = (getattr(f, "id", None), rows)
         if (
             self.app_config.sidebar_refresh_skip
             and getattr(self, "_offsets_sig", None) == sig
+            and typed == rows
         ):
             return
         self._offsets_sig = sig
@@ -1767,7 +1775,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 font=(theme.UI_FONT, 9, "italic"),
             ).pack(anchor="w")
             return
-        for i, off in enumerate(offsets):
+        for i, (x, y, script) in enumerate(rows):
             row = tk.Frame(
                 self._offset_box,
                 bg=theme.BG_CARD,
@@ -1786,7 +1794,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 font=(theme.UI_FONT, 9),
                 width=2,
             ).pack(side="left")
-            x_var = tk.StringVar(value=str(off.get("x", 0)))
+            x_var = tk.StringVar(value=x)
             tk.Entry(
                 xy_row,
                 textvariable=x_var,
@@ -1806,7 +1814,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 font=(theme.UI_FONT, 9),
                 width=2,
             ).pack(side="left")
-            y_var = tk.StringVar(value=str(off.get("y", 0)))
+            y_var = tk.StringVar(value=y)
             tk.Entry(
                 xy_row,
                 textvariable=y_var,
@@ -1850,7 +1858,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 highlightbackground=theme.BORDER_G,
             )
             trig_text.pack(fill="x", padx=4, pady=(0, 2))
-            trig_text.insert("1.0", off.get("trigger", "").strip())
+            trig_text.insert("1.0", script)
             tk.Button(
                 row,
                 text=tr("trigger_picker.button", "+ Insert trigger"),
@@ -1966,113 +1974,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._fv_cap = self._sb_check(fr, "available_if_capitulated", False)
 
         self._sb_frm = _saved  # restore to Properties frame
-
-    def _build_sidebar_code(self, p):
-        # ── TAB 4: Code ────────────────────────────────────────────────
-        code_outer = tk.Frame(p, bg=theme.BG_DARK)
-        code_outer.pack(fill="both", expand=True)
-        code_hdr = tk.Frame(code_outer, bg=theme.BG_DARK)
-        code_hdr.pack(fill="x", padx=8, pady=(6, 2))
-        self._code_edit_mode = [False]
-        self._code_edit_btn = tk.Button(
-            code_hdr,
-            text=tr("common.edit", "Edit"),
-            bg=theme.BG_CARD,
-            fg=theme.TEXT_DIM,
-            relief="flat",
-            font=(theme.UI_FONT, 8, "bold"),
-            padx=8,
-            pady=2,
-            cursor="hand2",
-            highlightthickness=1,
-            highlightbackground=theme.BORDER_G,
-        )
-        self._code_edit_btn.pack(side="right", padx=2)
-        self._code_mode_lbl = tk.Label(
-            code_hdr,
-            text=tr("common.live", "live"),
-            bg=theme.BG_DARK,
-            fg=theme.TEXT_DIM,
-            font=(theme.UI_FONT, 7, "italic"),
-        )
-        self._code_mode_lbl.pack(side="right")
-
-        def _copy_code():
-            txt = self._code_txt.get("1.0", "end").strip()
-            self.clipboard_clear()
-            self.clipboard_append(txt)
-
-        tk.Button(
-            code_hdr,
-            text=tr("common.copy", "Copy"),
-            command=_copy_code,
-            bg=theme.BG_CARD,
-            fg=theme.TEXT_DIM,
-            relief="flat",
-            font=(theme.UI_FONT, 8, "bold"),
-            padx=8,
-            pady=2,
-            cursor="hand2",
-            highlightthickness=1,
-            highlightbackground=theme.BORDER_G,
-        ).pack(side="right", padx=2)
-
-        def _toggle_code_edit():
-            self._code_edit_mode[0] = not self._code_edit_mode[0]
-            if self._code_edit_mode[0]:
-                # Enter edit mode — make text editable
-                self._code_txt.config(
-                    state="normal",
-                    bg=theme.GREEN_BG_DIM,
-                    highlightbackground=theme.GREEN_LIGHT,
-                )
-                self._code_edit_btn.config(
-                    text=tr("common.lock", "Lock"),
-                    fg=theme.GREEN_LIGHT,
-                    bg=theme.GREEN_BG_DIM,
-                )
-                self._code_mode_lbl.config(
-                    text=tr("common.editing", "editing..."), fg=theme.GREEN_LIGHT
-                )
-            else:
-                # Lock: parse edits into the focus BEFORE overwriting the text
-                if self.selected:
-                    new_code = self._code_txt.get("1.0", "end").strip()
-                    ok = self._apply_focus_code(self.selected, new_code)
-                    if not ok:
-                        # Parse failed — stay in edit mode so user can fix it
-                        self._code_edit_mode[0] = True
-                        return
-                self._code_txt.config(
-                    state="normal", bg=theme.BG_DEEP, highlightbackground=theme.BORDER_G
-                )
-                if self.selected:
-                    self._refresh_code_tab(self.selected)
-                self._code_txt.config(state="disabled")
-                self._code_edit_btn.config(
-                    text=tr("common.edit", "Edit"), fg=theme.TEXT_DIM, bg=theme.BG_CARD
-                )
-                self._code_mode_lbl.config(
-                    text=tr("common.live", "live"), fg=theme.TEXT_DIM
-                )
-
-        self._code_edit_btn.config(command=_toggle_code_edit)
-        code_sb = ThemedScrollbar(code_outer, orient="vertical")
-        code_sb.pack(side="right", fill="y", padx=(0, 4))
-        self._code_txt = tk.Text(
-            code_outer,
-            bg=theme.BG_DEEP,
-            fg=theme.GREEN_PALE,
-            font=(theme.MONO_FONT, 9),
-            relief="flat",
-            highlightthickness=1,
-            highlightbackground=theme.BORDER_G,
-            wrap="none",
-            state="disabled",
-            yscrollcommand=code_sb.set,
-        )
-        code_sb.config(command=self._code_txt.yview)
-        self._code_txt.pack(fill="both", expand=True, padx=(8, 0), pady=(0, 8))
 
     def _sb_scroll(self, e):
         # Scroll whichever canvas is currently visible
@@ -2258,6 +2159,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._tab_host.pack(fill="both", expand=True)
 
     def _hide_form(self):
+        # Or the next focus gets the script that was being edited.
+        self._code_tab.discard()
         self._tab_host.pack_forget()
         self._sb_none.pack(fill="both", expand=True)
 
@@ -2671,19 +2574,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._refresh_prereqs()
         self._refresh_mutex()
         self._refresh_effects()
-        self._refresh_code_tab(f)
-
-    def _refresh_code_tab(self, f):
-        """Update the Code tab live preview for focus f."""
-        if not hasattr(self, "_code_txt"):
-            return
-        if self._code_edit_mode[0]:
-            return
-        out = self._build_focus_code(f)
-        self._code_txt.config(state="normal")
-        self._code_txt.delete("1.0", "end")
-        self._code_txt.insert("1.0", out)
-        self._code_txt.config(state="disabled")
+        self._code_tab.refresh()
 
     def _apply_focus_code(self, f, new_code):
         """Parse an edited focus block back into the focus object.
@@ -2708,8 +2599,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             self.focuses.touch()
             self.focuses.keep_in_place(touched_ids - {f.id}, f.x - x, f.y - y)
             self._invalidate_focus_list_structure()
-            if self.selected and self.selected.id == f.id:
-                self._populate(f)
+            if self.selected:
+                # It can be another focus that has links to this one.
+                self._populate(self.selected)
 
             _saved_zoom = self.zoom
             _saved_offset = self.offset[:]
@@ -5845,6 +5737,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 tr("bulk_rename.no_focuses", "No focuses to rename."),
             )
             return
+        editor = self.__dict__.get("_focus_editor")
+        if editor is not None and not editor.flush():
+            return
 
         win = tk.Toplevel(self)
         win.title(tr("bulk_rename.window_title", "Bulk Rename Prefix"))
@@ -5996,6 +5891,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             touched_ids = self.focuses.prefix_rename_touched_ids(fr)
             self._push_undo("bulk_rename", touched_ids=touched_ids)
             self.focuses.rename_prefix(fr, to)
+            if self.selected:
+                # Or the form writes the old ID back.
+                self._populate(self.selected)
             win.destroy()
             self._redraw()
             self._invalidate_focus_list_structure()

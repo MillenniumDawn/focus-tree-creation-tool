@@ -1,4 +1,4 @@
-"""The window with the script of one focus, to read or to edit."""
+"""The script of one focus, to read or to edit, in a window and in the Code tab."""
 
 from __future__ import annotations
 
@@ -25,6 +25,20 @@ _SYNTAX = (
     ("name", "ORANGE", "normal", re.compile(r"=\s*[A-Z_]\w+")),
     ("comment", "GREEN", "italic", re.compile(r"#.*")),
 )
+
+
+def _apply_typed(app: Any, focus: Focus, shown: str, typed: str) -> bool:
+    """Put the edits that made ``typed`` out of ``shown`` into the focus.
+
+    What has changed in the focus since it was shown stays. False when the user has to
+    correct the script first.
+    """
+    if typed.strip() == shown.strip():
+        return True
+    now = app._build_focus_code(focus)
+    if now != shown:
+        typed = merge_versions(now, shown, typed) or typed
+    return app._apply_focus_code(focus, typed)
 
 
 class FocusCodeWindow:
@@ -241,12 +255,8 @@ class FocusCodeWindow:
         if focus is None:
             return
         if self._editing:
-            code = self.text.get("1.0", "end").strip()
-            now = self.app._build_focus_code(focus)
-            if now != self._shown:
-                # The form has changed the focus since then. Keep both edits.
-                code = merge_versions(now, self._shown, code) or code
-            if not self.app._apply_focus_code(focus, code):
+            typed = self.text.get("1.0", "end").strip()
+            if not _apply_typed(self.app, focus, self._shown, typed):
                 return  # Stay in edit mode, so the user can correct the code.
         self._set_editing(not self._editing)
         self._show(focus)
@@ -268,4 +278,149 @@ class FocusCodeWindow:
         )
 
 
-__all__ = ["FocusCodeWindow"]
+class CodeTab:
+    """The Code tab of the form, with the script of the selected focus.
+
+    It follows the focus until the user presses **Edit**. From then on the text is the
+    user's, until **Lock** or leaving the focus puts the edits into it.
+    """
+
+    def __init__(self, app: Any, parent: tk.Frame) -> None:
+        self.app = app
+        self.editing = False
+        # The script as it was put into the tab, and of which focus and revision it is.
+        self._shown = ""
+        self._focus_id: int | None = None
+        self._revision = -1
+        self._build(parent)
+        self._set_editing(False)
+
+    def _build(self, parent: tk.Frame) -> None:
+        outer = tk.Frame(parent, bg=theme.BG_DARK)
+        outer.pack(fill="both", expand=True)
+        header = tk.Frame(outer, bg=theme.BG_DARK)
+        header.pack(fill="x", padx=8, pady=(6, 2))
+        self.edit_button = self._button(header, "", self._edit_or_lock)
+        self.edit_button.pack(side="right", padx=2)
+        self._mode = tk.Label(
+            header, bg=theme.BG_DARK, font=(theme.UI_FONT, 7, "italic")
+        )
+        self._mode.pack(side="right")
+        copy = self._button(header, tr("common.copy", "Copy"), self._copy)
+        copy.pack(side="right", padx=2)
+        scrollbar = ThemedScrollbar(outer, orient="vertical")
+        scrollbar.pack(side="right", fill="y", padx=(0, 4))
+        self.text = tk.Text(
+            outer,
+            fg=theme.GREEN_PALE,
+            font=(theme.MONO_FONT, 9),
+            relief="flat",
+            highlightthickness=1,
+            wrap="none",
+            yscrollcommand=scrollbar.set,
+        )
+        scrollbar.config(command=self.text.yview)
+        self.text.pack(fill="both", expand=True, padx=(8, 0), pady=(0, 8))
+
+    @staticmethod
+    def _button(row: tk.Frame, text: str, command: Callable[[], None]) -> tk.Button:
+        return tk.Button(
+            row,
+            text=text,
+            command=command,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT_DIM,
+            relief="flat",
+            font=(theme.UI_FONT, 8, "bold"),
+            padx=8,
+            pady=2,
+            cursor="hand2",
+            highlightthickness=1,
+            highlightbackground=theme.BORDER_G,
+        )
+
+    def _set_editing(self, editing: bool) -> None:
+        self.editing = editing
+        if editing:
+            self.text.config(
+                state="normal",
+                bg=theme.GREEN_BG_DIM,
+                highlightbackground=theme.GREEN_LIGHT,
+            )
+            self.edit_button.config(
+                text=tr("common.lock", "Lock"),
+                fg=theme.GREEN_LIGHT,
+                bg=theme.GREEN_BG_DIM,
+            )
+            self._mode.config(
+                text=tr("common.editing", "editing..."), fg=theme.GREEN_LIGHT
+            )
+        else:
+            self.text.config(
+                state="disabled",
+                bg=theme.BG_DEEP,
+                highlightbackground=theme.BORDER_G,
+            )
+            self.edit_button.config(
+                text=tr("common.edit", "Edit"), fg=theme.TEXT_DIM, bg=theme.BG_CARD
+            )
+            self._mode.config(text=tr("common.live", "live"), fg=theme.TEXT_DIM)
+
+    def open(self) -> None:
+        """Called when the user goes to the tab. The other tabs can have edits."""
+        if not self.editing:
+            flush_pending_editor(self.app, quiet=True)
+
+    def follow(self) -> None:
+        """Show the script again if the tree has changed since the last time."""
+        if self._revision != self.app.focuses.content_revision:
+            self.refresh()
+
+    def refresh(self) -> None:
+        """Show the script of the selected focus, unless the user is editing it."""
+        focus = self.app.selected
+        if focus is None or self.editing:
+            return
+        self._revision = self.app.focuses.content_revision
+        self._shown = self.app._build_focus_code(focus)
+        if self.text.get("1.0", "end-1c") == self._shown:
+            return
+        top = self.text.yview()[0] if focus.id == self._focus_id else 0.0
+        self._focus_id = focus.id
+        self.text.config(state="normal")
+        self.text.delete("1.0", "end")
+        self.text.insert("1.0", self._shown)
+        self.text.config(state="disabled")
+        self.text.yview_moveto(top)
+
+    def edited(self) -> bool:
+        """Whether there are edits that the focus doesn't have yet."""
+        typed = self.text.get("1.0", "end").strip()
+        return self.editing and typed != self._shown.strip()
+
+    def _edit_or_lock(self) -> None:
+        editing = self.editing
+        # Saves and shows what was typed on the other tabs, and locks an open script.
+        if flush_pending_editor(self.app) and not editing:
+            self._set_editing(True)
+
+    def lock(self) -> bool:
+        """Put the edits into the focus. False when the user has to correct them."""
+        if self.editing:
+            typed = self.text.get("1.0", "end").strip()
+            if not _apply_typed(self.app, self.app.selected, self._shown, typed):
+                return False
+            self.discard()
+        return True
+
+    def discard(self) -> None:
+        """Lock the tab, and drop the edits that it still has."""
+        self._set_editing(False)
+        self.refresh()
+
+    def _copy(self) -> None:
+        self.app.clipboard_clear()
+        self.app.clipboard_append(self.text.get("1.0", "end").strip())
+
+
+__all__ = ["CodeTab", "FocusCodeWindow"]
