@@ -19,6 +19,7 @@ from .export_plan import (
     ExportResult,
     execute_export_plans,
     kept_changes_note,
+    localisation_note,
     make_extra_export_plan,
     make_main_export_plan,
     render_export_plan,
@@ -31,6 +32,7 @@ from .loc import (
     focus_loc_keys,
     focus_texts,
     hydrate_focus_localization,
+    loc_file_language,
     parse_loc_values,
 )
 from .operations import (
@@ -58,6 +60,7 @@ from .validate import (
 __all__ = [
     "batch_load_trees",
     "kept_changes_note",
+    "localisation_note",
     "make_cancel_handle",
     "parse_focus_tree",
     "ParsedFocusTree",
@@ -86,6 +89,7 @@ __all__ = [
     "checked_focus_names",
     "focus_identifier",
     "hydrate_focus_localization",
+    "loc_file_language",
     "parse_loc_values",
     "LOC_LANGUAGE_NAMES",
     "LocTarget",

@@ -4,9 +4,11 @@ from types import MethodType, SimpleNamespace
 from typing import Any, cast
 from unittest.mock import Mock
 
+import pytest
 from tree_fakes import WorkspaceApp, live_workspace
 
 import hoi4cm.app as m
+from hoi4cm.core.app_config import AppConfig
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.editor.extra_tree_undo import ExtraTreeUndoHistory
 from hoi4cm.focus_tree.parse import EmptyFocusTreeError
@@ -18,6 +20,7 @@ def _shell() -> WorkspaceApp:
     app = WorkspaceApp(
         live_workspace(),
         index=ModIndex(),
+        app_config=AppConfig(),
         _undo_stack=UndoStack(),
         _tree_undo_history=ExtraTreeUndoHistory(),
         _invalidate_tree_badges=Mock(),
@@ -112,6 +115,35 @@ def test_load_extra_tree_parses_off_the_tk_thread(tmp_path, monkeypatch):
 
     assert len(app.focuses) == 1
     assert app.workspace.extra_trees[0].metadata.tree_id == "TST_shared"
+
+
+@pytest.mark.parametrize("has_mod", [True, False])
+def test_load_extra_tree_reads_its_names_from_the_mod(tmp_path, monkeypatch, has_mod):
+    tree = tmp_path / "common" / "national_focus" / "shared.txt"
+    names = tmp_path / "localisation" / "english" / "shared_l_english.yml"
+    for path, text in (
+        (tree, "shared_focus = { id = TST_alpha x = 0 y = 0 }"),
+        (names, 'l_english:\n TST_alpha: "Alpha"\n TST_alpha_desc: "About it"\n'),
+    ):
+        path.parent.mkdir(parents=True)
+        path.write_text(text, encoding="utf-8")
+    _patch_run_bg(monkeypatch, [])
+    monkeypatch.setattr(m.filedialog, "askopenfilename", lambda **_k: str(tree))
+    monkeypatch.setattr(m.messagebox, "showinfo", lambda *_a, **_k: None)
+    monkeypatch.setattr(m, "progress_modal", lambda *_a, **_k: Mock())
+    app = _shell()
+    app.index.root = str(tmp_path)
+    app.index.loaded = has_mod
+    app._load_extra_tree("shared")
+    (focus,) = app.focuses.values()
+    known = app.workspace.extra_trees[0].baseline.files(str(tree))
+    if has_mod:
+        texts = {"TST_alpha": "Alpha", "TST_alpha_desc": "About it"}
+        assert (focus.loc_name, focus.desc) == ("Alpha", "About it")
+        assert (known.texts, known.language) == (texts, "english")
+    else:
+        assert (focus.loc_name, focus.desc) == ("", "")
+        assert (known.texts, known.language) == ({}, "")
 
 
 def test_later_extra_tree_adoption_reconciles_live_indexes_and_undo_redo(
