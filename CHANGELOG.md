@@ -255,7 +255,17 @@ the version by hand. See `AGENTS.md`.
 - When you rename, move or delete a focus, the focuses placed relative to it stay
   where the canvas shows them. Before, a rename or delete left the old ID in
   their `relative_position_id`, and in shared and joint trees a move also
-  shifted them in the exported file.
+  shifted them in the exported file. When you delete a focus that has **Offsets**,
+  they get those too, because in the game the offsets move them as well.
+- When several offsets of a focus are for the country of a shared or joint tree, the
+  canvas shows the focus moved by all of them. Before, only the first one counted.
+- Renaming a focus that has no `completion_reward` no longer adds an empty one to its
+  file. The hint `# add effects here` in Focus Code no longer becomes an effect when
+  you apply other changes there.
+- When you undo the deletion of a focus, the next export writes it to its old place in
+  the file. Before, it moved to the end.
+- The conditions of a focus's **Offsets** keep their indentation when you export a
+  change to that focus.
 - After you unload a tree, an export of the main tree keeps the position of focuses that
   are placed relative to a focus of that tree.
 

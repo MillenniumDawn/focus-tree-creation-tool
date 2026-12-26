@@ -10,7 +10,7 @@ import copy
 import dataclasses
 import os
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Iterator, Mapping, MutableMapping
+from collections.abc import Iterable, Iterator, KeysView, Mapping, MutableMapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -27,22 +27,20 @@ def _discard[K](index: dict[K, set[int]], key: K, focus_id: int) -> None:
         del index[key]
 
 
+def _shift(focus: Focus, **deltas: int) -> None:
+    for attr, delta in deltas.items():
+        value = getattr(focus, attr, None)
+        if value is not None:
+            setattr(focus, attr, value + delta)
+
+
 def _shift_in_file(focus: Focus, dx: int, dy: int) -> None:
     """Change the coordinates that the export of an extra tree writes.
 
     See _render_coordinates in focus_tree/codec.py.
     """
-    for attr, delta in (
-        ("_raw_gx", dx),
-        ("_raw_gy", dy),
-        ("_rel_dx", dx),
-        ("_rel_dy", dy),
-        ("_build_gx", dx),
-        ("_build_gy", dy),
-    ):
-        value = getattr(focus, attr, None)
-        if value is not None:
-            setattr(focus, attr, value + delta)
+    _shift(focus, _raw_gx=dx, _raw_gy=dy, _rel_dx=dx, _rel_dy=dy)
+    _shift(focus, _build_gx=dx, _build_gy=dy)
 
 
 def offset_in_file(focus: Focus) -> tuple[int, int] | None:
@@ -53,6 +51,16 @@ def offset_in_file(focus: Focus) -> tuple[int, int] | None:
     if not focus.relative_position_id:
         return None
     x, y = getattr(focus, "_rel_dx", None), getattr(focus, "_rel_dy", None)
+    return None if x is None or y is None else (x, y)
+
+
+def _imported(focus: Focus, kind: str) -> tuple[int, int] | None:
+    """The coordinates that an import gave a focus.
+
+    ``_raw`` are those in the file, and ``_build`` those with the offsets for the
+    country of the tree, as the canvas has them.
+    """
+    x, y = getattr(focus, f"{kind}_gx", None), getattr(focus, f"{kind}_gy", None)
     return None if x is None or y is None else (x, y)
 
 
@@ -166,7 +174,7 @@ class FocusDocument(MutableMapping[int, Focus]):
     def __init__(self, focuses: Iterable[Focus] = ()) -> None:
         self._last_allocated_id = 0
         self._focuses: dict[int, Focus] = {}
-        self._id_set_cache: frozenset[int] | None = None
+        self._id_set_cache: KeysView[int] | None = None
         self.geometry_revision = 0
         self.content_revision = 0
         # Advances with every change except a pure move, so lists that show
@@ -204,15 +212,15 @@ class FocusDocument(MutableMapping[int, Focus]):
         return self._focuses
 
     @property
-    def id_set(self) -> frozenset[int]:
-        """All focus ids as a frozenset, cached until ids change.
+    def id_set(self) -> KeysView[int]:
+        """All focus ids in their order, cached until ids change.
 
         Undo entries reference this instead of allocating a fresh set per
         push, so a long edit sequence on a large tree retains one shared
-        frozenset instead of rebuilding a 20k+ element set per action.
+        set instead of rebuilding a 20k+ element set per action.
         """
         if self._id_set_cache is None:
-            self._id_set_cache = frozenset(self._focuses)
+            self._id_set_cache = dict.fromkeys(self._focuses).keys()
         return self._id_set_cache
 
     def __getitem__(self, focus_id: int) -> Focus:
@@ -293,6 +301,14 @@ class FocusDocument(MutableMapping[int, Focus]):
         if len(self._focuses) != previous_count:
             self._id_set_cache = None
         self._changed()
+
+    def arrange(self, focus_ids: Iterable[int]) -> None:
+        """Put the focuses in this order, which an export follows as well."""
+        focuses = self._focuses
+        self._focuses = {i: focuses[i] for i in focus_ids if i in focuses} | focuses
+        self._id_set_cache = None
+        self._changed()
+        self.rebuild_indexes()
 
     def position_free(self, x: int, y: int, *, except_id: int | None = None) -> bool:
         """True when no focus (other than except_id) occupies (x, y)."""
@@ -620,12 +636,15 @@ class FocusDocument(MutableMapping[int, Focus]):
             anchor = self._anchor_of(focus)
             if anchor is None or anchor.id not in deleted:
                 return
-            base = self._anchor_of(anchor)
-            if base is not None:
-                offset = anchor.x - base.x, anchor.y - base.y
-            else:
-                offset = offset_in_file(anchor) or (anchor.x, anchor.y)
-            _shift_in_file(focus, *offset)
+            x, y = anchor.x, anchor.y
+            if (base := self._anchor_of(anchor)) is not None:
+                x, y = x - base.x, y - base.y
+            x, y = _imported(anchor, "_raw") or (x, y)
+            _shift(focus, _raw_gx=x, _raw_gy=y, _rel_dx=x, _rel_dy=y)
+            x, y = _imported(anchor, "_build") or (x, y)
+            _shift(focus, _build_gx=x, _build_gy=y)
+            # In the game, the offsets of the anchor move this focus along with it.
+            focus.offsets = [*focus.offsets, *copy.deepcopy(anchor.offsets)]
             _discard(self.anchored, anchor.name, focus.id)
             focus.relative_position_id = anchor.relative_position_id
             if focus.relative_position_id:

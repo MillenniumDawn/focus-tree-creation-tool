@@ -35,7 +35,7 @@ import copy
 import json
 import zlib
 from collections import deque
-from collections.abc import Hashable, Iterable, Iterator
+from collections.abc import Hashable, Iterable, Iterator, KeysView
 from contextlib import contextmanager
 
 _FULL = "full"
@@ -103,12 +103,12 @@ def _encode_snapshot(snapshot) -> bytes:
     )
 
 
-def _id_set(focuses) -> frozenset:
-    """Cached id-set for a document, or a fresh frozenset for a plain dict."""
+def _id_set(focuses) -> KeysView[int]:
+    """Cached ids of a document, or a fresh copy for a plain dict."""
     cached = getattr(focuses, "id_set", None)
     if cached is not None:
         return cached
-    return frozenset(focuses.keys())
+    return dict.fromkeys(focuses).keys()
 
 
 class UndoStack:
@@ -121,9 +121,10 @@ class UndoStack:
         every focus at push time, for the rare bulk-operation case where
         the touched set isn't known (or is "all of them" anyway).
 
-    ``id_set`` is the frozenset of every focus id present at push time, used
-    on undo to spot ids the action created (present now, absent from
-    ``id_set``) so they can be deleted without ever having been snapshotted.
+    ``id_set`` holds every focus id present at push time, in the order of
+    the document. Undo uses it to spot ids the action created (present now,
+    absent from ``id_set``) so they can be deleted without ever having been
+    snapshotted, and to put a deleted focus back in its place.
 
     Redo entries are the same shape but the snapshot is taken lazily on
     the first ``undo``; see the module docstring.
@@ -153,7 +154,6 @@ class UndoStack:
         }
         if not additions:
             return
-        addition_ids = set(additions)
         for index, entry in enumerate(self._redo):
             label, kind, payload, id_set = entry
             if kind == _FULL:
@@ -162,7 +162,8 @@ class UndoStack:
                     continue
                 snapshot.update(additions)
                 payload = _encode_snapshot(snapshot)
-            self._redo[index] = (label, kind, payload, id_set | addition_ids)
+            id_set = dict.fromkeys([*id_set, *additions]).keys()
+            self._redo[index] = (label, kind, payload, id_set)
 
     def end_run(self) -> None:
         """Make the next keyed ``push`` start a new entry."""
@@ -179,9 +180,9 @@ class UndoStack:
         a full compressed snapshot instead.
 
         ``focuses`` may be a plain dict or a ``FocusDocument``; the latter
-        hands out a cached frozenset of its keys so consecutive pushes
-        without structural changes share one object instead of reallocating
-        a set of every id per action.
+        hands out a cached set of its ids so consecutive pushes without
+        structural changes share one object instead of reallocating a set of
+        every id per action.
 
         A new edit branch invalidates the redo trail.
 
@@ -332,7 +333,10 @@ class UndoStack:
         changed_ids.update(focus.id for focus in restored)
         extend = getattr(focuses, "extend", None)
         if callable(extend):
+            brought_back = payload.keys() - focuses.keys()
             extend(restored, replace=True)
+            if brought_back:
+                focuses.arrange(id_set)
         else:
             for focus in restored:
                 focuses[focus.id] = focus

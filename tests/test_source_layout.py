@@ -141,6 +141,21 @@ def test_a_renamed_focus_keeps_its_blank_lines_and_comments(tmp_path):
     assert text == LAID_OUT.replace("id = TST_a", "id = TST_x")
 
 
+def test_a_renamed_focus_without_a_reward_does_not_get_one(tree):
+    path, parsed, focuses = tree
+    focus = _by_name(focuses, "TST_c")
+    focus.name = "TST_x"
+    renamed = SOURCE.replace("TST_c", "TST_x")
+    assert _written(path, focuses, parsed) == renamed
+
+    focus.effects = [{"type": "add_political_power", "fields": {"amount": "25"}}]
+    before, after = _written(path, focuses, parsed).split("completion_reward = {\n")[
+        -2:
+    ]
+    assert before.count("completion_reward") == 1
+    assert "add_political_power = 25\n" in after
+
+
 def test_a_cleared_condition_takes_only_its_own_line_out(tmp_path):
     text = _edited(tmp_path, lambda focus: setattr(focus, "available_cond", ""))
 

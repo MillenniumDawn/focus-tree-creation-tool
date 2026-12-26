@@ -504,6 +504,44 @@ def test_undo_refreshes_id_set_cache():
     assert focuses.id_set == frozenset(focuses.keys())
 
 
+def test_undoing_a_deletion_puts_the_focuses_back_in_their_place():
+    """An export writes the focuses in this order, and the first of two focuses
+    with one name is the one that other script means."""
+    names = ["root", "twin", "middle", "twin", "last"]
+    focuses = FocusDocument(_mk_focus(i, name) for i, name in enumerate(names))
+    stack = UndoStack()
+    stack.push("delete focuses", focuses, touched_ids=(1, 2))
+    focuses.delete_many((1, 2))
+    stack.push("add focus", focuses, touched_ids=())
+    focuses.add(_mk_focus(5, "new"))
+
+    for _ in range(2):
+        stack.undo(focuses, Focus.from_dict)
+        stack.undo(focuses, Focus.from_dict)
+        assert list(focuses) == [0, 1, 2, 3, 4]
+        assert focuses.by_name["twin"] is focuses[1]
+        assert focuses.validate_indexes()
+
+        stack.redo(focuses, Focus.from_dict)
+        stack.redo(focuses, Focus.from_dict)
+        assert list(focuses) == [0, 3, 4, 5]
+
+
+def test_redoing_an_addition_keeps_the_order_of_later_imports():
+    focuses = FocusDocument([_mk_focus(9, "first"), _mk_focus(1, "second")])
+    stack = UndoStack()
+    stack.push("add focus", focuses, touched_ids=())
+    focuses.add(_mk_focus(40, "added"))
+    stack.undo(focuses, Focus.from_dict)
+    imported = [_mk_focus(30, "imported"), _mk_focus(20, "imported_too")]
+    focuses.extend(imported)
+    stack.preserve_on_redo({focus.id: focus for focus in imported})
+
+    stack.redo(focuses, Focus.from_dict)
+
+    assert list(focuses) == [9, 1, 40, 30, 20]
+
+
 def test_single_edit_undo_restores_fields():
     f = _mk_focus(1, "focus_1", cost=10, desc="old")
     focuses = {1: f}

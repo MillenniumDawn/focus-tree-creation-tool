@@ -3238,6 +3238,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         if self.selected and self.selected.id not in self.focuses:
             self.selected = None
             self._hide_form()
+        elif self.selected:
+            # It can have the offsets of a deleted focus now.
+            self._populate(self.selected)
         self._redraw()
         self._invalidate_focus_list_structure()
         self._hint(tr("hint.deleted_focuses", "Deleted {count} focus(es).", count=n))
@@ -5102,7 +5105,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             if result.plan.extra_tree_idx is not None:
                 tree = self.workspace.extra_trees[result.plan.extra_tree_idx - 1]
                 tree.file_path = result.plan.focus_path
-            result.plan.baseline.replace(result.baseline)
+            result.plan.baseline.update(result.baseline)
             if self.index.loaded and self.index.root:
                 for path in result.written_paths:
                     self.note_mod_file_written(path)

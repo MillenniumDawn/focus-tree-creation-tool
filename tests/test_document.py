@@ -415,6 +415,29 @@ def test_deleting_the_topmost_anchor_makes_a_place_absolute():
     _assert_indexes(document)
 
 
+def test_the_canvas_gives_the_place_of_an_anchor_that_was_not_imported():
+    top, middle = _focus(1, x=5, y=2), _focus(2, x=6, y=4)
+    middle.relative_position_id = top.name
+    low = _placed(3, middle, x=8, y=7)
+    document = FocusDocument((top, middle, low))
+
+    document.delete_many((middle.id,))
+
+    assert (_offset(low), low.relative_position_id) == ((3, 5), top.name)
+
+
+def test_the_offsets_of_a_deleted_anchor_are_copied():
+    top = _focus(1)
+    top.offsets = [{"x": 1, "y": 2, "trigger": "has_war = yes"}]
+    one, two = (_placed(number, top, x=number, y=1) for number in (2, 3))
+    document = FocusDocument((top, one, two))
+
+    document.delete_many((top.id,))
+
+    assert one.offsets == two.offsets == top.offsets
+    assert len({id(focus.offsets[0]) for focus in (top, one, two)}) == 3
+
+
 def test_deleting_anchors_in_a_circle_ends():
     one, two = _focus(1), _focus(2, x=1)
     one.relative_position_id, two.relative_position_id = two.name, one.name
@@ -733,6 +756,17 @@ def test_extend_replace_keeps_existing_slots_and_appends_new_ids():
 
     assert list(document) == [10, 20, 30, 40]
     assert document.names["dup"] == (10, 20, 40)
+    _assert_indexes(document)
+
+
+def test_arrange_puts_unknown_focuses_last():
+    document = FocusDocument(_focus(index, name="same") for index in (1, 2, 3, 4))
+    assert list(document.id_set) == [1, 2, 3, 4]
+
+    document.arrange((3, 9, 1))
+
+    assert list(document) == list(document.id_set) == [3, 1, 2, 4]
+    assert document.by_name["same"] is document[3]
     _assert_indexes(document)
 
 

@@ -58,9 +58,10 @@ def _as_app(app: AppFake) -> app_module.App:
     return cast(app_module.App, app)
 
 
-def _load(tree_idx: int) -> AppFake:
-    text = _SHARED_FILE if tree_idx else _MAIN_FILE
-    app = AppFake(build_focuses(parse_focus_tree(text, "TST.txt"), tree_idx=tree_idx))
+def _load(tree_idx: int, text: str = "", country_tag: str = "") -> AppFake:
+    text = text or (_SHARED_FILE if tree_idx else _MAIN_FILE)
+    parsed = parse_focus_tree(text, "TST.txt")
+    app = AppFake(build_focuses(parsed, tree_idx=tree_idx, country_tag=country_tag))
     stub = cast(Any, app)
     stub._push_undo = MethodType(app_module.App._push_undo, app)
     stub.focus_get = lambda: None
@@ -208,6 +209,90 @@ def _delete_selected(*targets: str) -> Callable[[AppFake], None]:
         app_module.App._delete_selected(_as_app(app))
 
     return edit
+
+
+@pytest.mark.parametrize("country_tag", ["TST", "OTH"])
+def test_a_deleted_focus_leaves_its_offsets_to_what_is_placed_relative_to_it(
+    country_tag: str,
+):
+    """The game moves a focus along when an offset moves the one it is relative to."""
+    text = _SHARED_FILE
+    for name, x, trigger in (
+        ("TST_top", -3, "original_tag = TST"),
+        ("TST_middle", 20, "has_completed_focus = TST_top"),
+        ("TST_low", 7, "original_tag = TST"),
+    ):
+        line = f"\t\tid = {name}\n"
+        offset = f"\t\toffset = {{ x = {x} y = 1 trigger = {{ {trigger} }} }}\n"
+        assert text.count(line) == 1
+        text = text.replace(line, line + offset)
+    app = _load(1, text, country_tag)
+    top, middle, low = (focus.offsets for focus in app.focuses.values())
+    place = _focus(app, "TST_low").x, _focus(app, "TST_low").y
+
+    def written() -> tuple[int | None, int | None, list[dict[str, object]]]:
+        info = {"tree_id": "T", "type": "shared", "had_wrapper": False}
+        text = export_focus_tree(
+            [*app.focuses.values()], info, focus_lookup=app.focuses
+        )
+        again = _focus(_load(1, text, country_tag), "TST_low")
+        focus = _focus(app, "TST_low")
+        assert (focus.x, focus.y) == (again.x, again.y) == place
+        return again._raw_gx, again._raw_gy, focus.offsets
+
+    assert written() == (2, 1, low)
+    _delete("TST_middle")(app)
+    assert written() == (3, 2, [*low, *middle])
+    _delete("TST_top")(app)
+    assert written() == (8, 3, [*low, *middle, *top])
+    app_module.App._undo(_as_app(app))
+    app_module.App._undo(_as_app(app))
+    assert written() == (2, 1, low)
+
+
+def test_the_form_shows_the_offsets_that_a_focus_gets_from_a_deleted_one(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Or else the next click would write the old ones back."""
+    monkeypatch.setattr(app_module.messagebox, "askyesno", lambda *_a, **_kw: True)
+    app = _load(1)
+    app.selected = low = _focus(app, "TST_low")
+    _delete_selected("TST_middle")(app)
+    assert app.selected is low
+    cast(Any, app)._populate.assert_called_once_with(low)
+
+
+@pytest.mark.parametrize(
+    "others", ["original_tag = TST", "OR = { original_tag = AAA original_tag = TST }"]
+)
+def test_an_offset_for_all_other_countries_does_not_move_a_focus(others: str):
+    offsets = (
+        "\t\toffset = { x = 7 trigger = { original_tag = TST } }\n"
+        f"\t\toffset = {{ x = -7 trigger = {{ NOT = {{ {others} }} }} }}\n"
+    )
+    line = "\t\tid = TST_top\n"
+    app = _load(1, _SHARED_FILE.replace(line, line + offsets), "TST")
+    assert _focus(app, "TST_top").x - _focus(_load(1), "TST_top").x == 7
+
+
+def test_the_offset_of_a_deleted_focus_counts_when_its_anchor_is_loaded_later():
+    first, middle, low = (
+        f"shared_focus{part}" for part in _SHARED_FILE.split("shared_focus")[1:]
+    )
+    offset = "\t\toffset = { x = 20 y = 3 trigger = { original_tag = TST } }\n"
+    middle = middle.replace("\t\tx = 1\n", f"{offset}\t\tx = 1\n")
+    app = _load(1, middle + low, "TST")
+    _delete("TST_middle")(app)
+
+    [top] = build_focuses(
+        parse_focus_tree(first, "top.txt"),
+        tree_idx=2,
+        existing_focuses=app.focuses.values(),
+    )
+
+    focus = _focus(app, "TST_low")
+    assert (focus.x, focus.y) == (top.x + 1 + 20 + 2, top.y + 1 + 3 + 1)
+    assert (focus._raw_gx, focus._raw_gy) == (1 + 2, 1 + 1)
 
 
 _RENAMED: Places = {
