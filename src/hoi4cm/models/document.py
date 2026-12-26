@@ -14,6 +14,7 @@ from collections.abc import Iterable, Iterator, Mapping, MutableMapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from .baseline import Baseline
 from .focus import MAX_FOCUS_ID, Focus
 
 
@@ -84,6 +85,8 @@ class TreeDocument:
     metadata_extras: dict[str, Any] = field(default_factory=dict)
     extras: dict[str, Any] = field(default_factory=dict)
     destination_specified: bool = field(default=False, compare=False, repr=False)
+    # Not part of what a user edits. Copies share it.
+    baseline: Baseline = field(default_factory=Baseline, compare=False, repr=False)
 
     @property
     def tree_extras(self) -> dict[str, Any]:
@@ -642,15 +645,16 @@ class EditorWorkspace:
         """Detached copy of everything a project saves besides the focuses.
 
         ``FocusDocument.content_revision`` covers the focuses and which tree owns
-        them. A new field on one of the dataclasses is part of this by itself.
+        them. A new field on one of the dataclasses is part of this by itself. The
+        baselines are the second item, because an export changes them and nothing else.
         """
-        return copy.deepcopy(
-            (
-                _settings(self, "focuses", "main_tree", "extra_trees"),
-                self.main_tree.settings(),
-                [tree.settings() for tree in self.extra_trees],
-            )
+        trees = (self.main_tree, *self.extra_trees)
+        settings = (
+            _settings(self, "focuses", "main_tree", "extra_trees"),
+            [tree.settings() for tree in trees],
         )
+        baselines = [dataclasses.astuple(tree.baseline) for tree in trees]
+        return copy.deepcopy(settings), baselines
 
 
 __all__ = ["EditorWorkspace", "FocusDocument", "TreeDocument", "TreeMetadata"]

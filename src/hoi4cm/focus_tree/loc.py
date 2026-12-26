@@ -102,6 +102,17 @@ def focus_loc_keys(focuses):
     return {key for focus in focuses for key in (focus.name, f"{focus.name}_desc")}
 
 
+def focus_texts(focuses) -> dict[str, str]:
+    """The names and descriptions of ``focuses`` by key, without the blank ones."""
+    texts = {}
+    for focus in focuses:
+        if title := (getattr(focus, "loc_name", "") or "").strip():
+            texts[focus.name] = title
+        if focus.desc:
+            texts[f"{focus.name}_desc"] = focus.desc
+    return texts
+
+
 def rewrite_loc_values(text: str, values: Mapping[str, str]) -> str:
     """``text`` with the quoted text of each key in ``values`` replaced."""
 
@@ -138,6 +149,7 @@ def build_loc_yml(
     *,
     language="english",
     defined_elsewhere: Collection[str] = (),
+    unedited: Collection[str] = (),
 ):
     """Return ``(new_text, changed_count)`` for the focus-tree loc .yml.
 
@@ -150,8 +162,9 @@ def build_loc_yml(
     in place when their non-empty focus values differ from the value already
     on that line, apart from spaces around a title. Blank values never
     overwrite a hand edit. A key in ``defined_elsewhere`` has its text in another
-    file and is never added. Returns ``(None, 0)`` when nothing needs to change —
-    the caller should skip the write.
+    file and is never added. One that is ``unedited`` stays as it is, even when the
+    file no longer has it. Returns ``(None, 0)`` when nothing needs to change — the
+    caller should skip the write.
     """
     focuses = tuple(focuses)
     exported_names = checked_focus_names(focuses)
@@ -184,6 +197,9 @@ def build_loc_yml(
             if existing_values[desc_key] != escaped:
                 to_update[desc_key] = f.desc
 
+    for key in unedited:
+        to_add.pop(key, None)
+        to_update.pop(key, None)
     if not to_add and not to_update:
         return None, 0
 

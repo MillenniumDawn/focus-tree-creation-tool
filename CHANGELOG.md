@@ -35,6 +35,17 @@ the version by hand. See `AGENTS.md`.
   modifiers only writes the names, descriptions and option texts that you edited. What
   others have changed in your mod since you opened it stays. Before, a save put all of
   these texts back to how they were.
+- Exporting a focus tree keeps what has changed in its file since you opened it, for
+  example in a text editor or through Git, and only writes your edits. The same goes
+  for the names and descriptions of its focuses. Before, an export put the whole tree
+  and its texts back to how they were. The message after the export names the files
+  that have such changes. A project remembers this too, so it counts as unsaved after
+  an export.
+- An export keeps the layout of the file when you rename a focus, or change the ID, the
+  country or the shared focuses of the tree. Before, it wrote that focus or the whole
+  file anew.
+- An export no longer overwrites a focus file that can't be read, for example because
+  another program has locked it.
 - An option text that two events share can be edited in either of them. The title of a
   new decision can be edited again after the first save, and a title you clear is
   cleared where it stands. Before, these edits were lost or went to a second file.

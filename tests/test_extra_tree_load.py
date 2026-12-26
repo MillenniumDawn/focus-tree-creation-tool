@@ -87,6 +87,8 @@ def test_load_extra_tree_parses_off_the_tk_thread(tmp_path, monkeypatch):
     assert len(app.focuses) == 1
     assert next(iter(app.focuses.values())).name == "TST_alpha"
     assert app.workspace.extra_trees[0].metadata.tree_id == "TST_shared"
+    known = app.workspace.extra_trees[0].baseline.files(str(tree))
+    assert known and known.script == tree.read_text(encoding="utf-8")
     assert (
         app.workspace.main_tree.metadata.shared_focuses == []
     ), "the main tree gains no refs"

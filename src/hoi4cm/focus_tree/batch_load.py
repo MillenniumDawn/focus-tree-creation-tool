@@ -10,7 +10,8 @@ from dataclasses import replace
 from types import SimpleNamespace
 
 from hoi4cm.core.logger import get_logger
-from hoi4cm.core.paths import read_file
+from hoi4cm.core.paths import read_existing_file
+from hoi4cm.models import Baseline, TreeFiles
 
 from .build import BuildContext, build_focuses
 from .parse import FocusTreeParseCancelled, parse_focus_tree
@@ -56,7 +57,9 @@ def batch_load_trees(
             break
         progress(i, total, os.path.basename(path))
         try:
-            raw = read_file(path)
+            raw, _encoding = read_existing_file(
+                path, "file could not be read or exceeds the 32 MiB limit"
+            )
             t0 = time.perf_counter()
             parsed = parse_focus_tree(raw, path, cancelled=cancelled)
             if cancelled is not None and cancelled.is_set():
@@ -94,6 +97,7 @@ def batch_load_trees(
                     "ok": True,
                     "parsed": replace(parsed, focuses_data=[], raw_rewards={}),
                     "new_focuses": new_focuses,
+                    "baseline": Baseline.of(path, TreeFiles(raw)),
                 }
             )
         except FocusTreeParseCancelled:

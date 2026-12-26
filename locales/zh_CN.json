@@ -1204,5 +1204,6 @@
   "hint.mod_loaded": "已加载 {mod}。将鼠标悬停在模组名称上可查看内容。",
   "hint.import_complete": "已从 {file} 导入 {count} 个国策（国策树 {tree}）。请检查 available、bypass 和复杂效果。",
   "focus.new_tree.preview_placeholder": "输入国家标签后将显示脚本预览。",
+  "export.changes_kept": "这些文件在您打开之后发生了变化。这些更改已保留：\n{files}\n重新导入即可在此处看到它们。",
   "export.focus_unchanged": "（无更改，保持原样）"
 }

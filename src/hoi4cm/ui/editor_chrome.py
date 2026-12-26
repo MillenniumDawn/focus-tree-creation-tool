@@ -31,13 +31,15 @@ class EditorStatus:
     validated: object = None
 
     def labels(self, signature, pending=False):
+        """The two labels for a ``project_signature``."""
+        content, _baselines = signature
         if pending or signature != self.saved:
             saved = tr("editor.unsaved", "Unsaved")
         else:
             saved = tr("editor.saved", "Saved")
         if self.validated is None:
             validation = tr("editor.validation.not_run", "Validation: not run")
-        elif not pending and signature == self.validated:
+        elif not pending and content == self.validated:
             validation = tr("editor.validation.current", "Validation: current")
         else:
             validation = tr("editor.validation.outdated", "Validation: outdated")
@@ -51,14 +53,16 @@ def _state(app) -> EditorStatus:
     return state
 
 
-def validation_signature(app):
+def project_signature(app):
     """Snapshot revisions plus metadata, without serializing focus documents."""
     observe_selected_content(app)
-    return (
-        id(app.focuses),
-        app.focuses.content_revision,
-        app.workspace.signature(),
-    )
+    settings, baselines = app.workspace.signature()
+    return (id(app.focuses), app.focuses.content_revision, settings), baselines
+
+
+def validation_signature(app):
+    """What a validation looks at. An export doesn't change it."""
+    return project_signature(app)[0]
 
 
 def mark_editor_changed(app):
@@ -88,12 +92,12 @@ def observe_selected_content(app):
 
 def mark_editor_saved(app):
     """Record a successful save/load boundary after pending edits are flushed."""
-    _state(app).saved = validation_signature(app)
+    _state(app).saved = project_signature(app)
     update_editor_status(app)
 
 
 def editor_is_dirty(app):
-    return validation_signature(app) != _state(app).saved or pending_editor_changes(app)
+    return project_signature(app) != _state(app).saved or pending_editor_changes(app)
 
 
 def validation_completed(app, signature):
@@ -341,7 +345,7 @@ class EditorChrome:
         if not hasattr(app, "_fv_name"):
             return
         saved, validation = _state(app).labels(
-            validation_signature(app), pending_editor_changes(app)
+            project_signature(app), pending_editor_changes(app)
         )
         app._editor_save_lbl.config(text=saved, fg=theme.TEXT_DIM)
         app._editor_validation_lbl.config(text=validation)
@@ -356,6 +360,7 @@ __all__ = [
     "mark_editor_saved",
     "observe_selected_content",
     "pending_editor_changes",
+    "project_signature",
     "update_editor_status",
     "validation_completed",
     "validation_signature",

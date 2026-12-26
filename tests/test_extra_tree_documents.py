@@ -60,7 +60,7 @@ def _export(app: Any) -> str:
         show_dialog=False,
     )
     assert plan is not None
-    writes, _added = render_export_plan(plan, is_file=lambda _path: False)
+    writes = render_export_plan(plan, is_file=lambda _path: False).writes
     return writes[0][1]
 
 

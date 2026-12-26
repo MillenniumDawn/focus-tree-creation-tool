@@ -104,6 +104,7 @@ def run_recovery_callback_benchmark(argv: list[str] | None = None) -> None:
                 tree_type="shared",
                 file_path=f"tree_{index}.txt",
                 focus_ids={focus.id for focus in row["new_focuses"]},
+                baseline=row["baseline"],
             )
         )
     workspace = EditorWorkspace(

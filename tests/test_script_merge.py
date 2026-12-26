@@ -11,6 +11,7 @@ from hoi4cm.script.merge import (
     merge_block,
     merge_statements,
     merge_versions,
+    renamed_blocks,
 )
 
 WRITTEN = """dec = {
@@ -467,6 +468,34 @@ def test_what_both_added_is_there_once(theirs, ours, expected):
     assert merged == f"id = 1\n{expected}\n"
 
 
+@pytest.mark.parametrize(
+    ("theirs", "ours", "is_same"),
+    [
+        ("add = 1", "add = 2", False),
+        ("add = 1", "add = 1", True),
+        ("mod = { x = 1 a = 1 }", "mod = { x = 1 b = 2 }", False),
+        ("mod = { x = 1 y = 2 a = 1 }", "mod = { x = 1 y = 2 a = 3 }", True),
+        ("mod = { name = m a = 1 }", "mod = { name = m b = 1 c = 1 d = 1 }", True),
+        ("mod = { x = 1 }", "mod = { x = 1 y = 2 z = 3 }", False),
+    ],
+)
+def test_a_list_gets_what_both_added(theirs, ours, is_same):
+    loaded = "add = 0\nmod = { x = 0 }\n"
+    merged = merge_versions(f"{loaded}{theirs}\n", loaded, f"{loaded}{ours}\n")
+    assert merged is not None
+    if is_same:
+        assert merged.count("\n") == 3
+    else:
+        assert merged == f"{loaded}{ours}\n{theirs}\n"
+
+
+def test_the_first_ones_of_a_list_are_kept_from_both_sides():
+    theirs, ours = (f"prerequisite = {{ focus = {name} }}\n" for name in "AB")
+    loaded = "id = 1\n"
+    merged = merge_versions(loaded + theirs, loaded, loaded + ours)
+    assert merged == loaded + ours + theirs
+
+
 def test_comments_from_both_are_kept():
     merged = _merged(
         [
@@ -555,6 +584,19 @@ def test_a_block_that_moved_and_changed_keeps_what_others_added():
     copy = "first = 1\ncopy = { a = 1 b = 1 }\n"
     merged = merge_versions(current, loaded, moved.replace("first = 1\n", copy))
     assert merged == expected.replace("first = 1\n", copy)
+
+
+def test_a_renamed_block_is_the_one_with_the_most_in_common():
+    old = {
+        "A": "focus = { id = A x = 1 y = 1 cost = 5 }",
+        "B": "focus = { id = B x = 2 y = 1 cost = 5 }",
+    }
+    new = {
+        "C": "focus = { id = C x = 2 y = 1 cost = 5 }",
+        "D": "focus = { id = D x = 1 y = 2 cost = 5 }",  # only half of A
+        "E": "focus = { id = E x = 1 y = 1 cost = 5",
+    }
+    assert renamed_blocks(old, new) == {"C": "B"}
 
 
 @pytest.mark.parametrize("version", range(3))

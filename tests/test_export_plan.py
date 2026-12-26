@@ -302,6 +302,18 @@ def test_localisation_read_oserror_names_path_and_skips_writer(tmp_path):
     assert loc_path.read_bytes() == b"original localisation"
 
 
+def test_a_focus_file_that_cannot_be_read_is_not_overwritten(tmp_path):
+    plan = _main_plan(tmp_path)
+    (tmp_path / "05_TST.txt").write_text("focus_tree = {}", encoding="utf-8")
+    calls = []
+
+    [result] = execute_export_plans([plan], calls.append, read_text=lambda _path: None)
+
+    assert isinstance(result.error, OSError)
+    assert plan.focus_path in str(result.error)
+    assert calls == []
+
+
 def test_missing_localisation_is_created(tmp_path):
     plan = _main_plan(tmp_path)
 
@@ -452,10 +464,10 @@ def test_export_leaves_a_source_that_already_holds_the_tree_untouched(tmp_path):
             extra_tree_idx=1,
         )
 
-    writes, _ = render_export_plan(plan_for(focuses))
+    writes = render_export_plan(plan_for(focuses)).writes
     assert writes == ()
 
     focuses[0].cost = 9
-    writes, _ = render_export_plan(plan_for(focuses))
+    writes = render_export_plan(plan_for(focuses)).writes
     assert [path for path, _text, _encoding in writes] == [str(path)]
     assert "cost = 9" in writes[0][1]

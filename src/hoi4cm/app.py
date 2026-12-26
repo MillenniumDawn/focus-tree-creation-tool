@@ -82,6 +82,8 @@ from hoi4cm.editor import (
 from hoi4cm.focus_tree import (
     build_tree_document,
     focus_loc_keys,
+    focus_texts,
+    kept_changes_note,
 )
 from hoi4cm.mod import (
     DEFAULT_FOCUS_ICON,
@@ -93,8 +95,10 @@ from hoi4cm.mod import (
 from hoi4cm.mod.index import ModIndex
 from hoi4cm.mod.workspace_files import WorkspaceFiles
 from hoi4cm.models import (
+    Baseline,
     EditorWorkspace,
     FocusSidebarValues,
+    TreeFiles,
     apply_sidebar_values,
     form_focus_id,
     parse_ai_will_do_status,
@@ -4291,13 +4295,16 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 (t2 - t1) * 1000,
                 len(new_focuses),
             )
-            return parsed, new_focuses, loc_path
+            baseline = Baseline.of(
+                path, TreeFiles(raw, focus_texts(new_focuses), loc_language)
+            )
+            return parsed, new_focuses, loc_path, baseline
 
         def on_done(result):
             modal.close()
             if import_generation != self._import_generation:
                 return
-            parsed, new_focuses, detected_loc_path = result
+            parsed, new_focuses, detected_loc_path, baseline = result
             # Capture the old export targets before assigning the new ones.
             self._push_undo("import tree", document_state=True)
             self._navigation_started = True
@@ -4321,7 +4328,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             self._hide_form()
             # A whole new record, so nothing carries over from the last tree
             # except its country tag when this file does not name one.
-            tree = build_tree_document(parsed, "main", path)
+            tree = build_tree_document(parsed, "main", path, baseline)
             if parsed.country_tag in ("", "TAG"):
                 tree.metadata.country_tag = (
                     self.workspace.main_tree.metadata.country_tag
@@ -4392,9 +4399,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             self._tree_badge_table = table
         return table[tree_idx - 1]
 
-    def _install_extra_tree(self, parsed, new_focuses, path, tree_type):
+    def _install_extra_tree(self, parsed, new_focuses, path, tree_type, baseline):
         """Register a parsed extra tree and adopt its focuses. Tk-thread only."""
-        tree = build_tree_document(parsed, tree_type, path)
+        tree = build_tree_document(parsed, tree_type, path, baseline)
         self.workspace.extra_trees.append(tree)
         self._invalidate_tree_badges()
         self.focuses.extend(new_focuses)
@@ -4483,11 +4490,11 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 (t2 - t1) * 1000,
                 len(new_focuses),
             )
-            return parsed, new_focuses
+            return parsed, new_focuses, Baseline.of(path, TreeFiles(raw))
 
         def on_done(result):
             modal.close()
-            parsed, new_focuses = result
+            parsed, new_focuses, baseline = result
             incoming_names = {focus.name for focus in new_focuses}
             touched_ids = {
                 focus.id
@@ -4505,7 +4512,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             }
             self._push_undo("load extra tree", touched_ids=touched_ids, tree_state=True)
             count, tree_id = self._install_extra_tree(
-                parsed, new_focuses, path, tree_type
+                parsed, new_focuses, path, tree_type, baseline
             )
             messagebox.showinfo(
                 tr("dialog.loaded.title", "Loaded"),
@@ -4653,7 +4660,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                         "{type} tree saved:\n{file}",
                         type=tree.tree_type.capitalize(),
                         file=os.path.basename(plan.focus_path),
-                    ),
+                    )
+                    + kept_changes_note(results),
                 )
 
         return self._run_export_plans(
@@ -4923,7 +4931,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                         pushed_undo = True
                     ok.append(fname)
                     parsed = r["parsed"]
-                    tree = build_tree_document(parsed, r["type"], r["path"])
+                    tree = build_tree_document(
+                        parsed, r["type"], r["path"], r["baseline"]
+                    )
                     self.workspace.extra_trees.append(tree)
                     self._invalidate_tree_badges()
                     for f in r["new_focuses"]:
@@ -5082,6 +5092,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             if result.plan.extra_tree_idx is not None:
                 tree = self.workspace.extra_trees[result.plan.extra_tree_idx - 1]
                 tree.file_path = result.plan.focus_path
+            result.plan.baseline.replace(result.baseline)
             if self.index.loaded and self.index.root:
                 for path in result.written_paths:
                     self.note_mod_file_written(path)
@@ -5125,6 +5136,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                     tr("save_all.saved_header", "Saved:")
                     + "\n"
                     + "\n".join(f"  • {label}" for label in saved)
+                    + kept_changes_note(results)
                 )
             if failures:
                 msg += (
@@ -5344,6 +5356,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             loc_language=self.app_config.loc_language,
             gfx_path=gfx_path,
             gfx_entries=gfx_entries,
+            baseline=main_tree.baseline,
         )
 
     def _make_extra_export_plan(
@@ -5403,6 +5416,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             extra_tree_idx=tree_idx,
             gfx_path=gfx_path,
             gfx_entries=gfx_entries,
+            baseline=tree.baseline,
         )
 
     # ── SAVE / LOAD ─────────────────────────────────────────────
@@ -6368,7 +6382,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                         else "  "
                         + tr("export.focus_unchanged", "(no changes, left as is)")
                     ),
-                    loc_saved=loc_saved,
+                    loc_saved=loc_saved + kept_changes_note(results),
                     default_filename=os.path.basename(plan.focus_path),
                 ),
             )

@@ -11,7 +11,7 @@ import hoi4cm.app as m
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.editor.extra_tree_undo import ExtraTreeUndoHistory
 from hoi4cm.mod.index import ModIndex
-from hoi4cm.models import Focus
+from hoi4cm.models import Baseline, Focus
 
 
 def _app(focuses=()):
@@ -379,7 +379,7 @@ def test_direct_tree_adoption_preserves_earlier_redo_and_allocator():
     imported = app.focuses.new_focus()
     imported.tree_idx = 1
     m.App._install_extra_tree(
-        cast(m.App, app), parsed, [imported], "tree.txt", "shared"
+        cast(m.App, app), parsed, [imported], "tree.txt", "shared", Baseline()
     )
 
     app._redo()
@@ -504,6 +504,7 @@ def test_batch_load_is_one_undo_redo_action(monkeypatch, tmp_path):
                 "type": "shared",
                 "parsed": parsed("shared_tree"),
                 "new_focuses": [shared_focus],
+                "baseline": Baseline("shared.txt"),
             },
             {
                 "path": "joint.txt",
@@ -511,6 +512,7 @@ def test_batch_load_is_one_undo_redo_action(monkeypatch, tmp_path):
                 "type": "joint",
                 "parsed": parsed("joint_tree"),
                 "new_focuses": [joint_focus],
+                "baseline": Baseline("joint.txt"),
             },
         ],
         False,
@@ -553,6 +555,10 @@ def test_batch_load_is_one_undo_redo_action(monkeypatch, tmp_path):
     assert app.workspace.extra_trees == []
     app._redo()
     assert len(app.focuses) == 3
+    assert [tree.baseline.path for tree in app.workspace.extra_trees] == [
+        "shared.txt",
+        "joint.txt",
+    ]
     assert (app.focuses[pending.id].x, app.focuses[pending.id].y) == (11, 0)
     assert app.focuses.reverse_prerequisites == {shared_focus.id: {pending.id}}
     assert [tree.metadata.tree_id for tree in app.workspace.extra_trees] == [

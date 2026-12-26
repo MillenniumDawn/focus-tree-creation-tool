@@ -33,7 +33,7 @@ def explorer_labels():
 def snapshot():
     return [
         *action_labels().values(),
-        *EditorStatus().labels(None),
+        *EditorStatus().labels((None, [])),
         *explorer_labels(),
     ]
 

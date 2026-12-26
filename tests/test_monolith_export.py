@@ -532,6 +532,39 @@ def test_save_all_shares_one_lookup_across_plans(dialogs, mod_files, tmp_path):
     assert captured[0].focus_name_lookup is captured[1].focus_name_lookup
 
 
+@pytest.mark.parametrize("export", ["main", "extra", "all"])
+def test_an_export_tells_which_files_changed_since_the_last_one(
+    dialogs, mod_files, tmp_path, export
+):
+    shared = tmp_path / "MD_shared_focuses.txt"
+    shared.write_text("shared_focus = { }\n", encoding="utf-8")
+    main, extra = _focus("TST_main"), _focus("TST_shared")
+    extra.tree_idx = 1
+    app = _App([main, extra], mod_files=mod_files)
+    app.workspace.extra_trees = [
+        extra_tree("TST_shared_focuses", file_path=str(shared), had_wrapper=False)
+    ]
+    _bind_export_shells(app)
+    run = {
+        "main": lambda: _export(app),
+        "extra": lambda: _export_extra_tree(app, 1),
+        "all": MethodType(m.App._save_all_trees, app),
+    }[export]
+    changed = shared if export == "extra" else mod_files.focus
+
+    run()
+    text = changed.read_text(encoding="utf-8")
+    assert text.count("cost = 10") == 1
+    changed.write_text(text.replace("cost = 10", "cost = 20"), encoding="utf-8")
+    run()
+
+    first, second = (message for _title, message in dialogs.info)
+    assert "These files have changed" not in first
+    assert "These files have changed" in second
+    assert f"\n  {changed.name}\nImport again" in second
+    assert "cost = 20" in changed.read_text(encoding="utf-8")
+
+
 def _new_tree_app(mod_files):
     """A tree with no file in the mod yet, as after File > New Tree."""
     mod_files.focus_target = ""

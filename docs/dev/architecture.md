@@ -32,7 +32,11 @@
   from a project opened without its mod, and an export does not write to it.
   `EditorWorkspace.signature()` covers every saved field besides the focuses,
   so a new field on one of the dataclasses counts as an unsaved change without
-  further code. `ui/tree_fields.py` ties the tree id and continuous focus
+  further code. `baseline.py` holds what the script and the texts of a tree were
+  when the app last read or wrote them (`Baseline`, compressed). The copies of a
+  tree that undo keeps share it, and a project saves it. An export changes nothing
+  else, so it leaves the project unsaved but its validation current.
+  `ui/tree_fields.py` ties the tree id and continuous focus
   position entries to the workspace. Snapshot a tree with
   `TreeDocument.copy()`, since `dataclasses.replace` shares its metadata and
   lists with the original. `sidebar_form.py` holds the pure sidebar-form
@@ -57,9 +61,14 @@
   `operations.py` hold the tree-script codec and focus operations, and
   `export_plan.py` owns the plain-data export plans the Tk shells submit to
   a sequential worker. When a plan writes back to an existing file,
-  `source_layout.py` splices only the changed statements into the file on
-  disk (#587). The result is used only if it exports to the same text again;
-  otherwise the whole tree is written. `validate.py` is the pure validator (#132):
+  `source_layout.py` puts only the changed statements into it (#587). What
+  changed is the difference to the tree's `Baseline`, so an edit that someone
+  else made to the file since then stays, and `loc.py` does the same for each
+  text. Without a baseline, as for a project from an older version, the file on
+  disk takes its place. The file with the edits is used only if it exports to the
+  same tree again; otherwise the whole tree is written, or, when the file has
+  changed, the difference of the two exports is put into it.
+  `validate.py` is the pure validator (#132):
   `validate_document` takes the focus map plus caller-supplied sprite and
   loc-key sets, no Tk and no `MOD` globals.
 - **`mod/`**: `ModIndex` (`index.py`): walks a mod's directory

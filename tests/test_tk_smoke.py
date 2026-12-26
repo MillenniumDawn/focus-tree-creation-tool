@@ -3923,3 +3923,45 @@ def test_an_import_keeps_what_was_typed_while_it_was_read(
     assert _event_form(win)[1][0].get("1.0", "1.7") == "Typed. "
     failed(OSError("no such file"))
     assert reported == ["no such file"]
+
+
+def test_an_export_keeps_what_changed_in_the_tree_file_meanwhile(
+    app, monkeypatch, tmp_path
+):
+    script = tmp_path / "common" / "national_focus" / "05_TST.txt"
+    script.parent.mkdir(parents=True)
+    source = "focus_tree = {\n\tid = TST_tree\n\n\tfocus = { id = TST_a cost = 5 }\n"
+    source += (
+        "\tfocus = {\n\t\tid = TST_b\n\t\tx = 1\n\t\ty = 0\n\t\tcost = 6\n\t}\n}\n"
+    )
+    script.write_text(source, encoding="utf-8")
+    monkeypatch.setattr(app.index, "loaded", True)
+    monkeypatch.setattr(app.index, "root", str(tmp_path))
+    monkeypatch.setattr(app, "_confirm_discard", lambda **_kw: True)
+    shown = []
+    monkeypatch.setattr(
+        "tkinter.messagebox.showinfo", lambda _title, text, **_kw: shown.append(text)
+    )
+
+    def export() -> str:
+        app._export()
+        _run_loop_until(app, lambda: shown)
+        return shown.pop()
+
+    before = [focus.name for focus in app.focuses.values()]
+    app._import_txt(path=str(script))
+    _run_loop_until(app, lambda: app.workspace.main_tree.file_path == str(script))
+    script.write_text(source.replace("cost = 5", "cost = 8"), encoding="utf-8")
+    focus = app.focuses.find_by_name("TST_b")
+    app._push_undo("edit", touched_ids={focus.id})
+    focus.cost = 7
+    app.focuses.mark_content_changed()
+    assert "changed since you opened them" in export()
+    theirs = source.replace("cost = 5", "cost = 8")
+    assert script.read_text(encoding="utf-8") == theirs.replace("cost = 6", "cost = 7")
+
+    app._undo()
+    assert "05_TST.txt" in export()
+    assert script.read_text(encoding="utf-8") == theirs
+    app._undo()
+    assert [focus.name for focus in app.focuses.values()] == before

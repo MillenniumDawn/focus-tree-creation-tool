@@ -1204,5 +1204,6 @@
   "hint.mod_loaded": "{mod} cargado. Pasa el ratón sobre el nombre del mod para ver su contenido.",
   "hint.import_complete": "Se importaron {count} focos de {file} (árbol {tree}). Revisa available, bypass y los efectos complejos.",
   "focus.new_tree.preview_placeholder": "La vista previa del script aparece al introducir una etiqueta de país.",
+  "export.changes_kept": "Estos archivos han cambiado desde que los abriste. Los cambios se han conservado:\n{files}\nVuelve a importar para verlos aquí.",
   "export.focus_unchanged": "(sin cambios, se deja tal cual)"
 }

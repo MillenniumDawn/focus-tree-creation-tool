@@ -18,6 +18,7 @@ from hoi4cm.core.safe_path import safe_join
 from hoi4cm.editor.recovery_eligibility import RECOVERY_KEY, validate_recovery
 from hoi4cm.mod.workspace_files import WorkspaceFiles
 from hoi4cm.models import (
+    Baseline,
     EditorWorkspace,
     Focus,
     FocusDocument,
@@ -172,6 +173,8 @@ def _encode_tree(tree: TreeDocument, mod_root: str | None) -> dict[str, Any]:
             "focus_ids": sorted(tree.focus_ids),
         }
     )
+    if path := project_relative_path(tree.baseline.path, mod_root):
+        data["baseline"] = {"path": path, "packed": tree.baseline.packed}
     return data
 
 
@@ -253,6 +256,7 @@ def _decode_tree(
         "had_wrapper",
         "focus_ids",
         "country_raw",
+        "baseline",
     }
     raw_file_path = data.get("file_path", "")
     file_path = validate_project_file_path(raw_file_path)
@@ -273,7 +277,14 @@ def _decode_tree(
             if key not in metadata_fields
         },
         extras={key: value for key, value in data.items() if key not in known},
+        baseline=_decode_baseline(data.get("baseline")),
     )
+
+
+def _decode_baseline(data: object) -> Baseline:
+    if not isinstance(data, Mapping):
+        return Baseline()
+    return Baseline(str(data.get("path", "")), str(data.get("packed", "")))
 
 
 def validate_project_file_path(
@@ -329,6 +340,9 @@ def resolve_project_paths(workspace: EditorWorkspace, mod_root: str | None) -> N
     if mod_root:
         for tree in (workspace.main_tree, *workspace.extra_trees):
             tree.file_path = validate_project_file_path(tree.file_path, mod_root)
+            tree.baseline.path = validate_project_file_path(
+                tree.baseline.path, mod_root
+            )
 
 
 def _pair(value: object, default: tuple[int, int]) -> tuple[int, int]:

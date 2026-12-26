@@ -1205,5 +1205,6 @@
   "hint.mod_loaded": "{mod} chargé. Survolez le nom du mod pour voir son contenu.",
   "hint.import_complete": "{count} focus importés depuis {file} (arbre {tree}). Vérifiez available, bypass et les effets complexes.",
   "focus.new_tree.preview_placeholder": "L'aperçu du script apparaît dès que vous saisissez un tag de pays.",
+  "export.changes_kept": "Ces fichiers ont changé depuis que vous les avez ouverts. Les modifications ont été conservées :\n{files}\nImportez à nouveau pour les voir ici.",
   "export.focus_unchanged": "(aucun changement, laissé tel quel)"
 }

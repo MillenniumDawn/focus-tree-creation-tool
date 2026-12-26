@@ -14,7 +14,13 @@ from collections.abc import Iterable
 from copy import deepcopy
 from textwrap import dedent
 
-from hoi4cm.models import Focus, FocusDocument, TreeDocument, TreeMetadata
+from hoi4cm.models import (
+    Baseline,
+    Focus,
+    FocusDocument,
+    TreeDocument,
+    TreeMetadata,
+)
 from hoi4cm.models.focus import imported_focus_cost
 from hoi4cm.script import dict_to_raw
 
@@ -214,7 +220,10 @@ def _resolve_positions(
 
 
 def build_tree_document(
-    parsed: ParsedFocusTree, tree_type: str, file_path: str
+    parsed: ParsedFocusTree,
+    tree_type: str,
+    file_path: str,
+    baseline: Baseline | None = None,
 ) -> TreeDocument:
     """Return the record of a loaded tree, before it owns focuses.
 
@@ -242,6 +251,7 @@ def build_tree_document(
         file_path=file_path,
         had_wrapper=parsed.had_wrapper,
         extras={"tree_extras": parsed.tree_extras},
+        baseline=baseline or Baseline(),
     )
 
 

@@ -8,7 +8,7 @@ import pytest
 from tree_fakes import WorkspaceApp, live_workspace
 
 import hoi4cm.app as m
-from hoi4cm.models import Focus
+from hoi4cm.models import Focus, TreeFiles
 
 
 def _shell():
@@ -173,6 +173,9 @@ def test_import_links_the_trees_own_localisation_file(tmp_path, monkeypatch):
     [focus] = app.focuses.values()
     assert focus.loc_name == "Own"
     assert app.edit_loc_file == str(own_loc)
+    assert app.workspace.main_tree.baseline.files(str(focus_path)) == TreeFiles(
+        focus_path.read_text(encoding="utf-8"), {"TST_new_focus": "Own"}, "english"
+    )
 
 
 @pytest.mark.parametrize(

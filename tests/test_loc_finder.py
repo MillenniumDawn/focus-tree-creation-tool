@@ -51,7 +51,7 @@ def _loc_writes(mod, focuses):
         focus_name_lookup={focus.name: focus for focus in focuses},
         mod_root=str(mod),
     )
-    writes, count = render_export_plan(plan)
+    writes, count, *_ = render_export_plan(plan)
     return {path: text for path, text, _ in writes if path.endswith(".yml")}, count
 
 

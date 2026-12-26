@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
 from functools import cached_property
@@ -31,6 +31,11 @@ _WORD = re.compile(_STRING + r'|[^\s{}="#<>]+')
 _OPERATOR = re.compile(r"[<>!]=|[=<>]")
 _BRACE = re.compile(_STRING + r"|#[^\n]*|[{}]")
 _BLANK_LINE = re.compile(r"\n[ \t]*\n")
+# What a block often has more than one of.
+_LISTS = frozenset(
+    "shared_focus joint_focus prerequisite mutually_exclusive offset option "
+    "modifier".split()
+)
 
 
 @dataclass(eq=False)
@@ -56,6 +61,16 @@ class _Statement:
         """What a block holds. Nothing for a value, or a block this can't split."""
         inside = self.body and _statements(self.text[slice(*self.body)])
         return inside[:-1] if inside else []
+
+    @cached_property
+    def parts(self) -> frozenset[str]:
+        """What a block holds, to compare it with another one."""
+        return frozenset(part.same_as for part in self.contents)
+
+    @cached_property
+    def names(self) -> frozenset[str]:
+        """What a block has as its ``name``, such as an option of an event."""
+        return frozenset(part.same_as for part in self.contents if part.key == "name")
 
 
 # For statements of one text, those of another that they are.
@@ -176,22 +191,22 @@ def _likeness(one: _Statement, other: _Statement) -> tuple[bool, bool, int]:
     Two that differ in one of these, such as two options of an event, score below 0
     unless more than half of their contents is the same.
     """
-    parts, others = (
-        {part.same_as for part in block.contents} for block in (one, other)
-    )
-    same = len(parts & others)
-    names, other_names = (
-        {part.same_as for part in block.contents if part.key == "name"}
-        for block in (one, other)
-    )
-    same_key, same_name = one.key == other.key, not names.isdisjoint(other_names)
-    if not same_key or (names and other_names and not same_name):
-        more_than_half = 2 * same - max(len(parts), len(others))
+    same = len(one.parts & other.parts)
+    same_key, same_name = one.key == other.key, not one.names.isdisjoint(other.names)
+    if not same_key or (one.names and other.names and not same_name):
+        more_than_half = 2 * same - max(len(one.parts), len(other.parts))
         return same_key, same_name, more_than_half or -1
-    if not (parts and others):
+    if not (one.parts and other.parts):
         return same_key, same_name, int(one.same_as == other.same_as)
     keys = {part.key for part in one.contents} & {part.key for part in other.contents}
     return same_key, same_name, 2 * same + len(keys)
+
+
+def _is_same_one(one: _Statement, other: _Statement) -> bool:
+    """Whether two items of a list are one, by its name or more than half of it."""
+    if _likeness(one, other)[1] or one.same_as == other.same_as:
+        return True
+    return 2 * len(one.parts & other.parts) > max(len(one.parts), len(other.parts))
 
 
 def _most_alike(
@@ -202,12 +217,15 @@ def _most_alike(
     Two that score below ``least`` are no pair. Equally good ones keep their order.
     """
     candidates = [
-        (_likeness(first, second), first, second) for first in one for second in other
+        (likeness, first, second)
+        for first in one
+        for second in other
+        if (likeness := _likeness(first, second))[-1] >= least
     ]
     pairs: _Pairs = {}
     paired = set()
-    for likeness, first, second in sorted(candidates, key=itemgetter(0), reverse=True):
-        if likeness[-1] >= least and first not in pairs and second not in paired:
+    for _score, first, second in sorted(candidates, key=itemgetter(0), reverse=True):
+        if first not in pairs and second not in paired:
             pairs[first] = second
             paired.add(second)
     return pairs
@@ -234,8 +252,18 @@ def _pairs(one: Sequence[_Statement], other: Sequence[_Statement]) -> _Pairs:
         groups = _grouped(there)
         for key, group in _grouped(here).items():
             pairs |= _most_alike(group, groups.get(key, []), -inf)
-    # What is left has moved or has another name, if it is still there.
-    left, left_there = _without(one, pairs), _without(other, pairs.values())
+    # What is left has moved or has another name, if it is still there. Comparing each
+    # with each is slow, so the ones that only moved come first.
+    moved: dict[str, list[_Statement]] = {}
+    for statement in _without(other, pairs.values()):
+        moved.setdefault(statement.same_as, []).append(statement)
+    for statement in _without(one, pairs):
+        if same := moved.get(statement.same_as):
+            pairs[statement] = same.pop(0)
+    left, left_there = (
+        [statement for statement in statements if statement.contents]
+        for statements in (_without(one, pairs), _without(other, pairs.values()))
+    )
     return pairs | _most_alike(left, left_there, 1)
 
 
@@ -292,8 +320,7 @@ def _breaks_line(written: str, merged: str) -> bool:
 
 def _shown_in_full(written: _Statement, old: _Statement) -> bool:
     """Whether the wizard rendered every statement of a written block."""
-    shown = {part.same_as for part in old.contents}
-    return {part.same_as for part in written.contents} <= shown
+    return written.parts <= old.parts
 
 
 class _Merge:
@@ -417,12 +444,16 @@ class _Merge:
 
     def _join(self, written: Iterable[_Statement]) -> None:
         """Put what the edit adds into what the other version adds likewise."""
-        others = _grouped(written)
-        for key, added in _grouped(self._pending).items():
-            alike = others.get(key, [])
-            # One on each side is taken for the same, even with another value.
-            least = 0 if len(added) == len(alike) == 1 else 1
-            for statement, current in _most_alike(added, alike, least).items():
+        pending, everything = _grouped(self._pending), _grouped(self.written)
+        for key, alike in _grouped(written).items():
+            added = pending.get(key, [])
+            # The only one on each side is the same thing, even with another value. In
+            # a list, it can be one from each side.
+            is_list = key in _LISTS or not len(added) == len(everything[key]) == 1
+            pairs = _most_alike(added, alike, 1 if is_list else 0)
+            for statement, current in pairs.items():
+                if is_list and not _is_same_one(statement, current):
+                    continue
                 if current.same_as != statement.same_as:
                     self._replace(current, _empty_block(key), statement)
                 self._placed[statement] = current
@@ -565,9 +596,32 @@ def merge_versions(current: str, loaded: str, edited: str) -> str | None:
     return merge_statements(current, loaded, edited, nested=None)
 
 
+def renamed_blocks(old: Mapping[str, str], new: Mapping[str, str]) -> dict[str, str]:
+    """The name in ``old`` of the blocks in ``new`` that are there under another one.
+
+    Both have the text of blocks by their names. A block is the same one when more than
+    half of what it holds is.
+    """
+    before, after = (
+        [
+            replace(statements[0], key=name)
+            for name, text in blocks.items()
+            if (statements := _statements(text))
+        ]
+        for blocks in (old, new)
+    )
+    return {now.key: was.key for was, now in _most_alike(before, after, 1).items()}
+
+
 def is_mergeable(text: str) -> bool:
     """Whether :func:`merge_block` can change the block ``text``."""
     return _block(text) is not None
 
 
-__all__ = ["is_mergeable", "merge_block", "merge_statements", "merge_versions"]
+__all__ = [
+    "is_mergeable",
+    "merge_block",
+    "merge_statements",
+    "merge_versions",
+    "renamed_blocks",
+]
