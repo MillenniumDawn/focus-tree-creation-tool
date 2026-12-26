@@ -12,6 +12,8 @@ the version by hand. See `AGENTS.md`.
   mod since you imported them, for example in a text editor or through Git. Before,
   it put every category and decision back to how it was at the import. This also
   works for a session that you restore from the autosave.
+- What others add to an event, national spirit or dynamic modifier in its file while you
+  have it open stays there, however often you save.
 - **Apply edits** in the Decision Maker's Code tab leaves decisions in their files when
   several files have decisions of one category. The next save used to move them all to
   one file and to remove the icon and conditions of the category.
