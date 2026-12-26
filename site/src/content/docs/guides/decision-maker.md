@@ -211,10 +211,10 @@ it was. **Export .txt** makes the same check.
 
 ## Autosave
 
-The Decision Maker autosaves every minute and when you close it. When you
+The Decision Maker autosaves every minute and when you close it or the app. When you
 reopen it, it asks:
 
 > An autosave was found with N categories and N decisions. Restore it?
 
-**Yes** restores your last session. **No** starts fresh and keeps the autosave
-file, so you can reopen and restore it later.
+**Yes** restores your last session. **No** starts fresh. The autosave stays until you
+add or import something, so you can close the window and restore it later.

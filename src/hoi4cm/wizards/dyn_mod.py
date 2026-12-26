@@ -2,6 +2,7 @@
 
 import os
 import tkinter as tk
+from functools import partial
 from tkinter import filedialog, messagebox
 
 from hoi4cm.core import (
@@ -47,11 +48,11 @@ from hoi4cm.wizards._readers import (
 from hoi4cm.wizards._saves import save_dyn_mod
 from hoi4cm.wizards._search_list import SearchList
 from hoi4cm.wizards._session import (
+    Autosave,
     SessionSchema,
     apply_session,
     choose_restore,
     load_session,
-    save_session,
     snapshot_session,
 )
 from hoi4cm.wizards._shared import (
@@ -162,14 +163,13 @@ def open_dyn_mod_wizard(app):
     _dm_autosave_p = autosave_path("dyn_mod.json")
 
     def _dynmod_close():
-        if not preview.apply():
-            return
-        save_session(_dm_autosave_p, snapshot_session(_dm_svars, _dm_texts))
-        win.destroy()
+        if preview.apply():
+            autosave.close()
 
     # The fields, filled once the form is built
     _dm_svars: dict[str, tk.StringVar] = {}
     _dm_texts: dict[str, tk.Text] = {}
+    _session = partial(snapshot_session, _dm_svars, _dm_texts)
     v_source = tk.StringVar()  # the script a loaded or edited modifier came from
 
     # ── Output and edits to it ───────────────────────────────
@@ -192,7 +192,7 @@ def open_dyn_mod_wizard(app):
 
     def _fill_form(values):
         """Show the values of a modifier. What isn't in ``values`` stays as it is."""
-        session = {**snapshot_session(_dm_svars, _dm_texts), **values}
+        session = {**_session(), **values}
         apply_session(session, _dm_svars, _dm_texts)
 
     def _take_edit(shown, typed):
@@ -498,7 +498,7 @@ def open_dyn_mod_wizard(app):
             return
         saved = choose_restore(
             load_session(_dm_autosave_p, DYN_MOD_SESSION_SCHEMA),
-            snapshot_session(_dm_svars, _dm_texts),
+            _session(),
             lambda: messagebox.askyesno(
                 tr(
                     "dynamic_modifier.dialog.restore_session.title",
@@ -517,6 +517,7 @@ def open_dyn_mod_wizard(app):
         preview.refresh()
 
     win.after(50, _try_restore)
+    autosave = Autosave(win, _dm_autosave_p, _session)
 
     def _save_file():
         if not preview.apply():

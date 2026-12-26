@@ -975,11 +975,6 @@ def restore_decision_state(
     decs[:] = restored_decs
 
 
-def serialize_decision_state(cats: Records, decs: Records) -> dict[str, Records]:
-    """Return a detached ``{'cats': …, 'decs': …}`` autosave payload."""
-    return copy.deepcopy({"cats": cats, "decs": decs})
-
-
 def restore_decision_autosave(data: object) -> tuple[Records, Records] | None:
     """Validate and deduplicate a decoded autosave without touching live state.
 

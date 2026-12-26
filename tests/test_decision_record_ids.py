@@ -10,7 +10,6 @@ from hoi4cm.wizards.decision.records import (
     dedup_decision_state,
     restore_decision_autosave,
     restore_decision_state,
-    serialize_decision_state,
     snapshot_decision_state,
 )
 
@@ -49,9 +48,10 @@ def test_new_records_after_restored_autosave_get_fresh_uids():
 
     cats: list[dict[str, Any]] = []
     decs: list[dict[str, Any]] = []
-    persisted = serialize_decision_state(
-        [_cat_record("dm_1")], [_dec_record("dm_2", "dm_1")]
-    )
+    persisted = {
+        "cats": [_cat_record("dm_1")],
+        "decs": [_dec_record("dm_2", "dm_1")],
+    }
 
     saved = restore_decision_autosave(json.loads(json.dumps(persisted)))
     assert saved is not None
@@ -119,7 +119,7 @@ def test_fresh_record_uid_survives_the_autosave_cycle():
     cat = new_category_record()
     dec = new_decision_record(cat_uid=cat["uid"])
 
-    payload = json.loads(json.dumps(serialize_decision_state([cat], [dec])))
+    payload = json.loads(json.dumps({"cats": [cat], "decs": [dec]}))
     restored = restore_decision_autosave(payload)
     assert restored is not None
     restored_cats, restored_decs = restored
