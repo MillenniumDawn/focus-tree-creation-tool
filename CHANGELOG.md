@@ -78,6 +78,13 @@ the version by hand. See `AGENTS.md`.
   loaded tree. It could take such a line for an edit and undo a change to it.
 - An export no longer overwrites a focus file that can't be read, for example because
   another program has locked it.
+- The focuses of shared and joint trees show their names and descriptions, and an export
+  writes the ones you edit to the localisation of your mod. Before, they were empty, and
+  an export left out what you typed there. For a project from an older version, load
+  the tree again to see them.
+- When you change the HOI4 localisation language, an export keeps the translations that
+  your mod has in that language, and only adds the texts that are missing. Before, it
+  replaced them with the texts of the language you had opened the tree in.
 - An option text that two events share can be edited in either of them. The title of a
   new decision can be edited again after the first save, and a title you clear is
   cleared where it stands. Before, these edits were lost or went to a second file.

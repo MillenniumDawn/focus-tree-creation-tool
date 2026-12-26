@@ -71,6 +71,15 @@ class LocTarget:
         return f"{stem}_{_LOC_SPECS[self.language].filename_suffix}.yml"
 
 
+def loc_file_language(path: str) -> str:
+    """The language that the name of a localisation file says it is for, or ""."""
+    name = path.casefold()
+    for language, spec in _LOC_SPECS.items():
+        if name.endswith(f"_{spec.filename_suffix}.yml"):
+            return language
+    return ""
+
+
 def parse_loc_values(text: str | None) -> dict[str, str]:
     """Decode quoted localisation values, skipping malformed entries."""
     values: dict[str, str] = {}

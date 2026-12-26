@@ -450,7 +450,7 @@
   "filetype.hoi4_txt": "HOI4-TXT",
   "filetype.txt": "TXT",
   "filetype.yml": "YML",
-  "export.localisation_added": "Lokalisierung: {file}  (+{count} neue Schlüssel)",
+  "export.localisation_added": "Lokalisierung: {file}  (geschriebene Texte: {count})",
   "export.localisation_skipped": "Lokalisierung: Alle Schlüssel bereits in {file} vorhanden - übersprungen",
   "focus_code.apply_before_closing": "Deine Änderungen an diesem Code sind noch nicht angewendet.\n\nVor dem Schließen anwenden?",
   "focus_code.apply_changes": "Änderungen anwenden",

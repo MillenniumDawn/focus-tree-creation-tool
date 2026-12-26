@@ -6,6 +6,7 @@ from unittest.mock import Mock
 from tree_fakes import live_workspace
 
 import hoi4cm.app as app_module
+from hoi4cm.core.app_config import AppConfig
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.editor.extra_tree_undo import ExtraTreeUndoHistory
 from hoi4cm.mod.index import ModIndex
@@ -66,6 +67,7 @@ class _DocumentApp:
         )
         self._tree_fields = Mock()
         self.index = ModIndex()
+        self.app_config = AppConfig()
         self.edit_loc_file = ""
         self.selected = None
         self.cv = Mock()
