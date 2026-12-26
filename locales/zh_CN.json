@@ -1087,6 +1087,7 @@
   "validation.issue.position_collision": "位置冲突，x={x} y={y}：{names}（ids {ids}）占用同一格",
   "validation.issue.prereq_cycle": "前置循环：{names}",
   "validation.issue.relative_position_unresolved": "[{name}] relative_position_id“{target}”与任何国策都不匹配",
+  "validation.issue.unmatched_brace": "[{name}] 括号或引号不成对：{line}",
   "validation.revalidate": "重新校验",
   "wizard.character.add_role": "插入职务块",
   "wizard.character.add_trait": "插入特质",

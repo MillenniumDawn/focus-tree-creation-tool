@@ -9,7 +9,12 @@ from typing import Literal
 
 from hoi4cm.models import Focus
 from hoi4cm.script.effects import render_effect
-from hoi4cm.script.syntax import emit_scalar, serialize_block, strip_comments
+from hoi4cm.script.syntax import (
+    emit_scalar,
+    serialize_block,
+    strip_comments,
+    unmatched_brace,
+)
 
 from .build import build_focuses
 from .identifiers import focus_identifier
@@ -376,6 +381,9 @@ def apply_focus_code(
     country_tag: str = "",
 ) -> None:
     """Validate Code-tab text and atomically update an existing focus."""
+    # The parser reads what it can, so it would drop fields or put one into another.
+    if line := unmatched_brace(code):
+        raise ValueError(f"This line has an unmatched brace or quote:\n{line}")
     parsed = parse_focus_tree(code, "code_tab_focus.txt")
     if len(parsed.focuses_data) != 1:
         raise ValueError("Code tab must contain exactly one focus block")

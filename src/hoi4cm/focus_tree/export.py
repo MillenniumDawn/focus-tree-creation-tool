@@ -7,7 +7,7 @@ writing the file.
 import re
 
 from hoi4cm.script.effects import render_effect
-from hoi4cm.script.syntax import emit_scalar, serialize_block
+from hoi4cm.script.syntax import emit_scalar, serialize_block, unmatched_brace
 
 from .codec import place_focus_comments, render_focus_body, render_focus_icon
 from .constants import FILE_CONSTANTS_KEY, stored_constants
@@ -128,6 +128,14 @@ def _emit_tree_extras(out, info, comments=None):
         out.append("")
 
 
+def _refuse_unmatched_brace(focus, body):
+    """Don't write it, because the game would lose every focus after this one."""
+    if line := unmatched_brace("\n".join(body)):
+        raise ValueError(
+            f"Focus {focus.name} has an unmatched brace or quote in this line:\n{line}"
+        )
+
+
 def _outer_keyword(focus):
     """``shared_focus`` or ``joint_focus`` for a block outside the wrapper."""
     return (getattr(focus, "_script_extras", None) or {}).get(FOCUS_BLOCK_KEY)
@@ -213,6 +221,7 @@ def export_focus_tree(
                 include_joint_extra=True,
             )
         )
+        _refuse_unmatched_brace(focus, body)
         return body
 
     comments = _Comments(info)
@@ -338,6 +347,7 @@ def export_main_tree(
                 include_joint_extra=True,
             )
         )
+        _refuse_unmatched_brace(focus, body)
         return body
 
     comments = _Comments(info)

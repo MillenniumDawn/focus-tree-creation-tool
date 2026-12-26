@@ -1087,6 +1087,7 @@
   "validation.issue.position_collision": "position collision at x={x} y={y}: {names} (ids {ids}) share the same cell",
   "validation.issue.prereq_cycle": "prerequisite cycle: {names}",
   "validation.issue.relative_position_unresolved": "[{name}] relative_position_id '{target}' does not match any focus",
+  "validation.issue.unmatched_brace": "[{name}] unmatched brace or quote: {line}",
   "validation.revalidate": "Re-validate",
   "wizard.character.add_role": "Insert role block",
   "wizard.character.add_trait": "Insert trait",

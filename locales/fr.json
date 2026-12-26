@@ -1067,6 +1067,7 @@
   "validation.issue.position_collision": "collision de position en x={x} y={y} : {names} (ids {ids}) partagent la même cellule",
   "validation.issue.prereq_cycle": "cycle de prérequis : {names}",
   "validation.issue.relative_position_unresolved": "[{name}] relative_position_id « {target} » ne correspond à aucun focus",
+  "validation.issue.unmatched_brace": "[{name}] accolade ou guillemet sans correspondance : {line}",
   "validation.revalidate": "Revérifier",
   "wizard.character.add_role": "Insérer un bloc de rôle",
   "wizard.character.add_trait": "Insérer un trait",

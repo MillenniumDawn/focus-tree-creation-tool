@@ -209,6 +209,12 @@ the version by hand. See `AGENTS.md`.
 - Opening an event in the Event Maker no longer trims the end of its description.
 - An event without a picture, or an option without an AI chance, no longer gets
   an empty `picture =` or `base =` that breaks the event in the game.
+- One missing brace or quote in a focus no longer breaks the exported tree. The
+  export stops, leaves the file as it is and names the focus and the line, and
+  **Validate Tree** lists it. Apply Changes in Focus Code names the line too.
+  Before, it dropped the rest of the focus without a message.
+- A tree whose file has the same focus ID twice can be exported once you rename or
+  delete one of the two in the app.
 
 ---
 

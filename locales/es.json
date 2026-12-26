@@ -1087,6 +1087,7 @@
   "validation.issue.position_collision": "colisión de posición en x={x} y={y}: {names} (ids {ids}) comparten la misma celda",
   "validation.issue.prereq_cycle": "ciclo de prerrequisitos: {names}",
   "validation.issue.relative_position_unresolved": "[{name}] relative_position_id '{target}' no coincide con ningún foco",
+  "validation.issue.unmatched_brace": "[{name}] llave o comilla sin pareja: {line}",
   "validation.revalidate": "Revalidar",
   "wizard.character.add_role": "Insertar bloque de rol",
   "wizard.character.add_trait": "Insertar rasgo",

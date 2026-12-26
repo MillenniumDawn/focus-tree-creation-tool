@@ -1087,6 +1087,7 @@
   "validation.issue.position_collision": "Positionskollision bei x={x} y={y}: {names} (IDs {ids}) teilen sich dieselbe Zelle",
   "validation.issue.prereq_cycle": "Voraussetzungszyklus: {names}",
   "validation.issue.relative_position_unresolved": "[{name}] relative_position_id '{target}' passt zu keinem Fokus",
+  "validation.issue.unmatched_brace": "[{name}] Klammer oder Anführungszeichen ohne Gegenstück: {line}",
   "validation.revalidate": "Erneut validieren",
   "wizard.character.add_role": "Rollenblock einfügen",
   "wizard.character.add_trait": "Eigenschaft einfügen",
