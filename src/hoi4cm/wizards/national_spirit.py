@@ -1,8 +1,6 @@
 """National Spirit / Idea builder wizard."""
 
-import copy
 import os
-import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox
 
@@ -50,11 +48,11 @@ from hoi4cm.wizards._readers import read_edit, read_spirit, record_script
 from hoi4cm.wizards._saves import save_spirit
 from hoi4cm.wizards._search_list import EntryList, SearchList
 from hoi4cm.wizards._session import (
+    Autosave,
     SessionSchema,
     apply_session,
     choose_restore,
     load_session,
-    save_session,
     snapshot_session,
 )
 from hoi4cm.wizards._shared import (
@@ -171,13 +169,6 @@ def _spirit_output(app, svars, text_widgets, modifiers):
     )
 
 
-def spirit_autosave_snapshot(values, modifiers):
-    """Return a detached autosave payload from collected scalar values."""
-    data = copy.deepcopy(values)
-    data["modifiers"] = copy.deepcopy(modifiers)
-    return data
-
-
 def _ideas_target(app, sid, loaded_from):
     """``(mod root, ideas file)`` to save to, or None when the folder prompt closes.
 
@@ -209,23 +200,15 @@ def open_national_spirit_wizard(app):
     )
     grab_when_visible(win)
 
-    # ── Auto-save on close ─────────────────────────────────────────────
-    # Snapshot (detached copy) and the JSON write live in the module-level
-    # helpers above; this closure only schedules the worker thread.
     _sp_autosave = autosave_path("national_spirit.json")
 
     def _spirit_snapshot():
         values = snapshot_session(_spirit_svars, _spirit_texts)
-        return spirit_autosave_snapshot(values, spirit_modifiers)
+        return {**values, "modifiers": spirit_modifiers}
 
     def _on_spirit_close():
-        if not preview.apply():
-            return
-        data = _spirit_snapshot()
-        threading.Thread(
-            target=save_session, args=(_sp_autosave, data), daemon=True
-        ).start()
-        win.destroy()
+        if preview.apply():
+            autosave.close()
 
     # ── State ─────────────────────────────────────────────────────────
     v_source = tk.StringVar()  # the script a loaded or edited spirit came from
@@ -955,6 +938,7 @@ def open_national_spirit_wizard(app):
             _browse_existing_spirits,
             theme.BLUE,
         )
+    autosave = Autosave(win, _sp_autosave, _spirit_snapshot)
     layout.actions(
         save=_save_to_mod,
         save_hint=tr("common.save_to_mod_folder", "Save to Mod Folder"),

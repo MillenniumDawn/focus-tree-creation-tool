@@ -38,7 +38,13 @@ from hoi4cm.ui import settings_dialog, theme, theming
 from hoi4cm.ui.block_list import Block, VirtualBlockList
 from hoi4cm.ui.canvas import CanvasMixin
 from hoi4cm.ui.canvas_scheduler import RedrawChannel
-from hoi4cm.ui.dialogs import centered_position, close_dialog, setup_dialog
+from hoi4cm.ui.dialogs import (
+    centered_position,
+    close_dialog,
+    close_work_windows,
+    mark_work_window,
+    setup_dialog,
+)
 from hoi4cm.ui.gfx_browser import (
     open_focus_icon_browser,
     open_folder_gfx_browser,
@@ -1038,6 +1044,86 @@ def test_escape_keeps_focus_code_open_while_it_is_edited(app, opened):
     edit.invoke()  # applies the code and goes back to read-only
     window.event_generate("<Escape>")
     assert not opened()
+
+
+def _type_code(window, text, old: str, new: str) -> None:
+    """Replace a part of the script in the Focus Code window without applying it."""
+    _wizard_button(window, tr("focus_code.edit_code", "Edit Code")).invoke()
+    start = text.search(old, "1.0")
+    text.replace(start, f"{start}+{len(old)}c", new)
+
+
+def test_closing_focus_code_asks_about_edits(app, opened, monkeypatch):
+    answers = [None, True, False]  # and no answer left for a needless question
+    monkeypatch.setattr(
+        "tkinter.messagebox.askyesnocancel", lambda *_a, **_kw: answers.pop(0)
+    )
+    monkeypatch.setattr("tkinter.messagebox.showerror", lambda *_a, **_kw: None)
+    focus, window, text = _open_focus_code(app, opened, 78)
+    _type_code(window, text, "cost = 10", "cost = 3")
+    close = _wizard_button(window, "✕")
+    close.invoke()  # Cancel
+    assert opened() == [window] and "cost = 3" in text.get("1.0", "end")
+    broken = text.search("{", "1.0")
+    text.delete(broken)
+    close_dialog(window)  # Yes, but the code can't be applied
+    assert opened() == [window] and focus.cost == 10
+    text.insert(broken, "{")
+    close.invoke()  # No
+    assert not opened() and focus.cost == 10
+
+    focus, window, _text = _open_focus_code(app, opened, 81)
+    _wizard_button(window, tr("focus_code.edit_code", "Edit Code")).invoke()
+    close_dialog(window)  # nothing was typed
+    assert not opened() and not answers
+
+
+def test_closing_the_app_applies_the_code_before_it_saves(app, opened, monkeypatch):
+    focus, window, text = _open_focus_code(app, opened, 84)
+    _type_code(window, text, "cost = 10", "cost = 3")
+    wizard = tk.Toplevel(app)
+    mark_work_window(wizard)
+    # Cancel closing, then apply the code and save. That fails, so the app stays open.
+    answers = [None, True, True]
+    monkeypatch.setattr(
+        "tkinter.messagebox.askyesnocancel", lambda *_a, **_kw: answers.pop(0)
+    )
+    saved = []
+    monkeypatch.setattr(app, "_is_dirty", lambda: True)
+    monkeypatch.setattr(app, "_save", lambda: saved.append(focus.cost))
+    app._on_app_close()
+    assert not saved and len(opened()) == 2
+    app._on_app_close()
+    assert saved == [3] and not answers
+    assert opened() == [wizard]
+
+
+def test_the_error_badge_counts_what_is_in_the_log(app, opened, monkeypatch):
+    monkeypatch.setattr(app._end_error_flash, "_delay_ms", 60)
+    entries = app._error_entries
+    before = entries.copy()
+
+    def badge() -> str:
+        return app._errlog_btn.cget("text")
+
+    app._log_error("first")
+    _pump(app, 0.04)
+    app._log_error("second")
+    seen = {badge()}
+    _pump(app, 2, until=lambda: seen.add(badge()) or len(seen) > 1)
+    count = len(entries)
+    assert seen == {
+        tr("error_log.badge_errors", "! Errors ({count})", count=count),
+        tr("error_log.badge_log_count", "! Log ({count})", count=count),
+    }
+
+    app._log_error("third")
+    app._show_error_log()
+    (log,) = opened()
+    _wizard_button(log, tr("common.clear", "Clear")).invoke()
+    _pump(app, 0.15)
+    assert badge() == tr("error_log.badge_log", "! Log")
+    entries[:] = before
 
 
 def test_focus_code_edits_reach_the_tree_after_an_undo(app, opened):
@@ -2444,6 +2530,131 @@ def test_character_wizard_opens_with_a_loaded_mod(app, opened, tmp_path, monkeyp
     monkeypatch.setattr(app.index, "root", str(tmp_path))
     app._character_wizard()
     _assert_built(opened())
+
+
+@pytest.fixture
+def sessions(monkeypatch, tmp_path) -> Path:
+    """The folder where the four wizards of this test keep their sessions."""
+    for module in ("decision.window", "event.window", "dyn_mod", "national_spirit"):
+        monkeypatch.setattr(
+            f"hoi4cm.wizards.{module}.autosave_path", lambda name: str(tmp_path / name)
+        )
+    return tmp_path
+
+
+_SESSION_WIZARDS = {
+    "_decision_wizard": "decision.json",
+    "_event_wizard": "event.json",
+    "_dyn_mod_wizard": "dyn_mod.json",
+    "_national_spirit_wizard": "national_spirit.json",
+}
+
+
+def _type_id(win: tk.Toplevel, new_id: str) -> None:
+    """Fill in the ID of a wizard's entry, a new category in the Decision Maker."""
+    if win.title() == tr("wizard.decision.title", "Decision Maker"):
+        _wizard_button(win, tr("decision.new_category", "+ New Category")).invoke()
+    win.update()
+    _set_entry(_event_form(win)[0][0], new_id)
+
+
+@pytest.mark.parametrize("command", _SESSION_WIZARDS)
+def test_a_wizard_saves_its_session_while_it_is_open(
+    app, opened, sessions, monkeypatch, command
+):
+    monkeypatch.setattr("hoi4cm.wizards._session._AUTOSAVE_MS", 10)
+    getattr(app, command)()
+    (win,) = opened()
+    _pump(app, 0.1)
+    path = sessions / _SESSION_WIZARDS[command]
+    assert not path.exists()  # nothing to save yet
+    for new_id in ("TST_one", "TST_two"):
+        _type_id(win, new_id)
+        _until(app, lambda new=new_id: path.exists() and new in path.read_text("utf-8"))
+
+
+@pytest.mark.parametrize("command", ["_decision_wizard", *list(_SESSION_WIZARDS)[2:]])
+def test_a_declined_session_stays_until_something_changes(
+    app, opened, sessions, monkeypatch, command
+):
+    questions: list[str] = []
+    monkeypatch.setattr(
+        "tkinter.messagebox.askyesno", lambda *a, **_: questions.append(a[0])
+    )
+    path = sessions / _SESSION_WIZARDS[command]
+    for asked, new_id in enumerate(["TST_first", "", "TST_second"]):
+        getattr(app, command)()
+        (win,) = opened()
+        _until(app, lambda count=asked: len(questions) == count)
+        if new_id:
+            _type_id(win, new_id)
+        _wizard_button(win, tr("common.close", "Close")).invoke()
+        assert (new_id or "TST_first") in path.read_text("utf-8")
+
+
+def test_a_restored_spirit_keeps_its_modifiers(app, opened, sessions, monkeypatch):
+    monkeypatch.setattr("tkinter.messagebox.askyesno", lambda *a, **_: True)
+    path = sessions / "national_spirit.json"
+    modifiers = [{"key": "stability_factor", "value": "0.1"}]
+    for new_id in ("TST_first", "TST_second"):
+        app._national_spirit_wizard()
+        (win,) = opened()
+        _pump(app, 0.1)  # it restores the session after a moment
+        _type_id(win, new_id)
+        _wizard_button(win, tr("common.close", "Close")).invoke()
+        saved = json.loads(path.read_text("utf-8"))
+        path.write_text(json.dumps({**saved, "modifiers": modifiers}), "utf-8")
+    assert saved["mod_id"] == "TST_second" and saved["modifiers"] == modifiers
+
+
+def test_closing_the_app_saves_the_sessions_of_open_wizards(
+    app, opened, sessions, monkeypatch
+):
+    for command in _SESSION_WIZARDS:
+        getattr(app, command)()
+        _type_id(opened()[-1], "TST_mine")
+    # The other tests still need this app, so its close stops after the wizards.
+    monkeypatch.setattr(app, "_is_dirty", lambda: False)
+    monkeypatch.setattr(app, "_recovery", None)
+    monkeypatch.setattr(app._lifecycle, "begin_close", lambda: False)
+    app._on_app_close()
+    assert not opened()
+    for name in _SESSION_WIZARDS.values():
+        assert "TST_mine" in (sessions / name).read_text("utf-8")
+
+
+def test_the_app_stays_open_with_a_wizard_that_the_user_keeps(
+    app, opened, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(app.index, "loaded", True)
+    monkeypatch.setattr(app.index, "root", str(tmp_path))
+    monkeypatch.setattr(app, "_is_dirty", lambda: False)
+    questions: list[str] = []
+    monkeypatch.setattr(
+        "tkinter.messagebox.askyesnocancel", lambda *a, **_: questions.append(a[0])
+    )
+    app._character_wizard()
+    (win,) = opened()
+    (script,) = [w for w in _descendants(win) if isinstance(w, tk.Text)]
+    script.insert("end", "# mine")
+    app._on_app_close()  # and Cancel
+    assert questions == [tr("wizard.character.title", "Character Editor")]
+    assert win.winfo_exists() and app._lifecycle.accepting
+
+    monkeypatch.setattr("tkinter.messagebox.askyesnocancel", lambda *a, **_: False)
+    assert close_work_windows(app)
+    assert not win.winfo_exists()
+
+
+def test_closing_work_windows_leaves_the_others_open(app, opened):
+    other, first, second = (tk.Toplevel(app) for _ in range(3))
+    other.protocol("WM_DELETE_WINDOW", lambda: None)
+    for win in (first, second):
+        mark_work_window(win)
+    # The user can close the second one while the first asks its question.
+    first.protocol("WM_DELETE_WINDOW", lambda: (second.destroy(), first.destroy()))
+    assert close_work_windows(app)
+    assert opened() == [other]
 
 
 def _wizard_panes(win: tk.Toplevel) -> tuple[tk.Misc, tk.Misc]:
@@ -4845,8 +5056,10 @@ def test_opening_an_event_changes_nothing_in_it(app, opened, monkeypatch, tmp_pa
     _select_event(app, win, "tst.2")
     _select_event(app, win, "tst.1")
     assert _event_form(win)[1][0].get("1.0", "end-1c") == text
+    # A session is only written when something in it changed.
+    _wizard_button(win, tr("event.new", "+ New")).invoke()
     _wizard_button(win, tr("common.close", "Close")).invoke()
-    after = json.loads((tmp_path / "event.json").read_text(encoding="utf-8"))
+    *after, _new = json.loads((tmp_path / "event.json").read_text(encoding="utf-8"))
     for old, new in zip(saved, after, strict=True):
         assert {key: new[key] for key in old} == old
 

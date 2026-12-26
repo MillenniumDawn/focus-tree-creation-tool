@@ -11,7 +11,7 @@ from typing import Literal
 from hoi4cm.core import add_error, get_logger, tr
 from hoi4cm.ui import report_error, theme
 from hoi4cm.ui.chrome_style import ThemedScrollbar
-from hoi4cm.ui.dialogs import place_over
+from hoi4cm.ui.dialogs import mark_work_window, place_over
 from hoi4cm.ui.toolbar import wrap_commands
 from hoi4cm.ui.widgets import Tooltip
 
@@ -247,6 +247,7 @@ class WizardLayout:
 
         wrap_commands(self.header)
         self.win.protocol("WM_DELETE_WINDOW", close)
+        mark_work_window(self.win)
         button(self.footer, tr("common.close", "Close"), close, side="right")
         generate_button = button(
             self.footer, tr("common.generate", "Generate"), copy_output, side="right"

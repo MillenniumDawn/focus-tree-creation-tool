@@ -1,6 +1,5 @@
 """The Event Maker window: events, autosave and the event list."""
 
-import json
 import tkinter as tk
 from functools import partial
 from itertools import chain
@@ -8,11 +7,11 @@ from tkinter import messagebox
 from typing import Any
 
 from hoi4cm.core import autosave_path, tr
-from hoi4cm.core.logger import get_logger
 from hoi4cm.ui import theme
 from hoi4cm.ui.block_list import Block, VirtualBlockList
 from hoi4cm.ui.widgets import Debouncer, grab_when_visible
 from hoi4cm.wizards._layout import WizardLayout, bind_click, button, record_list_head
+from hoi4cm.wizards._session import Autosave, read_session
 from hoi4cm.wizards.event.files import EventFileActions
 from hoi4cm.wizards.event.form import EventForm
 from hoi4cm.wizards.event.pictures import EventPictures
@@ -57,11 +56,12 @@ class EventWizard:
         self._build_event_list()
         self.preview = EventPreview(self)
 
-        self.events.extend(self._read_autosave())
+        self.events.extend(restore_events(read_session(self.autosave_path)))
         if self.events:
             self.select(self.events[0])
         else:
             self._add_event()
+        self._autosave = Autosave(self.win, self.autosave_path, self._session)
 
     def _build_buttons(self) -> None:
         header = self.layout.header
@@ -72,7 +72,7 @@ class EventWizard:
             save=self.file_actions.save_to_mod,
             save_hint=tr("common.save_to_mod", "Save to Mod"),
             generate=self.file_actions.generate_txt,
-            close=self.close,
+            close=lambda: self._autosave.close(),
         )
 
     # Events
@@ -124,33 +124,10 @@ class EventWizard:
         following = left[place:] or left[-1:]
         self.select(following[0] if following else None)
 
-    # Autosave and closing
-
-    def _read_autosave(self) -> list[EventRecord]:
-        """The events of the last session, if it left any."""
-        try:
-            with open(self.autosave_path, encoding="utf-8") as f:
-                return restore_events(json.load(f))
-        except FileNotFoundError:
-            return []
-        except (OSError, ValueError) as exc:
-            get_logger("event").debug("autosave restore failed: %s", exc)
-            return []
-
-    def _autosave(self) -> None:
+    def _session(self) -> list[dict[str, Any]]:
+        """What the autosave keeps."""
         self.form.save()
-        try:
-            text = json.dumps([vars(event) for event in self.events], indent=2)
-            with open(self.autosave_path, "w", encoding="utf-8") as f:
-                f.write(text)
-        except (OSError, TypeError, ValueError) as exc:
-            get_logger("event").debug("autosave failed: %s", exc)
-
-    def close(self) -> None:
-        try:
-            self._autosave()
-        finally:
-            self.win.destroy()
+        return [vars(event) for event in self.events]
 
     # Event list
 

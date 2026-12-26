@@ -1,8 +1,6 @@
 """The Decision Maker window: records, undo, autosave and the record list."""
 
 import copy
-import json
-import os
 import tkinter as tk
 import uuid
 from collections.abc import Callable
@@ -10,7 +8,6 @@ from tkinter import messagebox
 from typing import Any
 
 from hoi4cm.core import autosave_path, tr
-from hoi4cm.core.logger import get_logger
 from hoi4cm.ui import theme
 from hoi4cm.ui.block_list import Block, VirtualBlockList
 from hoi4cm.ui.widgets import Debouncer
@@ -21,6 +18,7 @@ from hoi4cm.wizards._layout import (
     button,
     record_list_head,
 )
+from hoi4cm.wizards._session import Autosave, read_session
 from hoi4cm.wizards.decision.code_tab import DecisionCodeTab
 from hoi4cm.wizards.decision.files import DecisionFileActions
 from hoi4cm.wizards.decision.form import DecisionForm
@@ -41,10 +39,7 @@ from hoi4cm.wizards.decision.records import (
     restore_decision_autosave,
     restore_decision_state,
     row_after_delete,
-    serialize_decision_state,
 )
-
-_AUTOSAVE_MS = 60_000
 
 
 class RecordRows:
@@ -151,18 +146,18 @@ class DecisionWizard:
         self._build_header()
         self._build_record_list()
         self.file_actions.build_buttons()
+        self._autosave = Autosave(self.win, self.autosave_path, self._session)
         self.layout.actions(
             save=self.file_actions.save_to_mod,
             save_hint=tr("common.save_to_mod", "Save to Mod"),
             generate=self.code.gen_script,
-            close=self.close,
+            close=self._autosave.close,
         )
         self.refresh()
         # Read now, because an import here soon replaces the file with its own autosave.
         saved = self._read_autosave()
         if saved is not None:
             self.win.after(50, self._offer_autosave, saved)
-        self.win.after(_AUTOSAVE_MS, self._periodic_autosave)
 
     # Records
 
@@ -220,7 +215,7 @@ class DecisionWizard:
     def show_status(self, text: str) -> None:
         self.layout.status.config(text=text)
 
-    # Undo, autosave and closing
+    # Undo and autosave
 
     def snapshot(self) -> None:
         """Save the form, then push the current state onto the undo stack."""
@@ -243,36 +238,19 @@ class DecisionWizard:
         self.show_status(tr("common.status.undo_applied", "  undo applied"))
 
     def autosave(self) -> None:
-        """Save the form and all records to the autosave file."""
-        self.form.save()
-        try:
-            state = serialize_decision_state(self.cats, self.decs)
-            uids = [record["uid"] for record in (*self.cats, *self.decs)]
-            text = json.dumps(
-                {**state, "files": self.files.to_autosave(uids)},
-                ensure_ascii=False,
-                indent=2,
-            )
-            with open(self.autosave_path, "w", encoding="utf-8") as f:
-                f.write(text)
-        except (OSError, TypeError, ValueError) as exc:
-            get_logger("decision").debug("autosave failed: %s", exc)
+        """Save the session now, not only in the next minute."""
+        self._autosave.save()
 
-    def _periodic_autosave(self) -> None:
-        """Autosave every minute while the window is open."""
-        self.autosave()
-        self.win.after(_AUTOSAVE_MS, self._periodic_autosave)
+    def _session(self) -> dict[str, Any]:
+        """What the autosave keeps."""
+        self.form.save()
+        uids = [record["uid"] for record in (*self.cats, *self.decs)]
+        files = self.files.to_autosave(uids)
+        return {"cats": self.cats, "decs": self.decs, "files": files}
 
     def _read_autosave(self) -> tuple[Records, Records, DecisionFiles] | None:
         """The records of the last session and their files, if it left any."""
-        if not os.path.isfile(self.autosave_path):
-            return None
-        try:
-            with open(self.autosave_path, encoding="utf-8") as f:
-                data = json.load(f)
-        except (OSError, ValueError) as exc:
-            get_logger("decision").debug("autosave restore failed: %s", exc)
-            return None
+        data = read_session(self.autosave_path)
         records = restore_decision_autosave(data)
         if records is None:
             return None
@@ -297,12 +275,6 @@ class DecisionWizard:
             self.files = files
             self.selected = "cat", cats[0]["uid"]
             self.refresh()
-
-    def close(self) -> None:
-        try:
-            self.autosave()
-        finally:
-            self.win.destroy()
 
     # Header and record list
 

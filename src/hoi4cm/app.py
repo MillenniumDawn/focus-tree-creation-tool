@@ -109,6 +109,7 @@ from hoi4cm.models import (
 from hoi4cm.ui import (
     ICONS,
     ApplicationLifecycle,
+    Debouncer,
     ProjectSidebar,
     RecoveryController,
     Tooltip,
@@ -138,7 +139,7 @@ from hoi4cm.ui.checklist import (
     is_loadable,
 )
 from hoi4cm.ui.chrome_style import ThemedScrollbar
-from hoi4cm.ui.dialogs import setup_dialog
+from hoi4cm.ui.dialogs import close_work_windows, setup_dialog
 from hoi4cm.ui.editor_chrome import (
     EditorChrome,
     configure_validation_style,
@@ -229,6 +230,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     TREE_META_REF_CAP = 50
     _mod_lbl: tk.Label
     _errlog_btn: tk.Button
+    _end_error_flash: Debouncer
     _hint_lbl: tk.Label
     _msel_btn: tk.Button
     _mutex_btn: tk.Button
@@ -390,6 +392,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         editor = self.__dict__.get("_focus_editor")
         if editor is not None and not editor.flush_or_discard():
             return
+        # First, so that the project is saved with what the user applies from them.
+        if not close_work_windows(self, of_project=True):
+            return
         if self._is_dirty():
             ans = messagebox.askyesnocancel(
                 tr("dialog.unsaved_changes.title", "Unsaved Changes"),
@@ -403,6 +408,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 return
             if ans and not self._save():
                 return
+        if not close_work_windows(self):
+            return
         assert self._lifecycle is not None
         controller = vars(self).get("_recovery")
         if controller is not None:
@@ -813,6 +820,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         aliases the shared buffer and registers the badge-flash callback.
         """
         self._error_entries = get_error_entries()
+        self._end_error_flash = Debouncer(self, 3000, self._show_error_count)
         set_error_callback(self._on_error_logged)
         install_excepthook()
 
@@ -828,19 +836,15 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 fg=theme.RED_LIGHT,
                 bg=theme.RED_BG,
             )
-            self.after(
-                3000,
-                lambda: (
-                    self._errlog_btn.config(
-                        text=tr(
-                            "error_log.badge_log_count", "! Log ({count})", count=count
-                        ),
-                        fg=theme.RED_LIGHT,
-                        bg=theme.RED_BG,
-                    )
-                    if count > 0
-                    else None
-                ),
+            self._end_error_flash()
+
+    def _show_error_count(self):
+        count = len(self._error_entries)
+        if count:  # The user can have cleared the log meanwhile.
+            self._errlog_btn.config(
+                text=tr("error_log.badge_log_count", "! Log ({count})", count=count),
+                fg=theme.RED_LIGHT,
+                bg=theme.RED_BG,
             )
 
     def _show_error_log(self):

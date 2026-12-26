@@ -210,6 +210,16 @@ the version by hand. See `AGENTS.md`.
   its own file, with only your edits changed. Before, a dynamic modifier was
   written to a second file without its nested blocks, and edits to a spirit
   were skipped. Issue #604.
+- Closing the app no longer loses what you have open in the Event Maker, the
+  Decision Maker, National Spirit or Dynamic Modifier. All four save it every
+  minute and when the app closes, and the Character Editor asks about unsaved
+  changes then. Before, most of them only saved when you closed their own window.
+- When you answer **No** to restoring the last session of a wizard, that session stays
+  until you change something. Before, the empty window replaced it.
+- When you close the window behind **View Focus Code**, or the app, it asks about edits
+  that you have not applied yet. Before, they were gone without a question.
+- The number on the **Log** button is right when two errors come shortly after each
+  other, and it doesn't come back after you clear the log.
 - Saving a dynamic modifier no longer declares its icon a second time when the
   mod already has it, and a new declaration names the folder the picture is
   really in. Issue #604.

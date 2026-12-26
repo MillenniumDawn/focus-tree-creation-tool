@@ -13,7 +13,7 @@ from hoi4cm.models import Focus
 from hoi4cm.script.merge import merge_versions
 from hoi4cm.ui import theme
 from hoi4cm.ui.chrome_style import ThemedScrollbar
-from hoi4cm.ui.dialogs import setup_dialog
+from hoi4cm.ui.dialogs import mark_work_window, setup_dialog
 from hoi4cm.ui.focus_editor import flush_pending_editor
 from hoi4cm.ui.widgets import _safe_after
 
@@ -47,6 +47,8 @@ class FocusCodeWindow:
         self.win.configure(bg=theme.BG_DARK)
         setup_dialog(self.win, app, 680, 580, modal=False, escape=False)
         self.win.bind("<Escape>", self._escape)
+        self.win.protocol("WM_DELETE_WINDOW", self._close)
+        mark_work_window(self.win, of_project=True)
         self._build_header()
         self._build_buttons()
         self._build_text()
@@ -57,6 +59,25 @@ class FocusCodeWindow:
         """Close the window, but never throw away code that is being edited."""
         if not self._editing:
             self.win.destroy()
+
+    def _close(self) -> None:
+        """Close the window. The user decides about edits that aren't applied yet."""
+        edited = self.text.get("1.0", "end").strip() != self._shown.strip()
+        if self._editing and edited:
+            apply = messagebox.askyesnocancel(
+                tr("focus_code.title", "View Code"),
+                tr(
+                    "focus_code.apply_before_closing",
+                    "Your changes to this code are not applied yet.\n\n"
+                    "Apply them before closing?",
+                ),
+                parent=self.win,
+            )
+            if apply:
+                self._edit_or_apply()
+            if apply is None or (apply and self._editing):
+                return
+        self.win.destroy()
 
     def _build_header(self) -> None:
         header = tk.Frame(self.win, bg=theme.BG_PANEL, pady=6)
@@ -71,7 +92,7 @@ class FocusCodeWindow:
         tk.Button(
             header,
             text="✕",
-            command=self.win.destroy,
+            command=self._close,
             bg=theme.BG_PANEL,
             fg=theme.TEXT_DIM,
             font=(theme.UI_FONT, 10),
