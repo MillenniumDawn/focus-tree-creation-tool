@@ -199,6 +199,10 @@ class EventForm:
             card.entry(tr("event.option.text", "text"), "text", mono=False)
             card.script("effects", "effects", lines=3, picker="effect")
             card.entry(tr("event.option.ai_chance", "ai_chance"), "ai_chance")
+            card.script(
+                tr("event.option.ai_modifiers", "ai_chance modifiers  (optional)"),
+                "ai_modifiers",
+            )
 
     def _add_option(self, event: EventRecord) -> None:
         self.save()

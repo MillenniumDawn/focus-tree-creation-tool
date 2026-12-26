@@ -46,8 +46,9 @@ of the events file. When your mod already has another text for the name of a new
 option, that text stays, and the summary lists the name.
 
 - Country events and news events
-- Option builder: add options, each with its own effects. Options named after the
-  event, like `my_event.1.a`, get a new name when you change its ID
+- Option builder: add options, each with its own effects, AI chance and the modifiers
+  of that chance. Options named after the event, like `my_event.1.a`, get a new name
+  when you change its ID
 - Pickers that insert triggers and effects
 - Live preview styled like the in-game event window
 - **GFX Picker** tab with your mod's event pictures. It warns when a picture has the

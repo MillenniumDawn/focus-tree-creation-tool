@@ -600,6 +600,7 @@
   "event.option.name": "Name",
   "event.option.text": "Text",
   "event.option.ai_chance": "ai_chance",
+  "event.option.ai_modifiers": "Modifikatoren von ai_chance  (optional)",
   "spirit.field.slot": "Platz:",
   "spirit.hint.removal_cost": "  removal_cost = -1  bedeutet, dass der Geist nicht manuell entfernt werden kann",
   "spirit.section.extra_modifiers": "ZUSÄTZLICHE / BENUTZERDEFINIERTE MODIFIKATOREN  (Freitext  key = value)",

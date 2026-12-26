@@ -49,6 +49,8 @@ _SCRIPTS = frozenset(
 _SCRIPT_FIELDS = frozenset(
     "ai_chance base days factor limit months name trigger".split()
 )
+# What most options of an event have, so it can't tell them apart.
+_IN_ALL_OPTIONS = frozenset(("ai_chance", "log", "name"))
 
 
 @dataclass(eq=False)
@@ -216,10 +218,26 @@ def _likeness(one: _Statement, other: _Statement) -> tuple[bool, bool, int]:
 
 
 def _is_same_one(one: _Statement, other: _Statement) -> bool:
-    """Whether two items of a list are one, by its name or more than half of it."""
-    if _likeness(one, other)[1] or one.same_as == other.same_as:
+    """Whether two items of a list are one, by its name or more than half of it.
+
+    Both sides can number a new option of an event the same way, so for these it takes
+    more than half of what sets an option apart.
+    """
+    if one.same_as == other.same_as:
         return True
-    return 2 * len(one.parts & other.parts) > max(len(one.parts), len(other.parts))
+    here, there = one.parts, other.parts
+    if one.key == "option":
+        here, there = (
+            frozenset(
+                part.same_as
+                for part in item.contents
+                if part.key not in _IN_ALL_OPTIONS
+            )
+            for item in (one, other)
+        )
+    elif _likeness(one, other)[1]:
+        return True
+    return here == there or 2 * len(here & there) > max(len(here), len(there))
 
 
 def _most_alike(

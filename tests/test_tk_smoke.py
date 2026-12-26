@@ -4212,7 +4212,13 @@ def test_opening_an_event_changes_nothing_in_it(app, opened, monkeypatch, tmp_pa
             "eid": "tst.1",
             "desc_text": text,
             "trigger_code": "has_war = yes\n",
-            "options": [{**_event_option("tst.1.a"), "ai_key": "factor"}],
+            "options": [
+                {
+                    **_event_option("tst.1.a"),
+                    "ai_key": "factor",
+                    "ai_modifiers": "# never\nmodifier = { factor = 0 }\n",
+                }
+            ],
         },
         {"eid": "tst.2", "etype": "news_event", "source": {"text": "x"}},
     ]
@@ -4224,6 +4230,27 @@ def test_opening_an_event_changes_nothing_in_it(app, opened, monkeypatch, tmp_pa
     after = json.loads((tmp_path / "event.json").read_text(encoding="utf-8"))
     for old, new in zip(saved, after, strict=True):
         assert {key: new[key] for key in old} == old
+
+
+def test_an_option_shows_its_ai_modifiers(app, opened, monkeypatch, tmp_path):
+    modifiers = "modifier = {\n\tfactor = 0\n\thas_war = yes\n}"
+    options = [
+        {**_event_option("tst.1.a"), "ai_modifiers": modifiers},
+        _event_option("tst.1.b"),  # from an autosave of an older version
+    ]
+    win = _open_saved_events(
+        app, opened, monkeypatch, tmp_path, {"eid": "tst.1", "options": options}
+    )
+    _effects, first, _other_effects, second = _event_form(win)[1][-4:]
+    assert first.get("1.0", "end-1c") == modifiers
+    assert second.get("1.0", "end-1c") == ""
+    second.insert("1.0", "modifier = { factor = 2 }")
+    _wizard_button(win, tr("common.close", "Close")).invoke()
+    (after,) = json.loads((tmp_path / "event.json").read_text(encoding="utf-8"))
+    assert [option["ai_modifiers"] for option in after["options"]] == [
+        modifiers,
+        "modifier = { factor = 2 }",
+    ]
 
 
 def test_the_gfx_picker_follows_the_event(app, opened, monkeypatch, tmp_path):
