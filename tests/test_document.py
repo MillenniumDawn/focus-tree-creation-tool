@@ -269,6 +269,19 @@ def test_an_anchor_is_unclear_while_two_focuses_have_its_name():
     _assert_indexes(document)
 
 
+def test_deleting_a_focus_that_took_the_name_of_an_anchor_changes_no_other():
+    other, anchor = _focus(1, x=9), _focus(2, name="anchor")
+    low = _placed(3, anchor, x=2, y=2)
+    document = FocusDocument((other, anchor, low))
+    other.name = "anchor"
+    document.touch()
+
+    document.delete_many((other.id,))
+
+    assert (_offset(low), low.relative_position_id) == ((2, 2), "anchor")
+    _assert_indexes(document)
+
+
 def test_an_anchor_in_the_same_tree_goes_before_others():
     far = _focus(1, name="anchor", x=1, tree_idx=1)
     near = _focus(2, name="anchor", x=5, tree_idx=2)

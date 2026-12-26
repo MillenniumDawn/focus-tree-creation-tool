@@ -184,6 +184,14 @@ def test_a_new_event_is_updated_once_it_was_saved(mod):
     assert "My Event Title" not in texts
 
 
+def test_an_event_that_is_added_again_brings_its_texts(mod):
+    mod.path.write_text("add_namespace = ukr\n", encoding="utf-8")
+    mod.texts.write_text('l_english:\n ukr.1.t: "Their title"\n', "utf-8-sig")
+    _save(mod)
+    assert mod.texts.read_text("utf-8-sig").splitlines()[-1] == ' ukr.1.d: "Old text"'
+    assert mod.texts.read_text("utf-8-sig").count("ukr.1.t:") == 1
+
+
 def test_an_event_removed_from_its_file_is_added_as_new(mod):
     mod.path.write_text("add_namespace = ukr\n", "utf-8")
     _save(mod)

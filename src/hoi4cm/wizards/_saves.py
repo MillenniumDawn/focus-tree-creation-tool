@@ -8,6 +8,7 @@ newline style.
 
 import os
 import re
+from typing import Any
 
 from hoi4cm.core import (
     add_error,
@@ -509,6 +510,7 @@ def save_events(
     known = {id(ev): _known_event_texts(ev, mod_root) for ev in events}
 
     # ── EVENTS: safe append — never touch existing content ────────────
+    new_events: list[Any] = []
     try:
         new_events, updated = _update_loaded_events(
             wf, mod_root, events, scripts, on_saved
@@ -532,8 +534,12 @@ def save_events(
     # ── LOCALISATION ─────────────────────────────────────────────────
     texts = [(ev, event_texts(ev), known[id(ev)]) for ev in events]
     changes = TextChanges()
-    for _ev, now, known in texts:
+    for ev, now, known in texts:
         changes.add(now, known)
+        if ev in new_events:
+            # Its texts can be gone from the mod, too.
+            filled = {key: text for key, text in now if text.strip() and text != key}
+            changes.defaults = filled | changes.defaults
     kept = _save_texts(
         wf,
         config,
