@@ -155,10 +155,10 @@ def test_stable_build_checks_tag_against_project_before_compiling():
     assert build.index(check) < build.index("python build/build.py")
 
 
-def test_macos_tk_smoke_blocks_publishing_but_not_pull_requests():
+def test_macos_runs_before_publishing_but_not_on_pull_requests():
     workflows = ROOT / ".github" / "workflows"
     ci = (workflows / "ci.yml").read_text(encoding="utf-8")
-    macos = ci.split("\n  macos-tk:\n", 1)[1].split("\n  build-targets:\n", 1)[0]
+    macos = ci.split("\n  macos-tk:\n", 1)[1].split("\n  build:\n", 1)[0]
     build = ci.split("\n  build:\n", 1)[1].split("\n  release:\n", 1)[0]
     release = ci.split("\n  release:\n", 1)[1]
 
@@ -166,11 +166,17 @@ def test_macos_tk_smoke_blocks_publishing_but_not_pull_requests():
     assert 'python-version: "3.14"' in macos
     assert "pip install --require-hashes -r dev-requirements.txt" in macos
     assert "run: pytest -m tk" in macos
-    assert "needs: [lint, test, windows-permissions, build-targets]" in build
+    assert "needs: [lint, test, windows-permissions]" in build
     assert "needs: [build, macos-tk]" in release
 
+    assert "if: startsWith(github.ref, 'refs/tags/v')\n" in macos
+
+    targets = ci.split("Choose the build platforms\n", 1)[1].split("\n  test:\n", 1)[0]
+    tags, pull_requests = targets.split('if [ "$EVENT" = pull_request ]', 1)
+    assert 'include="[$windows,$macos,$linux]"' in tags
+    assert "$macos" not in pull_requests
+
     # A push to main waits on this CI run, so its smoke runs in the build there.
-    assert "github.event_name == 'push'" not in macos
     pre_release = (workflows / "pre-release.yml").read_text(encoding="utf-8")
     pre_build = pre_release.split("\n  build:\n", 1)[1].split("\n  gate:\n", 1)[0]
     smoke = pre_build.split("      - name: Tk smoke (native macOS)\n", 1)[1]

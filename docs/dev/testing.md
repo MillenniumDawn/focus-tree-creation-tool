@@ -280,7 +280,8 @@ regression, so it was documented rather than reverted.
 
 The Tk smoke needs a display. On Linux run it under `xvfb-run -a` so nothing
 opens on your desktop (`sudo apt-get install xvfb xauth` on Debian/Ubuntu).
-CI runs `pytest -m tk` on Linux under Xvfb and on native Windows and macOS.
+CI runs `pytest -m tk` on Linux under Xvfb and on native Windows. Native macOS
+runs it after a merge and on `v*` tags.
 The Spotlight cases run on every platform: Windows checks color-key
 transparency; Linux and macOS check the solid dark surface. All three run
 the same action, keyboard, resizing and dismissal assertions. The 200% DPI
@@ -292,13 +293,15 @@ Spotlight reflow case separately covers resizing a normal app window.
 The separate `windows-permissions` job runs `tests/test_cache_permissions.py`
 and then the Tk smoke in separate processes on native Windows. Both new-cache
 and existing-cache cases inspect real directory and database DACLs. The
-`macos-tk` job runs the Tk smoke on native macOS for pull requests and `v*` tags.
-On a push to `main` the macOS build in `pre-release.yml` runs it instead, so the
-CI run that pre-releases wait for needs no macOS runner. GitHub cancels a macOS
-job when no runner is free for about 15 minutes. Re-run it if you need the result.
-Pull request builds do not wait for `macos-tk`, but a release and a pre-release
-publish nothing unless the macOS smoke, the Windows job, lint and the Linux tests
-all pass.
+`macos-tk` job runs the Tk smoke on native macOS for `v*` tags. On a push to
+`main` the macOS build in `pre-release.yml` runs it instead, so the CI run that
+pre-releases wait for needs no macOS runner.
+
+Pull requests run nothing on macOS. GitHub cancels a macOS job when no runner is
+free for about 15 minutes, and that marked good pull requests as failed. A bug
+that only macOS shows therefore appears after the merge, as a failed macOS build
+in the Pre-release run. A release and a pre-release publish nothing unless the
+macOS smoke, the Windows job, lint and the Linux tests all pass.
 
 ## What is not automated
 

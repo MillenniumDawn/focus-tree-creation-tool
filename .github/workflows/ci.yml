@@ -22,12 +22,15 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      targets: ${{ steps.targets.outputs.include }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # A PR's HEAD is the merge commit, so HEAD^1 is its base.
+          fetch-depth: 2
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
-        # v7.1.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
       - name: Install dev dependencies
@@ -42,6 +45,29 @@ jobs:
         # Parallel only here: with -j, pylint crashes on Python 3.15, which a
         # local pre-commit hook may use.
         run: pylint -j 0 src/hoi4cm tests scripts
+      - name: Lint workflow files
+        # The published image. The action form builds it again on every run.
+        uses: docker://rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+      # Tags build on all three platforms. A PR always builds on Linux, and adds
+      # Windows only when it changes packaging inputs.
+      - name: Choose the build platforms
+        id: targets
+        if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          linux='{"os":"ubuntu-latest","artifact_name":"HOI4ContentMaker-linux"}'
+          windows='{"os":"windows-latest","artifact_name":"HOI4ContentMaker.exe"}'
+          macos='{"os":"macos-latest","artifact_name":"HOI4ContentMaker-mac"}'
+          include="[$windows,$macos,$linux]"
+          if [ "$EVENT" = pull_request ]; then
+            include="[$windows,$linux]"
+            changed="$(git diff --name-only HEAD^1 HEAD)"
+            if ! grep -qE '^(build/|pyproject\.toml$|dev-requirements\.txt$|\.github/workflows/ci\.yml$)' <<< "$changed"; then
+              include="[$linux]"
+            fi
+          fi
+          echo "include=$include" >> "$GITHUB_OUTPUT"
 
   test:
     runs-on: ubuntu-latest
@@ -58,8 +84,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
-        # v7.1.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install dev dependencies
@@ -110,8 +135,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
-        # v7.1.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
       - name: Install dev dependencies
@@ -121,22 +145,18 @@ jobs:
       - name: Tk smoke (native Spotlight compositor)
         run: pytest -m tk
 
-  # Not on pushes to main: pre-release.yml waits for this run, and its macOS
-  # build runs the same smoke. GitHub cancels a macOS job that finds no runner,
-  # so nothing on a pull request waits for this one.
+  # Only on tags. GitHub cancels a macOS job that finds no runner, which turned
+  # pull requests red for no fault of theirs. After a merge, the macOS build in
+  # pre-release.yml runs the same smoke before anything is published.
   macos-tk:
-    if: >-
-      startsWith(github.ref, 'refs/tags/v') ||
-      (github.event_name == 'pull_request'
-      && github.head_ref != 'release/version-bump')
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
-        # v7.1.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
       - name: Install dev dependencies
@@ -144,40 +164,10 @@ jobs:
       - name: Tk smoke (native macOS)
         run: pytest -m tk
 
-  # Picks the build platforms. Tags build all three. A PR always builds Linux,
-  # and adds Windows and macOS only when it changes packaging inputs.
-  build-targets:
-    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      include: ${{ steps.targets.outputs.include }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # A PR's HEAD is the merge commit, so HEAD^1 is its base.
-          fetch-depth: 2
-          persist-credentials: false
-      - name: Choose platforms
-        id: targets
-        env:
-          EVENT: ${{ github.event_name }}
-        run: |
-          linux='{"os":"ubuntu-latest","artifact_name":"HOI4ContentMaker-linux"}'
-          others='{"os":"windows-latest","artifact_name":"HOI4ContentMaker.exe"},{"os":"macos-latest","artifact_name":"HOI4ContentMaker-mac"}'
-          include="[$others,$linux]"
-          if [ "$EVENT" = pull_request ]; then
-            changed="$(git diff --name-only HEAD^1 HEAD)"
-            if ! grep -qE '^(build/|pyproject\.toml$|dev-requirements\.txt$|\.github/workflows/ci\.yml$)' <<< "$changed"; then
-              include="[$linux]"
-            fi
-          fi
-          echo "include=$include" >> "$GITHUB_OUTPUT"
-
   # Runs on PRs and v* tags, not on pushes to main (pre-release.yml builds and
   # smoke-tests those), so a PyInstaller break shows up in the PR that caused it.
   build:
-    needs: [lint, test, windows-permissions, build-targets]
+    needs: [lint, test, windows-permissions]
     if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: read
@@ -185,7 +175,7 @@ jobs:
       # One platform breaking shouldn't hide whether the other two are fine.
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.build-targets.outputs.include) }}
+        include: ${{ fromJSON(needs.lint.outputs.targets) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -193,8 +183,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
-        # v7.1.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
 
@@ -236,8 +225,7 @@ jobs:
           subprocess.run(command, check=True, timeout=60)"
 
       - name: Upload artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.artifact_name }}
           path: ${{ matrix.artifact_name }}
@@ -259,8 +247,7 @@ jobs:
           persist-credentials: false
 
       - name: Download all artifacts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        # v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: artifacts
           merge-multiple: true
