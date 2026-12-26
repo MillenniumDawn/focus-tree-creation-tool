@@ -716,7 +716,7 @@ def test_an_undone_import_no_longer_holds_its_files(tmp_path):
     assert files.holds_decisions(path, [])
     assert files.holds_categories(cat_path, [])
 
-    *_records, files = stack.pop()
+    _cats, _decs, files, _selected = stack.pop()
 
     assert not files.holds_decisions(path, [])
     assert not files.holds_categories(cat_path, [])

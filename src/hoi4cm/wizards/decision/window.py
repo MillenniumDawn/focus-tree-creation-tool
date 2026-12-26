@@ -30,14 +30,17 @@ from hoi4cm.wizards.decision.preview import DecisionPreview
 from hoi4cm.wizards.decision.records import (
     DecisionFiles,
     Records,
+    Selection,
     decision_has_tags,
     decision_pp_cost,
     filter_record_list,
+    listed_rows,
     new_category_record,
     new_decision_record,
     push_decision_undo,
     restore_decision_autosave,
     restore_decision_state,
+    row_after_delete,
     serialize_decision_state,
 )
 
@@ -52,26 +55,36 @@ class RecordRows:
     """
 
     def __init__(self) -> None:
-        self.live: dict[str, tuple[tk.Frame, tk.Frame, tk.Frame]] = {}
+        # The bar at the left, its color while the row is selected, and the rest.
+        self.live: dict[str, tuple[tk.Frame, str, tk.Frame]] = {}
 
-    def add(self, uid: str, row: tk.Frame, bar: tk.Frame, body: tk.Frame) -> None:
-        widgets = (row, bar, body)
-        self.live[uid] = widgets
+    def add(self, uid: str, bar: tk.Frame, bar_color: str, body: tk.Frame) -> None:
+        row = (bar, bar_color, body)
+        self.live[uid] = row
 
         def forget(_event) -> None:
             # A newer row may already stand for the same record.
-            if self.live.get(uid) is widgets:
+            if self.live.get(uid) is row:
                 del self.live[uid]
 
-        row.bind("<Destroy>", forget)
+        body.bind("<Destroy>", forget)
 
     def highlight(self, selected_uid: object) -> None:
         """Recolor the rows without rebuilding them."""
-        for uid, (row, bar, body) in self.live.items():
-            background = theme.FC_SEL if uid == selected_uid else theme.BG_PANEL
-            row.config(bg=background)
-            body.config(bg=background)
-            bar.config(bg=theme.GOLD if uid == selected_uid else background)
+        for uid, (bar, bar_color, body) in self.live.items():
+            selected = uid == selected_uid
+            old, new = body["bg"], theme.FC_SEL if selected else theme.BG_PANEL
+            if old != new:
+                _recolor(body, old, new)
+                bar.config(bg=bar_color if selected else new)
+
+
+def _recolor(widget: tk.Misc, old: str, new: str) -> None:
+    """Change the background of a widget and all in it, apart from badges."""
+    if widget["bg"] == old:
+        widget["bg"] = new
+    for child in widget.winfo_children():
+        _recolor(child, old, new)
 
 
 _TEXT_EDITING_WIDGET_CLASSES = frozenset(
@@ -117,12 +130,11 @@ class DecisionWizard:
         )
 
         self.autosave_path = autosave_path("decision.json")
-        # Detached (cats, decs, files) snapshots; push_decision_undo caps them.
+        # Detached copies of the records and files, and what was selected then.
         self.undo_stack: list[tuple[Any, ...]] = []
         self.cats: list[dict[str, Any]] = []
         self.decs: list[dict[str, Any]] = []
-        # Kind ("cat" or "dec") and uid of the selected record.
-        self.selected: tuple[str | None, str | None] = (None, None)
+        self.selected: Selection = (None, None)
         self.files = DecisionFiles()
         self.cat_expanded: dict[str, bool] = {}
         # Categories hidden from the preview hold False.
@@ -168,14 +180,25 @@ class DecisionWizard:
     def decs_for(self, cat_uid: str) -> list[dict[str, Any]]:
         return [dec for dec in self.decs if dec["cat_uid"] == cat_uid]
 
-    def select(self, kind: str | None, uid: str | None) -> None:
-        self.selected = kind, uid
+    def open_record(self, kind: str, uid: str) -> None:
+        """Show a record in the form, after a click on it in the list or the preview."""
+        if self.selected != (kind, uid):
+            self.form.save()
+            self.selected = kind, uid
+            self.tree_rows.highlight(uid)
+            self.form.show_selected()
+        self._scroll_to_selected()
 
-    def _select_first_category(self) -> None:
-        if self.cats:
-            self.select("cat", self.cats[0]["uid"])
-        else:
-            self.select(None, None)
+    def open_new(self, kind: str | None, uid: str) -> None:
+        """Show a record that was just added. A search that would hide it ends."""
+        self.selected = kind, uid
+        if self.selected not in self._listed_rows():
+            self._tree_filter.set("")
+        self.refresh()
+
+    def _scroll_to_selected(self) -> None:
+        self._show_in_list()
+        self.preview.see(self.selected[1])
 
     def _selected_category(self) -> dict[str, Any] | None:
         """The selected category, or the one that holds the selected decision."""
@@ -188,6 +211,7 @@ class DecisionWizard:
         """Show the records everywhere after a change outside the form."""
         self.form.show_selected()
         self._show_records()
+        self._scroll_to_selected()
 
     def _show_records(self) -> None:
         self.rebuild_tree()
@@ -201,7 +225,9 @@ class DecisionWizard:
     def snapshot(self) -> None:
         """Save the form, then push the current state onto the undo stack."""
         self.form.save()
-        push_decision_undo(self.undo_stack, self.cats, self.decs, self.files)
+        push_decision_undo(
+            self.undo_stack, self.cats, self.decs, self.files, self.selected
+        )
 
     def _undo(self) -> None:
         if not self.undo_stack:
@@ -209,7 +235,7 @@ class DecisionWizard:
                 tr("common.status.nothing_to_undo", "  !  Nothing to undo")
             )
             return
-        *records, files = self.undo_stack.pop()
+        *records, files, self.selected = self.undo_stack.pop()
         files.keep_saved(self.files)
         self.files = files
         restore_decision_state(self.cats, self.decs, records)
@@ -269,7 +295,7 @@ class DecisionWizard:
         ):
             restore_decision_state(self.cats, self.decs, (cats, decs))
             self.files = files
-            self._select_first_category()
+            self.selected = "cat", cats[0]["uid"]
             self.refresh()
 
     def close(self) -> None:
@@ -311,7 +337,7 @@ class DecisionWizard:
         self._tree_filter = record_list_head(
             parent,
             tr("decision.tree_header", "  CATEGORIES & DECISIONS"),
-            self.rebuild_tree,
+            self._show_matches,
         )
         self._build_visibility_buttons(parent)
         tk.Frame(parent, bg=theme.BORDER_G, height=1).pack(fill="x")
@@ -378,11 +404,44 @@ class DecisionWizard:
         self.cat_visible[uid] = not self.cat_visible.get(uid, True)
         self._show_records()
 
+    def _query(self) -> str:
+        """What the user searches the list for, empty when they don't."""
+        return self._tree_filter.get().strip()
+
+    def _listed_rows(self) -> list[Selection]:
+        """Every row of the list from the top, with those in closed categories."""
+        return listed_rows(self.cats, self.decs_for, self._query())
+
+    def _show_matches(self) -> None:
+        """List what matches the search. Its end leads back to the selected record."""
+        self.rebuild_tree()
+        if self._query():
+            self.tree_list.canvas.yview_moveto(0)
+        else:
+            self._show_in_list()
+
+    def _show_in_list(self) -> None:
+        """Scroll to the selected record, and open the category it is in."""
+        kind, uid = self.selected
+        record = self.get_record(kind, uid)
+        if record and kind == "dec" and not self._is_open(record["cat_uid"]):
+            self._toggle_category(record["cat_uid"])
+        self.tree_list.see(uid)
+
+    def _is_open(self, cat_uid: str) -> bool:
+        """Whether the list shows the decisions of a category. A search always does."""
+        return bool(self._query()) or self.cat_expanded.get(cat_uid, True)
+
+    def _toggle_category(self, uid: str) -> None:
+        """Open or close a category in the list, except during a search."""
+        if not self._query():
+            self.cat_expanded[uid] = not self._is_open(uid)
+            self.rebuild_tree()
+
     def rebuild_tree(self) -> None:
-        query = self._tree_filter.get()
         blocks: list[Block] = []
-        for cat, decs in filter_record_list(self.cats, self.decs_for, query):
-            expanded = bool(query.strip()) or self.cat_expanded.get(cat["uid"], True)
+        for cat, decs in filter_record_list(self.cats, self.decs_for, self._query()):
+            expanded = self._is_open(cat["uid"])
             blocks.append(self._category_block(cat, len(decs), expanded))
             if expanded:
                 blocks.extend(map(self._decision_block, decs))
@@ -398,13 +457,16 @@ class DecisionWizard:
 
     def _category_block(self, cat: dict[str, Any], count: int, expanded: bool) -> Block:
         return Block(
-            lambda parent: self._category_row(parent, cat, count, expanded), "category"
+            lambda parent: self._category_row(parent, cat, count, expanded),
+            "category",
+            key=cat["uid"],
         )
 
     def _decision_block(self, dec: dict[str, Any]) -> Block:
         return Block(
             lambda parent: self._decision_row(parent, dec),
             ("decision", decision_has_tags(dec)),
+            key=dec["uid"],
         )
 
     def _start_row(
@@ -421,7 +483,7 @@ class DecisionWizard:
         body = tk.Frame(row, bg=bg)
         body.pack(fill="x", expand=True)
         tk.Frame(outer, bg=theme.BORDER, height=1).pack(fill="x")
-        self.tree_rows.add(uid, row, bar, body)
+        self.tree_rows.add(uid, bar, bar_color, body)
         return outer, row, body
 
     def _row_icon(
@@ -442,14 +504,15 @@ class DecisionWizard:
         visible = self.cat_visible.get(uid, True)
         outer, row, body = self._start_row(parent, uid, theme.GOLD)
         bg = body["bg"]
-        tk.Label(
+        arrow = tk.Label(
             body,
             text="▼" if expanded else "▶",
             bg=bg,
             fg=theme.TEXT_DIM,
             font=(theme.UI_FONT, 8),
             width=2,
-        ).pack(side="left", padx=(6, 2), pady=6)
+        )
+        arrow.pack(side="left", padx=(6, 2), pady=6)
         self._row_icon(body, cat.get("icon", ""), 24, "📁").pack(
             side="left", padx=(0, 2)
         )
@@ -499,13 +562,13 @@ class DecisionWizard:
         ).pack(side="right", padx=2, pady=6)
 
         def open_category(_event: tk.Event) -> None:
-            self.form.save()
-            self.cat_expanded[uid] = not self.cat_expanded.get(uid, True)
-            self.select("cat", uid)
-            self.rebuild_tree()
-            self.form.show_selected()
+            # Another click on the selected category closes it.
+            if self.selected == ("cat", uid) or not expanded:
+                self._toggle_category(uid)
+            self.open_record("cat", uid)
 
         bind_click(row, open_category)
+        arrow.bind("<Button-1>", lambda _event: self._toggle_category(uid))
         return outer
 
     def _decision_row(self, parent: tk.Misc, dec: dict[str, Any]) -> tk.Frame:
@@ -536,15 +599,8 @@ class DecisionWizard:
         if dec["chain"]:
             chain = dec["chain"][:8]
             badge(tags, chain, theme.PURPLE, theme.PURPLE_BG, theme.PURPLE_BD)
-        bind_click(row, lambda _event: self.open_decision(dec["uid"]))
+        bind_click(row, lambda _event: self.open_record("dec", dec["uid"]))
         return outer
-
-    def open_decision(self, uid: str) -> None:
-        """Show a decision in the form, and mark its row without a rebuild."""
-        self.form.save()
-        self.select("dec", uid)
-        self.tree_rows.highlight(uid)
-        self.form.show_selected()
 
     # Adding, deleting and duplicating
 
@@ -552,8 +608,7 @@ class DecisionWizard:
         self.snapshot()
         cat = new_category_record()
         self.cats.append(cat)
-        self.select("cat", cat["uid"])
-        self.refresh()
+        self.open_new("cat", cat["uid"])
 
     def _add_dec(self) -> None:
         cat = self._selected_category() or next(iter(self.cats), None)
@@ -567,8 +622,7 @@ class DecisionWizard:
         self.snapshot()
         dec = new_decision_record(cat["uid"])
         self.decs.append(dec)
-        self.select("dec", dec["uid"])
-        self.refresh()
+        self.open_new("dec", dec["uid"])
 
     def delete_selected(self) -> None:
         record = self.get_record(*self.selected)
@@ -598,13 +652,10 @@ class DecisionWizard:
         title = tr("decision.dialog.delete_category.title", "Delete Category")
         if not messagebox.askyesno(title, question, parent=self.win):
             return
-        self.snapshot()
-        self.set_records(
+        self._delete(
             [c for c in self.cats if c is not cat],
             [d for d in self.decs if d["cat_uid"] != cat["uid"]],
         )
-        self._select_first_category()
-        self.refresh()
 
     def _delete_dec(self, dec: dict[str, Any]) -> None:
         if not messagebox.askyesno(
@@ -617,13 +668,14 @@ class DecisionWizard:
             parent=self.win,
         ):
             return
+        self._delete(self.cats, [d for d in self.decs if d is not dec])
+
+    def _delete(self, cats: Records, decs: Records) -> None:
+        """Keep only these records, and go on to the row that is next in the list."""
         self.snapshot()
-        self.decs[:] = [d for d in self.decs if d is not dec]
-        siblings = self.decs_for(dec["cat_uid"])
-        if siblings:
-            self.select("dec", siblings[0]["uid"])
-        else:
-            self.select("cat", dec["cat_uid"])
+        rows = self._listed_rows()
+        self.set_records(cats, decs)
+        self.selected = row_after_delete(rows, self._listed_rows(), self.selected)
         self.refresh()
 
     def duplicate_selected(self) -> None:
@@ -638,8 +690,7 @@ class DecisionWizard:
                 self._add_copy(self.decs, dec, "dec_id")["cat_uid"] = new["uid"]
         else:
             new = self._add_copy(self.decs, record, "dec_id")
-        self.select(self.selected[0], new["uid"])
-        self.refresh()
+        self.open_new(self.selected[0], new["uid"])
 
     @staticmethod
     def _add_copy(

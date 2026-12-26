@@ -124,6 +124,12 @@ class DecisionPreview:
             self._rows = VirtualBlockList(self.body, padx=10)
             self._rows.pack(fill="both", expand=True)
         self.rebuild()
+        self.see(self.wizard.selected[1])
+
+    def see(self, uid: str | None) -> None:
+        """Scroll to a record in the open tab. The code stays where it is."""
+        if self._tab != "code":
+            self._rows.see(uid)
 
     def rebuild(self) -> None:
         """Show the records as they are now in the open tab, at the same scroll."""
@@ -161,11 +167,15 @@ class DecisionPreview:
             loc_text_height(description, 300) if description else 0,
             last,
         )
-        return Block(lambda parent: self._header(parent, cat, last), size, gap)
+        return Block(
+            lambda parent: self._header(parent, cat, last), size, gap, cat["uid"]
+        )
 
     def _row_block(self, dec: dict[str, Any], i: int, *, last: bool) -> Block:
         size = "row", loc_text_height(_decision_name(dec), 240), last
-        return Block(lambda parent: self._row(parent, dec, i, last), size)
+        return Block(
+            lambda parent: self._row(parent, dec, i, last), size, key=dec["uid"]
+        )
 
     def _header(self, parent: tk.Misc, cat: dict[str, Any], last: bool) -> tk.Widget:
         border, panel = _panel(parent, first=True, last=last)
@@ -233,7 +243,7 @@ class DecisionPreview:
         )
 
         def open_in_form(_event: tk.Event) -> str:
-            self.wizard.open_decision(dec["uid"])
+            self.wizard.open_record("dec", dec["uid"])
             return "break"  # or the text of the name takes the focus
 
         bind_click(row, open_in_form)

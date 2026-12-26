@@ -65,6 +65,7 @@ def _card_block(dec: dict[str, Any], color: str) -> Block:
         lambda parent: _card(parent, dec, name, color),
         ("card", name.count("\n")),
         gap_before=2,
+        key=dec["uid"],
     )
 
 
