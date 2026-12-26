@@ -452,7 +452,7 @@
   "filetype.hoi4_txt": "HOI4 txt",
   "filetype.txt": "TXT",
   "filetype.yml": "YML",
-  "export.localisation_added": "本地化：{file}（新增 {count} 个 key）",
+  "export.localisation_added": "本地化：{file}（写入 {count} 条文本）",
   "export.localisation_skipped": "本地化：{file} 中所有 key 已存在，已跳过",
   "focus_code.apply_changes": "应用修改",
   "focus_code.discard": "放弃",

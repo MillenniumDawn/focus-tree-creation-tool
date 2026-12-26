@@ -84,6 +84,8 @@ from hoi4cm.focus_tree import (
     focus_loc_keys,
     focus_texts,
     kept_changes_note,
+    loc_file_language,
+    localisation_note,
 )
 from hoi4cm.mod import (
     DEFAULT_FOCUS_ICON,
@@ -148,6 +150,7 @@ from hoi4cm.ui.editor_chrome import (
     validation_signature,
 )
 from hoi4cm.ui.effects_panel import EffectsMixin
+from hoi4cm.ui.export_targets import new_loc_file
 from hoi4cm.ui.focus_actions import FocusActions
 from hoi4cm.ui.focus_code import FocusCodeWindow
 from hoi4cm.ui.focus_editor import FocusEditor, flush_pending_editor
@@ -4479,6 +4482,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         existing_focuses = list(self.focuses.values())
         allocator_floor = self.focuses.last_allocated_id
         country_tag = self.workspace.main_tree.metadata.country_tag
+        mod_root = self.index.root if self.index.loaded else None
+        loc_language = self.app_config.loc_language if mod_root else ""
 
         def work():
             t0 = time.perf_counter()
@@ -4492,6 +4497,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 id_floor=allocator_floor,
                 register_focuses=False,
             )
+            hydrate_focuses_from_mod(mod_root, new_focuses, language=loc_language)
             t2 = time.perf_counter()
             log.debug(
                 "install tree %s: parse %.1fms build %.1fms (%d focuses)",
@@ -4500,7 +4506,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 (t2 - t1) * 1000,
                 len(new_focuses),
             )
-            return parsed, new_focuses, Baseline.of(path, TreeFiles(raw))
+            files = TreeFiles(raw, focus_texts(new_focuses), loc_language)
+            return parsed, new_focuses, Baseline.of(path, files)
 
         def on_done(result):
             modal.close()
@@ -4671,6 +4678,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                         type=tree.tree_type.capitalize(),
                         file=os.path.basename(plan.focus_path),
                     )
+                    + localisation_note(results[0])
                     + kept_changes_note(results),
                 )
 
@@ -4689,6 +4697,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         progress,
         cancelled=None,
         allocator_floor=0,
+        mod_root=None,
+        loc_language="",
     ):
         """Parse and build selected trees sequentially on a worker thread."""
         return batch_load_trees(
@@ -4699,6 +4709,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             progress,
             cancelled=cancelled,
             allocator_floor=allocator_floor,
+            mod_root=mod_root,
+            loc_language=loc_language,
         )
 
     def _load_all_trees(self):
@@ -4875,6 +4887,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             allocator_floor = self.focuses.last_allocated_id
             extra_trees_start_idx = len(self.workspace.extra_trees)
             country_tag = self.workspace.main_tree.metadata.country_tag
+            mod_root = self.index.root if self.index.loaded else None
+            loc_language = self.app_config.loc_language if mod_root else ""
 
             def _update_progress(i, total, label):
                 modal.set_text(
@@ -4899,6 +4913,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                     progress,
                     cancelled=modal.cancelled,
                     allocator_floor=allocator_floor,
+                    mod_root=mod_root,
+                    loc_language=loc_language,
                 )
 
             def on_done(payload):
@@ -5312,45 +5328,18 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             )
         if not path:
             return None
-        loc_path_from_project = (
+        loc_path = (
             validate_project_file_path(self.edit_loc_file, mod_root) if mod_root else ""
         )
-        if loc_path_from_project and os.path.isfile(loc_path_from_project):
-            loc_path = loc_path_from_project
-        else:
-            loc_target = self.app_config.loc_target
-            loc_filename = loc_target.filename(f"{country_tag}_focus")
-            saved_dir = os.path.dirname(os.path.abspath(path))
-            if mod_root is None:
-                candidate = saved_dir
-                for _ in range(5):
-                    candidate = os.path.dirname(candidate)
-                    if os.path.isdir(
-                        os.path.join(candidate, "common")
-                    ) and os.path.isdir(os.path.join(candidate, "localisation")):
-                        mod_root = candidate
-                        break
-            if mod_root:
-                loc_path = os.path.join(
-                    mod_root, "localisation", loc_target.dirname(), loc_filename
-                )
-            else:
-                loc_path = filedialog.asksaveasfilename(
-                    defaultextension=".yml",
-                    filetypes=[
-                        (tr("filetype.yml_localisation", "YML localisation"), "*.yml"),
-                        (tr("filetype.all", "All"), "*.*"),
-                    ],
-                    initialfile=loc_filename,
-                    title=tr(
-                        "filedialog.save_localisation_yml",
-                        "Save Localisation .yml  "
-                        "(should go in localisation/{language}/)",
-                        language=loc_target.dirname(),
-                    ),
-                )
-                if not loc_path:
-                    loc_path = os.path.join(saved_dir, loc_filename)
+        # After a change of the language, that is still the file of the other one.
+        has_loc_file = os.path.isfile(loc_path) and loc_file_language(loc_path) in (
+            "",
+            self.app_config.loc_language,
+        )
+        if not has_loc_file:
+            mod_root, loc_path = new_loc_file(
+                path, f"{country_tag}_focus", mod_root, self.app_config.loc_target
+            )
         gfx_path, gfx_entries = self._focus_gfx_export(
             main_focuses, country_tag, show_dialog=show_dialog
         )
@@ -5358,6 +5347,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             label=tr("export.plan.main", "Main: {tree}", tree=tree_id),
             focus_path=path,
             loc_path=loc_path,
+            finds_loc_file=not has_loc_file,
             focuses=main_focuses,
             tree_info={**main_tree.script_info(), "country_tag": country_tag},
             focus_lookup=focus_lookup,
@@ -5416,6 +5406,12 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             gfx_path, gfx_entries = self._focus_gfx_export(focuses_in_tree, country_tag)
         else:
             gfx_path, gfx_entries = None, ()
+        loc_path = None
+        if mod_root or focus_texts(focuses_in_tree):
+            stem = os.path.splitext(os.path.basename(path))[0]
+            mod_root, loc_path = new_loc_file(
+                path, stem, mod_root, self.app_config.loc_target
+            )
         return make_extra_export_plan(
             label=f"{tree.tree_type.capitalize()}: {tree.metadata.tree_id}",
             focus_path=path,
@@ -5424,6 +5420,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             focus_lookup=focus_lookup,
             focus_name_lookup=focus_name_lookup,
             extra_tree_idx=tree_idx,
+            loc_path=loc_path,
+            loc_language=self.app_config.loc_language,
+            mod_root=mod_root,
             gfx_path=gfx_path,
             gfx_entries=gfx_entries,
             baseline=tree.baseline,
@@ -6363,19 +6362,11 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             if failures or not show_dialog:
                 return
             result = results[0]
-            if result.localisation_added:
-                loc_saved = "\n" + tr(
-                    "export.localisation_added",
-                    "Localisation: {file}  (+{count} new keys)",
-                    file=os.path.basename(plan.loc_path or ""),
-                    count=result.localisation_added,
-                )
-            else:
-                loc_saved = "\n" + tr(
-                    "export.localisation_skipped",
-                    "Localisation: all keys already present in {file} - skipped",
-                    file=os.path.basename(plan.loc_path or ""),
-                )
+            loc_saved = localisation_note(result) or "\n" + tr(
+                "export.localisation_skipped",
+                "Localisation: all keys already present in {file} - skipped",
+                file=os.path.basename(result.loc_path),
+            )
             messagebox.showinfo(
                 tr("dialog.exported.title", "Exported"),
                 tr(

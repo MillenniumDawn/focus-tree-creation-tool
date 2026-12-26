@@ -68,7 +68,10 @@
   text. Without a baseline, as for a project from an older version, the file on
   disk takes its place. The file with the edits is used only if it exports to the
   same tree again; otherwise the whole tree is written, or, when the file has
-  changed, the difference of the two exports is put into it.
+  changed, the difference of the two exports is put into it. The texts of a shared or
+  joint tree go to the localisation file that has most of them, and so do those of the
+  main tree when no file is known for the language (`ExportPlan.finds_loc_file`). Save
+  All searches the localisation once for all trees.
   `validate.py` is the pure validator (#132):
   `validate_document` takes the focus map plus caller-supplied sprite and
   loc-key sets, no Tk and no `MOD` globals.
@@ -236,8 +239,11 @@ The selected HOI4 localisation language is persisted as `loc_language` on
 into export plans and pure wizard
 generators; worker code does not read mutable global settings. Existing edit
 targets remain explicit overrides, while automatic discovery recursively
-filters `localisation/` for the configured language. Focus exports default to
-`<TAG>_focus_l_<lang>.yml`.
+filters `localisation/` for the configured language. New texts of a tree that has
+none in the mod go to `<TAG>_focus_l_<lang>.yml`, or for a shared or joint tree to
+`<its file>_l_<lang>.yml` (`ui/export_targets.py`). A `Baseline` knows the language of
+its texts. When an export is for another one, the texts in the mod are translations, so
+it only adds missing texts and writes the ones edited in the app.
 
 Focus exports use `focus_tree/identifiers.py` to preserve IDs unchanged across
 script declarations, references and localisation keys. Unsafe IDs and duplicate
@@ -541,14 +547,15 @@ Cancel is cooperative, not a kill. `make_cancel_handle` and
 routes window-close to that handle. Neither destroys the window nor drops the
 grab; they set `cancelled` so the worker can stop between files or scan steps.
 For tree batches, `batch_load_trees` returns the results it already built and
-`on_done` applies that partial load. Mod scans instead poll between scan steps
-and for every entry of the GFX inventory walk, then check once more before
-marking the candidate loaded. A cancelled scan returns `None`, and the
-completion callback checks the event again, so a cancel that
-lands during the last step or after the worker returns still leaves the loaded
-mod installed. `run_bg` does not take a cancel token: `work` stays a zero-arg
-callable that closes over the event. `Future.cancel()` only drops queued jobs,
-and skipping `on_done` would throw away a completed result.
+`on_done` applies that partial load. It looks up the names of all their focuses
+in one pass at the end, which takes about a second for Millennium Dawn. Mod
+scans instead poll between scan steps and for every entry of the GFX inventory
+walk, then check once more before marking the candidate loaded. A cancelled scan
+returns `None`, and the completion callback checks the event again, so a cancel
+that lands during the last step or after the worker returns still leaves the
+loaded mod installed. `run_bg` does not take a cancel token: `work` stays a
+zero-arg callable that closes over the event. `Future.cancel()` only drops
+queued jobs, and skipping `on_done` would throw away a completed result.
 
 The mod-load candidate has a fresh graphics catalog and no image cache. Its
 worker never reads, receives, or mutates `App.images`, so

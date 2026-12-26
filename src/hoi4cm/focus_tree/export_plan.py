@@ -6,13 +6,13 @@ import os
 import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import NamedTuple
 
 from hoi4cm.core.i18n import tr
 from hoi4cm.core.logger import get_logger
 from hoi4cm.core.paths import convert_newlines, read_file
-from hoi4cm.mod import LocFinder, append_sprite_types
+from hoi4cm.mod import LocDefinition, LocFinder, append_sprite_types
 from hoi4cm.mod.workspace_files import WriteEntry
 from hoi4cm.models import Baseline, Focus, TreeFiles
 from hoi4cm.script.loc_lines import loc_keys
@@ -47,7 +47,10 @@ class ExportPlan:
     tree_info: Mapping[str, object]
     focus_lookup: Mapping[int, Focus]
     focus_name_lookup: Mapping[str, Focus]
+    # The file for texts that the mod doesn't have yet. Without one, none are written.
     loc_path: str | None = None
+    # Whether the file with most of the tree's texts comes before ``loc_path``.
+    finds_loc_file: bool = False
     loc_language: str = "english"
     mod_root: str | None = None
     extra_tree_idx: int | None = None
@@ -63,6 +66,8 @@ class ExportResult:
 
     plan: ExportPlan
     written_paths: tuple[str, ...] = ()
+    # The localisation file of the tree, and how many texts changed.
+    loc_path: str = ""
     localisation_added: int = 0
     error: Exception | None = None
     # What the baseline of the tree has to become, when there was no error.
@@ -88,6 +93,18 @@ def kept_changes_note(results: Iterable[ExportResult]) -> str:
     )
 
 
+def localisation_note(result: ExportResult) -> str:
+    """What to add to the message about an export that changed texts, or ""."""
+    if not result.localisation_added:
+        return ""
+    return "\n" + tr(
+        "export.localisation_added",
+        "Localisation: {file}  ({count} texts written)",
+        file=os.path.basename(result.loc_path),
+        count=result.localisation_added,
+    )
+
+
 def make_main_export_plan(
     *,
     label: str,
@@ -97,6 +114,7 @@ def make_main_export_plan(
     tree_info: Mapping[str, object],
     focus_lookup: Mapping[int, Focus],
     focus_name_lookup: Mapping[str, Focus],
+    finds_loc_file: bool = False,
     loc_language: str = "english",
     mod_root: str | None = None,
     gfx_path: str | None = None,
@@ -109,6 +127,7 @@ def make_main_export_plan(
         tree_type="main",
         focus_path=focus_path,
         loc_path=loc_path,
+        finds_loc_file=finds_loc_file,
         focuses=tuple(focuses),
         tree_info=dict(tree_info),
         focus_lookup=focus_lookup,
@@ -130,6 +149,9 @@ def make_extra_export_plan(
     focus_lookup: Mapping[int, Focus],
     focus_name_lookup: Mapping[str, Focus],
     extra_tree_idx: int,
+    loc_path: str | None = None,
+    loc_language: str = "english",
+    mod_root: str | None = None,
     gfx_path: str | None = None,
     gfx_entries: Iterable[tuple[str, str]] = (),
     baseline: Baseline | None = None,
@@ -139,6 +161,10 @@ def make_extra_export_plan(
         label=label,
         tree_type="extra",
         focus_path=focus_path,
+        loc_path=loc_path,
+        finds_loc_file=True,
+        loc_language=loc_language,
+        mod_root=mod_root,
         focuses=tuple(focuses),
         tree_info=dict(tree_info),
         focus_lookup=focus_lookup,
@@ -260,6 +286,8 @@ class _FocusFile(NamedTuple):
     text: str | None
     # The file with the edits made here, but without what others changed in it.
     baseline: str
+    # The file that the edits were compared with, or "" when there is none yet.
+    source: str = ""
     changed_elsewhere: bool = False
 
 
@@ -290,9 +318,9 @@ def _focus_file(
         )
     edited = _with_edits(plan, source, source_export, out_text)
     if source is current:
-        return _FocusFile(None if edited == source else edited, edited)
+        return _FocusFile(None if edited == source else edited, edited, source)
     if edited == source:
-        return _FocusFile(None, source, changed_elsewhere=True)
+        return _FocusFile(None, source, source, changed_elsewhere=True)
     if edited == out_text and source_export is not None:
         # The edits didn't fit the layout of the file, so compare two exports.
         merged = merge_focus_file_versions(current, source_export, out_text)
@@ -308,6 +336,7 @@ def _focus_file(
     return _FocusFile(
         None if _is_same_text(merged, current) else merged,
         edited,
+        source,
         changed_elsewhere=not _is_same_text(merged, edited),
     )
 
@@ -327,19 +356,45 @@ def _read_existing(path: str, read_text: Callable[[str], str | None], kind: str)
     return text
 
 
+# By the folder of the mod and the language, then by the key.
+_FoundTexts = Mapping[tuple[str | None, str], Mapping[str, LocDefinition]]
+
+
+def _find_texts(plans: Iterable[ExportPlan]) -> _FoundTexts:
+    """Where the mod has the texts of the trees that look for their localisation file.
+
+    For all of them at once, because each search goes through all of the localisation.
+    """
+    wanted: dict[tuple[str | None, str], set[str]] = {}
+    for plan in plans:
+        if plan.finds_loc_file:
+            keys = wanted.setdefault((plan.mod_root, plan.loc_language), set())
+            keys |= focus_loc_keys(plan.focuses)
+    return {
+        (mod_root, language): LocFinder().find(mod_root, keys, language=language)
+        for (mod_root, language), keys in wanted.items()
+    }
+
+
 class _LocFiles(NamedTuple):
     """What an export makes of the localisation files."""
 
+    # The one of the tree.
+    path: str
     writes: list[WriteEntry]
     # How many keys change.
     changed: int
     changed_elsewhere: set[str]
 
 
+_ID = re.compile(r'\bid\s*=\s*"?([^\s{}="#]+)')
+
+
 def _loc_files(
     plan: ExportPlan,
     loc_path: str,
-    known: Mapping[str, str],
+    known: TreeFiles,
+    found_texts: _FoundTexts,
     read_text: Callable[[str], str | None],
     is_file: Callable[[str], bool],
 ) -> _LocFiles:
@@ -350,22 +405,38 @@ def _loc_files(
     the texts of the mod as the app last read or wrote them. One that is still the same
     here wasn't edited, and is left alone.
     """
+    found = found_texts.get((plan.mod_root, plan.loc_language), {})
+    keys = focus_loc_keys(plan.focuses)
+    old = set(_ID.findall(known.script))
+    old_keys = focus_loc_keys(focus for focus in plan.focuses if focus.name in old)
+    if plan.finds_loc_file:
+        files = Counter(found[key].path for key in sorted(old_keys & found.keys()))
+        for path, _count in files.most_common(1):
+            loc_path = path
     existing = None
     if is_file(loc_path):
         existing = _read_existing(loc_path, read_text, "localisation")
-    missing = focus_loc_keys(plan.focuses) - loc_keys(existing or "")
-    elsewhere = LocFinder().find(
-        plan.mod_root, missing, language=plan.loc_language, exclude=loc_path
-    )
+    missing = keys - loc_keys(existing or "")
+    if plan.finds_loc_file:
+        elsewhere = {key: found[key] for key in missing & found.keys()}
+    else:
+        elsewhere = LocFinder().find(
+            plan.mod_root, missing, language=plan.loc_language, exclude=loc_path
+        )
     texts = focus_texts(plan.focuses)
-    unedited = {key for key, text in texts.items() if known.get(key) == text}
-    if existing is None:
-        # The tree's own file is gone, so it gets the texts again that no other has.
-        unedited &= elsewhere.keys()
+    unedited = {key for key, text in texts.items() if known.texts.get(key) == text}
+    translated = known.language not in ("", plan.loc_language)
+    if existing is None or translated:
+        # The tree's own file is gone, or the texts are in another language than the
+        # files. Add those that no file has, and leave the translated ones alone.
+        unedited &= (keys - missing) | elsewhere.keys()
+    if plan.tree_type != "main":
+        # A focus that came without a text can have one in the base game.
+        unedited |= old_keys - texts.keys()
     new_text, added = build_loc_yml(
         existing,
         plan.focuses,
-        str(plan.tree_info["country_tag"]),
+        str(plan.tree_info["country_tag" if plan.tree_type == "main" else "tree_id"]),
         language=plan.loc_language,
         defined_elsewhere=elsewhere,
         unedited=unedited,
@@ -373,7 +444,7 @@ def _loc_files(
     writes: list[WriteEntry] = []
     if new_text is not None:
         writes.append((loc_path, new_text, "utf-8-sig"))
-    defined = {key: found.value for key, found in elsewhere.items()}
+    defined = {key: definition.value for key, definition in elsewhere.items()}
     changed = changed_loc_values(plan.focuses, parse_loc_values(existing) | defined)
     edits = {
         key: value
@@ -389,8 +460,9 @@ def _loc_files(
     changed_elsewhere = {
         elsewhere[key].path if key in elsewhere else loc_path
         for key in unedited & changed.keys()
+        if not translated
     }
-    return _LocFiles(writes, added + len(edits), changed_elsewhere)
+    return _LocFiles(loc_path, writes, added + len(edits), changed_elsewhere)
 
 
 class RenderedExport(NamedTuple):
@@ -400,6 +472,7 @@ class RenderedExport(NamedTuple):
     localisation_added: int
     baseline: Baseline
     changed_elsewhere: tuple[str, ...]
+    loc_path: str
 
 
 def render_export_plan(
@@ -407,8 +480,12 @@ def render_export_plan(
     *,
     read_text: Callable[[str], str | None] = read_file,
     is_file: Callable[[str], bool] = os.path.isfile,
+    found_texts: _FoundTexts | None = None,
 ) -> RenderedExport:
-    """Render a plan into the atomic write group it needs."""
+    """Render a plan into the atomic write group it needs.
+
+    ``found_texts`` is what :func:`_find_texts` returned for this plan and others.
+    """
     export = export_main_tree if plan.tree_type == "main" else export_focus_tree
     out_text = export(
         plan.focuses,
@@ -424,16 +501,19 @@ def render_export_plan(
     if script.text is not None:
         writes.append((plan.focus_path, script.text, "utf-8"))
     changed_elsewhere = [plan.focus_path] if script.changed_elsewhere else []
-    texts: dict[str, str] = {}
+    known = replace(loaded or TreeFiles(""), script=script.source)
+    loc_path = ""
     added_count = 0
     if plan.loc_path is not None:
-        if loaded and loaded.language == plan.loc_language:
-            texts.update(loaded.texts)
-        loc = _loc_files(plan, plan.loc_path, texts, read_text, is_file)
+        found_texts = _find_texts([plan]) if found_texts is None else found_texts
+        loc = _loc_files(plan, plan.loc_path, known, found_texts, read_text, is_file)
+        loc_path = loc.path
         writes += loc.writes
         added_count = loc.changed
         changed_elsewhere += sorted(loc.changed_elsewhere)
-        texts |= focus_texts(plan.focuses)
+        if known.language in ("", plan.loc_language):
+            texts = {**known.texts, **focus_texts(plan.focuses)}
+            known = TreeFiles("", texts, plan.loc_language)
 
     if plan.gfx_path is not None and plan.gfx_entries:
         existing_gfx = None
@@ -445,10 +525,9 @@ def render_export_plan(
     return RenderedExport(
         tuple(writes),
         added_count,
-        Baseline.of(
-            plan.focus_path, TreeFiles(script.baseline, texts, plan.loc_language)
-        ),
+        Baseline.of(plan.focus_path, replace(known, script=script.baseline)),
         tuple(changed_elsewhere),
+        loc_path,
     )
 
 
@@ -463,12 +542,15 @@ def execute_export_plans(
     """Render and write each plan, continuing after individual failures."""
     queued = tuple(plans)
     total = len(queued)
+    found_texts = _find_texts(queued)
     results = []
     for index, plan in enumerate(queued, start=1):
         if progress is not None:
             progress(index, total, plan.label)
         try:
-            export = render_export_plan(plan, read_text=read_text, is_file=is_file)
+            export = render_export_plan(
+                plan, read_text=read_text, is_file=is_file, found_texts=found_texts
+            )
             write_texts(export.writes)
         except (OSError, ValueError, TypeError, RuntimeError) as error:
             _log.error("export failed for %s: %s", plan.label, error, exc_info=True)
@@ -480,6 +562,7 @@ def execute_export_plans(
                     written_paths=tuple(
                         str(path) for path, _text, _encoding in export.writes
                     ),
+                    loc_path=export.loc_path,
                     localisation_added=export.localisation_added,
                     baseline=export.baseline,
                     changed_elsewhere=export.changed_elsewhere,
@@ -493,6 +576,7 @@ __all__ = [
     "ExportResult",
     "execute_export_plans",
     "kept_changes_note",
+    "localisation_note",
     "make_extra_export_plan",
     "make_main_export_plan",
     "render_export_plan",

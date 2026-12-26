@@ -11,9 +11,11 @@ from types import SimpleNamespace
 
 from hoi4cm.core.logger import get_logger
 from hoi4cm.core.paths import read_existing_file
+from hoi4cm.mod import hydrate_focuses_from_mod
 from hoi4cm.models import Baseline, TreeFiles
 
 from .build import BuildContext, build_focuses
+from .loc import focus_texts
 from .parse import FocusTreeParseCancelled, parse_focus_tree
 
 _log = get_logger("batch_load")
@@ -41,8 +43,13 @@ def batch_load_trees(
     progress,
     cancelled=None,
     allocator_floor=0,
+    mod_root=None,
+    loc_language="",
 ):
-    """Parse and build selected trees sequentially, stopping if cancelled."""
+    """Parse and build selected trees sequentially, stopping if cancelled.
+
+    The names and descriptions come from the mod at ``mod_root``.
+    """
     total = len(to_load)
     # Workers may resolve links into the seed while constructing a detached
     # batch. Keep those mutations off live App focus objects until Tk adoption.
@@ -97,7 +104,7 @@ def batch_load_trees(
                     "ok": True,
                     "parsed": replace(parsed, focuses_data=[], raw_rewards={}),
                     "new_focuses": new_focuses,
-                    "baseline": Baseline.of(path, TreeFiles(raw)),
+                    "script": raw,
                 }
             )
         except FocusTreeParseCancelled:
@@ -106,6 +113,18 @@ def batch_load_trees(
         except Exception as exc:
             results.append({"path": path, "type": ttype, "ok": False, "error": exc})
     build_context._reconcile_pending()
+    loaded = [result for result in results if result["ok"]]
+    # For all trees at once, because that reads the localisation of the whole mod.
+    hydrate_focuses_from_mod(
+        mod_root,
+        [focus for result in loaded for focus in result["new_focuses"]],
+        language=loc_language,
+    )
+    for result in loaded:
+        files = TreeFiles(
+            result.pop("script"), focus_texts(result["new_focuses"]), loc_language
+        )
+        result["baseline"] = Baseline.of(result["path"], files)
     return results, stopped_early
 
 
