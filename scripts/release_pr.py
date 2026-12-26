@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
+"""Prepare the release commit the release pull request carries.
 
-# Prepares the release commit the release pull request carries: promote the
-# changelog's `## Unreleased` section to a version heading and move every
-# version source in the repo to match.
-#
-# Everything that shapes text is a pure function so the tests need no
-# repository; main() is the only part that touches disk.
+Promotes the changelog's `## Unreleased` section to a version heading and moves
+every version source in the repo to match.
+
+Everything that shapes text is a pure function so the tests need no
+repository; main() is the only part that touches disk.
+"""
 
 from __future__ import annotations
 
