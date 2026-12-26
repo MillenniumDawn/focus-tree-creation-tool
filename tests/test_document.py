@@ -28,6 +28,7 @@ def _reference_indexes(document):
     positions = defaultdict(set)
     prerequisites = defaultdict(set)
     mutex = defaultdict(set)
+    anchored = defaultdict(set)
     for focus_id, focus in document.items():
         names[focus.name].append(focus_id)
         trees[focus.tree_idx].add(focus_id)
@@ -37,6 +38,8 @@ def _reference_indexes(document):
                 prerequisites[parent_id].add(focus_id)
         for other_id in focus.mutex:
             mutex[other_id].add(focus_id)
+        if focus.relative_position_id:
+            anchored[focus.relative_position_id].add(focus_id)
     frozen_names = {name: tuple(ids) for name, ids in names.items()}
     return {
         "names": frozen_names,
@@ -46,6 +49,7 @@ def _reference_indexes(document):
         "positions": dict(positions),
         "prerequisites": dict(prerequisites),
         "mutex": dict(mutex),
+        "anchored": dict(anchored),
     }
 
 
@@ -58,6 +62,7 @@ def _assert_indexes(document):
     assert document.occupied_positions == expected["positions"]
     assert document.reverse_prerequisites == expected["prerequisites"]
     assert document.reverse_mutex == expected["mutex"]
+    assert document.anchored == expected["anchored"]
     assert document.validate_indexes()
 
 
@@ -202,6 +207,195 @@ def test_move_leaves_focuses_without_raw_coords_untouched():
     assert not hasattr(document[1], "_rel_dx")
 
 
+def _placed(focus_id, anchor, *, x, y, name=None):
+    """A focus at ``x``, ``y`` that its file gives as an offset to ``anchor``."""
+    focus = _focus(focus_id, name=name, x=x, y=y)
+    focus.relative_position_id = anchor.name
+    focus._raw_gx = focus._rel_dx = focus._build_gx = x - anchor.x
+    focus._raw_gy = focus._rel_dy = focus._build_gy = y - anchor.y
+    return focus
+
+
+def _offset(focus):
+    """The offset of an imported focus, which three pairs of fields hold."""
+    offset = focus._rel_dx, focus._rel_dy
+    assert (focus._raw_gx, focus._raw_gy) == offset
+    assert (focus._build_gx, focus._build_gy) == offset
+    return offset
+
+
+def test_move_changes_the_offsets_to_the_moved_focus():
+    top = _focus(1, x=5, y=1)
+    middle = _placed(2, top, x=6, y=2)
+    low = _placed(3, middle, x=8, y=3)
+    document = FocusDocument((top, middle, low))
+
+    assert document.move(top.id, 7, 0)
+
+    assert (middle.x, middle.y) == (6, 2)
+    assert _offset(middle) == (-1, 2)
+    assert _offset(low) == (2, 1)
+    _assert_indexes(document)
+
+
+def test_offsets_belong_to_the_first_focus_of_a_name():
+    first = _focus(1, name="twice", x=5, y=1)
+    second = _focus(2, name="twice", x=0, y=0)
+    low = _placed(3, first, x=6, y=2)
+    document = FocusDocument((first, second, low))
+
+    assert document.move(second.id, 0, 9)
+    assert _offset(low) == (1, 1)
+    document.delete_many((second.id,))
+    assert _offset(low) == (1, 1)
+
+    assert document.move(first.id, 5, 0)
+    assert _offset(low) == (1, 2)
+
+
+def test_a_focus_placed_relative_to_itself_moves_once():
+    loop = _focus(1, x=2, y=3)
+    loop.relative_position_id = loop.name
+    loop._raw_gx, loop._raw_gy = 2, 3
+    document = FocusDocument((loop,))
+
+    assert document.move(loop.id, 4, 4)
+    assert (loop._raw_gx, loop._raw_gy) == (4, 4)
+    assert document.with_anchored((loop.id,)) == {loop.id}
+
+    loop.name = "renamed"
+    document.touch()
+    assert loop.relative_position_id == "renamed"
+    _assert_indexes(document)
+
+
+def test_touch_follows_a_rename():
+    top = _focus(1)
+    middle = _placed(2, top, x=1, y=1)
+    low = _placed(3, middle, x=2, y=2)
+    document = FocusDocument((top, middle, low))
+
+    top.name, middle.name = "new_top", "new_middle"
+    document.touch()
+
+    assert middle.relative_position_id == "new_top"
+    assert low.relative_position_id == "new_middle"
+    _assert_indexes(document)
+
+
+def test_touch_keeps_a_new_anchor():
+    """A Code tab edit can change the anchor and its name's owner at once."""
+    top, other = _focus(1), _focus(2)
+    low = _placed(3, top, x=1, y=1)
+    document = FocusDocument((top, other, low))
+
+    top.name = "new_top"
+    low.relative_position_id = other.name
+    document.touch()
+
+    assert low.relative_position_id == other.name
+    _assert_indexes(document)
+
+
+@pytest.mark.parametrize(
+    ("names", "expected"),
+    [
+        (("same", "same", "free"), "same"),
+        (("same", "taken", "taken"), "same"),
+    ],
+    ids=["the old name is still in use", "the new name is in use"],
+)
+def test_touch_leaves_an_ambiguous_anchor_alone(names, expected):
+    first, second, new_name = names
+    top, other = _focus(1, name=first), _focus(2, name=second)
+    low = _placed(3, top, x=1, y=1)
+    document = FocusDocument((top, other, low))
+
+    top.name = new_name
+    document.touch()
+
+    assert low.relative_position_id == expected
+    _assert_indexes(document)
+
+
+@pytest.mark.parametrize(
+    ("deleted", "anchor", "offset"),
+    [
+        ((3,), "focus_2", (3, 5)),
+        ((3, 5), "focus_2", (3, 5)),
+        ((2,), "focus_3", (2, 4)),
+        ((2, 3), "focus_1", (4, 6)),
+        ((1, 2, 3), "missing", (9, 8)),
+    ],
+)
+def test_deleting_anchors_places_a_focus_relative_to_the_next_one(
+    deleted, anchor, offset
+):
+    top = _focus(1, x=5, y=2)
+    top.relative_position_id = "missing"
+    top._relative_pending = True
+    middle = _placed(2, top, x=6, y=3)
+    low = _placed(3, middle, x=7, y=4)
+    last = _placed(4, low, x=9, y=8)
+    document = FocusDocument((top, middle, low, last, _focus(5)))
+
+    document.delete_many(deleted)
+
+    assert last.relative_position_id == anchor
+    assert _offset(last) == offset
+    assert (last.x, last.y) == (9, 8)
+    _assert_indexes(document)
+
+
+def test_deleting_the_topmost_anchor_makes_a_place_absolute():
+    top = _focus(1, x=5, y=2)
+    low = _placed(2, top, x=6, y=4)
+    document = FocusDocument((top, low))
+
+    document.delete_many((top.id,))
+
+    assert low.relative_position_id is None
+    assert _offset(low) == (6, 4)
+    _assert_indexes(document)
+
+
+def test_deleting_anchors_in_a_circle_ends():
+    one, two = _focus(1), _focus(2, x=1)
+    one.relative_position_id, two.relative_position_id = two.name, one.name
+    low = _placed(3, one, x=4, y=4)
+    document = FocusDocument((one, two, low))
+
+    document.delete_many((one.id, two.id))
+
+    assert list(document) == [low.id]
+    _assert_indexes(document)
+
+
+def test_unloading_a_tree_keeps_the_anchors_of_the_others():
+    """Its focuses are gone from the canvas, not from the mod."""
+    top = _focus(1, x=5, y=2, tree_idx=1)
+    low = _placed(2, top, x=6, y=4)
+    document = FocusDocument((top, low))
+
+    document.delete_many((top.id,), clean_references=False)
+
+    assert low.relative_position_id == top.name
+    assert _offset(low) == (1, 2)
+    _assert_indexes(document)
+
+
+def test_with_anchored_adds_what_is_placed_relative_to_a_focus():
+    top, other = _focus(1), _focus(2)
+    middle = _placed(3, top, x=1, y=1)
+    low = _placed(4, middle, x=2, y=2)
+    document = FocusDocument((top, other, middle, low))
+
+    assert document.with_anchored(()) == set()
+    assert document.with_anchored((top.id,)) == {top.id, middle.id}
+    assert document.with_anchored((other.id, middle.id)) == {2, 3, 4}
+    assert document.with_anchored((low.id, 99)) == {low.id, 99}
+
+
 def test_position_free_respects_except_id_and_occupants():
     document = FocusDocument((_focus(1, x=0, y=0), _focus(2, x=1, y=1)))
 
@@ -317,6 +511,7 @@ def _random_focus(rng, focus_id, pool):
     for _ in range(rng.randrange(3)):
         focus.prereqs.append([rng.choice(pool) for _ in range(rng.randrange(1, 3))])
     focus.mutex = [rng.choice(pool) for _ in range(rng.randrange(2))]
+    focus.relative_position_id = rng.choice((None, f"name_{rng.randrange(7)}"))
     return focus
 
 
@@ -694,6 +889,24 @@ def test_incremental_operations_tolerate_stale_indexes():
 
     document.touch()
     assert document.validate_indexes()
+
+
+def test_a_stale_anchor_index_changes_no_other_focus():
+    top = _focus(1)
+    low = _placed(2, top, x=1, y=1)
+    document = FocusDocument((top, low))
+    document.anchored[top.name].add(99)
+    document.first_by_name["gone"] = 98
+    assert document.with_anchored((top.id,)) == {top.id, low.id}
+
+    low.relative_position_id = "elsewhere"
+    assert document.move(top.id, 5, 5)
+    top.name = "renamed"
+    document.touch()
+
+    assert low.relative_position_id == "elsewhere"
+    assert _offset(low) == (1, 1)
+    _assert_indexes(document)
 
 
 @pytest.mark.parametrize(

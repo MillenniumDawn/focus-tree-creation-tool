@@ -215,6 +215,10 @@ the version by hand. See `AGENTS.md`.
   Before, it dropped the rest of the focus without a message.
 - A tree whose file has the same focus ID twice can be exported once you rename or
   delete one of the two in the app.
+- When you rename, move or delete a focus, the focuses placed relative to it stay
+  where the canvas shows them. Before, a rename or delete left the old ID in
+  their `relative_position_id`, and in shared and joint trees a move also
+  shifted them in the exported file.
 
 ---
 

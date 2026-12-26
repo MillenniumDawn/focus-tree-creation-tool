@@ -187,18 +187,21 @@ redraw (`_do_draw_lines_throttled`, ~60fps) has to reflect the new position.
 Both used to be O(F+E): `move()` did a full index rebuild, and the redraw did
 a full `SceneIndex.rebuild`. Two changes make the update cost independent of
 the whole tree size: `move()` only x/y touches `occupied_positions`, so it
-patches that one index instead of rebuilding all seven; and
+patches that one index instead of rebuilding all eight; and
 `SceneIndex.update_focus` moves just the dragged focus between cells and
-re-rasterizes only its incident edges. The resulting work is O(1 + focus
-degree), not O(F+E).
+re-rasterizes only its incident edges. `move()` also adjusts the stored
+offsets of the focuses placed relative to the moved one, which it finds in
+`anchored`. The resulting work is O(1 + focus degree), not O(F+E).
 
 ### Index maintenance
 
-`FocusDocument` keeps seven derived indexes (`names`, `first_by_name`,
+`FocusDocument` keeps eight derived indexes (`names`, `first_by_name`,
 `last_by_name`, `tree_membership`, `occupied_positions`,
-`reverse_prerequisites`, `reverse_mutex`). Issue #160 moved `add`, `extend`,
-`delete_many`, `link_*`, `unlink_*` and `set_tree(s)` from a full rebuild to
-in-place patches, so each costs O(the focus and its links), not O(F+E).
+`reverse_prerequisites`, `reverse_mutex`, and `anchored`: for each name, the
+focuses that have it as their `relative_position_id`). Issue #160 moved `add`,
+`extend`, `delete_many`, `link_*`, `unlink_*` and `set_tree(s)` from a full
+rebuild to in-place patches, so each costs O(the focus and its links), not
+O(F+E).
 
 - The patched indexes equal a full build exactly: no empty sets or tuples are
   left behind, `names` tuples keep `_focuses` insertion order, and
@@ -206,8 +209,8 @@ in-place patches, so each costs O(the focus and its links), not O(F+E).
   `tests/test_document.py` checks this after every step of a seeded random
   sequence of mixed operations.
 - `delete_many(clean_references=True)` rewrites only the survivors that
-  `reverse_prerequisites`/`reverse_mutex` name. That needs fresh reverse
-  indexes. The delete actions already read them to choose the undo
+  `reverse_prerequisites`/`reverse_mutex`/`anchored` name. That needs fresh
+  reverse indexes. The delete actions already read them to choose the undo
   snapshot. One difference from the old scan: an empty prerequisite group on
   a survivor that never named a deleted id is no longer dropped as a side
   effect.
@@ -220,9 +223,11 @@ in-place patches, so each costs O(the focus and its links), not O(F+E).
 - Sparse undo and redo reuse the cached focus ID set when a replacement batch
   does not add any IDs. Inserting a focus still invalidates the cache.
 - `validate_indexes(rebuild=True)` is a repair tool, not a step on any hot
-  path. Direct edits to a focus's name, tree, prerequisites or mutex still
-  need `touch()` (position goes through `move()`). Patches tolerate a stale
-  entry without raising, but they do not repair it.
+  path. Direct edits to a focus's name, tree, prerequisites, mutex or
+  `relative_position_id` still need `touch()` (position goes through
+  `move()`). After a rename, `touch()` uses the old indexes to give the new
+  name to the focuses placed relative to it, so call it before `move()`.
+  Patches tolerate a stale entry without raising, but they do not repair it.
 
 ### Render-loop bookkeeping
 

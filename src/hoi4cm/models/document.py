@@ -9,7 +9,7 @@ from __future__ import annotations
 import copy
 import dataclasses
 import os
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator, Mapping, MutableMapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -25,6 +25,24 @@ def _discard[K](index: dict[K, set[int]], key: K, focus_id: int) -> None:
     bucket.discard(focus_id)
     if not bucket:
         del index[key]
+
+
+def _shift_in_file(focus: Focus, dx: int, dy: int) -> None:
+    """Change the coordinates that the export of an extra tree writes.
+
+    See _render_coordinates in focus_tree/codec.py.
+    """
+    for attr, delta in (
+        ("_raw_gx", dx),
+        ("_raw_gy", dy),
+        ("_rel_dx", dx),
+        ("_rel_dy", dy),
+        ("_build_gx", dx),
+        ("_build_gy", dy),
+    ):
+        value = getattr(focus, attr, None)
+        if value is not None:
+            setattr(focus, attr, value + delta)
 
 
 class _FocusNameMap(Mapping[str, Focus]):
@@ -150,6 +168,8 @@ class FocusDocument(MutableMapping[int, Focus]):
         self.occupied_positions: dict[tuple[int, int], set[int]] = {}
         self.reverse_prerequisites: dict[int, set[int]] = {}
         self.reverse_mutex: dict[int, set[int]] = {}
+        # For each name, the focuses that have it as their relative_position_id.
+        self.anchored: dict[str, set[int]] = {}
         self.load(focuses)
 
     @property
@@ -278,20 +298,10 @@ class FocusDocument(MutableMapping[int, Focus]):
         if old == (x, y):
             return True
         dgx, dgy = x - old[0], y - old[1]
-        # Extra-tree raw/relative export coords track the canvas move so a
-        # dragged (or sidebar-edited) focus doesn't re-export its stale file
-        # position; see _render_coordinates in focus_tree/codec.py.
-        for attr, delta in (
-            ("_raw_gx", dgx),
-            ("_raw_gy", dgy),
-            ("_rel_dx", dgx),
-            ("_rel_dy", dgy),
-            ("_build_gx", dgx),
-            ("_build_gy", dgy),
-        ):
-            value = getattr(focus, attr, None)
-            if value is not None:
-                setattr(focus, attr, value + delta)
+        # Without this, a dragged (or sidebar-edited) focus would be exported at
+        # the position it has in its file.
+        _shift_in_file(focus, dgx, dgy)
+        self.keep_anchored_in_place(focus, dgx, dgy)
         focus.x, focus.y = x, y
         # Only occupied_positions depends on x/y, so update it in place rather
         # than rebuilding every index. This keeps a drag cheap on a big tree.
@@ -440,6 +450,60 @@ class FocusDocument(MutableMapping[int, Focus]):
             self.touch()
         return renamed
 
+    def _anchored_to(self, name: str) -> list[Focus]:
+        focuses = map(self._focuses.get, self.anchored.get(name, ()))
+        return [
+            focus for focus in focuses if focus and focus.relative_position_id == name
+        ]
+
+    def _placed_relative_to(self, focus: Focus) -> list[Focus]:
+        """The focuses that have their position relative to ``focus``.
+
+        When several focuses have one name, that is the first of them.
+        """
+        if self.first_by_name.get(focus.name) != focus.id:
+            return []
+        return [other for other in self._anchored_to(focus.name) if other is not focus]
+
+    def keep_anchored_in_place(self, focus: Focus, dx: int, dy: int) -> None:
+        """Leave what is placed relative to ``focus`` where the canvas has it.
+
+        For when ``focus`` moved by ``dx`` and ``dy``.
+        """
+        for other in self._placed_relative_to(focus):
+            _shift_in_file(other, -dx, -dy)
+
+    def with_anchored(self, focus_ids: Iterable[int]) -> set[int]:
+        """These focuses and those that have their position relative to them.
+
+        Moving, renaming or deleting a focus changes the others as well.
+        """
+        found = set(focus_ids)
+        for focus_id in found & self._focuses.keys():
+            others = self._placed_relative_to(self._focuses[focus_id])
+            found = found | {other.id for other in others}
+        return found
+
+    def _follow_renames(self) -> None:
+        """Give the new name to focuses that are placed relative to a renamed one.
+
+        The indexes still have the old names. When another focus has one of the two
+        names, there is no telling which focus is meant, so nothing changes.
+        """
+        renamed = {
+            name: focus.name
+            for name, focus_id in self.first_by_name.items()
+            if (focus := self._focuses.get(focus_id)) and focus.name != name
+        }
+        if not renamed:
+            return
+        names = Counter(focus.name for focus in self._focuses.values())
+        for old, new in renamed.items():
+            if names[old] or names[new] > 1:
+                continue
+            for focus in self._anchored_to(old):
+                focus.relative_position_id = new
+
     def set_tree(self, focus_id: int, tree_idx: int) -> None:
         if self._assign_tree(self._focuses[focus_id], tree_idx):
             self._changed()
@@ -472,6 +536,7 @@ class FocusDocument(MutableMapping[int, Focus]):
 
     def touch(self) -> None:
         """Mark legacy direct field mutations and rebuild derived indexes."""
+        self._follow_renames()
         self._changed()
         self.rebuild_indexes()
 
@@ -520,6 +585,24 @@ class FocusDocument(MutableMapping[int, Focus]):
             focus.prereqs = retained_groups
             focus._unresolved_prereqs = retained_unresolved
             focus.mutex = [other for other in focus.mutex if other not in deleted]
+        for focus_id in self.with_anchored(deleted) - deleted:
+            self._leave_anchor(self._focuses[focus_id], deleted)
+
+    def _leave_anchor(self, focus: Focus, deleted: set[int]) -> None:
+        """Place ``focus`` relative to what its deleted anchor is placed relative to."""
+        for _step in deleted:  # The next anchor can be a deleted one, too.
+            anchor = self.by_name.get(focus.relative_position_id or "")
+            if anchor is None or anchor.id not in deleted:
+                return
+            base = self.by_name.get(anchor.relative_position_id or "")
+            base_x, base_y = (base.x, base.y) if base else (0, 0)
+            _shift_in_file(focus, anchor.x - base_x, anchor.y - base_y)
+            _discard(self.anchored, anchor.name, focus.id)
+            focus.relative_position_id = anchor.relative_position_id
+            if focus.relative_position_id:
+                self.anchored.setdefault(focus.relative_position_id, set()).add(
+                    focus.id
+                )
 
     def _unindex(self, removed: Iterable[Focus]) -> None:
         removed_by_name: dict[str, set[int]] = defaultdict(set)
@@ -551,6 +634,8 @@ class FocusDocument(MutableMapping[int, Focus]):
                 self.reverse_prerequisites.setdefault(parent_id, set()).add(focus_id)
         for other_id in focus.mutex:
             self.reverse_mutex.setdefault(other_id, set()).add(focus_id)
+        if focus.relative_position_id:
+            self.anchored.setdefault(focus.relative_position_id, set()).add(focus_id)
 
     def _unindex_links(self, focus: Focus) -> None:
         focus_id = focus.id
@@ -561,6 +646,8 @@ class FocusDocument(MutableMapping[int, Focus]):
                 _discard(self.reverse_prerequisites, parent_id, focus_id)
         for other_id in focus.mutex:
             _discard(self.reverse_mutex, other_id, focus_id)
+        if focus.relative_position_id:
+            _discard(self.anchored, focus.relative_position_id, focus_id)
 
     def _assign_tree(self, focus: Focus, tree_idx: int) -> bool:
         old = getattr(focus, "tree_idx", 0)
@@ -577,6 +664,7 @@ class FocusDocument(MutableMapping[int, Focus]):
         positions: dict[tuple[int, int], set[int]] = defaultdict(set)
         reverse_prerequisites: dict[int, set[int]] = defaultdict(set)
         reverse_mutex: dict[int, set[int]] = defaultdict(set)
+        anchored: dict[str, set[int]] = defaultdict(set)
         for focus_id, focus in self._focuses.items():
             names[focus.name].append(focus_id)
             trees[getattr(focus, "tree_idx", 0)].add(focus_id)
@@ -586,6 +674,8 @@ class FocusDocument(MutableMapping[int, Focus]):
                     reverse_prerequisites[parent_id].add(focus_id)
             for other_id in focus.mutex:
                 reverse_mutex[other_id].add(focus_id)
+            if focus.relative_position_id:
+                anchored[focus.relative_position_id].add(focus_id)
         frozen_names = {name: tuple(ids) for name, ids in names.items()}
         return (
             frozen_names,
@@ -595,6 +685,7 @@ class FocusDocument(MutableMapping[int, Focus]):
             dict(positions),
             dict(reverse_prerequisites),
             dict(reverse_mutex),
+            dict(anchored),
         )
 
     def _index_tuple(self) -> tuple[dict[Any, Any], ...]:
@@ -606,6 +697,7 @@ class FocusDocument(MutableMapping[int, Focus]):
             self.occupied_positions,
             self.reverse_prerequisites,
             self.reverse_mutex,
+            self.anchored,
         )
 
     def _assign_indexes(self, indexes: tuple[dict[Any, Any], ...]) -> None:
@@ -617,6 +709,7 @@ class FocusDocument(MutableMapping[int, Focus]):
             self.occupied_positions,
             self.reverse_prerequisites,
             self.reverse_mutex,
+            self.anchored,
         ) = indexes
 
     def _changed(self) -> None:
