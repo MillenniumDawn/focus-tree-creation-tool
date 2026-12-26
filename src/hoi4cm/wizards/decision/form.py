@@ -85,13 +85,6 @@ class DecisionForm:
         font = (theme.UI_FONT, 9, "bold")
         for kind in kinds:
             badge(row, *kind, padx=(0, 6), pady=0, font=font, inset=(6, 2))
-        tk.Label(
-            row,
-            text=record_id,
-            bg=theme.BG_PANEL,
-            fg=theme.TEXT,
-            font=(theme.UI_FONT, 11),
-        ).pack(side="left")
         for label, command, color in (
             (
                 tr("common.duplicate", "Duplicate"),
@@ -112,6 +105,15 @@ class DecisionForm:
                 padx=6,
                 pady=2,
             ).pack(side="right", padx=(4, 0))
+        # Packed last, so a long ID can't push the buttons out.
+        tk.Label(
+            row,
+            text=record_id,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT,
+            font=(theme.UI_FONT, 11),
+            anchor="w",
+        ).pack(side="left", fill="x", expand=True)
 
     def _image_row(self, rows: FieldRows, label: str, key: str, **notes: str) -> None:
         """An image field that opens the browser on the decision images."""
@@ -157,10 +159,9 @@ class DecisionForm:
                 "Loc key shown in-game. Use §Y...§! for colour.",
             ),
         )
-        rows.entry(
+        rows.text(
             tr("decision.field.description_loc", "Description (localisation)"),
             "loc_desc",
-            mono=False,
             hint=tr(
                 "decision.hint.category_tooltip",
                 "Tooltip text shown when hovering the category.",
@@ -356,13 +357,12 @@ class DecisionForm:
                 "Loc key shown in-game. Use §Y...§! for colour.",
             ),
         )
-        rows.entry(
+        rows.text(
             tr(
                 "decision.field.description_loc_optional",
                 "Description (localisation, optional)",
             ),
             "loc_desc",
-            mono=False,
         )
         self._image_row(
             rows,
