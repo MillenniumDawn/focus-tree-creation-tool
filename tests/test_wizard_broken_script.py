@@ -11,6 +11,7 @@ from hoi4cm.mod import ModIndex
 from hoi4cm.wizards import _loaded, _saves
 from hoi4cm.wizards._generators import (
     build_national_spirit_output,
+    file_script,
     generate_decision_categories_file,
     generate_decisions_file,
     render_dyn_mod_block,
@@ -123,17 +124,15 @@ def _save_spirit(root, sid, available, source=""):
         source = _loaded.make_source(path, IDEAS, sid, loaded, [])
         assert source
     output = build_national_spirit_output(**fields, available=available)
-    shown = _loaded.apply_source(source, output, sid)
     return _saves.save_spirit(
         *_targets(root),
         path,
         sid=sid,
         slot="country",
-        ideas_block=shown.split("# LOCALISATION")[0].strip(),
+        rendered=file_script(output),
         loc_name=NAME,
         loc_desc="",
         source=source,
-        rendered=output,
     )
 
 

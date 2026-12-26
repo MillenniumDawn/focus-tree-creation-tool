@@ -63,6 +63,7 @@ def _spirit_form(**over: str) -> tuple[dict[str, _Var], dict[str, _Text]]:
         "loc_name": "Eiserner Wille",
         "loc_desc": "Gründung",
         "ai": "3",
+        "ai_key": "base",
         "source": "{}",
     }
     scalars.update({k: v for k, v in over.items() if k in scalars})
@@ -180,9 +181,6 @@ def _mutations() -> list[Any]:
     def wrong_text_type(s: dict[str, Any]) -> None:
         s["allowed"] = ["a"]
 
-    def unknown_slot(s: dict[str, Any]) -> None:
-        s["slot"] = "not_a_slot"
-
     def modifiers_not_list(s: dict[str, Any]) -> None:
         s["modifiers"] = {"key": "a", "value": "1"}
 
@@ -206,7 +204,6 @@ def _mutations() -> list[Any]:
         extra_key,
         wrong_scalar_type,
         wrong_text_type,
-        unknown_slot,
         modifiers_not_list,
         modifier_not_dict,
         modifier_wrong_keys,
@@ -223,14 +220,10 @@ def test_invalid_spirit_session_is_rejected_whole(mutate: Any) -> None:
     assert validate_session(session, SPIRIT_SESSION_SCHEMA) is None
 
 
-def test_dyn_mod_rejects_unknown_scope() -> None:
-    schema = DYN_MOD_SESSION_SCHEMA
-    svars = {k: _Var("x") for k in (*schema.scalar_keys, *schema.optional_keys)}
-    texts = {k: _Text("x") for k in DYN_MOD_SESSION_SCHEMA.text_keys}
-    session = snapshot_session(svars, texts)
-    assert validate_session(session, DYN_MOD_SESSION_SCHEMA) is None
-    session["scope"] = "state"
-    assert validate_session(session, DYN_MOD_SESSION_SCHEMA) == session
+def test_a_spirit_of_a_slot_that_the_menu_does_not_have_restores() -> None:
+    # Browse loads a spirit of any slot, such as a law of the mod.
+    session = {**_spirit_session(MODS), "slot": "religion"}
+    assert validate_session(session, SPIRIT_SESSION_SCHEMA) == session
 
 
 def test_rejected_session_leaves_form_untouched(tmp_path: Path) -> None:
@@ -306,5 +299,6 @@ def test_schema_without_modifiers_rejects_modifier_key() -> None:
 
 def test_a_sidecar_from_before_sources_still_restores() -> None:
     session = _spirit_session(MODS)
-    del session["source"]
-    assert validate_session(session, SPIRIT_SESSION_SCHEMA) == {**session, "source": ""}
+    del session["source"], session["ai_key"]
+    added = {"source": "", "ai_key": ""}
+    assert validate_session(session, SPIRIT_SESSION_SCHEMA) == {**session, **added}

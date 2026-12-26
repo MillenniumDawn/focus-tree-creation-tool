@@ -2,29 +2,23 @@
 
 import copy
 import os
-import re
 import threading
 import tkinter as tk
-import traceback
-from collections.abc import Mapping
 from tkinter import filedialog, messagebox
 
 from hoi4cm.core import (
     MODIFIER_CATS,
     MODIFIER_DEFS,
-    add_error,
     autosave_path,
-    get_logger,
     modifiers_in_cat,
-    parse_loc_values,
     read_existing_file,
     read_file_with_encoding,
     sanitize_component,
     tr,
 )
 from hoi4cm.mod import glob_script_paths, lookup_localisation
-from hoi4cm.script.ideas import find_idea_block, iter_idea_blocks
-from hoi4cm.script.syntax import parse_script, serialize_block
+from hoi4cm.script.ideas import iter_idea_blocks
+from hoi4cm.script.syntax import parse_script
 from hoi4cm.ui import (
     ScrollableDropdown,
     open_folder_gfx_browser,
@@ -33,10 +27,26 @@ from hoi4cm.ui import (
 )
 from hoi4cm.ui.dialogs import setup_dialog
 from hoi4cm.ui.widgets import grab_when_visible
-from hoi4cm.wizards._generators import build_national_spirit_output, name_and_desc
+from hoi4cm.wizards._generators import (
+    build_national_spirit_output,
+    file_script,
+    name_and_desc,
+)
 from hoi4cm.wizards._graphics import browser_folders, collect_image_pairs
-from hoi4cm.wizards._layout import WizardLayout, button, on_text_change, raw_preview
-from hoi4cm.wizards._loaded import apply_source, make_source, source_file
+from hoi4cm.wizards._layout import (
+    EditablePreview,
+    WizardLayout,
+    button,
+    on_text_change,
+)
+from hoi4cm.wizards._loaded import (
+    apply_source,
+    definition,
+    edited_source,
+    make_source,
+    source_file,
+)
+from hoi4cm.wizards._readers import read_edit, read_spirit, record_script
 from hoi4cm.wizards._saves import save_spirit
 from hoi4cm.wizards._search_list import SearchList
 from hoi4cm.wizards._session import (
@@ -57,6 +67,7 @@ from hoi4cm.wizards._shared import (
 
 SPIRIT_SLOTS = (
     "country",
+    "hidden_ideas",
     "political_advisor",
     "army_chief",
     "navy_chief",
@@ -93,24 +104,8 @@ SPIRIT_SESSION_SCHEMA = SessionSchema(
         "extra",
     ),
     with_modifiers=True,
-    choices={"slot": SPIRIT_SLOTS},
-    optional_keys=("source",),
+    optional_keys=("source", "ai_key"),
 )
-
-
-def _spirit_identity(spirit: Mapping[str, object], spirit_id: str) -> tuple[str, str]:
-    """Reject blocks and repeated keys before populating either text field."""
-    picture = spirit.get("picture", f"GFX_idea_{spirit_id}")
-    name_key = spirit.get("name", spirit_id)
-    if not isinstance(picture, str) or not isinstance(name_key, str):
-        raise ValueError(
-            tr(
-                "spirit.error.parse_spirit",
-                "Could not parse spirit '{name}'",
-                name=spirit_id,
-            )
-        )
-    return picture, name_key
 
 
 def collect_national_spirit_state(svars, text_widgets, modifiers):
@@ -140,6 +135,7 @@ def collect_national_spirit_state(svars, text_widgets, modifiers):
             svars.get("loc_desc") if isinstance(svars, dict) else None
         ),
         "ai_factor": svar_get(svars.get("ai") if isinstance(svars, dict) else None),
+        "ai_key": svar_get(svars.get("ai_key") if isinstance(svars, dict) else None),
         "allowed": text_get(
             text_widgets.get("allowed") if isinstance(text_widgets, dict) else None
         ),
@@ -224,6 +220,8 @@ def open_national_spirit_wizard(app):
         return spirit_autosave_snapshot(values, spirit_modifiers)
 
     def _on_spirit_close():
+        if not preview.apply():
+            return
         data = _spirit_snapshot()
         threading.Thread(
             target=save_session, args=(_sp_autosave, data), daemon=True
@@ -231,15 +229,45 @@ def open_national_spirit_wizard(app):
         win.destroy()
 
     # ── State ─────────────────────────────────────────────────────────
-    v_source = tk.StringVar()  # the block a loaded spirit came from
+    v_source = tk.StringVar()  # the script a loaded or edited spirit came from
+    v_ai_key = tk.StringVar()  # what the script calls the value of ai_will_do
     spirit_modifiers: list[dict[str, str]] = []  # list of {"key": str, "value": str}
-    _spirit_svars = {}  # scalar StringVars, filled once the form is built
-    _spirit_texts = {}  # editable text boxes, filled once the form is built
+    # The fields, filled once the form is built
+    _spirit_svars: dict[str, tk.StringVar] = {}
+    _spirit_texts: dict[str, tk.Text] = {}
+
+    # ── Output and edits to it ────────────────────────────────────────
+    def _spirit_id():
+        return v_id.get().strip() or "TAG_my_spirit"
+
+    def _form_output():
+        return _spirit_output(app, _spirit_svars, _spirit_texts, spirit_modifiers)
+
+    def _output():
+        return apply_source(v_source.get(), _form_output(), _spirit_id())
+
+    def _spirit_script():
+        return record_script(v_source.get(), _form_output(), _spirit_id())
+
+    def _fill_form(values):
+        """Show the values of a spirit. What isn't in ``values`` stays as it is."""
+        if "modifiers" in values:
+            values = {"extra": "", **values}
+        session = {**_spirit_snapshot(), **values}
+        apply_session(session, _spirit_svars, _spirit_texts, spirit_modifiers)
+        _refresh_mod_cards()
+
+    def _take_edit(shown, typed):
+        script, values = read_edit(read_spirit, shown, typed, _spirit_script())
+        _fill_form(values)
+        v_source.set(
+            edited_source(v_source.get(), script, _form_output(), _spirit_id())
+        )
 
     lfrm = layout.form
-    preview_txt, _edit_btn, _save_raw_btn, _lock_lbl = raw_preview(layout.preview)
-    _edit_mode = [False]  # True while preview text box is editable
-    _raw_override: list[str | None] = [None]
+    preview = EditablePreview(
+        layout.preview, output=_output, script=_spirit_script, take=_take_edit
+    )
 
     # ── UI helpers ────────────────────────────────────────────────────
     def _sep():
@@ -354,7 +382,7 @@ def open_national_spirit_wizard(app):
             tk.Button(
                 label_row,
                 text=tr("trigger_picker.button", "+ Insert trigger"),
-                command=lambda: open_trigger_picker(win, t, on_insert=_refresh_preview),
+                command=lambda: open_trigger_picker(win, t, on_insert=preview.refresh),
                 bg=theme.BG_CARD,
                 fg=theme.BLUE,
                 relief="flat",
@@ -365,7 +393,7 @@ def open_national_spirit_wizard(app):
                 highlightthickness=1,
                 highlightbackground=theme.BORDER_G,
             ).pack(side="right")
-        on_text_change(t, lambda: _refresh_preview())
+        on_text_change(t, preview.refresh)
         return t
 
     # ── IDENTITY ──────────────────────────────────────────────────────
@@ -788,17 +816,17 @@ def open_national_spirit_wizard(app):
             default = "0.1"
         spirit_modifiers.append({"key": key, "value": default})
         _refresh_mod_cards()
-        _refresh_preview()
+        preview.refresh()
 
     def _rm_mod(idx):
         spirit_modifiers.pop(idx)
         _refresh_mod_cards()
-        _refresh_preview()
+        preview.refresh()
 
     def _update_mod_val(idx, var):
         if idx < len(spirit_modifiers):
             spirit_modifiers[idx]["value"] = var.get()
-            _refresh_preview()
+            preview.refresh()
 
     _sep()
     # ── EXTRA / CUSTOM MODIFIERS ──────────────────────────────────────
@@ -821,7 +849,7 @@ def open_national_spirit_wizard(app):
         wrap="none",
     )
     t_extra.pack(fill="x", padx=10, pady=2)
-    on_text_change(t_extra, lambda: _refresh_preview())
+    on_text_change(t_extra, preview.refresh)
     _lbl(
         tr(
             "spirit.example.custom_modifier",
@@ -854,6 +882,7 @@ def open_national_spirit_wizard(app):
             "loc_name": v_loc_name,
             "loc_desc": v_loc_desc,
             "ai": v_ai,
+            "ai_key": v_ai_key,
             "source": v_source,
         }
     )
@@ -870,383 +899,8 @@ def open_national_spirit_wizard(app):
         }
     )
 
-    # ── Output builder ────────────────────────────────────────────────
-    # Headless generator lives in _generators.py (issue #51).
-    def _build_output():
-        output = _spirit_output(app, _spirit_svars, _spirit_texts, spirit_modifiers)
-        return apply_source(v_source.get(), output, v_id.get().strip())
-
-    def _refresh_preview(*_):
-        """Rebuild preview from form fields (no-op in edit mode or raw override)."""
-        if _edit_mode[0]:
-            return
-        if _raw_override[0] is not None:
-            return  # raw override takes precedence
-        try:
-            text = _build_output()
-        # intentional: builder may raise any Exception
-        except Exception as exc:
-            get_logger("national_spirit").error(
-                "Preview build failed: %s", exc, exc_info=True
-            )
-            add_error(
-                f"National spirit preview failed: {exc}\n{traceback.format_exc()}"
-            )
-            return
-        try:
-            preview_txt.config(state="normal")
-            preview_txt.delete("1.0", "end")
-            preview_txt.insert("1.0", text)
-            preview_txt.config(state="disabled")
-        except tk.TclError:
-            pass
-
-    def _get_output_text():
-        """Return the text to use for Copy/Save — raw override if set, else live."""
-        if _raw_override[0] is not None:
-            return _raw_override[0]
-        return _build_output()
-
-    def _toggle_edit():
-        """Enter/exit raw edit mode.  Does NOT affect the raw override."""
-        _edit_mode[0] = not _edit_mode[0]
-        if _edit_mode[0]:
-            # Entering edit mode — populate box with current output first
-            preview_txt.config(state="normal")
-            preview_txt.delete("1.0", "end")
-            preview_txt.insert("1.0", _get_output_text())
-            preview_txt.config(
-                bg=theme.GREEN_BG_DIM, highlightbackground=theme.GREEN_LIGHT
-            )
-            _edit_btn.config(
-                text=tr("common.cancel_edit", "Cancel Edit"),
-                fg=theme.RED,
-                bg=theme.RED_BG,
-            )
-            _lock_lbl.config(
-                text=tr(
-                    "common.editing_save_raw_hint",
-                    "editing - click Save Raw to keep changes",
-                ),
-                fg=theme.YELLOW,
-            )
-        else:
-            # Cancel edit — discard changes and go fully back to live-from-fields
-            _raw_override[0] = None
-            _edit_btn.config(
-                text=tr("common.edit", "Edit"), fg=theme.TEXT_DIM, bg=theme.BG_CARD
-            )
-            _save_raw_btn.config(
-                text=tr("common.save_raw", "Save Raw"),
-                fg=theme.TEXT_DIM,
-                bg=theme.BG_CARD,
-            )
-            preview_txt.config(bg=theme.BG_DARK, highlightbackground=theme.BORDER_G)
-            _lock_lbl.config(text=tr("common.live", "live"), fg=theme.TEXT_DIM)
-            _refresh_preview()
-
-    def _save_raw():
-        """Save raw preview: parse safe fields back into form, store as override,
-        notify user of anything that couldn't be synced to a field."""
-        preview_txt.config(state="normal")
-        txt = preview_txt.get("1.0", "end").strip()
-        _raw_override[0] = txt
-        _edit_mode[0] = False
-        preview_txt.config(
-            state="disabled", bg=theme.BG_DARK, highlightbackground=theme.ORANGE
-        )
-        _edit_btn.config(
-            text=tr("common.edit", "Edit"), fg=theme.TEXT_DIM, bg=theme.BG_CARD
-        )
-
-        # ── Parse safe fields from the raw text ──────────────────────────
-        changes = []
-        warnings = []
-
-        # Section split
-        loc_idx = next(
-            (i for i, line in enumerate(txt.splitlines()) if "# LOCALISATION" in line),
-            None,
-        )
-        ideas_lines = txt.splitlines()[:loc_idx] if loc_idx else txt.splitlines()
-        loc_lines = txt.splitlines()[loc_idx:] if loc_idx else []
-
-        # Localisation scalars
-        for key, val in parse_loc_values("\n".join(loc_lines)).items():
-            if key.endswith("_desc"):
-                if val != v_loc_desc.get():
-                    v_loc_desc.set(val)
-                    changes.append(
-                        tr(
-                            "spirit.change.description",
-                            "Description → {value}",
-                            value=repr(val),
-                        )
-                    )
-            else:
-                if val != v_loc_name.get():
-                    v_loc_name.set(val)
-                    changes.append(
-                        tr(
-                            "spirit.change.display_name",
-                            "Display name → {value}",
-                            value=repr(val),
-                        )
-                    )
-
-        # Walk the ideas block with a state machine
-        state = "top"
-        depth = 0
-        spirit_id = None
-        slot_val = None
-        current_block = None
-        block_buf: list[str] = []
-
-        def _strip_block(buf):
-            """Strip one level of leading tabs from block body lines."""
-            out = []
-            for line in buf:
-                if line.startswith("\t\t\t\t"):
-                    out.append(line[4:])
-                elif line.startswith("\t\t\t"):
-                    out.append(line[3:])
-                else:
-                    out.append(line)
-            return "\n".join(out).strip()
-
-        def _set_text(widget, content, label):
-            old = widget.get("1.0", "end").strip()
-            if content != old:
-                widget.delete("1.0", "end")
-                if content:
-                    widget.insert("1.0", content)
-                changes.append(
-                    tr(
-                        "spirit.change.block_updated",
-                        "{label} block updated",
-                        label=label,
-                    )
-                )
-
-        for ln in ideas_lines:
-            s = ln.strip()
-            if not s or s.startswith("#"):
-                continue
-
-            if state == "top":
-                if re.match(r"ideas\s*=\s*\{", s):
-                    state = "in_ideas"
-                    depth = 1
-                continue
-            if state == "in_ideas":
-                m = re.match(r"(\w+)\s*=\s*\{", s)
-                if m:
-                    slot_val = m.group(1)
-                    state = "in_slot"
-                    depth = 2
-                continue
-            if state == "in_slot":
-                m = re.match(r"(\w+)\s*=\s*\{", s)
-                if m:
-                    spirit_id = m.group(1)
-                    state = "in_spirit"
-                    depth = 3
-                continue
-            if state != "in_spirit":
-                continue
-
-            if current_block is not None:
-                opens = s.count("{")
-                closes = s.count("}")
-                depth += opens - closes
-                if depth <= 3:
-                    # block just closed — write to widget
-                    content = _strip_block(block_buf)
-                    if current_block == "allowed":
-                        _set_text(t_allowed, content, "allowed")
-                    elif current_block == "available":
-                        _set_text(t_available, content, "available")
-                    elif current_block == "cancel":
-                        _set_text(t_cancel, content, "cancel")
-                    elif current_block == "visible":
-                        _set_text(t_visible, content, "visible")
-                    elif current_block == "on_add":
-                        _set_text(t_on_add, content, "on_add")
-                    elif current_block == "on_remove":
-                        _set_text(t_on_remove, content, "on_remove")
-                    elif current_block == "rule":
-                        _set_text(t_rule, content, "rule")
-                    elif current_block == "modifier":
-                        warnings.append(
-                            tr(
-                                "spirit.warning.modifier_block",
-                                "modifier block — modifier cards not updated "
-                                "(use Extra / Custom Modifiers field if needed)",
-                            )
-                        )
-                    current_block = None
-                    block_buf = []
-                    depth = 3
-                else:
-                    block_buf.append(ln)
-                continue
-
-            # Scalar fields
-            m = re.match(r"picture\s*=\s*(\S+)", s)
-            if m and m.group(1) != v_picture.get():
-                v_picture.set(m.group(1))
-                changes.append(
-                    tr(
-                        "spirit.change.picture_gfx",
-                        "Picture GFX → {value}",
-                        value=repr(m.group(1)),
-                    )
-                )
-                continue
-            m = re.match(r"^name\s*=\s*(\S+)", s)
-            if m and m.group(1) != v_name_key.get():
-                v_name_key.set(m.group(1))
-                changes.append(
-                    tr(
-                        "spirit.change.name_key",
-                        "Name key → {value}",
-                        value=repr(m.group(1)),
-                    )
-                )
-                continue
-            m = re.match(r"cost\s*=\s*(-?\d+(?:\.\d+)?)", s)
-            if m and m.group(1) != v_cost.get():
-                v_cost.set(m.group(1))
-                changes.append(
-                    tr("spirit.change.cost", "Cost → {value}", value=m.group(1))
-                )
-                continue
-            m = re.match(r"removal_cost\s*=\s*(-?\d+(?:\.\d+)?)", s)
-            if m and m.group(1) != v_removal.get():
-                v_removal.set(m.group(1))
-                changes.append(
-                    tr(
-                        "spirit.change.removal_cost",
-                        "Removal cost → {value}",
-                        value=m.group(1),
-                    )
-                )
-                continue
-            m = re.match(r"ai_will_do\s*=\s*\{\s*factor\s*=\s*(\S+)\s*\}", s)
-            if m and m.group(1) != v_ai.get():
-                v_ai.set(m.group(1))
-                changes.append(
-                    tr(
-                        "spirit.change.ai_will_do",
-                        "AI will do → {value}",
-                        value=m.group(1),
-                    )
-                )
-                continue
-
-            # Spirit/slot ID changes
-            if spirit_id and spirit_id != v_id.get():
-                v_id.set(spirit_id)
-                changes.append(
-                    tr(
-                        "spirit.change.idea_id",
-                        "Idea ID → {value}",
-                        value=repr(spirit_id),
-                    )
-                )
-            if slot_val and slot_val != v_slot.get():
-                v_slot.set(slot_val)
-                changes.append(
-                    tr("spirit.change.slot", "Slot → {value}", value=repr(slot_val))
-                )
-
-            # Block openings
-            matched_block = False
-            for bname in (
-                "allowed",
-                "available",
-                "cancel",
-                "visible",
-                "on_add",
-                "on_remove",
-                "rule",
-                "modifier",
-            ):
-                if re.match(rf"{bname}\s*=\s*\{{", s):
-                    current_block = bname
-                    block_buf = []
-                    depth = 4
-                    matched_block = True
-                    break
-            if not matched_block and s not in ("}", "{{"):
-                # line inside spirit block we didn't handle
-                if not re.match(r"^(picture|name|cost|removal_cost|ai_will_do)\b", s):
-                    warnings.append(
-                        tr(
-                            "spirit.warning.unrecognised_line",
-                            "Unrecognised line kept as-is: {line}",
-                            line=repr(s),
-                        )
-                    )
-
-        # Apply spirit_id / slot if not caught inside loop
-        if spirit_id and spirit_id != v_id.get():
-            v_id.set(spirit_id)
-            changes.append(
-                tr("spirit.change.idea_id", "Idea ID → {value}", value=repr(spirit_id))
-            )
-        if slot_val and slot_val != v_slot.get():
-            v_slot.set(slot_val)
-            changes.append(
-                tr("spirit.change.slot", "Slot → {value}", value=repr(slot_val))
-            )
-
-        # ── Build notification message ────────────────────────────────────
-        _lock_lbl.config(
-            text=tr("common.raw_override_active", "raw override active"),
-            fg=theme.ORANGE,
-        )
-
-        parts = []
-        if changes:
-            parts.append(
-                tr("spirit.review.fields_updated", "Fields updated from your code:")
-                + "\n"
-                + "\n".join(f"  • {c}" for c in changes)
-            )
-        if warnings:
-            parts.append(
-                tr("spirit.review.check_fields", "Please check these manually:")
-                + "\n"
-                + "\n".join(f"  ⚠ {w}" for w in warnings)
-            )
-        if not changes and not warnings:
-            parts.append(
-                tr(
-                    "spirit.review.no_changes",
-                    "No field changes detected. Raw override saved.",
-                )
-            )
-
-        parts.append(
-            "\n"
-            + tr(
-                "spirit.review.exports_as_shown",
-                "The output will export exactly as shown in the preview.",
-            )
-        )
-
-        messagebox.showinfo(
-            tr("dialog.saved_review.title", "Saved — Review Changes"),
-            "\n\n".join(parts),
-            parent=win,
-        )
-
-    _edit_btn.config(command=_toggle_edit)
-    _save_raw_btn.config(command=_save_raw)
-
     # Wire all StringVar fields to live-update the preview
-    for _sv in (
+    for var in (
         v_id,
         v_name_key,
         v_picture,
@@ -1257,18 +911,15 @@ def open_national_spirit_wizard(app):
         v_loc_desc,
         v_ai,
     ):
-        _sv.trace_add("write", _refresh_preview)
+        var.trace_add("write", preview.refresh)
 
     _refresh_mod_cards()
-    _refresh_preview()
+    preview.refresh()
 
     def _save_to_mod():
-        sid = v_id.get().strip() or "TAG_my_spirit"
-        full_txt = _get_output_text()
-
-        split_idx = full_txt.find("# LOCALISATION")
-        ideas_block = full_txt[:split_idx].strip() if split_idx > 0 else full_txt
-
+        if not preview.apply():
+            return
+        sid = _spirit_id()
         loaded_from = source_file(v_source.get(), sid, app.index.root)
         target = _ideas_target(app, sid, loaded_from)
         if target is None:
@@ -1284,13 +935,10 @@ def open_national_spirit_wizard(app):
             on_written=app.note_mod_file_written,
             sid=sid,
             slot=v_slot.get().strip() or "country",
-            ideas_block=ideas_block,
+            rendered=file_script(_form_output()),
             loc_name=v_loc_name.get().strip(),
             loc_desc=v_loc_desc.get().strip(),
             source=v_source.get(),
-            rendered=_spirit_output(
-                app, _spirit_svars, _spirit_texts, spirit_modifiers
-            ),
             on_saved=v_source.set,
         )
         show_save_summary(win, saved, warnings, errs)
@@ -1393,34 +1041,23 @@ def open_national_spirit_wizard(app):
         )
         info_lbl.pack(padx=10, anchor="w", pady=(2, 0))
 
-        def _block_to_text(blk, depth=0):
-            return serialize_block(blk, indent="\t" * depth, include_bare_values=True)
-
-        def _set_tw(widget, content):
-            widget.delete("1.0", "end")
-            if content:
-                widget.insert("1.0", content)
-
         def _load_selected():
             selected = picker.selected()
             if not selected:
                 return
             spirit_id, slot_key, fp = selected[0]
             try:
-                src, encoding = read_existing_file(fp, "ideas file could not be read")
-                spirit = find_idea_block(parse_script(src), slot_key, spirit_id)
-                if spirit is None:
-                    report_error(
+                src, _encoding = read_existing_file(fp, "ideas file could not be read")
+                script = definition(src, spirit_id)
+                if not script:
+                    raise ValueError(
                         tr(
                             "spirit.error.parse_spirit",
                             "Could not parse spirit '{name}'",
                             name=spirit_id,
-                        ),
-                        parent=dlg,
-                        title=tr("dialog.parse_error.title", "Parse Error"),
+                        )
                     )
-                    return
-                picture, name_key = _spirit_identity(spirit, spirit_id)
+                values = read_spirit(script)
             except (OSError, ValueError, TypeError, RuntimeError) as exc:
                 report_error(
                     str(exc),
@@ -1430,53 +1067,18 @@ def open_national_spirit_wizard(app):
                 )
                 return
 
-            # Populate identity fields
-            v_id.set(spirit_id)
-            v_slot.set(slot_key)
-            v_picture.set(picture)
-            v_name_key.set(name_key)
-            cost = spirit.get("cost", "")
-            v_cost.set(str(cost) if cost else "")
-            removal = spirit.get("removal_cost", "")
-            v_removal.set(str(removal) if removal else "")
-            ai_blk = spirit.get("ai_will_do", {})
-            ai_val = str(ai_blk.get("factor", "1")) if isinstance(ai_blk, dict) else "1"
-            v_ai.set(ai_val)
-
-            # Populate trigger/effect blocks
-            _set_tw(t_allowed, _block_to_text(spirit.get("allowed", {})))
-            _set_tw(t_available, _block_to_text(spirit.get("available", {})))
-            _set_tw(t_cancel, _block_to_text(spirit.get("cancel", {})))
-            _set_tw(t_visible, _block_to_text(spirit.get("visible", {})))
-            _set_tw(t_on_add, _block_to_text(spirit.get("on_add", {})))
-            _set_tw(t_on_remove, _block_to_text(spirit.get("on_remove", {})))
-            _set_tw(t_rule, _block_to_text(spirit.get("rule", {})))
-            _set_tw(t_extra, "")
-
-            # Populate modifiers
-            spirit_modifiers.clear()
-            mod_blk = spirit.get("modifier", {})
-            if isinstance(mod_blk, dict):
-                for mk, mv in mod_blk.items():
-                    if mk == "_values":
-                        continue
-                    spirit_modifiers.append({"key": mk, "value": str(mv)})
-            _refresh_mod_cards()
-
             loc_name, loc_desc = lookup_localisation(
                 app.index.root, spirit_id, language=app.app_config.loc_language
             )
-            v_loc_name.set(loc_name)
-            v_loc_desc.set(loc_desc)
-
-            output = _spirit_output(app, _spirit_svars, _spirit_texts, spirit_modifiers)
-            texts = name_and_desc(spirit_id, loc_name.strip(), loc_desc.strip())
-            v_source.set(make_source(fp, src, spirit_id, output, texts))
+            texts = {"loc_name": loc_name, "loc_desc": loc_desc}
+            _fill_form({**values, **texts, "slot": slot_key})
+            known = name_and_desc(spirit_id, loc_name.strip(), loc_desc.strip())
+            v_source.set(make_source(fp, src, spirit_id, _form_output(), known))
 
             # Set edit target file so Save to Mod updates the correct file
             app.edit_ideas_file = fp
 
-            _refresh_preview()
+            preview.stop_editing()
             dlg.destroy()
             app._hint(
                 tr(
@@ -1501,7 +1103,7 @@ def open_national_spirit_wizard(app):
     layout.actions(
         save=_save_to_mod,
         save_hint=tr("common.save_to_mod_folder", "Save to Mod Folder"),
-        generate=lambda: preview_txt.get("1.0", "end-1c"),
+        generate=preview.get,
         close=_on_spirit_close,
     )
 
@@ -1522,8 +1124,7 @@ def open_national_spirit_wizard(app):
         )
         if saved is None:
             return
-        apply_session(saved, _spirit_svars, _spirit_texts, spirit_modifiers)
-        _refresh_mod_cards()
-        _refresh_preview()
+        _fill_form(saved)
+        preview.refresh()
 
     win.after(50, _try_restore)

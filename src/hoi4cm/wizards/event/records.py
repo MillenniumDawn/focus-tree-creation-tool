@@ -15,6 +15,7 @@ from hoi4cm.mod import read_import_localisation
 from hoi4cm.script.events import raw_assignments
 from hoi4cm.script.syntax import parse_block, tokenize
 from hoi4cm.wizards import _generators
+from hoi4cm.wizards._readers import block_contents, read_code, read_statements
 from hoi4cm.wizards._texts import KnownTexts
 
 # An option of an event: its name, text, effects and AI chance.
@@ -190,7 +191,7 @@ def tie_event(event: EventRecord, path: str, script: str) -> None:
 
 def _read_event(etype: str, block: str, loc: Texts) -> EventRecord:
     values = parse_block(tokenize(block), 0)[0]
-    parts = [(key, value) for key, value, _, _ in raw_assignments(_contents(block))]
+    parts = read_statements(block)
     eid = _scalar(values.get("id"))
     title_key, title_text = _read_text(values.get("title"), f"{eid}.t", loc)
     desc_key, desc_text = _read_text(values.get("desc"), f"{eid}.d", loc)
@@ -216,17 +217,12 @@ def _read_event(etype: str, block: str, loc: Texts) -> EventRecord:
         hidden=values.get("hidden") == "yes",
         mtth_days=_scalar(mtth.get("days")),
         mtth_months=_scalar(mtth.get("months")),
-        trigger_code=_read_code("trigger", parts),
-        immediate=_read_code("immediate", parts),
+        trigger_code=read_code("trigger", parts),
+        immediate=read_code("immediate", parts),
         # An event without options has no text for one either.
         options=options
         or [{"name": f"{eid}.a", "text": "", "effects": "", "ai_chance": "1"}],
     )
-
-
-def _contents(block: str) -> str:
-    """The script inside a block, or nothing when its closing brace is missing."""
-    return block[1:-1] if block.startswith("{") and block.endswith("}") else ""
 
 
 def _scalar(value: object, default: str = "") -> str:
@@ -254,20 +250,11 @@ def _read_text(value: object, standard: str, loc: Texts) -> tuple[str, str]:
     return "" if key == standard else key, loc.get(key or standard, "")
 
 
-def _read_code(name: str, parts: Iterable[tuple[str, str]]) -> str:
-    """The script of all blocks with this name, without their indentation."""
-    return "\n".join(
-        textwrap.dedent(_contents(value)).strip()
-        for key, value in parts
-        if key == name and value.startswith("{")
-    )
-
-
 def _read_option(block: str, loc: Texts) -> Option:
     values = parse_block(tokenize(block), 0)[0]
     name = _scalar(values.get("name"), "opt")
     # The effects are what is left without the parts that have their own fields.
-    body = _contents(block)
+    body = block_contents(block)
     effects = []
     position = 0
     for key, _, start, end in raw_assignments(body):
