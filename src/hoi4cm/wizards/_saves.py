@@ -17,6 +17,7 @@ from hoi4cm.core import (
     newline_style,
     read_existing_file,
     read_file_with_encoding,
+    sanitize_component,
 )
 from hoi4cm.mod import (
     append_sprite_types,
@@ -49,6 +50,31 @@ from hoi4cm.wizards._texts import TextChanges, save_texts, saved_texts, shown_pa
 _READ_MISSING = "missing"
 _READ_FAILED = "read-failed"
 _READ_CONTENT = "content"
+
+# Any other character would end the ID in the script.
+_ID = re.compile(r'[^\s{}="#<>]+')
+
+
+def check_records(records):
+    """Refuse to write records that would break their file for the game.
+
+    ``records`` are pairs of an ID and the script for it. The error names each record
+    with an unmatched brace or quote, or with an ID the game can't read.
+    """
+    problems: dict[str, str] = {}
+    for record_id, script in records:
+        record_id = record_id.strip()
+        if not record_id:
+            problem = "An entry has no ID. Give it one, or delete it."
+        elif not _ID.fullmatch(record_id):
+            problem = f'{record_id}: an ID cannot have a space or any of {{}}="#<>.'
+        elif line := unmatched_brace(script):
+            problem = f"{record_id}: this line has an unmatched brace or quote:\n{line}"
+        else:
+            continue
+        problems.setdefault(record_id, problem)
+    if problems:
+        raise ValueError("\n".join(problems.values()))
 
 
 def _duplicate_ids(ids):
@@ -160,8 +186,9 @@ def _save_name_and_desc(
     if source_file(source, record_id, mod_root) is None:
         # A new record gets both keys, so that a blank one can be filled in later.
         changes.defaults = dict(texts) | changes.defaults
+    name = sanitize_component(record_id)
     kept = _save_texts(
-        wf, config, edits, mod_root, record_id, changes, saved, warnings, errs
+        wf, config, edits, mod_root, name, changes, saved, warnings, errs
     )
     return known if kept is None else saved_texts(texts, known, kept)
 
@@ -176,6 +203,28 @@ def _update_loaded_spirit(source, sid, ideas_block, existing, ideas_path, mod_ro
     ):
         return None
     return update_definition(source, existing, sid, ideas_block[slice(*span)])
+
+
+def _add_to_slot(existing, slot, sid, ideas_block):
+    """``existing`` with a new spirit from ``ideas_block`` at the end of its slot.
+
+    Without that slot, the whole block goes to the end of the file.
+    """
+    span = find_definition(ideas_block, sid)
+    match = re.search(rf"\b{re.escape(slot)}\s*=\s*\{{", existing)
+    close = match_brace(existing, match.end() - 1) if match else len(existing)
+    if span is None or close >= len(existing):
+        return existing + convert_newlines(
+            f"\n\n{ideas_block}\n", newline_style(existing)
+        )
+    spirit = "\t\t" + ideas_block[slice(*span)]
+    line = existing.rfind("\n", 0, close) + 1
+    if existing[line:close].strip():  # the brace is not on a line of its own
+        added, position = f"\n{spirit}\n\t", close
+    else:
+        added, position = f"\n{spirit}\n", line
+    added = convert_newlines(added, newline_style(existing))
+    return existing[:position] + added + existing[position:]
 
 
 def _spirit_scripted_loc(sid, loc_desc):
@@ -212,6 +261,11 @@ def save_spirit(
     ``rendered`` is the wizard's output for it, without the script it was loaded from.
     Returns ``(saved, warnings, errs)`` for ``format_save_summary``.
     """
+    try:
+        check_records([(sid, ideas_block)])
+    except ValueError as exc:
+        return [], [], [f"Ideas: {exc}"]
+
     saved: list[str] = []
     errs: list[str] = []
     warnings: list[str] = []
@@ -242,60 +296,14 @@ def save_spirit(
                 file_text = updated
             elif re.search(r"\b" + re.escape(sid) + r"\s*=\s*\{", existing):
                 warnings.append(
-                    f"Spirit '{sid}' already exists in file — skipped "
-                    "(edit the file manually to update it)."
+                    f"The file already has the spirit '{sid}', so yours was not saved. "
+                    "Open it with Browse Existing to change it."
                 )
             else:
-                # Extract the spirit's own block from ideas_block
-                # ideas_block = "ideas { <slot> { <sid> = { ... } } }"
-                m_spirit = re.search(r"\b" + re.escape(sid) + r"\s*=\s*\{", ideas_block)
-                if m_spirit:
-                    spirit_start = m_spirit.start()
-                    brace_start = ideas_block.index("{", spirit_start)
-                    close_pos = match_brace(ideas_block, brace_start)
-                    spirit_end = (
-                        close_pos + 1 if close_pos < len(ideas_block) else brace_start
-                    )
-                    spirit_block = "\t\t" + ideas_block[
-                        spirit_start:spirit_end
-                    ].replace("\n", "\n\t\t")
-                else:
-                    spirit_block = None
-
-                if spirit_block:
-                    # Find the slot section (e.g. "country = {") and insert
-                    # before its closing }
-                    slot_pat = re.compile(r"\b" + re.escape(slot) + r"\s*=\s*\{")
-                    sm = slot_pat.search(existing)
-                    if sm:
-                        si2 = existing.index("{", sm.start())
-                        close_pos = match_brace(existing, si2)
-                        if close_pos >= len(existing):
-                            close_pos = si2
-                        inserted = convert_newlines(
-                            "\n\n" + spirit_block + "\n\t",
-                            newline_style(existing),
-                        )
-                        new_existing = (
-                            existing[:close_pos] + inserted + existing[close_pos:]
-                        )
-                    else:
-                        # Slot section not found — append full block at end
-                        inserted = convert_newlines(
-                            "\n\n" + ideas_block + "\n",
-                            newline_style(existing),
-                        )
-                        new_existing = existing + inserted
-                else:
-                    inserted = convert_newlines(
-                        "\n\n" + ideas_block + "\n", newline_style(existing)
-                    )
-                    new_existing = existing + inserted
-
-                wf.write_text(ideas_path, new_existing, encoding=ideas_encoding)
+                file_text = _add_to_slot(existing, slot, sid, ideas_block)
+                wf.write_text(ideas_path, file_text, encoding=ideas_encoding)
                 rel = os.path.relpath(ideas_path, mod_root)
                 saved.append(rel + "  (spirit appended into existing file)")
-                file_text = new_existing
         else:
             # New file — write as-is
             wf.write_text(ideas_path, ideas_block, encoding="utf-8")
@@ -348,29 +356,18 @@ def _known_event_texts(ev, mod_root):
     return ev.known_texts if is_known and is_in_mod(source["file"], mod_root) else ()
 
 
-def _checked_script(ev, render_event):
-    """The script of an event. One with an unmatched brace would break its file."""
-    script = render_event(ev)
-    if line := unmatched_brace(script):
-        raise ValueError(
-            f"Event {ev.eid} has an unmatched brace or quote in this line:\n{line}"
-        )
-    return script
-
-
-def _edited_event(ev, current, render_event):
+def _edited_event(ev, current, edited):
     """The new text of a loaded event that reads ``current``, or None if unedited."""
     loaded = ev.source["text"]
-    if render_event(ev) == loaded:
+    if edited == loaded:
         return None
-    edited = _checked_script(ev, render_event)
     if current != loaded:
         # Someone else changed the event since it was loaded. Keep both edits.
         return merge_versions(current, loaded, edited) or edited
     return edited
 
 
-def _update_events_in(wf, path, events, render_event):
+def _update_events_in(wf, path, events, scripts):
     """Write edits of ``events`` into ``path``.
 
     Returns the events the file holds, each with its script there, and how many of
@@ -384,7 +381,7 @@ def _update_events_in(wf, path, events, render_event):
         if span is None:
             continue
         current = convert_newlines(text[slice(*span)], "\n")
-        edited = _edited_event(ev, current, render_event)
+        edited = _edited_event(ev, current, scripts[ev])
         held.append((ev, current if edited is None else edited))
         if edited is not None:
             edits.append((*span, convert_newlines(edited, newline_style(text))))
@@ -395,7 +392,7 @@ def _update_events_in(wf, path, events, render_event):
     return held, len(edits)
 
 
-def _update_loaded_events(wf, mod_root, events, render_event, on_saved):
+def _update_loaded_events(wf, mod_root, events, scripts, on_saved):
     """Write edits of loaded events into the files they came from.
 
     Returns the events no file holds any more and the summary lines.
@@ -404,7 +401,7 @@ def _update_loaded_events(wf, mod_root, events, render_event, on_saved):
     done, saved = set(), []
     for path in dict.fromkeys(filter(None, files.values())):
         group = [ev for ev in events if files[id(ev)] == path]
-        held, count = _update_events_in(wf, path, group, render_event)
+        held, count = _update_events_in(wf, path, group, scripts)
         if count:
             rel = os.path.relpath(path, mod_root)
             saved.append(f"{rel}  ({count} event{'s' if count != 1 else ''} updated)")
@@ -419,7 +416,7 @@ def _append_events(
     mod_root,
     ev_file,
     events,
-    render_event,
+    scripts,
     on_saved,
     *,
     must_exist,
@@ -447,7 +444,6 @@ def _append_events(
         warnings.append("Already in file (skipped): " + ", ".join(skipped))
 
     if to_append:
-        scripts = [_checked_script(ev, render_event) for ev in to_append]
         lines: list[str] = []
         missing_ns = [n for n in event_namespaces(to_append) if n not in declared]
         if not file_exists:
@@ -457,9 +453,8 @@ def _append_events(
             lines.append("")
             lines.append(_append_banner(event_encoding))
             lines.extend(f"add_namespace = {n}" for n in missing_ns)
-        for script in scripts:
-            lines.append("")
-            lines.append(script)
+        for ev in to_append:
+            lines += ["", scripts[ev]]
 
         ev_content = "\n".join(lines) + "\n"
         if file_exists:
@@ -467,8 +462,8 @@ def _append_events(
         else:
             wf.write_text(ev_file, ev_content, encoding=event_encoding)
         rel = os.path.relpath(ev_file, mod_root)
-        for ev, script in zip(to_append, scripts, strict=True):
-            on_saved(ev, ev_file, script)
+        for ev in to_append:
+            on_saved(ev, ev_file, scripts[ev])
         saved.append(
             f"{rel}  (+{len(to_append)} event{'s' if len(to_append) != 1 else ''})"
         )
@@ -493,9 +488,13 @@ def save_events(
 
     An event loaded from the mod is updated in its own file instead. ``on_saved``
     is called with each event written or found unchanged, its file and its script.
-    The renderer runs inside the error handling, so a failed render is reported
-    instead of raised. Returns ``(saved, warnings, errs)`` for ``format_save_summary``.
+    Returns ``(saved, warnings, errs)`` for ``format_save_summary``.
     """
+    try:
+        scripts = {ev: render_event(ev) for ev in events}
+        check_records((ev.eid, script) for ev, script in scripts.items())
+    except ValueError as exc:
+        return [], [], [f"Events: {exc}"]
     duplicates = _duplicate_ids(ev.eid for ev in events)
     if duplicates:
         return [], [], ["Events: duplicate IDs in this batch: " + ", ".join(duplicates)]
@@ -512,7 +511,7 @@ def save_events(
     # ── EVENTS: safe append — never touch existing content ────────────
     try:
         new_events, updated = _update_loaded_events(
-            wf, mod_root, events, render_event, on_saved
+            wf, mod_root, events, scripts, on_saved
         )
         saved.extend(updated)
         if new_events:
@@ -521,7 +520,7 @@ def save_events(
                 mod_root,
                 ev_file,
                 new_events,
-                render_event,
+                scripts,
                 on_saved,
                 must_exist=bool(edits.edit_events_file),
                 saved=saved,
@@ -590,6 +589,34 @@ def _replace_or_append_block(src, block_id, new_block):
     )
 
 
+def _focus_snippet(mid, mod_entries):
+    """Script to paste into focuses that add a dynamic modifier or change it."""
+    snippet = [
+        "# ============================================================",
+        f"# Focus snippet for: {mid}",
+        "# ============================================================",
+        "",
+        "# ── ACTIVATION focus (first time adding this modifier) ────────",
+        "# Use adds_dynamic_modifier_tt when the block contains add_dynamic_modifier",
+        f"\t\t\tadd_dynamic_modifier = {{ modifier = {mid} }}",
+        "\t\t\tcustom_effect_tooltip = {",
+        "\t\t\t\tlocalization_key = adds_dynamic_modifier_tt",
+        f"\t\t\t\tMODIFIER = {mid}",
+        "\t\t\t}",
+        "",
+        "# ── MODIFICATION focus (changing variables only, no add_dynamic_modifier) ─",
+        "# Use modifies_dynamic_modifier_tt when only variables are changed",
+        "\t\t\tcustom_effect_tooltip = {",
+        "\t\t\t\tlocalization_key = modifies_dynamic_modifier_tt",
+        f"\t\t\t\tMODIFIER = {mid}",
+        "\t\t\t}",
+    ]
+    for _modifier, var, tooltip in mod_entries:
+        tt = f" tooltip = {tooltip}" if tooltip else ""
+        snippet.append(f"\t\t\tadd_to_variable = {{ {var} = 0.05{tt} }}")
+    return "\n".join(snippet) + "\n"
+
+
 def save_dyn_mod(
     index,
     config,
@@ -615,6 +642,19 @@ def save_dyn_mod(
     ``mod_entries`` is ``(modifier, variable, tooltip)`` triples. Returns
     ``(results, errors)``; each result is ``(relative path, action, note)``.
     """
+    dm_rendered = render_dyn_mod_block(
+        mid=mid,
+        scope=scope,
+        icon=icon,
+        enable=enable,
+        mod_entries=mod_entries,
+        const_lines=const_lines,
+    )
+    try:
+        check_records([(mid, dm_rendered)])
+    except ValueError as exc:
+        return [], [str(exc)]
+
     results = []  # (rel_path, action, note)
     errors = []
     workspace_files = notifying_workspace_files(index, mod_root, on_written)
@@ -640,21 +680,14 @@ def save_dyn_mod(
     # Strategy: a loaded modifier goes back to the file it came from.
     #           Otherwise, if file exists, replace the block for `mid`;
     #           if not, create it fresh.
-    dm_rel = os.path.join("common", "dynamic_modifiers", f"{mid}.txt")
+    file_name = sanitize_component(mid)
+    dm_rel = os.path.join("common", "dynamic_modifiers", f"{file_name}.txt")
     dm_loaded = source_file(source, mid, mod_root)
     if dm_loaded:
         dm_rel = os.path.relpath(dm_loaded, mod_root)
     dm_state, dm_existing, dm_encoding = _read_existing_file_with_encoding(full(dm_rel))
     dm_encoding = dm_encoding or "utf-8"
 
-    dm_rendered = render_dyn_mod_block(
-        mid=mid,
-        scope=scope,
-        icon=icon,
-        enable=enable,
-        mod_entries=mod_entries,
-        const_lines=const_lines,
-    )
     dm_new_block = apply_source(source, dm_rendered, mid)
     dm_saved = None  # the text of the file, once the modifier is in it
     icon_gfx = (icon if icon.startswith("GFX_") else f"GFX_idea_{icon}") if icon else ""
@@ -702,31 +735,8 @@ def save_dyn_mod(
         on_saved(make_source(full(dm_rel), dm_saved, mid, dm_rendered, texts))
 
     # FILE 3 — focus snippet (always overwrite — it's a helper)
-    snip_rel = os.path.join("_focus_snippets", f"{mid}_focus_snippet.txt")
-    snippet = [
-        "# ============================================================",
-        f"# Focus snippet for: {mid}",
-        "# ============================================================",
-        "",
-        "# ── ACTIVATION focus (first time adding this modifier) ────────",
-        "# Use adds_dynamic_modifier_tt when the block contains add_dynamic_modifier",
-        f"\t\t\tadd_dynamic_modifier = {{ modifier = {mid} }}",
-        "\t\t\tcustom_effect_tooltip = {",
-        "\t\t\t\tlocalization_key = adds_dynamic_modifier_tt",
-        f"\t\t\t\tMODIFIER = {mid}",
-        "\t\t\t}",
-        "",
-        "# ── MODIFICATION focus (changing variables only, no add_dynamic_modifier) ─",
-        "# Use modifies_dynamic_modifier_tt when only variables are changed",
-        "\t\t\tcustom_effect_tooltip = {",
-        "\t\t\t\tlocalization_key = modifies_dynamic_modifier_tt",
-        f"\t\t\t\tMODIFIER = {mid}",
-        "\t\t\t}",
-    ]
-    for _modifier, var, tooltip in mod_entries:
-        tt = f" tooltip = {tooltip}" if tooltip else ""
-        snippet.append(f"\t\t\tadd_to_variable = {{ {var} = 0.05{tt} }}")
-    if write(snip_rel, "\n".join(snippet) + "\n"):
+    snip_rel = os.path.join("_focus_snippets", f"{file_name}_focus_snippet.txt")
+    if write(snip_rel, _focus_snippet(mid, mod_entries)):
         results.append((snip_rel, "created", "paste into your focus file"))
 
     # FILE 4 — interface/ideas.gfx (if icon set)
@@ -795,6 +805,7 @@ def save_decisions(
     mod_root,
     *,
     ns,
+    records,
     scripts,
     texts,
     sloc_blocks,
@@ -804,12 +815,18 @@ def save_decisions(
 ):
     """Write the decisions and categories files and the changed ``texts``.
 
-    ``scripts`` maps the path of each file to its renderer, which runs just before the
-    file is written. A file that exists keeps its encoding and newline style, and one
-    that stays as it was is not written. ``on_saved`` is called with the path of each
-    file that now holds what was rendered, and ``on_texts_saved`` with the keys whose
-    text the mod kept. Returns ``(saved, warnings, errs)`` for ``format_save_summary``.
+    ``records`` are the pairs that :func:`check_records` takes. ``scripts`` maps the
+    path of each file to its renderer, which runs just before the file is written. A
+    file that exists keeps its encoding and newline style, and one that stays as it was
+    is not written. ``on_saved`` is called with the path of each file that now holds
+    what was rendered, and ``on_texts_saved`` with the keys whose text the mod kept.
+    Returns ``(saved, warnings, errs)`` for ``format_save_summary``.
     """
+    try:
+        check_records(records)
+    except ValueError as exc:
+        return [], [], [f"Decisions: {exc}"]
+
     saved: list[str] = []
     warnings: list[str] = []
     errs: list[str] = []

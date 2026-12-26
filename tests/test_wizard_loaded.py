@@ -344,6 +344,49 @@ def test_a_new_spirit_is_updated_by_its_next_save(root, ideas):
     )
 
 
+SPIRIT = """		UKR_new = {
+			picture = ukr
+			allowed_civil_war = { always = yes }
+			modifier = {
+				stability_factor = 0.05
+				war_support_factor = 0.10
+			}
+			ai_will_do = { factor = 1 }
+		}
+"""
+
+
+@pytest.mark.parametrize(
+    ("ideas", "expected"),
+    [
+        (IDEAS, IDEAS.replace("\n\t}\n}", f"\n\n{SPIRIT}\t}}\n}}")),
+        (
+            "ideas = {\n\tcountry = { }\n}\n",
+            f"ideas = {{\n\tcountry = {{ \n{SPIRIT}\t}}\n}}\n",
+        ),
+    ],
+)
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_a_new_spirit_is_added_at_the_end_of_its_slot(root, ideas, expected, newline):
+    path = root / "common" / "ideas" / "Ukraine.txt"
+    path.write_bytes(ideas.replace("\n", newline).encode())
+    _SpiritForm(root, path, "UKR_new").save()
+    assert path.read_bytes() == expected.replace("\n", newline).encode()
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_a_spirit_whose_slot_a_file_does_not_have_brings_it_along(root, newline):
+    path = root / "common" / "ideas" / "Ukraine.txt"
+    ideas = "ideas = {\n\thidden_ideas = {\n\t}\n}"
+    path.write_bytes(ideas.replace("\n", newline).encode())
+    _SpiritForm(root, path, "UKR_new").save()
+    text = path.read_bytes().decode()
+    assert text.count("\n") == text.count(newline)
+    text = text.replace(newline, "\n")
+    assert text.startswith(f"{ideas}\n\n")
+    assert f"\nideas = {{\n\tcountry = {{\n{SPIRIT}\t}}\n}}\n" in text
+
+
 @pytest.mark.parametrize("failing", [".txt", ".yml"])
 def test_a_spirit_that_could_not_be_written_is_saved_the_next_time(
     root, monkeypatch, failing

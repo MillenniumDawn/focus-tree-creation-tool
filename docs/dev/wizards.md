@@ -211,6 +211,12 @@ matters for user data: an existing file keeps its bytes, its encoding (one
 BOM) and its newline style; a new record whose ID is already in the file is
 skipped; an unreadable or missing selected file is reported and left alone.
 
+One open brace makes the game misread every record after it. So each save first passes
+its records to `check_records`, and an unmatched brace or quote, or an ID the game can't
+read, refuses the whole save before anything is written. The two "Export .txt" buttons
+call it, too. Give it script only: a quote in a name is fine in a localisation file, but
+counts as unmatched there.
+
 A script file can change while a wizard is open, in a text editor or through Git. So a
 save reads the file again and puts only the user's edits into it:
 `merge_versions(current, loaded, edited)` in `script/merge.py` is a three-way merge of
@@ -237,13 +243,12 @@ contain it, too:
 `tests/test_decision_saving.py` opens the window's class without widgets and changes the
 files between its steps.
 
-`save_events` and `save_decisions` take the wizard's renderers as callables
-and call them where the closure used to, so a failed render is still caught
-by the same handler. A file that would come out unchanged is not written. Events that
-were imported carry the file they came from in their `source` (`tie_event`), so
-`save_events` updates them there and appends only new ones. New save logic goes here
-with a test, not back into a closure. The character and additional-income saves are
-still in their dialogs.
+`save_decisions` takes a renderer for each file and calls it inside its error handling,
+so a file that can't be rendered is reported and the others are still written. A file
+that would come out unchanged is not written. Events that were imported carry the file
+they came from in their `source` (`tie_event`), so `save_events` updates them there and
+appends only new ones. New save logic goes here with a test, not back into a closure.
+The character and additional-income saves are still in their dialogs.
 
 ### Names, descriptions and option texts
 

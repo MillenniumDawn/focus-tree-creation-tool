@@ -9,7 +9,9 @@ Open a wizard from the content sidebar or **File > Tools**.
 Scroll through the form on the left and check the live preview on the right.
 Drag the divider to resize the panes. The bottom bar stays in view:
 
-- **Save** writes the files. Some tools ask you to choose a mod folder.
+- **Save** writes the files. Some tools ask you to choose a mod folder. A missing or
+  extra brace or quote stops it before anything is written, and the message names the
+  line.
 - **Generate** copies the script to the clipboard without writing files.
 - **Close** works like closing the window, including any unsaved changes prompt.
 

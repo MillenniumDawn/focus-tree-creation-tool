@@ -12,10 +12,11 @@ from hoi4cm.core.logger import get_logger
 from hoi4cm.mod import WorkspaceFiles, glob_script_paths
 from hoi4cm.mod.localisation import localisation_root
 from hoi4cm.ui import report_error, run_bg, theme
+from hoi4cm.wizards import _generators
 from hoi4cm.wizards._layout import button
-from hoi4cm.wizards._saves import save_decisions
+from hoi4cm.wizards._saves import check_records, save_decisions
 from hoi4cm.wizards._search_list import open_search_dialog
-from hoi4cm.wizards._shared import format_save_summary
+from hoi4cm.wizards._shared import show_save_summary
 from hoi4cm.wizards.decision.records import (
     adopt_decision_imports,
     apply_record_texts,
@@ -300,10 +301,12 @@ class DecisionFileActions:
         )
         if not path:
             return
-        code = self.wizard.code
+        wizard, code = self.wizard, self.wizard.code
+        wizard.form.save()
         stem, extension = os.path.splitext(path)
         categories_path = f"{stem}_categories{extension}"
         try:
+            check_records(_generators.decision_scripts(wizard.cats, wizard.decs))
             # Both files or neither: a half-written pair is worse than no export.
             WorkspaceFiles().write_texts(
                 [
@@ -379,6 +382,7 @@ class DecisionFileActions:
                 files.note_texts_saved, mod_root, wizard.cats, wizard.decs
             ),
             ns=ns,
+            records=_generators.decision_scripts(wizard.cats, wizard.decs),
             scripts=scripts,
             texts=files.text_changes(mod_root, wizard.cats, wizard.decs),
             sloc_blocks=(
@@ -387,12 +391,9 @@ class DecisionFileActions:
                 else []
             ),
         )
-        messagebox.showinfo(
-            tr("dialog.saved_to_mod.title", "Saved to Mod"),
-            format_save_summary(saved, warnings, errors),
-            parent=self.win,
-        )
-        wizard.show_status(tr("common.status.saved_to_mod", "  ok  Saved to mod"))
+        show_save_summary(self.win, saved, warnings, errors)
+        if saved:
+            wizard.show_status(tr("common.status.saved_to_mod", "  ok  Saved to mod"))
 
     def _save_root(self) -> str:
         """The loaded mod's folder, or else one the user picks."""

@@ -9,6 +9,7 @@ from hoi4cm.core.app_config import AppConfig
 from hoi4cm.mod.index import ModIndex
 from hoi4cm.script.syntax import find_blocks, parse_script
 from hoi4cm.wizards._generators import (
+    decision_scripts,
     generate_decision_block,
     generate_decision_categories_file,
     generate_decisions_file,
@@ -165,6 +166,7 @@ def _save_imported_decision(tmp_path, body):
         app,
         str(root),
         ns="TAG",
+        records=decision_scripts([category], [decision]),
         scripts={
             str(decisions_path): lambda: generate_decisions_file(
                 [category], [decision]

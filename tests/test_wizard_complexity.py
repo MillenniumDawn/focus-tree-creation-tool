@@ -17,15 +17,13 @@ ROOT = Path(__file__).resolve().parents[1]
 # C901 findings fail. Keep C901 selected only for the wizard tree in this test.
 WIZARD_COMPLEXITY_BUDGETS = {
     "src/hoi4cm/wizards/_generators.py:render_decision_fields": 53,
-    "src/hoi4cm/wizards/_generators.py:build_dyn_mod_output": 16,
-    "src/hoi4cm/wizards/_generators.py:build_national_spirit_output": 26,
-    "src/hoi4cm/wizards/_generators.py:render_category_fields": 12,
-    "src/hoi4cm/wizards/_saves.py:save_spirit": 13,
+    "src/hoi4cm/wizards/_generators.py:build_dyn_mod_output": 14,
+    "src/hoi4cm/wizards/_generators.py:build_national_spirit_output": 24,
     "src/hoi4cm/wizards/_saves.py:save_dyn_mod": 19,
     "src/hoi4cm/wizards/_shared.py:open_script_picker": 34,
     "src/hoi4cm/wizards/additional_income.py:open_additional_income_wizard": 21,
     "src/hoi4cm/wizards/decision/records.py:import_decision_record": 19,
-    "src/hoi4cm/wizards/dyn_mod.py:open_dyn_mod_wizard": 84,
+    "src/hoi4cm/wizards/dyn_mod.py:open_dyn_mod_wizard": 82,
     "src/hoi4cm/wizards/dyn_mod.py:_dm_save_raw": 30,
     "src/hoi4cm/wizards/dyn_mod.py:_browse_mod_dynmods": 21,
     "src/hoi4cm/wizards/dyn_mod.py:_load_selected": 11,
@@ -81,4 +79,4 @@ def test_wizard_c901_has_fixed_function_budgets():
 
 
 def test_complexity_budget_covers_the_existing_wizard_baseline():
-    assert len(WIZARD_COMPLEXITY_BUDGETS) == 16
+    assert len(WIZARD_COMPLEXITY_BUDGETS) == 14

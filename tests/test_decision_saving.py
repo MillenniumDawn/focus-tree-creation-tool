@@ -2,6 +2,7 @@
 
 import json
 import os
+from tkinter import messagebox
 from types import SimpleNamespace
 
 import pytest
@@ -71,16 +72,16 @@ class _Session:
         self.asked: list[str] = []
         self.answers: list[bool] = []
         self.summaries: list[str] = []
-        dialogs = SimpleNamespace(
-            askyesno=self._answer,
-            showinfo=lambda _title, text, **_kw: self.summaries.append(text),
-        )
-        monkeypatch.setattr(decision_files, "messagebox", dialogs)
-        monkeypatch.setattr(decision_window, "messagebox", dialogs)
+        monkeypatch.setattr(messagebox, "askyesno", self._answer)
+        for name in ("showinfo", "showerror"):
+            monkeypatch.setattr(messagebox, name, self._show)
         monkeypatch.setattr(
             decision_files, "run_bg", lambda _win, work, done, _failed: done(work())
         )
         self.window = self.open()
+
+    def _show(self, _title, text, **_kw):
+        self.summaries.append(text)
 
     def _answer(self, title, *_args, **_kw):
         """Answer a question with the next of the answers, or with yes."""
@@ -681,7 +682,7 @@ def test_a_damaged_autosave_has_no_files(session, files):
 
 
 @pytest.mark.parametrize("in_file", [True, False])
-def test_unpaired_braces_stop_a_save_until_they_are_corrected(session, in_file):
+def test_unmatched_braces_stop_a_save_until_they_are_corrected(session, in_file):
     broken = DECISIONS.replace("\n\n\tTST_two", "\n\t}\n\n\tTST_two")
     decision = session.decision("TST_one")
     decision["cost"] = "99"
@@ -691,7 +692,14 @@ def test_unpaired_braces_stop_a_save_until_they_are_corrected(session, in_file):
         decision["available"] = "has_war = yes }"
     decisions, _categories = session.save()
     assert decisions == (broken if in_file else DECISIONS)
-    assert "Errors:\nTST.txt was not saved" in session.summaries[0]
+    error = (
+        "TST.txt was not saved. Correct its script first. This line has an unmatched "
+        "brace or quote:\ncomplete_effect = { add_stability = 0.1 } } }"
+        if in_file
+        else "Decisions: TST_one: this line has an unmatched brace or quote:\n"
+        "has_war = yes }"
+    )
+    assert session.summaries[0].endswith(f"Errors:\n{error}")
 
     session.write()
     decision["available"] = ""

@@ -198,7 +198,7 @@ def test_render_dyn_mod_block_writes_every_part():
         mid="TAG_mod",
         scope="state",
         icon="my_icon",
-        enable="has_war = yes\n\n  always = yes",
+        enable="NOT = {\nhas_war = yes\n}\n\n  always = yes",
         mod_entries=[("stability_factor", "TAG_stability", "TAG_tt")],
         const_lines=["political_power_gain = 0.1"],
     )
@@ -206,7 +206,10 @@ def test_render_dyn_mod_block_writes_every_part():
 	scope = state
 	icon = GFX_idea_my_icon
 	enable = {
-		has_war = yes
+		NOT = {
+			has_war = yes
+		}
+
 		always = yes
 	}
 

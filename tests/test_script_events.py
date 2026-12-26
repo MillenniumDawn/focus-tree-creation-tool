@@ -10,16 +10,23 @@ def test_comments_are_left_out_and_strings_stay_whole():
     assert event_tokens(source) == ["a", "=", "{", "c", "=", '"d # } e"', "}"]
 
 
-@pytest.mark.parametrize("source", ['a = "', 'a = "b', 'a = { b = "c }'])
-def test_a_string_without_its_closing_quote_is_refused(source):
-    with pytest.raises(ValueError, match="unterminated quoted string"):
-        event_tokens(source)
-
-
-@pytest.mark.parametrize("source", ["a = {", "a = { } }", 'a = } b = "c'])
-def test_unbalanced_braces_are_refused(source):
-    with pytest.raises(ValueError, match="unbalanced braces"):
-        event_tokens(source)
+@pytest.mark.parametrize("newline", ["\n", "\r\n", "\r"])
+@pytest.mark.parametrize(
+    "line",
+    [
+        'a = "',
+        'a = "b',
+        'a = { b = "c }',
+        "a = {",
+        "a = { } }",
+        'a = } b = "c',
+        "} a = {",
+    ],
+)
+def test_the_line_with_an_unmatched_brace_or_quote_is_named(line, newline):
+    with pytest.raises(ValueError) as error:
+        event_tokens(f"# }} first{newline}{line}{newline}")
+    assert str(error.value) == f"this line has an unmatched brace or quote:\n{line}"
 
 
 def test_an_empty_string_is_complete():

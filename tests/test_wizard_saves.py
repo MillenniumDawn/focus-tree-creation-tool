@@ -137,7 +137,7 @@ def test_spirit_save_preserves_existing_blocks_and_localisation(tmp_path, mod, n
     assert loc_path.read_bytes() == loc_after
     assert not saved
     assert len(warnings) == 1
-    assert "already exists" in warnings[0]
+    assert "Browse Existing" in warnings[0]
     assert not errs
 
 
@@ -501,9 +501,9 @@ def test_event_save_reports_a_selected_file_that_is_gone(tmp_path, mod):
     assert not os.path.exists(mod.edit_loc_file)
 
 
-def test_event_render_failure_is_reported_and_leaves_the_file(tmp_path, mod):
-    events = b"add_namespace = my_namespace\n"
-    root, event_path, _loc_path = _event_files(tmp_path, mod, events, b"l_english:\n")
+def test_event_render_failure_is_reported_and_leaves_the_files(tmp_path, mod):
+    events, texts = b"add_namespace = my_namespace\n", b"l_english:\n"
+    root, event_path, loc_path = _event_files(tmp_path, mod, events, texts)
 
     def broken(_event):
         raise ValueError("cannot render")
@@ -515,12 +515,12 @@ def test_event_render_failure_is_reported_and_leaves_the_file(tmp_path, mod):
         str(root),
         str(event_path),
         ns="my_namespace",
-        events=[EventRecord("my_namespace.1")],
+        events=[EventRecord("my_namespace.1", title_text="Title")],
         render_event=broken,
     )
 
-    assert event_path.read_bytes() == events
-    assert "Events file: cannot render" in errs
+    assert (event_path.read_bytes(), loc_path.read_bytes()) == (events, texts)
+    assert errs == ["Events: cannot render"]
 
 
 def _save_batch(mod, root, event_path, eids):
@@ -830,13 +830,14 @@ def test_dyn_mod_save_appends_only_missing_localisation_keys(tmp_path, mod):
 # ── decisions ────────────────────────────────────────────────────────
 
 
-def _save_decisions(mod, root, dec_path, cat_path):
+def _save_decisions(mod, root, dec_path, cat_path, records=()):
     return saves.save_decisions(
         mod.index,
         mod.config,
         mod,
         str(root),
         ns="TAG",
+        records=records,
         scripts={
             str(dec_path): lambda: "TAG_category = {\n\tTAG_decision = {\n\t}\n}\n",
             str(cat_path): lambda: "TAG_category = {\n}\n",

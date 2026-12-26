@@ -6,6 +6,7 @@ clear caches when a mod is reloaded.
 
 import tkinter as tk
 from functools import partial
+from tkinter import messagebox
 from typing import Any
 
 from hoi4cm.core import (
@@ -125,6 +126,16 @@ def format_save_summary(saved, warnings, errs):
         if lines
     ]
     return "\n\n".join(sections) or "Nothing to save."
+
+
+def show_save_summary(win, saved, warnings, errs):
+    """Tell the user what a save wrote to the mod, or why it didn't."""
+    title = tr("dialog.saved_to_mod.title", "Saved to Mod")
+    show = messagebox.showinfo
+    if errs and not saved:
+        title = tr("dialog.save_error.title", "Save Error")
+        show = messagebox.showerror
+    show(title, format_save_summary(saved, warnings, errs), parent=win)
 
 
 # ── App-owned image caches ────────────────────────────────────────
@@ -720,6 +731,7 @@ __all__ = [
     "open_trigger_picker",
     "pack_action_footer",
     "render_script_snippet",
+    "show_save_summary",
     "svar_get",
     "text_get",
 ]

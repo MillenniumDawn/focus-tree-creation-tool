@@ -63,7 +63,7 @@ def mod(tmp_path):
     return SimpleNamespace(root=tmp_path, path=path, texts=texts, events=events)
 
 
-def _save(mod, events=None, errors=(), render_event=render_event_txt):
+def _save(mod, events=None, errors=()):
     events = mod.events if events is None else events
     saved, warnings, errs = saves.save_events(
         ModIndex(),
@@ -75,7 +75,7 @@ def _save(mod, events=None, errors=(), render_event=render_event_txt):
         str(mod.root / "events" / "new.txt"),
         ns="ukr",
         events=events,
-        render_event=render_event,
+        render_event=render_event_txt,
         on_saved=tie_event,
     )
     assert errs == [*errors]
@@ -250,27 +250,14 @@ def test_a_new_event_does_not_overwrite_text_the_mod_has(mod):
 
 
 def test_the_texts_are_saved_when_the_script_can_not_be(mod):
-    def fail(_event):
-        raise ValueError("cannot render")
-
+    mod.path.write_text(EVENTS + "country_event = {\n", encoding="utf-8")
     new = EventRecord("ukr.9", title_text="Default", title_key="ukr.1.d")
     mod.events[0].title_text = "New title"
-    _saved, warnings = _save(
-        mod, [*mod.events, new], ["Events file: cannot render"], fail
-    )
+    error = "Events file: this line has an unmatched brace or quote:\ncountry_event = {"
+    _saved, warnings = _save(mod, [*mod.events, new], [error])
     expected = TEXTS.replace("Old title", "New title")
     assert mod.texts.read_text("utf-8-sig") == expected
     assert warnings[0].endswith("not saved: ukr.1.d")
-
-
-@pytest.mark.parametrize("is_new", [False, True])
-def test_an_event_with_an_unmatched_brace_is_not_written(mod, is_new):
-    event = EventRecord("ukr.9") if is_new else mod.events[0]
-    event.immediate = line = "add_stability = 0.1 }"
-    message = f"Event {event.eid} has an unmatched brace or quote in this line:\n{line}"
-    _save(mod, [event], [f"Events file: {message}"])
-    assert _script(mod) == EVENTS
-    assert not (mod.root / "events" / "new.txt").exists()
 
 
 def test_only_the_first_keys_that_were_left_alone_are_listed(mod):
