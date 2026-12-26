@@ -175,9 +175,10 @@ def read_events(source: str, loc: Texts) -> list[EventRecord]:
 
 
 def tie_event(event: EventRecord, path: str, script: str) -> None:
-    """Remember that ``event`` stands in ``path`` as ``script``.
+    """Remember that ``event`` was saved to ``path`` as ``script``.
 
-    A later save then updates it there. Call it once the event is saved.
+    A later save then updates it there. The file can have more in the event, which
+    others have added and the form doesn't show.
     """
     source = event.source or {}
     rendered = _generators.render_event_fields(event)

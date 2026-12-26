@@ -1,6 +1,7 @@
 """Read event declarations without confusing calls, strings, or comments for IDs."""
 
 import re
+from collections import Counter
 from collections.abc import Iterator
 
 from hoi4cm.core.paths import convert_newlines
@@ -111,13 +112,15 @@ class EventIndex:
                 for event_id in event_definition_ids(source[start:end]):
                     self._spans.setdefault(event_id, []).append((start, end))
 
-    def find(self, event_id: str, written: str = "") -> tuple[int, int] | None:
-        """The start and end of ``event_id``.
+    def find(self, event_id: str, written: str) -> tuple[int, int] | None:
+        """The start and end of ``event_id``, or None when it isn't there.
 
-        With several definitions, the one reading ``written`` wins, else the first.
+        If there are several definitions, it is the one most like ``written``.
         """
-        spans = self._spans.get(event_id, [])
-        for start, end in spans:
-            if self._source[start:end].replace("\r\n", "\n") == written:
-                return start, end
-        return spans[0] if spans else None
+        lines = Counter(written.splitlines())
+
+        def likeness(span: tuple[int, int]) -> int:
+            there = Counter(self._source[slice(*span)].splitlines())
+            return (there & lines).total() - (there - lines).total()
+
+        return max(self._spans.get(event_id, []), key=likeness, default=None)

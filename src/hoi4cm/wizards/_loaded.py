@@ -49,6 +49,10 @@ def make_source(
 ) -> str:
     """The source for ``block_id`` in ``path``, or "" when it can't be tied.
 
+    ``file_text`` is the script that the wizard has read, or what it has written itself.
+    Don't pass the file after a save: others can have added something to the block that
+    the form doesn't show, and the next edit would remove it.
+
     ``output`` is what the wizard renders for the record before any edit, and
     ``texts`` are the ones the mod has for it.
     """

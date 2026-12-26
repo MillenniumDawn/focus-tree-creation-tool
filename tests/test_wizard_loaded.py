@@ -182,6 +182,25 @@ def test_a_save_keeps_what_changed_in_the_file_since_loading(root, modifier):
     assert path.read_text("utf-8") == changed.replace("0.10", "0.25")
 
 
+def test_later_saves_keep_what_others_added_to_a_modifier(root, modifier):
+    """Here to a condition that the user edits as well. The form doesn't show it."""
+    path, source = modifier
+    theirs = MODIFIERS.replace(
+        "{ always = yes }", "{\n\t\talways = yes\n\t\thas_war = no\n\t}", 1
+    )
+    path.write_text(theirs, encoding="utf-8")
+    sources = [source]
+    fields = _fields("0.25")
+    _save_modifier(root, source, on_saved=sources.append, **fields)
+    assert path.read_text("utf-8") == theirs.replace("0.10", "0.25")
+
+    fields["enable"] = "always = yes\nis_major = yes"
+    _save_modifier(root, sources[-1], **fields)
+
+    both = theirs.replace("yes\n\t\thas", "yes\n\t\tis_major = yes\n\t\thas")
+    assert path.read_text("utf-8") == both.replace("0.10", "0.25")
+
+
 def test_a_modifier_from_another_mod_is_saved_as_a_new_file(root, modifier, tmp_path):
     path, source = modifier
     other = tmp_path / "other"
@@ -322,6 +341,21 @@ def test_a_loaded_spirit_is_updated_in_place(root):
         assert not [*warnings, *errs]
         expected = IDEAS.replace("0.05 # small", f"{stability} # small")
         assert path.read_bytes() == expected.replace("\n", "\r\n").encode()
+
+
+def test_a_save_remembers_a_spirit_without_what_others_changed(root):
+    """The form doesn't show that, so the next edit would undo it."""
+    path = root / "common" / "ideas" / "Ukraine.txt"
+    source = _loaded.make_source(str(path), IDEAS, "UKR_spirit", _spirit_output(), [])
+    form = _SpiritForm(root, path, source=source)
+    theirs = IDEAS.replace("always = yes", "always = no")
+    path.write_text(theirs, encoding="utf-8")
+
+    form.save("0.20")
+
+    assert path.read_text("utf-8") == theirs.replace("0.05 #", "0.20 #")
+    remembered = _loaded.read_source(form.source)
+    assert remembered and remembered["text"] in IDEAS.replace("0.05 #", "0.20 #")
 
 
 @pytest.mark.parametrize("ideas", [None, IDEAS])
