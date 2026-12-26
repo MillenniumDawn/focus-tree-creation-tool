@@ -1,9 +1,7 @@
-import hashlib
-
 import pytest
 
 from hoi4cm.data import EFFECT_DEFS
-from hoi4cm.script.effects import _unwrap_scope_body, render_effect
+from hoi4cm.script.effects import render_effect
 from hoi4cm.script.syntax import match_brace, parse_script
 
 
@@ -50,24 +48,6 @@ def test_if_limit_preserves_nested_blocks():
     }
 
 
-@pytest.mark.parametrize(
-    ("body", "expected"),
-    [
-        (
-            '{ text = "} [ #" # ] }\n nested = { value = yes } }',
-            ' text = "} [ #" # ] }\n nested = { value = yes } ',
-        ),
-        ("[ nested = { value = yes } ]", " nested = { value = yes } "),
-        ("{ a = yes } { b = yes }", "{ a = yes } { b = yes }"),
-        ("{ a = [ b = yes } ]", "{ a = [ b = yes } ]"),
-        ("{ a = yes", "{ a = yes"),
-        ("{ a = yes } # trailing comment", "{ a = yes } # trailing comment"),
-    ],
-)
-def test_scope_body_removes_only_a_complete_matching_wrapper(body, expected):
-    assert _unwrap_scope_body(body, allow_list=True) == expected
-
-
 def test_scope_quotes_preserve_apostrophes_and_normalize_legacy_strings():
     rendered = render_effect(
         {
@@ -82,9 +62,6 @@ def test_scope_quotes_preserve_apostrophes_and_normalize_legacy_strings():
 
 
 def test_scope_wrapper_with_carriage_return_comments():
-    assert _unwrap_scope_body("{ # comment\r foo = yes\r }") == (
-        " # comment\r foo = yes\r "
-    )
     rendered = render_effect(
         {"type": "if", "fields": {"effect": "{ # comment\r foo = yes\r }"}}
     )
@@ -101,19 +78,14 @@ def test_scope_preserves_multiline_double_quoted_content():
     assert match_brace(rendered, rendered.index("{")) == len(rendered) - 1
 
 
-def test_all_defined_effect_default_renderings_are_unchanged():
-    rendered = []
-    for effect_type in sorted(EFFECT_DEFS):
-        fields = {
-            field[0]: field[2] for field in EFFECT_DEFS[effect_type].get("fields", [])
-        }
-        rendered.append(
-            f"{effect_type}\0{render_effect({'type': effect_type, 'fields': fields})}"
-        )
-
-    digest = hashlib.sha256("\0".join(rendered).encode()).hexdigest()
-    assert len(rendered) == 641
-    assert digest == "911afb6cd202618910bc1bdf8844b6ca2b6377cdd08e132bb004f7d1833ea145"
+def test_an_older_project_gets_no_example_for_a_field_it_does_not_have():
+    # It had a country in ``tag``, and must not give away the state of the example.
+    rendered = render_effect({"type": "set_state_owner", "fields": {"tag": "GER"}})
+    assert rendered == '\t\t\tset_state_owner = ""'
+    rendered = render_effect(
+        {"type": "add_resource", "fields": {"type": "oil", "amount": "8"}}
+    )
+    assert parse_script(rendered) == {"add_resource": {"type": "oil", "amount": "8"}}
 
 
 def test_raw_effect_preserves_lines_with_completion_reward_indent():
@@ -128,6 +100,19 @@ def test_raw_effect_preserves_lines_with_completion_reward_indent():
         "\t\t\t\teffect = yes\n"
         "\t\t\t}"
     )
+
+
+@pytest.mark.parametrize(
+    ("fields", "script"),
+    [
+        ({}, "custom_unknown = yes"),
+        ({"value": "5", "_note": "unused"}, "custom_unknown = 5"),
+        ({"raw": "{ a = 5 }"}, "custom_unknown = { a = 5 }"),
+    ],
+)
+def test_unknown_effect_with_one_value_or_none(fields, script):
+    effect = {"type": "custom_unknown", "fields": fields}
+    assert render_effect(effect) == f"\t\t\t{script}"
 
 
 def test_unknown_effect_uses_generic_fallback():

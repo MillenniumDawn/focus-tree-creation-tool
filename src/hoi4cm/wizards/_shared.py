@@ -4,6 +4,7 @@ Keeping it here means no wizard imports another, and the App has one place to
 clear caches when a mod is reloaded.
 """
 
+import textwrap
 import tkinter as tk
 from functools import partial
 from tkinter import messagebox
@@ -17,6 +18,7 @@ from hoi4cm.core import (
     tr,
 )
 from hoi4cm.mod import notifying_workspace_files
+from hoi4cm.script.statements import write_statement
 from hoi4cm.ui import (
     theme,
 )
@@ -173,36 +175,6 @@ class WizardImageCaches:
         """Invalidate every cache on mod reload; registration is kept."""
         for cache in self.window_caches:
             cache.clear()
-
-
-def render_script_snippet(key, definition, values, *, is_trigger=False):
-    """Render a catalogue entry from its field values without Tk widgets."""
-    if not definition:
-        return f"\t{key} = yes\n"
-    fields = definition.get("fields", [])
-    if is_trigger and not fields:
-        return f"\t{key} = yes\n"
-
-    if is_trigger and len(fields) == 1 and not definition.get("_block"):
-        value = values.get(fields[0][0], "").strip()
-        if value.startswith(("<", ">", "=")):
-            return f"\t{key} {value}\n"
-
-    if definition.get("_block") or len(fields) != 1:
-        lines = [f"\t{key} = {{"]
-        if definition.get("_block") and len(fields) == 1:
-            content = values.get(fields[0][0], "").strip()
-            lines.extend(f"\t\t{line}" for line in content.splitlines())
-        else:
-            for fname, _wtype, _default, _hint in fields:
-                value = values.get(fname, "").strip()
-                operator = (
-                    " " if is_trigger and value.startswith(("<", ">", "=")) else " = "
-                )
-                lines.append(f"\t\t{fname}{operator}{value}")
-        lines.append("\t}")
-        return "\n".join(lines) + "\n"
-    return f"\t{key} = {values.get(fields[0][0], '').strip()}\n"
 
 
 # ── Script picker popups (event, decision and condition wizards) ────────────
@@ -520,6 +492,7 @@ def open_script_picker(
                     relief="flat",
                     highlightthickness=1,
                     highlightbackground=theme.BORDER_G,
+                    width=1,  # it fills the row and leaves room for the hint
                     height=4,
                     wrap="none",
                 )
@@ -582,14 +555,8 @@ def open_script_picker(
         values = {}
         for fname in (field[0] for field in defn.get("fields", [])):
             kind, ref = _fvars.get(fname, ("var", tk.StringVar()))
-            values[fname] = (
-                ref.get("1.0", "end-1c").strip()
-                if kind == "text"
-                else ref.get().strip()
-            )
-        return render_script_snippet(
-            key, defn, values, is_trigger=picker_key == "trigger"
-        )
+            values[fname] = ref.get("1.0", "end-1c") if kind == "text" else ref.get()
+        return textwrap.indent(write_statement(key, defn, values), "\t") + "\n"
 
     # ── live preview ───────────────────────────────────────────────
     tk.Frame(pwin, bg=theme.BORDER_G, height=1).pack(fill="x", padx=8)
@@ -730,7 +697,6 @@ __all__ = [
     "open_script_picker",
     "open_trigger_picker",
     "pack_action_footer",
-    "render_script_snippet",
     "show_save_summary",
     "svar_get",
     "text_get",

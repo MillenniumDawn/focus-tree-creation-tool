@@ -3,12 +3,9 @@
 from hoi4cm.data import (
     EFFECT_CATS,
     EFFECT_DEFS,
-    MD_RESOURCE_COST_PER_UNIT,
     MODIFIER_CATS,
     MODIFIER_DEFS,
     effects_in_cat,
-    md_building_cost_hint,
-    md_resource_cost_hint,
     modifiers_in_cat,
 )
 
@@ -63,23 +60,3 @@ def test_modifiers_in_cat_sorted():
     assert items
     keys = [k for k, _ in items]
     assert keys == sorted(keys)
-
-
-def test_md_building_cost_hint_known_building():
-    hint = md_building_cost_hint("industrial_complex", levels=2)
-    assert hint is not None and "$15.00B" in hint
-    assert hint is not None and "uses building slot" in hint
-
-
-def test_md_building_cost_hint_unknown_building():
-    assert md_building_cost_hint("not_a_building") == ""
-
-
-def test_md_resource_cost_hint():
-    hint = md_resource_cost_hint(8)
-    expected = round(8 * MD_RESOURCE_COST_PER_UNIT, 3)
-    assert f"${expected:.3f}B" in hint
-
-
-def test_md_resource_cost_hint_invalid():
-    assert md_resource_cost_hint("abc") == ""

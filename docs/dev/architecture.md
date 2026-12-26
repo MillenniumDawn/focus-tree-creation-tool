@@ -18,8 +18,9 @@
   `app_config.py` owns persisted preferences and builds immutable scan inputs;
   it uses the mod scan settings and localisation target types. Other core
   submodules outside the facade depend on nothing else in `hoi4cm`.
-- **`data/`**: static tables: `EFFECT_DEFS`/`MODIFIER_DEFS`/`TRIGGER_DEFS` and
-  the MD building/resource cost tables. No logic beyond lookup helpers.
+- **`data/`**: static tables: `EFFECT_DEFS`/`MODIFIER_DEFS`/`TRIGGER_DEFS`. No
+  logic beyond lookup helpers. An effect or trigger names its fields and, where they
+  aren't enough, has the `script` that the game reads (see the top of `effects.py`).
 - **`models/`**: `Focus`, the plain-data class behind every canvas item,
   and `document.py` (`FocusDocument`/`TreeDocument`/`EditorWorkspace`, the
   revision-tracked document the canvas caches key off, see "Revision
@@ -44,7 +45,9 @@
   snapshot helpers (`FocusSidebarValues`, `sidebar_values_match_focus`) the
   select-away autosave dirty check runs through.
 - **`script/`**: low-level HOI4 script marshalling: `dict_to_raw`,
-  `normalize_effect_fields`, `append_scripted_loc`. Pure string/dict work.
+  `append_scripted_loc`. Pure string/dict work. `statements.py` writes an entry of
+  the effect and trigger lists with the values of its fields. Both the pickers and
+  the export of a focus's effects (`effects.py`) use it, so an entry has one form.
   `loc_lines.py` holds the one pattern that finds a localisation key, and
   `first_words`, a quick check for whether a file can define some keys at all.
 - **`focus_tree/`**: the parse/build/export pipeline for focus-tree script

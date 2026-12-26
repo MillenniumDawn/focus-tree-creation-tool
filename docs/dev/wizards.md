@@ -98,10 +98,8 @@ Tk-handling block, plus the picker popups shared across wizards:
 - `open_trigger_picker(parent, target_text, on_insert=None)`: the trigger
   flavour of the same picker, rendered from `data/triggers.py`'s
   `TRIGGER_DEFS` (the vanilla trigger catalogue, same entry shape as
-  `EFFECT_DEFS`).
-- `render_script_snippet(key, definition, values, *, is_trigger=False)`:
-  renders one catalogue entry's script text from its field values, no Tk
-  (`is_trigger=True` switches to the trigger insertion shapes).
+  `EFFECT_DEFS`). `write_statement` in `script/statements.py` writes the snippet
+  of both, no Tk.
 - `notifying_workspace_files(index, mod_root, on_written=None)`: the
   `WorkspaceFiles` factory the wizards save through. UI callers pass
   `app.note_mod_file_written` to update the catalog, evict stale Tk images,
