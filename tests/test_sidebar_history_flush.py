@@ -6,6 +6,7 @@ clear the redo trail — including on freshly imported focuses whose ai_will_do
 blocks hold duplicate, nested, or negative factors.
 """
 
+from collections.abc import Callable
 from dataclasses import replace
 from typing import Any, cast
 from unittest.mock import Mock
@@ -270,6 +271,21 @@ def test_gfx_pick_refreshes_pending_sidebar_name_and_position(picked_gfx: str):
     assert [entry[0] for entry in app._undo_stack._stack] == (
         ["edit focus"] if picked_gfx == "GFX_A" else ["edit focus", "change gfx"]
     )
+
+
+@pytest.mark.parametrize("save", [m.App._apply, m.App._autosave])
+@pytest.mark.parametrize("x", [0, 10], ids=["in place", "moved"])
+def test_a_typed_title_refreshes_the_lists_that_show_it(
+    save: Callable[[m.App], None], x: int
+):
+    app = _app(make_focus(loc_name="Old title", x=0))
+    app._pending_values = replace(app._read_sidebar_values(), loc_name="New title", x=x)
+    structure = app.focuses.structure_revision
+
+    save(cast(m.App, app))
+
+    assert (app.selected.loc_name, app.selected.x) == ("New title", x)
+    assert app.focuses.structure_revision > structure
 
 
 def test_redo_does_not_replay_stale_redo_across_a_fresh_pending_edit():

@@ -66,6 +66,10 @@ the version by hand. See `AGENTS.md`.
 - The lists of events, decisions, dynamic modifiers and spirits behind
   **Browse Mod** have a search box. `Enter` opens the first match.
 - Bulk Rename Prefix starts in the **To** field, and `Enter` runs the rename.
+- When you rename, move or delete a focus, the focuses placed relative to it stay
+  where the canvas shows them. Before, a rename or delete left the old ID in
+  their `relative_position_id`, and in shared and joint trees a move also
+  shifted them in the exported file.
 
 ---
 
