@@ -2559,11 +2559,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             self._push_undo("edit focus", touched_ids=(f.id,))
             content_revision = self.focuses.content_revision
             label_changed = f.loc_name != values.loc_name
+            # The move goes first. Under a new name, it would also shift focuses that
+            # wait for one with that name.
+            self.focuses.move(f.id, values.x, values.y)
             # name is the only autosave field that still needs a full index rebuild;
             # x/y already go through move()'s incremental occupied_positions patch.
             if apply_sidebar_values(f, values):
                 self.focuses.touch()
-            self.focuses.move(f.id, values.x, values.y)
             if label_changed:
                 self.focuses.mark_labels_changed()
             elif self.focuses.content_revision == content_revision:
@@ -2632,6 +2634,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._fv_ai_raw.delete("1.0", "end")
         raw = getattr(f, "ai_will_do_raw", "").strip() or f"    base = {f.ai_will_do}"
         self._fv_ai_raw.insert("1.0", raw)
+        self._fv_ai_raw.edit_reset()  # or an undo brings back the last focus's script
         self._set_field_error("_fv_ai_raw", not parse_ai_will_do_status(raw)[1])
         self._fv_desc.delete("1.0", "end")
         self._fv_desc.insert("1.0", f.desc)
@@ -2643,6 +2646,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         ]:
             tv.delete("1.0", "end")
             tv.insert("1.0", getattr(f, attr, "").strip())
+            tv.edit_reset()
         self._fv_cancel.set(f.cancel_if_invalid)
         self._fv_continue.set(f.continue_if_invalid)
         self._fv_cap.set(f.available_if_capitulated)
@@ -2685,7 +2689,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                         focus_lookup=self.focuses,
                     )
             self.focuses.touch()
-            self.focuses.keep_anchored_in_place(f, f.x - x, f.y - y)
+            self.focuses.keep_in_place(touched_ids - {f.id}, f.x - x, f.y - y)
             self._invalidate_focus_list_structure()
             if self.selected and self.selected.id == f.id:
                 self._populate(f)
@@ -3129,8 +3133,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._push_undo("edit focus", touched_ids=(f.id,))
         content_revision = self.focuses.content_revision
         label_changed = f.loc_name != values.loc_name
-        if apply_sidebar_values(f, values):
-            self.focuses.touch()
+        # The move goes first, as in _autosave.
         if not self.focuses.move(f.id, values.x, values.y):
             # Pre-checked; if indexes raced, restore name indexes at least.
             self.focuses.touch()
@@ -3144,6 +3147,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             self._redraw()
             self._populate(f)
             return
+        if apply_sidebar_values(f, values):
+            self.focuses.touch()
         if label_changed:
             self.focuses.mark_labels_changed()
         elif content_revision == self.focuses.content_revision:

@@ -144,6 +144,20 @@ def test_an_ai_chance_and_ai_modifiers_edited_in_two_places_are_both_kept(mod):
     assert _script(mod) == changed.replace("{ factor = 1 ", "{ factor = 7 ")
 
 
+def test_an_ai_chance_from_an_older_autosave_stays_a_factor(mod):
+    saved = json.loads(json.dumps([vars(event) for event in mod.events]))
+    source = saved[0]["source"]
+    source["rendered"] = source["rendered"].replace("factor = 1", "base = 1")
+    assert saved[0]["options"][0].pop("ai_key") == "factor"
+    mod.events[:] = restore_events(saved)
+    _save(mod)
+    assert _script(mod) == EVENTS
+
+    mod.events[0].options[0]["ai_chance"] = "7"
+    _save(mod)
+    assert _script(mod) == EVENTS.replace("{ factor = 1 mod", "{ factor = 7 mod")
+
+
 def test_an_option_added_to_the_file_since_the_import_is_kept(mod):
     option = "\toption = { name = ukr.1.b }\n\toption = {\n\t\tname = ukr.1.a\n"
     changed = EVENTS.replace("\toption = {\n\t\tname = ukr.1.a\n", option)
@@ -196,6 +210,14 @@ def test_a_text_others_changed_since_the_import_is_kept(mod):
     mod.texts.write_text(changed, "utf-8-sig")
     _save(mod)
     assert mod.texts.read_text("utf-8-sig") == changed
+
+
+def test_a_text_is_edited_when_the_events_file_has_another_name(mod):
+    mod.path.rename(mod.path.with_name("renamed.txt"))
+    mod.events[0].title_text = "New title"
+    _saved, warnings = _save(mod)
+    assert not any("ukr.1.t" in warning for warning in warnings)
+    assert mod.texts.read_text("utf-8-sig") == TEXTS.replace("Old title", "New title")
 
 
 def test_a_text_can_be_edited_in_any_event_that_uses_it(mod):

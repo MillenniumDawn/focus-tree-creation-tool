@@ -371,6 +371,17 @@ def test_a_spirit_that_could_not_be_written_is_saved_the_next_time(
     assert texts.read_text("utf-8-sig") == 'l_english:\n UKR_spirit: "New name"\n'
 
 
+def test_the_texts_of_a_record_are_known_when_its_file_has_another_name(root):
+    path = root / "common" / "ideas" / "gone.txt"
+    known = [["UKR_spirit", "Old name"]]
+    source = _loaded.make_source(
+        str(path), IDEAS, "UKR_spirit", _spirit_output(), known
+    )
+    assert _loaded.known_texts(source, "UKR_spirit", str(root)) == known
+    assert _loaded.known_texts(source, "UKR_other", str(root)) == ()
+    assert _loaded.known_texts(source, "UKR_spirit", str(root / "other")) == ()
+
+
 @pytest.mark.parametrize("raw", ["", "{", "[]", '{"file": "x"}'])
 def test_a_damaged_source_is_ignored(raw, tmp_path):
     assert _loaded.read_source(raw) is None

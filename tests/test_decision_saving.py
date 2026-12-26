@@ -10,11 +10,13 @@ from hoi4cm.core.app_config import AppConfig
 from hoi4cm.mod.index import ModIndex
 from hoi4cm.mod.workspace_files import WorkspaceFiles
 from hoi4cm.wizards import _saves
+from hoi4cm.wizards._generators import generate_decisions_file
 from hoi4cm.wizards.decision import files as decision_files
 from hoi4cm.wizards.decision import window as decision_window
 from hoi4cm.wizards.decision.records import (
     DecisionFiles,
     apply_decisions_code,
+    dedup_decision_state,
     new_category_record,
     new_decision_record,
 )
@@ -239,6 +241,33 @@ def test_a_deleted_decision_leaves_the_ones_others_added(session):
     )
 
 
+@pytest.mark.parametrize("deleted", ["the decisions", "the category"])
+def test_a_category_without_decisions_leaves_the_ones_others_added(session, deleted):
+    session.write(CHANGED_DECISIONS)
+    cats = session.window.cats
+    if deleted == "the category":
+        cats = [{**new_category_record(), "cat_id": "TST_new"}]
+    session.window.set_records(cats, [])
+    decisions, _categories = session.save()
+    assert "TST_three = {\n\t\tcost = 3\n\t}" in decisions
+    assert "TST_four" in decisions
+    assert "TST_one" not in decisions
+    assert "TST_two" not in decisions
+
+
+def test_an_emptied_category_is_removed_when_nobody_added_to_it(session):
+    session.window.set_records(session.window.cats, [])
+    decisions, _categories = session.save()
+    assert "TST_economy" not in decisions
+
+
+def test_an_edited_decision_keeps_the_id_that_others_gave_it(session):
+    session.write(DECISIONS.replace("TST_one", "TST_uno"))
+    session.decision("TST_one")["cost"] = "99"
+    decisions, _categories = session.save()
+    assert decisions == DECISIONS.replace("TST_one", "TST_uno").replace("= 10", "= 99")
+
+
 def test_a_renamed_category_keeps_its_comments_and_what_others_added(session):
     session.write(CHANGED_DECISIONS, CHANGED_CATEGORIES)
     session.window.cats[0]["cat_id"] = "TST_money"
@@ -246,6 +275,44 @@ def test_a_renamed_category_keeps_its_comments_and_what_others_added(session):
         CHANGED_DECISIONS.replace("TST_economy", "TST_money"),
         CHANGED_CATEGORIES.replace("TST_economy", "TST_money"),
     )
+
+
+@pytest.mark.parametrize("first_is_deleted", [False, True])
+def test_applied_code_leaves_the_decisions_of_a_shared_category_in_their_files(
+    session, first_is_deleted
+):
+    other = session.decisions.with_name("other.txt")
+    script = "TST_economy = {\n\tTST_nine = {\n\t\tcost = 9\n\t}\n}\n"
+    other.write_text(script, encoding="utf-8")
+    session.window = session.open()
+    session.load(session.decisions, other, session.categories)
+    window = session.window
+    decs = window.decs[-1:] if first_is_deleted else window.decs
+    code = generate_decisions_file(window.cats, decs)
+
+    window.set_records(
+        *dedup_decision_state(*apply_decisions_code(code, window.cats, window.decs))
+    )
+
+    decisions, categories = session.save()
+    assert ("TST_one" in decisions) is not first_is_deleted
+    assert first_is_deleted or decisions == DECISIONS
+    assert categories == CATEGORIES
+    assert session.read(other) == script
+
+
+def test_an_import_error_is_shown_once_the_records_are_in(session, monkeypatch):
+    shown = []
+    monkeypatch.setattr(
+        decision_files,
+        "report_error",
+        lambda *_args, **_kw: shown.append(
+            session.window.files.holds_categories(str(session.categories), [])
+        ),
+    )
+    session.window = session.open()
+    session.load(session.categories, session.decisions.with_name("missing.txt"))
+    assert shown == [True]
 
 
 def test_an_undone_edit_is_taken_back_by_the_next_save(session):
@@ -261,6 +328,29 @@ def test_an_undone_edit_is_taken_back_by_the_next_save(session):
     session.window._undo()
 
     assert session.save() == (CHANGED_DECISIONS, CHANGED_CATEGORIES)
+
+
+def test_an_undo_to_before_the_first_save_keeps_what_others_added(session):
+    session.decisions.unlink()
+    session.categories.unlink()
+    session.window = session.open()
+    session.window.snapshot()
+    session.add()
+    session.decisions = session.decisions.with_name("TST_decisions.txt")
+    session.categories = session.categories.with_name("TST_categories.txt")
+    session.save()
+    by_hand = "# by hand\nTST_new = {\n\tTST_second = { cost = 2 }\n"
+    text = session.read(session.decisions).replace("TST_new = {\n", by_hand)
+    session.write(text, session.read(session.categories))
+    session.asked.clear()
+
+    session.window._undo()
+    session.window.cats.append({**new_category_record(), "cat_id": "TST_other"})
+    decisions, _categories = session.save()
+
+    assert not session.asked
+    assert by_hand in decisions
+    assert "TST_first" not in decisions
 
 
 def test_an_undone_deletion_is_written_back_by_the_next_save(session):

@@ -132,6 +132,22 @@ def test_a_repeated_id_in_the_file_does_not_stop_the_export(tmp_path):
     assert read_file(plan.focus_path).count("id = TST_root\n") == 1
 
 
+def test_two_focuses_with_one_id_in_the_file_are_not_mixed_up(tmp_path):
+    """An import has put their script together, so it can't be written."""
+    plan = _main_plan(tmp_path)
+    block = "\tfocus = {{\n\t\tid = TST_root\n\t\tavailable = {{ tag = {} }}\n\t}}\n"
+    source = (
+        "focus_tree = {\n\tid = TST_focus_tree\n"
+        f"{block.format('GER')}{block.format('SOV')}}}\n"
+    )
+    (tmp_path / "05_TST.txt").write_text(source, encoding="utf-8")
+
+    (result,) = execute_export_plans([plan], WorkspaceFiles().write_texts)
+
+    assert "two different focuses with the ID TST_root" in str(result.error)
+    assert read_file(plan.focus_path) == source
+
+
 def test_main_plan_writes_focus_gfx_declarations(tmp_path):
     gfx_path = tmp_path / "interface" / "TST_focus.gfx"
     plan = _main_plan(

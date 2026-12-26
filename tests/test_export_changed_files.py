@@ -181,6 +181,15 @@ def test_a_focus_can_change_on_both_sides(opened, old, new):
     )
 
 
+@pytest.mark.parametrize("folder", ["common/national_focus", "history/other"])
+def test_a_project_opened_before_its_mod_knows_its_file(opened, folder):
+    opened.tree.baseline.path = f"{folder}/05_TST.txt"
+    opened.change("cost = 5 }", "cost = 6 }")
+    opened.focus("TST_c").cost = 11
+    is_known = folder.startswith("common")
+    assert ("cost = 6 }" in opened.written()) is is_known
+
+
 def test_the_value_from_here_counts_when_both_changed_it(opened):
     opened.change("cost = 10", "cost = 20")
     opened.focus("TST_c").cost = 30

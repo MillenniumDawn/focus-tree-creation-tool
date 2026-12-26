@@ -1005,6 +1005,20 @@ def test_focus_code_keeps_what_the_form_changed(app, opened):
     assert (focus.cost, focus.ai_will_do) == (7, 4)
 
 
+@pytest.mark.parametrize("typed", ["", "base = 4"])
+def test_focus_code_keeps_what_the_form_changes_during_an_edit(app, opened, typed):
+    focus, window, text = _open_focus_code(app, opened, 195)
+    edit = _wizard_button(window, tr("focus_code.edit_code", "Edit Code"))
+    edit.invoke()
+    if typed:
+        start = text.search("base = 1", "1.0")
+        text.replace(start, f"{start}+8c", typed)
+    app._fv_cost.set("7")
+    edit.invoke()
+    assert (focus.cost, focus.ai_will_do) == (7, 4 if typed else 1)
+    assert "cost = 7" in text.get("1.0", "end")
+
+
 def test_focus_code_shows_and_colors_the_script_the_focus_has_now(app, opened):
     app._new_focus_at(200, 75)
     app._fv_name.set("TAG_first_name")
@@ -1050,10 +1064,13 @@ def test_focus_code_says_when_its_focus_is_gone(app, opened, monkeypatch):
     app._undo()
     edit.invoke()
     assert len(warned) == 1 and edit["text"] == apply
-    # The next tree can have a focus with the same ID.
-    app._lifecycle.begin("document")
+    app._lifecycle.begin("document")  # as an export does
     edit.invoke()
-    assert len(warned) == 2 and edit["text"] == apply
+    assert len(warned) == 1 and edit["text"] != apply
+    # Another tree can have a focus with the same ID, also after an undone import.
+    app.focuses.load(list(app.focuses.values()))
+    edit.invoke()
+    assert len(warned) == 2 and edit["text"] != apply
     assert focus.id in app.focuses
 
 
@@ -1116,7 +1133,8 @@ def test_settings_page_closes_when_a_wizard_opens(app, opened):
 
 
 def test_a_renamed_country_tag_replaces_its_old_mapping(app, monkeypatch):
-    monkeypatch.setattr(app.app_config, "country_tag_names", {"AAA": "First"})
+    names = {"AAA": "First", "ZZZ": "Last"}
+    monkeypatch.setattr(app.app_config, "country_tag_names", names)
     app._open_settings()
     app.update()
     page = app._settings_page
@@ -1128,13 +1146,27 @@ def test_a_renamed_country_tag_replaces_its_old_mapping(app, monkeypatch):
         _set_entry(tag, name)
         _press(app, tag, "<Return>")
 
-    assert app.app_config.country_tag_names == {"CCC": "First"}
+    assert names == {"CCC": "First", "ZZZ": "Last"}
+
+    _set_entry(tag, "ZZZ")  # in use for another name
+    _press(app, tag, "<Return>")
+    assert tag.get() == "CCC"
+    assert names == {"CCC": "First", "ZZZ": "Last"}
 
     row = cast(tk.Misc, tag.master)
     next(w for w in row.winfo_children() if isinstance(w, tk.Button)).invoke()
 
-    assert app.app_config.country_tag_names == {}
+    assert names == {"ZZZ": "Last"}
     app._editor_chrome.navigate("Focus Trees")
+
+
+def test_an_undo_in_a_text_box_does_not_bring_back_the_last_focus(app):
+    app._new_focus_at(64, 60)
+    app._fv_avail.insert("1.0", "has_war = yes")
+    app._new_focus_at(66, 60)
+    for box, value in ((app._fv_avail, ""), (app._fv_ai_raw, "    base = 1")):
+        box.event_generate("<<Undo>>")
+        assert box.get("1.0", "end-1c") == value
 
 
 def test_tree_keys_do_nothing_while_the_settings_page_is_open(app):
@@ -1888,6 +1920,9 @@ def test_decision_code_tab_keeps_its_colors_and_layout(
     assert code.winfo_height() > code.master.winfo_height() * 0.8
     for label in ("categories .txt", "decisions .txt"):
         _wizard_button(win, label).invoke()
+    shown = code.get("1.0", "end")
+    code.event_generate("<<Undo>>")  # must not bring back the other file
+    assert code.get("1.0", "end") == shown
     assert code.tag_ranges("kw_block")
 
     text = code.get("1.0", "end-1c").replace("cost = 11", "cost = 22")
@@ -3805,6 +3840,18 @@ def test_deleting_events_goes_on_to_the_next_until_the_form_is_empty(
     delete.invoke()  # does nothing without an event
     _wizard_button(win, tr("event.new", "+ New")).invoke()
     assert _event_form(win)[0][0].get() == "my_namespace.1"
+
+
+def test_an_undo_in_an_event_form_keeps_the_text_it_opened_with(
+    app, opened, monkeypatch, tmp_path
+):
+    saved = {"eid": "tst.1", "desc_text": "Text"}
+    win = _open_saved_events(app, opened, monkeypatch, tmp_path, saved)
+    description = _event_form(win)[1][0]
+    description.insert("end", " typed")
+    for _ in range(3):
+        description.event_generate("<<Undo>>")
+    assert description.get("1.0", "end-1c") == "Text"
 
 
 def test_opening_an_event_changes_nothing_in_it(app, opened, monkeypatch, tmp_path):

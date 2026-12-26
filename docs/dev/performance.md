@@ -226,7 +226,8 @@ O(F+E).
   path. Direct edits to a focus's name, tree, prerequisites, mutex or
   `relative_position_id` still need `touch()` (position goes through
   `move()`). After a rename, `touch()` uses the old indexes to give the new
-  name to the focuses placed relative to it, so call it before `move()`.
+  name to the focuses placed relative to it. Call `move()` before the rename:
+  under the new name it would also shift focuses that wait for that name.
   Patches tolerate a stale entry without raising, but they do not repair it.
 
 ### Render-loop bookkeeping

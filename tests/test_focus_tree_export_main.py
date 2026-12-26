@@ -175,6 +175,16 @@ def test_cfp_none_derives_from_focus_bounds():
     assert "continuous_focus_position = { x = 100 y = 500 }" in text
 
 
+@pytest.mark.parametrize(
+    ("x", "y", "expected"),
+    [(None, 1700, "x = 100 y = 1700"), (50, None, "x = 50 y = 0")],
+)
+def test_only_the_missing_part_of_the_continuous_position_is_computed(x, y, expected):
+    focus = Focus(id=1, x=1)
+    text = export_main_tree([focus], _info(cfp_x=x, cfp_y=y), focus_lookup={1: focus})
+    assert f"continuous_focus_position = {{ {expected} }}" in text
+
+
 def test_cfp_none_and_no_focuses_defaults_to_zero():
     info = _info(cfp_x=None, cfp_y=None)
     text = export_main_tree(

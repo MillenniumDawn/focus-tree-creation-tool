@@ -27,7 +27,7 @@ from .loc import (
     rewrite_loc_values,
 )
 from .parse import parse_focus_tree
-from .source_layout import merge_focus_file, merge_focus_file_versions
+from .source_layout import merge_focus_file, merge_focus_file_versions, repeated_id
 
 _log = get_logger("export_plan")
 
@@ -264,6 +264,12 @@ def _focus_file(
         return _FocusFile(out_text, out_text)
     source = current if loaded is None or _is_same_text(loaded, current) else loaded
     source_export = _export_of_source(plan, source)
+    if source_export is None and (focus_id := repeated_id(source)):
+        raise ValueError(
+            f"The file has two different focuses with the ID {focus_id}, and their "
+            "script was mixed up when it was opened. Give one of them another ID in a "
+            "text editor, and import the tree again."
+        )
     edited = _with_edits(plan, source, source_export, out_text)
     if source is current:
         return _FocusFile(None if edited == source else edited, edited)

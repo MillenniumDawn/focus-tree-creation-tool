@@ -3,7 +3,7 @@
 ## The story so far
 
 The application started as a single ~21k-line file, `hoi4_content_maker.py`.
-What is left of it is `src/hoi4cm/app.py`, about 6.7k lines. "The monolith" below
+What is left of it is `src/hoi4cm/app.py`, about 6.4k lines. "The monolith" below
 means that file, under either name. What moved, and when:
 
 - **#8**: logging pulled into `hoi4cm.core.logger`, plus the packaging/tooling

@@ -1,6 +1,7 @@
 import pytest
 
 from hoi4cm.focus_tree import validate as validate_mod
+from hoi4cm.focus_tree.export import export_main_tree
 from hoi4cm.focus_tree.validate import (
     DEFAULT_GFX,
     Issue,
@@ -136,7 +137,42 @@ def test_unmatched_brace_is_an_error(capture, field, value):
     assert (issue.severity, issue.code) == ("error", "unmatched_brace")
     assert (issue.focus_id, issue.focus_name) == (2, "B")
     line = issue.message.removeprefix("[B] unmatched brace or quote: ")
-    assert line in str(value)
+    # The line of the search filters is the exported one, with the block around them.
+    assert line in str(value) or str(value) in line
+
+
+@pytest.mark.parametrize(
+    ("fields", "line"),
+    [
+        # Two mistakes that make an even number of braces.
+        (
+            {"available_cond": "NOT = { tag = GER", "bypass_cond": "tag = SOV }"},
+            "NOT = { tag = GER",
+        ),
+        ({"available_cond": "tag = GER } OR = {"}, "tag = GER } OR = {"),
+        ({"available_cond": "NOT = { tag = GER # }"}, "NOT = { tag = GER # }"),
+        ({"search_filters": "X # old"}, "search_filters = { X # old }"),
+        ({"effects": [{"type": "log", "fields": {"text": "a { in a text"}}]}, ""),
+        ({"available_cond": 'log = "}" # {'}, ""),
+    ],
+)
+def test_an_unmatched_brace_is_reported_when_an_export_refuses_it(fields, line):
+    focus = _focus(1, name="A", gfx="GFX_a")
+    for name, value in fields.items():
+        setattr(focus, name, value)
+    found = [
+        issue.message
+        for issue in validate_document(FocusDocument([focus]))
+        if issue.code == "unmatched_brace"
+    ]
+    assert found == ([f"[A] unmatched brace or quote: {line}"] if line else [])
+
+    info = {"tree_id": "T", "country_tag": "TST"}
+    if line:
+        with pytest.raises(ValueError, match="unmatched brace"):
+            export_main_tree([focus], info, focus_lookup={1: focus})
+    else:
+        assert export_main_tree([focus], info, focus_lookup={1: focus})
 
 
 def test_default_icon_is_warning():

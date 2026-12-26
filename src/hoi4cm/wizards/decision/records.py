@@ -20,7 +20,7 @@ from hoi4cm.core import (
 )
 from hoi4cm.core.logger import get_logger
 from hoi4cm.mod import read_import_localisation
-from hoi4cm.script.merge import merge_versions
+from hoi4cm.script.merge import emptied_blocks, merge_versions
 from hoi4cm.script.syntax import (
     emit_scalar,
     extract_named_block,
@@ -358,7 +358,11 @@ def _edited_file(path: str, loaded: str, edited: str) -> str:
     text, _encoding = read_existing_file(path, f"{name} could not be read")
     if loaded == edited:
         return text
-    merged = merge_versions(text, loaded, edited)
+    # A category without decisions isn't rendered, but others can have added some.
+    kept = "".join(
+        f"\n{name} = {{\n}}\n" for name in emptied_blocks(text, loaded, edited)
+    )
+    merged = merge_versions(text, loaded, edited + kept)
     if merged is None:
         raise ValueError(
             f"{name} was not saved, because the braces in it or in an edited "
@@ -392,6 +396,8 @@ class DecisionFiles:
         # The records whose texts in the mod aren't known, by uid. An older version of
         # the app stored them, or their texts came from .yml files the user picked.
         self._unsure: set[str] = set()
+        # The files that a save has made, or written without an import of them.
+        self._saved_to: set[str] = set()
 
     def copy(self) -> DecisionFiles:
         """These files for an undo step.
@@ -404,7 +410,20 @@ class DecisionFiles:
         files._categories = dict(self._categories)
         files._texts = self._texts
         files._unsure = self._unsure
+        files._saved_to = self._saved_to
         return files
+
+    def keep_saved(self, undone: DecisionFiles) -> None:
+        """Add the files that a save has written since this undo step.
+
+        ``undone`` are the wizard's files up to now. Those from an undone import are
+        left out, so that a save doesn't change them.
+        """
+        for path in self._saved_to:
+            if path in undone._decisions:
+                self._decisions.setdefault(path, undone._decisions[path])
+            if path in undone._categories:
+                self._categories.setdefault(path, undone._categories[path])
 
     def to_autosave(self, uids: Collection[str]) -> dict[str, Any]:
         """The files in the form :meth:`from_autosave` reads.
@@ -473,6 +492,8 @@ class DecisionFiles:
 
     def note_decisions_saved(self, path: str, cats: Records, decs: Records) -> None:
         """Remember that ``path`` holds the decisions of ``cats`` now."""
+        if path not in self._decisions:
+            self._saved_to.add(path)
         rendered = _generators.generate_decisions_script(cats, decs)
         self._decisions.setdefault(path, _Rendered("")).text = rendered
         for cat in cats:
@@ -480,6 +501,8 @@ class DecisionFiles:
 
     def note_categories_saved(self, path: str, cats: Records) -> None:
         """Remember that ``path`` defines ``cats`` now."""
+        if path not in self._categories:
+            self._saved_to.add(path)
         known = self._categories.setdefault(path, {})
         blocks = _category_blocks(cats)
         for cat_id in known.keys() - blocks.keys():
@@ -777,6 +800,24 @@ def adopt_decision_imports(
     return count, errors
 
 
+def _take_category(
+    cat_id: str, dec_ids: Collection[str], known: Records, decs: Records
+) -> Record:
+    """A copy of the record for a category in the code, or a new one.
+
+    When several files have decisions of one category, there is a ``known`` record for
+    each file, and the code has the category as often. The record is the one that has
+    the decisions in the block. It is taken out of ``known``, unless it is the last.
+    """
+    if not known:
+        return {**new_category_record(), "cat_id": cat_id, "loc_name": cat_id}
+    homes = [dec["cat_uid"] for dec in decs if dec["dec_id"] in dec_ids]
+    found = max(known, key=lambda cat: homes.count(cat["uid"]))
+    if len(known) > 1:
+        known.remove(found)
+    return copy.deepcopy(found)
+
+
 def apply_decisions_code(
     raw: str, old_cats: Records, old_decs: Records
 ) -> tuple[Records, Records]:
@@ -799,7 +840,9 @@ def apply_decisions_code(
     ]
     if not category_blocks:
         raise ValueError("no decision blocks found")
-    old_by_id = {cat["cat_id"]: cat for cat in old_cats}
+    old_by_id: dict[str, Records] = {}
+    for cat in old_cats:
+        old_by_id.setdefault(cat["cat_id"], []).append(cat)
     loc = {}
     replaced: dict[str, Records] = {}
     for dec in old_decs:
@@ -809,23 +852,25 @@ def apply_decisions_code(
     cats = []
     decs = []
     for cat_name, cat_inner, _ in category_blocks:
-        if cat_name in old_by_id:
-            cat = copy.deepcopy(old_by_id[cat_name])
-        else:
-            cat = new_category_record()
-            cat.update(cat_id=cat_name, loc_name=cat_name)
+        blocks = find_blocks(cat_inner)
+        names = {block[0] for block in blocks}
+        cat = _take_category(cat_name, names, old_by_id.get(cat_name, []), old_decs)
         cats.append(cat)
-        for dec_name, dec_inner, dec_raw in find_blocks(cat_inner):
+        for dec_name, dec_inner, dec_raw in blocks:
             dec = import_decision_record(dec_name, dec_inner, cat["uid"], loc, dec_raw)
             if replaced.get(dec_name):
                 old = replaced[dec_name].pop(0)
                 dec.update(uid=old["uid"], chain=old["chain"])
             decs.append(dec)
-    # The code tab omits empty categories, so the user cannot have removed them.
-    in_code = {name for name, _, _ in category_blocks}
+    # The code tab omits empty categories, so the user cannot have removed them. Of a
+    # category that is still there, no record goes: one of them has its icon and texts.
+    in_code = {cat["uid"] for cat in cats}
+    kept_ids = {cat["cat_id"] for cat in cats}
     used_uids = {dec["cat_uid"] for dec in old_decs}
     for index, cat in enumerate(old_cats):
-        if cat["cat_id"] not in in_code and cat["uid"] not in used_uids:
+        if cat["uid"] not in in_code and (
+            cat["uid"] not in used_uids or cat["cat_id"] in kept_ids
+        ):
             cats.insert(index, copy.deepcopy(cat))
     return cats, decs
 

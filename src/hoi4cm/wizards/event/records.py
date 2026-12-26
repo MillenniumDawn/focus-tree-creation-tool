@@ -295,9 +295,21 @@ def restore_events(data: Any) -> list[EventRecord]:
     """The events of an autosave, or none when it is damaged."""
     known = {field.name for field in fields(EventRecord)}
     try:
-        return [
+        events = [
             EventRecord(**{key: saved[key] for key in known & saved.keys()})
             for saved in data
         ]
-    except AttributeError, TypeError:
+        for event in events:
+            _restore_ai_keys(event)
+    except AttributeError, KeyError, TypeError:
         return []
+    return events
+
+
+def _restore_ai_keys(event: EventRecord) -> None:
+    """Add what an older version of the app left out: which AI chances are factors."""
+    for loaded in read_events((event.source or {}).get("text", ""), {}):
+        keys = {option["name"]: option.get("ai_key") for option in loaded.options}
+        for option in event.options:
+            if key := keys.get(option["name"]):
+                option.setdefault("ai_key", key)

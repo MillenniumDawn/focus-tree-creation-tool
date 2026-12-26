@@ -31,10 +31,23 @@ _WORD = re.compile(_STRING + r'|[^\s{}="#<>]+')
 _OPERATOR = re.compile(r"[<>!]=|[=<>]")
 _BRACE = re.compile(_STRING + r"|#[^\n]*|[{}]")
 _BLANK_LINE = re.compile(r"\n[ \t]*\n")
-# What a block often has more than one of.
+# What a record often has more than one of.
 _LISTS = frozenset(
     "shared_focus joint_focus prerequisite mutually_exclusive offset option "
-    "modifier".split()
+    "modifier targeted_modifier".split()
+)
+# The blocks that hold effects or triggers. Any of these can be there several times.
+_SCRIPTS = frozenset(
+    "activation ai_chance ai_will_do allow_branch allowed allowed_civil_war available "
+    "bypass bypass_effect cancel cancel_effect cancel_trigger complete_effect "
+    "complete_tooltip completion_reward country custom_cost_trigger enable immediate "
+    "mean_time_to_happen on_add on_remove option remove_effect remove_trigger "
+    "select_effect target_root_trigger target_trigger timeout_effect trigger "
+    "visible".split()
+)
+# What such a block, or one in it, has only once.
+_SCRIPT_FIELDS = frozenset(
+    "ai_chance base days factor limit months name trigger".split()
 )
 
 
@@ -235,7 +248,8 @@ def _pairs(one: Sequence[_Statement], other: Sequence[_Statement]) -> _Pairs:
     """Which statement of ``other`` each one of ``one`` is, in two versions of a script.
 
     What is the same in both comes first, in its order, because a line can be there more
-    than once.
+    than once. Then come those that only moved. Before that, another one with the same
+    key can't be told from an edited one.
     """
     matcher = SequenceMatcher(
         None,
@@ -244,22 +258,24 @@ def _pairs(one: Sequence[_Statement], other: Sequence[_Statement]) -> _Pairs:
         autojunk=False,
     )
     pairs: _Pairs = {}
+    changed = []
     for tag, start, end, other_start, other_end in matcher.get_opcodes():
         here, there = one[start:end], other[other_start:other_end]
         if tag == "equal":
             pairs.update(zip(here, there, strict=True))
-            continue
-        groups = _grouped(there)
-        for key, group in _grouped(here).items():
-            pairs |= _most_alike(group, groups.get(key, []), -inf)
-    # What is left has moved or has another name, if it is still there. Comparing each
-    # with each is slow, so the ones that only moved come first.
+        else:
+            changed.append((here, there))
     moved: dict[str, list[_Statement]] = {}
     for statement in _without(other, pairs.values()):
         moved.setdefault(statement.same_as, []).append(statement)
     for statement in _without(one, pairs):
         if same := moved.get(statement.same_as):
             pairs[statement] = same.pop(0)
+    for here, there in changed:
+        groups = _grouped(_without(there, pairs.values()))
+        for key, group in _grouped(_without(here, pairs)).items():
+            pairs |= _most_alike(group, groups.get(key, []), -inf)
+    # What is left has another place and another text, or another name.
     left, left_there = (
         [statement for statement in statements if statement.contents]
         for statements in (_without(one, pairs), _without(other, pairs.values()))
@@ -288,10 +304,14 @@ def _moved(
     return moved
 
 
-def _swap_value(written: _Statement, old: _Statement, new: _Statement) -> bool:
+def _swap_value(
+    written: _Statement, old: _Statement, new: _Statement, *, once: bool = False
+) -> bool:
     """Change a value shown as ``key = value`` inside the block it came from.
 
-    ``title = { text = my.t trigger = { ... } }`` shows as ``title = my.t``.
+    ``title = { text = my.t trigger = { ... } }`` shows as ``title = my.t``. With
+    ``once``, a value that is there several times stays, because any of them can be
+    another one.
     """
     if old.body or new.body:
         return False
@@ -299,6 +319,8 @@ def _swap_value(written: _Statement, old: _Statement, new: _Statement) -> bool:
     after = _OPERATOR.split(new.same_as, maxsplit=1)[-1].strip()
     pattern = rf"(?<![^\s={{}}]){re.escape(before)}(?![^\s={{}}#])"
     text, count = re.subn(pattern, lambda _match: after, written.text)
+    if once and count > 1:
+        return False
     written.text = text
     return count > 0
 
@@ -326,14 +348,19 @@ def _shown_in_full(written: _Statement, old: _Statement) -> bool:
 class _Merge:
     """The statements of one written block while an edit is applied to them.
 
-    Without ``nested``, the edit is to another version of the same script.
+    Without ``nested``, the edit is to another version of the same script. ``scripts``
+    has the keys of the blocks with effects or triggers, or is None inside one.
     """
 
     def __init__(
-        self, written: list[_Statement], nested: Collection[str] | None
+        self,
+        written: list[_Statement],
+        nested: Collection[str] | None,
+        scripts: Collection[str] | None = (),
     ) -> None:
         self.written = written
         self._nested = nested
+        self._scripts = scripts
         # The written statement that each one of the edited script has become.
         self._placed: _Pairs = {}
         # Those that aren't written yet.
@@ -448,8 +475,12 @@ class _Merge:
         for key, alike in _grouped(written).items():
             added = pending.get(key, [])
             # The only one on each side is the same thing, even with another value. In
-            # a list, it can be one from each side.
-            is_list = key in _LISTS or not len(added) == len(everything[key]) == 1
+            # a list, and among effects or triggers, it can be one from each side.
+            if self._scripts is None:
+                is_list = key not in _SCRIPT_FIELDS
+            else:
+                is_list = key in _LISTS
+            is_list = is_list or not len(added) == len(everything[key]) == 1
             pairs = _most_alike(added, alike, 1 if is_list else 0)
             for statement, current in pairs.items():
                 if is_list and not _is_same_one(statement, current):
@@ -465,7 +496,14 @@ class _Merge:
             return
         nested = self._nested is None or written.key in self._nested
         if nested and written.body and old.body and new.body:
-            merged = merge_block(written.text, old.text, new.text, nested=self._nested)
+            in_script = self._scripts is None or written.key in self._scripts
+            merged = merge_block(
+                written.text,
+                old.text,
+                new.text,
+                nested=self._nested,
+                scripts=None if in_script else self._scripts,
+            )
             if merged is None or (
                 self._nested is not None
                 and _breaks_line(written.text, merged)
@@ -474,7 +512,8 @@ class _Merge:
                 merged = new.text
             written.text = merged
             return
-        if not (written.body and _swap_value(written, old, new)):
+        once = self._nested is None
+        if not (written.body and _swap_value(written, old, new, once=once)):
             written.text = new.text
 
     def _drop(self, written: _Statement) -> None:
@@ -485,6 +524,9 @@ class _Merge:
         if above and tail:
             tail = newline + indent + tail.strip()
         following = self.written[index + 1]
+        if above and "\n" not in following.gap:
+            # It was on the same line, and must not become part of the comment.
+            following.gap = newline + indent + following.gap.lstrip()
         following.gap = above + tail + following.gap
         del self.written[index]
 
@@ -550,19 +592,24 @@ def _remove_comments(statements: Iterable[_Statement], removed: Counter[str]) ->
 
 
 def merge_statements(
-    written: str, old: str, new: str, *, nested: Collection[str] | None = ()
+    written: str,
+    old: str,
+    new: str,
+    *,
+    nested: Collection[str] | None = (),
+    scripts: Collection[str] | None = (),
 ) -> str | None:
     """``written`` with the statements that differ from ``old`` to ``new`` changed.
 
     Blocks whose key is in ``nested`` are merged statement by statement, too;
     any other changed block takes its text from ``new``. ``nested`` is None when
-    :func:`merge_versions` asks. None when one of the texts can't be split into
-    statements.
+    :func:`merge_versions` asks, which also gives ``scripts``. None when one of the
+    texts can't be split into statements.
     """
     parts = _statements(written), _statements(old), _statements(new)
     if parts[0] is None or parts[1] is None or parts[2] is None:
         return None
-    merge = _Merge(parts[0], nested)
+    merge = _Merge(parts[0], nested, scripts)
     merge.apply(parts[1], parts[2])
     merged = _joined(merge.written)
     # What was between the first statements isn't left at the top without them.
@@ -570,18 +617,25 @@ def merge_statements(
 
 
 def merge_block(
-    written: str, old: str, new: str, *, nested: Collection[str] | None = ()
+    written: str,
+    old: str,
+    new: str,
+    *,
+    nested: Collection[str] | None = (),
+    scripts: Collection[str] | None = (),
 ) -> str | None:
     """:func:`merge_statements` for the contents of one ``name = { ... }`` block.
 
-    The name comes from ``new``. None when the texts aren't one block each.
+    A name that differs from ``old`` to ``new`` changes, too. None when the texts aren't
+    one block each.
     """
     block, before, after = _block(written), _block(old), _block(new)
     if block is None or before is None or after is None:
         return None
-    merge = _Merge(block.statements, nested)
+    merge = _Merge(block.statements, nested, scripts)
     merge.apply(before.statements, after.statements)
-    return after.name + block.operator + _joined(merge.written)
+    name = block.name if after.name == before.name else after.name
+    return name + block.operator + _joined(merge.written)
 
 
 def merge_versions(current: str, loaded: str, edited: str) -> str | None:
@@ -589,11 +643,40 @@ def merge_versions(current: str, loaded: str, edited: str) -> str | None:
 
     All three are versions of one script, which someone else may have changed since it
     was loaded. The result has both sets of changes. Where both change one value, it
-    is the one in ``edited``. None when one can't be split into statements. ``current``
-    can have any line ends, and the result has ``\\n``.
+    is the one in ``edited``, and when both add something, it has both. None when one
+    can't be split into statements. ``current`` can have any line ends, and the result
+    has ``\\n``.
+
+    When ``loaded`` is empty, nobody knows what has changed. An effect in ``edited``
+    then replaces the one with its key in ``current``, because it can be an edit of it.
     """
     current = convert_newlines(current, "\n")
-    return merge_statements(current, loaded, edited, nested=None)
+    scripts = _SCRIPTS if loaded.strip() else ()
+    return merge_statements(current, loaded, edited, nested=None, scripts=scripts)
+
+
+def emptied_blocks(current: str, loaded: str, edited: str) -> list[str]:
+    """The names of the blocks to keep in ``current`` for what others added to them.
+
+    These are the top-level blocks of ``loaded`` that ``edited`` doesn't have any more,
+    under any name, while ``current`` has something new in them.
+    """
+    versions = []
+    for text in (convert_newlines(current, "\n"), loaded, edited):
+        found = _statements(text) or []
+        versions.append({item.key: item for item in found if item.body})
+    theirs, before, after = versions
+    gone = {key: item.text for key, item in before.items() if key not in after}
+    added = {key: item.text for key, item in after.items() if key not in before}
+    renamed = renamed_blocks(gone, added).values()
+    return [
+        key
+        for key in gone
+        if key in theirs
+        and key not in renamed
+        and {part.key for part in theirs[key].contents}
+        - {part.key for part in before[key].contents}
+    ]
 
 
 def renamed_blocks(old: Mapping[str, str], new: Mapping[str, str]) -> dict[str, str]:
@@ -619,6 +702,7 @@ def is_mergeable(text: str) -> bool:
 
 
 __all__ = [
+    "emptied_blocks",
     "is_mergeable",
     "merge_block",
     "merge_statements",

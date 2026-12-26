@@ -45,6 +45,17 @@ def _shift_in_file(focus: Focus, dx: int, dy: int) -> None:
             setattr(focus, attr, value + delta)
 
 
+def offset_in_file(focus: Focus) -> tuple[int, int] | None:
+    """The offset to its ``relative_position_id`` that the file gives an imported focus.
+
+    A move keeps it up to date, so it is right when that focus isn't loaded.
+    """
+    if not focus.relative_position_id:
+        return None
+    x, y = getattr(focus, "_rel_dx", None), getattr(focus, "_rel_dy", None)
+    return None if x is None or y is None else (x, y)
+
+
 class _FocusNameMap(Mapping[str, Focus]):
     """O(1) name -> Focus view over FocusDocument.first_by_name."""
 
@@ -161,6 +172,8 @@ class FocusDocument(MutableMapping[int, Focus]):
         # Advances with every change except a pure move, so lists that show
         # ids, names, labels and tree ownership can ignore drags and nudges.
         self.structure_revision = 0
+        # Advances when other focuses take the place of all, which can have their ids.
+        self.loads = 0
         self.names: dict[str, tuple[int, ...]] = {}
         self.first_by_name: dict[str, int] = {}
         self.last_by_name: dict[str, int] = {}
@@ -301,7 +314,8 @@ class FocusDocument(MutableMapping[int, Focus]):
         # Without this, a dragged (or sidebar-edited) focus would be exported at
         # the position it has in its file.
         _shift_in_file(focus, dgx, dgy)
-        self.keep_anchored_in_place(focus, dgx, dgy)
+        anchored = self._placed_relative_to(focus)
+        self.keep_in_place([other.id for other in anchored], dgx, dgy)
         focus.x, focus.y = x, y
         # Only occupied_positions depends on x/y, so update it in place rather
         # than rebuilding every index. This keeps a drag cheap on a big tree.
@@ -403,6 +417,7 @@ class FocusDocument(MutableMapping[int, Focus]):
             loaded[focus.id] = focus
         self.reserve_id(max(loaded, default=0))
         changed = loaded != self._focuses
+        self.loads += 1
         self._focuses = loaded
         if changed:
             self._id_set_cache = None
@@ -456,22 +471,33 @@ class FocusDocument(MutableMapping[int, Focus]):
             focus for focus in focuses if focus and focus.relative_position_id == name
         ]
 
+    def _anchor_of(self, focus: Focus) -> Focus | None:
+        """The focus that ``focus`` is placed relative to.
+
+        One of the same tree goes before others, as in an import. None when it isn't
+        loaded, or when several have the name, because any of them can be meant.
+        """
+        ids = self.names.get(focus.relative_position_id or "", ())
+        named = [self._focuses[other] for other in ids if other in self._focuses]
+        near = [other for other in named if other.tree_idx == focus.tree_idx]
+        found = near or named
+        return found[0] if len(found) == 1 else None
+
     def _placed_relative_to(self, focus: Focus) -> list[Focus]:
-        """The focuses that have their position relative to ``focus``.
+        """The focuses that have their position relative to ``focus``."""
+        return [
+            other
+            for other in self._anchored_to(focus.name)
+            if other is not focus and self._anchor_of(other) is focus
+        ]
 
-        When several focuses have one name, that is the first of them.
+    def keep_in_place(self, focus_ids: Iterable[int], dx: int, dy: int) -> None:
+        """Leave these focuses where the canvas has them.
+
+        For when the focus that they are placed relative to moved by ``dx`` and ``dy``.
         """
-        if self.first_by_name.get(focus.name) != focus.id:
-            return []
-        return [other for other in self._anchored_to(focus.name) if other is not focus]
-
-    def keep_anchored_in_place(self, focus: Focus, dx: int, dy: int) -> None:
-        """Leave what is placed relative to ``focus`` where the canvas has it.
-
-        For when ``focus`` moved by ``dx`` and ``dy``.
-        """
-        for other in self._placed_relative_to(focus):
-            _shift_in_file(other, -dx, -dy)
+        for focus_id in focus_ids:
+            _shift_in_file(self._focuses[focus_id], -dx, -dy)
 
     def with_anchored(self, focus_ids: Iterable[int]) -> set[int]:
         """These focuses and those that have their position relative to them.
@@ -591,12 +617,15 @@ class FocusDocument(MutableMapping[int, Focus]):
     def _leave_anchor(self, focus: Focus, deleted: set[int]) -> None:
         """Place ``focus`` relative to what its deleted anchor is placed relative to."""
         for _step in deleted:  # The next anchor can be a deleted one, too.
-            anchor = self.by_name.get(focus.relative_position_id or "")
+            anchor = self._anchor_of(focus)
             if anchor is None or anchor.id not in deleted:
                 return
-            base = self.by_name.get(anchor.relative_position_id or "")
-            base_x, base_y = (base.x, base.y) if base else (0, 0)
-            _shift_in_file(focus, anchor.x - base_x, anchor.y - base_y)
+            base = self._anchor_of(anchor)
+            if base is not None:
+                offset = anchor.x - base.x, anchor.y - base.y
+            else:
+                offset = offset_in_file(anchor) or (anchor.x, anchor.y)
+            _shift_in_file(focus, *offset)
             _discard(self.anchored, anchor.name, focus.id)
             focus.relative_position_id = anchor.relative_position_id
             if focus.relative_position_id:
@@ -750,4 +779,10 @@ class EditorWorkspace:
         return copy.deepcopy(settings), baselines
 
 
-__all__ = ["EditorWorkspace", "FocusDocument", "TreeDocument", "TreeMetadata"]
+__all__ = [
+    "EditorWorkspace",
+    "FocusDocument",
+    "TreeDocument",
+    "TreeMetadata",
+    "offset_in_file",
+]

@@ -253,6 +253,49 @@ def test_offsets_belong_to_the_first_focus_of_a_name():
     assert _offset(low) == (1, 2)
 
 
+def test_an_anchor_is_unclear_while_two_focuses_have_its_name():
+    other, wrong = _focus(1, x=0, y=9), _focus(2, name="anchor")
+    low = _placed(3, wrong, x=2, y=2)
+    document = FocusDocument((other, wrong, low))
+
+    other.name = "anchor"
+    document.touch()
+    assert document.with_anchored((other.id,)) == {other.id}
+    assert document.move(other.id, 5, 5)
+    other.name = "free"
+    document.touch()
+
+    assert (_offset(low), low.relative_position_id) == ((2, 2), "anchor")
+    _assert_indexes(document)
+
+
+def test_an_anchor_in_the_same_tree_goes_before_others():
+    far = _focus(1, name="anchor", x=1, tree_idx=1)
+    near = _focus(2, name="anchor", x=5, tree_idx=2)
+    low = _placed(3, near, x=7, y=2)
+    low.tree_idx = 2
+    document = FocusDocument((far, near, low))
+
+    assert document.move(far.id, 8, 0)
+    assert _offset(low) == (2, 2)
+    document.delete_many((far.id,))
+    assert (_offset(low), low.relative_position_id) == ((2, 2), "anchor")
+    assert document.move(near.id, 6, 0)
+    assert _offset(low) == (1, 2)
+
+
+def test_deleting_an_anchor_whose_own_one_is_unloaded_keeps_the_offsets():
+    top = _focus(1, x=10, y=2, tree_idx=1)
+    middle = _placed(2, top, x=11, y=3)
+    low = _placed(3, middle, x=13, y=4)
+    document = FocusDocument((top, middle, low))
+    document.delete_many((top.id,), clean_references=False)  # unloads its tree
+
+    document.delete_many((middle.id,))
+
+    assert (_offset(low), low.relative_position_id) == ((3, 2), top.name)
+
+
 def test_a_focus_placed_relative_to_itself_moves_once():
     loop = _focus(1, x=2, y=3)
     loop.relative_position_id = loop.name

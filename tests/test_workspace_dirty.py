@@ -65,6 +65,9 @@ class _Var:
     def insert(self, _index, value):
         self._v = value
 
+    def edit_reset(self):
+        pass
+
 
 class _ManualTimer:
     def __init__(self):

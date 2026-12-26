@@ -209,7 +209,9 @@ class DecisionWizard:
                 tr("common.status.nothing_to_undo", "  !  Nothing to undo")
             )
             return
-        *records, self.files = self.undo_stack.pop()
+        *records, files = self.undo_stack.pop()
+        files.keep_saved(self.files)
+        self.files = files
         restore_decision_state(self.cats, self.decs, records)
         self.refresh()
         self.show_status(tr("common.status.undo_applied", "  undo applied"))

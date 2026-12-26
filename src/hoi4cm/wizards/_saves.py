@@ -37,6 +37,7 @@ from hoi4cm.wizards._loaded import (
     apply_source,
     existing_mod_file,
     find_definition,
+    is_in_mod,
     known_texts,
     make_source,
     read_source,
@@ -337,6 +338,16 @@ def event_file(ev, mod_root):
     return existing_mod_file(source["file"], mod_root)
 
 
+def _known_event_texts(ev, mod_root):
+    """The texts this mod had for an event, as :meth:`TextChanges.add` takes them.
+
+    They count when the file of the event is gone, too. It can have a new name.
+    """
+    source = getattr(ev, "source", None) or {}
+    is_known = source.get("file") and source.get("id") == ev.eid
+    return ev.known_texts if is_known and is_in_mod(source["file"], mod_root) else ()
+
+
 def _edited_event(ev, current, render_event):
     """The new text of a loaded event that reads ``current``, or None if unedited."""
     loaded = ev.source["text"]
@@ -485,8 +496,10 @@ def save_events(
 
     wf = notifying_workspace_files(index, mod_root, on_written)
 
+    # Before the script is saved, which ties a new event to its file.
+    known = {id(ev): _known_event_texts(ev, mod_root) for ev in events}
+
     # ── EVENTS: safe append — never touch existing content ────────────
-    new_events = [ev for ev in events if not event_file(ev, mod_root)]
     try:
         new_events, updated = _update_loaded_events(
             wf, mod_root, events, render_event, on_saved
@@ -508,10 +521,7 @@ def save_events(
         errs.append("Events file: " + str(exc))
 
     # ── LOCALISATION ─────────────────────────────────────────────────
-    texts = [
-        (ev, event_texts(ev), () if ev in new_events else ev.known_texts)
-        for ev in events
-    ]
+    texts = [(ev, event_texts(ev), known[id(ev)]) for ev in events]
     changes = TextChanges()
     for _ev, now, known in texts:
         changes.add(now, known)

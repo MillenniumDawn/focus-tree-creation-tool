@@ -10,6 +10,7 @@ from typing import Any
 
 from hoi4cm.core.i18n import tr
 from hoi4cm.models import Focus
+from hoi4cm.script.merge import merge_versions
 from hoi4cm.ui import theme
 from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.dialogs import setup_dialog
@@ -37,8 +38,11 @@ class FocusCodeWindow:
         self.app = app
         self._focus_id = focus.id
         # A focus of the next tree can have the same id.
-        self._document = app._lifecycle.token("document")
+        self._document = app.focuses
+        self._loads = app.focuses.loads
         self._editing = False
+        # The script as it was put into the window.
+        self._shown = ""
         self.win = tk.Toplevel(app)
         self.win.configure(bg=theme.BG_DARK)
         setup_dialog(self.win, app, 680, 580, modal=False, escape=False)
@@ -153,8 +157,9 @@ class FocusCodeWindow:
     def _current_focus(self) -> Focus | None:
         """The focus as the tree has it now. Tells the user when it is gone."""
         focus = None
-        if self.app._lifecycle.is_current(self._document):
-            focus = self.app.focuses.get(self._focus_id)
+        focuses = self.app.focuses
+        if focuses is self._document and focuses.loads == self._loads:
+            focus = focuses.get(self._focus_id)
         if focus is None:
             messagebox.showwarning(
                 tr("focus_code.title", "View Code"),
@@ -172,7 +177,7 @@ class FocusCodeWindow:
             tr("focus_code.window_title", "Focus Code - {focus}", focus=focus.name)
         )
         self._name.config(text=f"  📄  {focus.name}")
-        code = self.app._build_focus_code(focus)
+        code = self._shown = self.app._build_focus_code(focus)
         self.text.config(state="normal")
         self.text.delete("1.0", "end")
         self.text.insert("1.0", code)
@@ -216,6 +221,10 @@ class FocusCodeWindow:
             return
         if self._editing:
             code = self.text.get("1.0", "end").strip()
+            now = self.app._build_focus_code(focus)
+            if now != self._shown:
+                # The form has changed the focus since then. Keep both edits.
+                code = merge_versions(now, self._shown, code) or code
             if not self.app._apply_focus_code(focus, code):
                 return  # Stay in edit mode, so the user can correct the code.
         self._set_editing(not self._editing)

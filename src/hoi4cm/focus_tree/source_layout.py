@@ -41,6 +41,28 @@ def focus_blocks(text: str) -> list[Span] | None:
     ``shared_focus`` or ``joint_focus`` blocks at the top of the file. Text with
     unbalanced braces, a block with no id or a repeated id gives None.
     """
+    spans = _spans(text)
+    if spans is None or len({focus_id for focus_id, _, _ in spans}) != len(spans):
+        return None
+    return spans
+
+
+def repeated_id(text: str) -> str:
+    """An ID that two different focuses of ``text`` have, or "".
+
+    An import puts the script of such focuses together. A copy with the same script
+    does no harm.
+    """
+    seen: dict[str, str] = {}
+    for focus_id, start, end in _spans(text) or ():
+        script = " ".join(text[start:end].split())
+        if seen.setdefault(focus_id, script) != script:
+            return focus_id
+    return ""
+
+
+def _spans(text: str) -> list[Span] | None:
+    """:func:`focus_blocks`, also when an ID is repeated."""
     spans: list[Span] = []
     depth = 0
     block_depth = -1  # the depth a block opened at, or -1 outside one
@@ -76,8 +98,6 @@ def focus_blocks(text: str) -> list[Span] | None:
                 spans.append((block_id, block_start, match.end()))
                 block_depth = -1
     if depth != 0 or block_depth >= 0:
-        return None
-    if len({focus_id for focus_id, _, _ in spans}) != len(spans):
         return None
     return spans
 
@@ -215,4 +235,9 @@ def merge_focus_file_versions(current: str, loaded: str, edited: str) -> str | N
     return _merge(current, loaded, edited, merge_focus)
 
 
-__all__ = ["focus_blocks", "merge_focus_file", "merge_focus_file_versions"]
+__all__ = [
+    "focus_blocks",
+    "merge_focus_file",
+    "merge_focus_file_versions",
+    "repeated_id",
+]

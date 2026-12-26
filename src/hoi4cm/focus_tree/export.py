@@ -9,7 +9,13 @@ import re
 from hoi4cm.script.effects import render_effect
 from hoi4cm.script.syntax import emit_scalar, serialize_block, unmatched_brace
 
-from .codec import place_focus_comments, render_focus_body, render_focus_icon
+from .codec import (
+    place_focus_comments,
+    render_focus_body,
+    render_focus_icon,
+    typed_scripts,
+    unmatched_line,
+)
 from .constants import FILE_CONSTANTS_KEY, stored_constants
 from .identifiers import checked_focus_names, focus_identifier
 from .operations import build_focus_name_lookup
@@ -103,6 +109,15 @@ def _writes_continuous_position(info, cfp_x, cfp_y) -> bool:
     return not (info.get("tree_extras") or {}).get(NO_CONTINUOUS_POSITION_KEY)
 
 
+def _continuous_position(focuses, x, y) -> str:
+    """The position to write, with a number computed where none is set."""
+    if x is None:
+        x = min((focus.x for focus in focuses), default=0) * 100
+    if y is None:
+        y = max((focus.y for focus in focuses), default=0) * 100
+    return f"\tcontinuous_focus_position = {{ x = {x} y = {y} }}"
+
+
 def _emit_tree_extras(out, info, comments=None):
     """Re-emit unrecognized focus_tree wrapper keys captured at parse time.
 
@@ -130,7 +145,8 @@ def _emit_tree_extras(out, info, comments=None):
 
 def _refuse_unmatched_brace(focus, body):
     """Don't write it, because the game would lose every focus after this one."""
-    if line := unmatched_brace("\n".join(body)):
+    line = unmatched_line(typed_scripts(focus)) or unmatched_brace("\n".join(body))
+    if line:
         raise ValueError(
             f"Focus {focus.name} has an unmatched brace or quote in this line:\n{line}"
         )
@@ -268,14 +284,8 @@ def export_focus_tree(
         if info.get("shared_focuses") or info.get("joint_focuses"):
             out.append("")
         if _writes_continuous_position(info, cfp_x, cfp_y):
-            if cfp_x is None or cfp_y is None:
-                if focuses_in_tree:
-                    cfp_x = min(f.x for f in focuses_in_tree) * 100
-                    cfp_y = max(f.y for f in focuses_in_tree) * 100
-                else:
-                    cfp_x = cfp_y = 0
             comments.put(out, "key:continuous_focus_position", "\t")
-            out.append(f"\tcontinuous_focus_position = {{ x = {cfp_x} y = {cfp_y} }}")
+            out.append(_continuous_position(focuses_in_tree, cfp_x, cfp_y))
             out.append("")
         _emit_tree_extras(out, info, comments)
         for f in inside:
@@ -391,14 +401,8 @@ def export_main_tree(
         out.append("")
 
     if _writes_continuous_position(info, cfp_x, cfp_y):
-        if cfp_x is None or cfp_y is None:
-            if focuses_in_tree:
-                cfp_x = min(f.x for f in focuses_in_tree) * 100
-                cfp_y = max(f.y for f in focuses_in_tree) * 100
-            else:
-                cfp_x = cfp_y = 0
         comments.put(out, "key:continuous_focus_position", "\t")
-        out.append(f"\tcontinuous_focus_position = {{ x = {cfp_x} y = {cfp_y} }}")
+        out.append(_continuous_position(focuses_in_tree, cfp_x, cfp_y))
         out.append("")
     _emit_tree_extras(out, info, comments)
 

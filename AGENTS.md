@@ -10,7 +10,7 @@ A standalone Python/Tkinter desktop app for authoring Hearts of Iron IV mod cont
 
 **Do not grow `src/hoi4cm/app.py`.**
 
-`app.py` is ~6.7k lines, down from the ~21k of the single file the app started as. What's left is essentially `class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk)` holding the Tk shells: dialogs, wiring, event bindings, and the one-line delegates into extracted modules. The sidebar form is the last big chunk still in it and is deliberately deferred (see `docs/dev/monolith-migration.md`, which calls the file "the monolith", for the full status table and why). When adding or refactoring, put the code in the `src/hoi4cm/` module that owns the subject and pair it with a test. Edits to `app.py` should be confined to bug fixes and the wiring needed to call into those modules.
+`app.py` is ~6.4k lines, down from the ~21k of the single file the app started as. What's left is essentially `class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk)` holding the Tk shells: dialogs, wiring, event bindings, and the one-line delegates into extracted modules. The sidebar form is the last big chunk still in it and is deliberately deferred (see `docs/dev/monolith-migration.md`, which calls the file "the monolith", for the full status table and why). When adding or refactoring, put the code in the `src/hoi4cm/` module that owns the subject and pair it with a test. Edits to `app.py` should be confined to bug fixes and the wiring needed to call into those modules.
 
 ## Commands
 

@@ -1256,13 +1256,18 @@ def open_settings(app):
             nonlocal stored_tag
             new_tag = tv.get().strip().upper()
             new_name = nv.get().strip()
+            names = app.app_config.country_tag_names
             if not new_tag:
                 return
+            if new_tag != stored_tag and new_tag in names:
+                # Another row has this tag, and its name would be lost.
+                tv.set(stored_tag)
+                return
             # Remove old key, add updated
-            app.app_config.country_tag_names.pop(stored_tag, None)
+            names.pop(stored_tag, None)
             stored_tag = new_tag
             if new_name:
-                app.app_config.country_tag_names[new_tag] = new_name
+                names[new_tag] = new_name
             _save_config()
 
         def _remove_row():

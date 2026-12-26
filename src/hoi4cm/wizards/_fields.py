@@ -53,6 +53,7 @@ class RecordFields:
     def add_text(self, key: str, widget: tk.Text) -> None:
         """Fill a Text widget with the record's value, and use it as its field."""
         widget.insert("1.0", self.record.get(key, ""))
+        widget.edit_reset()  # so that an undo doesn't take the value out again
         self._fields[key] = widget
         on_text_change(widget, self._changed)
 

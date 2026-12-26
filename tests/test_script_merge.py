@@ -141,6 +141,18 @@ def test_a_removed_statement_leaves_its_comments():
     assert merged == "a = {\n\t# above\n\t# same line\n\tc = 2\n}"
 
 
+@pytest.mark.parametrize(
+    ("written", "expected"),
+    [
+        ("a = {\n\t# note\n\tb = 1 c = 2\n}", "a = {\n\t# note\n\tc = 2\n}"),
+        ("a = {\n\tc = 2\n\t# note\n\tb = 1 }", "a = {\n\tc = 2\n\t# note\n\t}"),
+    ],
+)
+def test_what_follows_a_removed_statement_does_not_become_a_comment(written, expected):
+    old, new = "a = { b = 1 c = 2 }", "a = { c = 2 }"
+    assert merge_block(written, old, new) == expected
+
+
 def test_a_file_does_not_start_with_the_space_after_a_removed_block():
     written = "a = { }\n\nb = { }\n"
     assert merge_statements(written, written, "b = { }\n") == "b = { }\n"
@@ -433,6 +445,18 @@ def test_an_edit_wins_where_both_changed_one_value():
     )
 
 
+def test_a_value_that_others_made_a_block_of_changes_only_where_it_is_clear():
+    clear = "rank = { base = 1 factor = 2 }"
+    assert merge_versions(clear, "rank = 1", "rank = 5") == clear.replace("1", "5")
+    unclear = "rank = { base = 1 modifier = { factor = 1 } }"
+    assert merge_versions(unclear, "rank = 1", "rank = 5") == "rank = 5"
+
+
+def test_a_block_keeps_the_name_that_others_gave_it():
+    merged = _merged([("event =", "news =")], [("gold = 2", "gold = 9")])
+    assert merged == LOADED.replace("event =", "news =").replace("gold = 2", "gold = 9")
+
+
 def test_an_edit_puts_back_a_block_that_is_gone():
     option = "\toption = {\n\t\tname = b\n\t\tgold = 2\n\t}\n"
     merged = _merged([(option, "")], [("gold = 2", "gold = 9")])
@@ -496,6 +520,38 @@ def test_the_first_ones_of_a_list_are_kept_from_both_sides():
     assert merged == loaded + ours + theirs
 
 
+EFFECT = "dec = {{\n\tcomplete_effect = {{\n\t\tlog = x\n{}\t}}\n}}\n"
+
+
+@pytest.mark.parametrize(
+    ("theirs", "ours"),
+    [
+        ("set_country_flag = THEIRS", "set_country_flag = OURS"),
+        ("country_event = { id = theirs.1 }", "country_event = { id = ours.1 }"),
+        (
+            "if = { limit = { tag = GER } add_stability = 1 }",
+            "if = { limit = { tag = SOV } add_war_support = 1 }",
+        ),
+    ],
+)
+def test_effects_that_both_added_are_all_there(theirs, ours):
+    current, edited = (EFFECT.format(f"\t\t{line}\n") for line in (theirs, ours))
+    both = EFFECT.format(f"\t\t{ours}\n\t\t{theirs}\n")
+    assert merge_versions(current, EFFECT.format(""), edited) == both
+    # Without a loaded version, one can be an edit of the other.
+    merged = merge_versions(current, "", edited)
+    assert merged is not None
+    assert merged.count(ours.split(" =", maxsplit=1)[0]) == 1
+
+
+def test_a_condition_that_both_added_is_there_once():
+    script = "if = {{ limit = {{ tag = GER {} }} add_stability = 1 }}\n"
+    current, edited = (EFFECT.format(script.format(x)) for x in ("a = 1", "b = 1"))
+    merged = merge_versions(current, EFFECT.format(script.format("")), edited)
+    assert merged is not None
+    assert "limit = { tag = GER b = 1 a = 1 }" in merged
+
+
 def test_comments_from_both_are_kept():
     merged = _merged(
         [
@@ -528,6 +584,20 @@ def test_the_right_one_of_several_similar_blocks_changes():
     assert merge_versions(current, loaded, edited) == (
         current.replace("add = 1 value < 30", "value < 30").replace("< 0", "< 0 x = 1")
     )
+
+
+def test_an_edit_finds_its_block_after_others_have_reordered_them():
+    block = "if = {{ limit = {{ tag = {} }} add = {} }}\n"
+    ger, sov, fra = (block.format(tag, 1) for tag in ("GER", "SOV", "FRA"))
+    edited = "log = x\n" + block.format("GER", 9) + sov
+    merged = merge_versions(f"{ger}log = x\n{fra}", f"log = x\n{ger}{sov}", edited)
+    assert merged == block.format("GER", 9) + f"log = x\n{fra}"
+
+
+def test_a_deleted_line_is_not_taken_for_one_that_others_added():
+    loaded = "power = 50\nidea = a\n"
+    current = "idea = a\npower = 50\nidea = b\n"
+    assert merge_versions(current, loaded, "power = 75\n") == "power = 75\nidea = b\n"
 
 
 def test_options_that_swap_their_effects_keep_what_others_added():

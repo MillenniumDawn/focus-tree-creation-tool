@@ -136,6 +136,36 @@ def _edit_code(target: str, *changes: tuple[str, str]) -> Callable[[AppFake], No
     return edit
 
 
+@pytest.mark.parametrize("edit", [_apply, _select_another, _edit_code])
+def test_a_focus_that_waits_for_a_name_keeps_its_offset(edit):
+    """Its anchor isn't loaded. Another focus gets the name of that, and moves."""
+    app = _load(1)
+    _focus(app, "TST_low").relative_position_id = "TST_new"
+    app.focuses.touch()
+    if edit is _edit_code:
+        edit("TST_top", ("id = TST_top", "id = TST_new"), ("x = 5", "x = 7"))(app)
+    else:
+        edit("TST_top", name="TST_new", x=7)(app)
+    assert (_focus(app, "TST_new").x, _focus(app, "TST_low")._rel_dx) == (7, 2)
+    assert _focus(app, "TST_middle")._rel_dx == -1
+    app_module.App._undo(_as_app(app))
+    assert _focus(app, "TST_low")._rel_dx == 2
+    assert _focus(app, "TST_middle")._rel_dx == 1
+
+
+@pytest.mark.parametrize("tree_idx", [0, 1], ids=["main", "shared"])
+def test_an_export_after_unloading_an_anchor_keeps_the_offset(tree_idx):
+    app = _load(tree_idx)
+    top = _focus(app, "TST_top")
+    app.focuses.delete_many((top.id,), clean_references=False)
+    export = export_focus_tree if tree_idx else export_main_tree
+    info = {"tree_id": "T", "country_tag": "TST", "had_wrapper": False}
+    text = export([*app.focuses.values()], info, focus_lookup=app.focuses)
+    middle, _low = parse_focus_tree(text, "exported.txt").focuses_data
+    assert (middle["x"], middle["y"]) == ("1", "1")
+    assert middle["relative_position_id"] == "TST_top"
+
+
 def _drag(target: str, dx: int, dy: int) -> Callable[[AppFake], None]:
     def edit(app: AppFake) -> None:
         focus = _focus(app, target)

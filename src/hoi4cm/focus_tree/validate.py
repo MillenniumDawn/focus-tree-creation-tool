@@ -5,14 +5,14 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass
-from operator import attrgetter
 from typing import Literal, NamedTuple
 
 from hoi4cm.core.i18n import tr
 from hoi4cm.core.paths import read_file_with_encoding
 from hoi4cm.models import Focus
 from hoi4cm.script.loc_lines import loc_keys
-from hoi4cm.script.syntax import unmatched_brace
+
+from .codec import typed_scripts, unmatched_line
 
 Severity = Literal["error", "warning", "info"]
 DEFAULT_GFX = "GFX_goal_generic_political_pressure"
@@ -165,45 +165,6 @@ def _msg_prereq_cycle(names: str) -> str:
     return tr(
         "validation.issue.prereq_cycle", "prerequisite cycle: {names}", names=names
     )
-
-
-# The script of a focus, apart from its effects and position offsets.
-_script_fields = attrgetter(
-    "search_filters",
-    "allow_branch",
-    "available_cond",
-    "bypass_cond",
-    "cancel_cond",
-    "will_lead_to_war_with",
-    "complete_tooltip",
-    "select_effect",
-    "bypass_effect",
-    "ai_will_do_raw",
-)
-
-
-def _script_of(focus: Focus | _ValidationFocus) -> str:
-    """All the script that the user can type into a focus."""
-    if isinstance(focus, _ValidationFocus):
-        return focus.script
-    parts = [*_script_fields(focus)]
-    parts += [str(offset.get("trigger", "")) for offset in focus.offsets]
-    for effect in focus.effects:
-        fields = effect.get("fields")
-        if isinstance(fields, dict):
-            parts += [value for value in fields.values() if isinstance(value, str)]
-    return "\n".join(parts)
-
-
-def _broken_line(script: str) -> str:
-    """The line with an unmatched brace or quote, or "" when their number is right.
-
-    This runs for each focus after every edit, so it counts them before it looks closer.
-    An export always looks at their order too.
-    """
-    if script.count("{") == script.count("}") and script.count('"') % 2 == 0:
-        return ""
-    return unmatched_brace(script)
 
 
 def collect_loc_keys_from_text(text: str | None) -> set[str] | None:
@@ -405,7 +366,11 @@ def validate_document(
                         "desc",
                     )
                 )
-        if line := _broken_line(_script_of(focus)):
+        if isinstance(focus, _ValidationFocus):
+            scripts = focus.scripts
+        else:
+            scripts = typed_scripts(focus)
+        if line := unmatched_line(scripts):
             pending.append(
                 _Pending(
                     "error",
@@ -519,7 +484,7 @@ class _ValidationFocus(NamedTuple):
     relative_position_id: str | None
     effects: bool
     gfx: str
-    script: str
+    scripts: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -554,7 +519,7 @@ def _detached_focus(focus: Focus) -> _ValidationFocus:
         focus.relative_position_id,
         bool(focus.effects),
         focus.gfx,
-        _script_of(focus),
+        typed_scripts(focus),
     )
 
 

@@ -12,6 +12,11 @@ the version by hand. See `AGENTS.md`.
   mod since you imported them, for example in a text editor or through Git. Before,
   it put every category and decision back to how it was at the import. This also
   works for a session that you restore from the autosave.
+- **Apply edits** in the Decision Maker's Code tab leaves decisions in their files when
+  several files have decisions of one category. The next save used to move them all to
+  one file and to remove the icon and conditions of the category.
+- An undo with `Ctrl+Z` in a text field no longer empties it, or brings back the script of
+  the focus that was selected before.
 - When you undo an import in the Decision Maker, **Save to Mod** no longer writes to
   the file of that import. Decisions from another mod, or from a file outside your
   mod, are saved to new files in the mod that is loaded.
@@ -79,6 +84,10 @@ the version by hand. See `AGENTS.md`.
   now. After an undo, edits made there went nowhere. Editing there also took back
   what you had changed in the form since you opened the window, and **Discard**
   returned to the version from back then. The code keeps its colors after an edit.
+- When only one number of the continuous focus position is set, an export keeps it and
+  computes the other one. Before, it replaced both.
+- In the settings, a country tag can't be renamed to one that is in the list already.
+  That used to replace the name of the other one.
 - An installed copy starts with the `hoi4-content-maker` command or
   `python -m hoi4cm`, and has every interface language. Running
   `hoi4_content_maker.py` from a clone still works. Issue #180.
@@ -213,12 +222,15 @@ the version by hand. See `AGENTS.md`.
   export stops, leaves the file as it is and names the focus and the line, and
   **Validate Tree** lists it. Apply Changes in Focus Code names the line too.
   Before, it dropped the rest of the focus without a message.
-- A tree whose file has the same focus ID twice can be exported once you rename or
-  delete one of the two in the app.
+- A tree whose file has two copies of a focus with the same ID can be exported once
+  you rename or delete one of them in the app. If the two differ, the export tells
+  you to correct the file first.
 - When you rename, move or delete a focus, the focuses placed relative to it stay
   where the canvas shows them. Before, a rename or delete left the old ID in
   their `relative_position_id`, and in shared and joint trees a move also
   shifted them in the exported file.
+- After you unload a tree, an export of the main tree keeps the position of focuses that
+  are placed relative to a focus of that tree.
 
 ---
 

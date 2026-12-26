@@ -205,6 +205,7 @@ class DecisionCodeTab:
     def _show_file(self) -> None:
         self.text.delete("1.0", "end")
         self.text.insert("1.0", self._files[self._open]())
+        self.text.edit_reset()  # so that an undo doesn't bring older code back
         self._highlight()
         self._show_size()
 

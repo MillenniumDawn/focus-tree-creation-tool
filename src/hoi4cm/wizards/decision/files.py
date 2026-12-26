@@ -181,13 +181,6 @@ class DecisionFileActions:
         wizard = self.wizard
         wizard.snapshot()
         count, errors = adopt_decision_imports(results, wizard.cats, wizard.decs)
-        for error in errors:
-            report_error(
-                str(error),
-                error,
-                parent=self.win,
-                title=tr("dialog.import_error.title", "Import Error"),
-            )
         wizard.files.note_imports(results, texts_from)
         wizard.refresh()
         wizard.autosave()
@@ -198,6 +191,14 @@ class DecisionFileActions:
                 count=count,
             )
         )
+        # Last, because an autosave of the old form can run while a message is open.
+        for error in errors:
+            report_error(
+                str(error),
+                error,
+                parent=self.win,
+                title=tr("dialog.import_error.title", "Import Error"),
+            )
 
     def _import_scripted_loc(self) -> None:
         """Apply the keys of scripted_localisation files to the loaded records."""

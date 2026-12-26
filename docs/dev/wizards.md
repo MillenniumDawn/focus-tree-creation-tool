@@ -215,7 +215,11 @@ A script file can change while a wizard is open, in a text editor or through Git
 save reads the file again and puts only the user's edits into it:
 `merge_versions(current, loaded, edited)` in `script/merge.py` is a three-way merge of
 one script. `loaded` is the script when the wizard last read or saved it, and `edited`
-is the same script now. An event, a spirit or a modifier keeps `loaded` in its source.
+is the same script now. When both sides have added a statement with the same key, a
+field of a record is the same one and takes the value of the wizard. Effects and triggers
+are all kept, because a block can have several with one key: `_SCRIPTS` in `merge.py`
+lists the blocks that hold them. An event, a spirit or a modifier keeps `loaded` in its
+source.
 The Decision Maker saves whole files, so `DecisionFiles` in `decision/records.py` keeps
 what was rendered for each file it has read or written. Undo steps and the autosave
 contain it, too:
@@ -223,8 +227,10 @@ contain it, too:
 - An undo step shares the text with the window. The file has an edit that was saved and
   then undone, so the next save has to take it back.
 - A category of a known file that the window no longer has was deleted by the user, so
-  the save deletes it from the file. An autosave from an older version has no files,
-  and then nothing is deleted.
+  the save deletes it from the file, except for decisions that others have added to it.
+  An autosave from an older version has no files, and then nothing is deleted.
+- An undo step from before the first save of a new file gets that file, because it is in
+  the mod now (`keep_saved`).
 - New categories go to the file that was read last. Files outside the mod that is loaded
   don't count, neither for new categories nor for those that came from them.
 

@@ -105,10 +105,16 @@ def source_file(raw: str, block_id: str, mod_root: str | None) -> str | None:
 
 
 def known_texts(raw: str, block_id: str, mod_root: str | None) -> KnownTexts | None:
-    """The texts this mod had for a record, as :meth:`TextChanges.add` takes them."""
-    if source_file(raw, block_id, mod_root) is None:
+    """The texts this mod had for a record, as :meth:`TextChanges.add` takes them.
+
+    They count when the file of the record is gone, too. It can have a new name.
+    """
+    source = read_source(raw)
+    if source is None or source["id"] != block_id:
         return ()
-    return (read_source(raw) or {}).get("texts")
+    if not mod_root or not is_in_mod(source["file"], mod_root):
+        return ()
+    return source.get("texts")
 
 
 def update_definition(raw: str, file_text: str, block_id: str, block: str) -> str:

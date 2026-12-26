@@ -8,6 +8,7 @@ import os
 import zlib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from hoi4cm.core.logger import get_logger
 
@@ -33,7 +34,8 @@ class Baseline:
     undo keeps share one baseline, because it is about the files and not the tree.
     """
 
-    # The focus file. Without one, nothing is known.
+    # The focus file. Without one, nothing is known. It is relative to the mod in a
+    # project that was opened before its mod.
     path: str = ""
     # The files, compressed for the project: a tree can have 1.5 MB.
     packed: str = ""
@@ -50,7 +52,7 @@ class Baseline:
 
     def files(self, path: str) -> TreeFiles | None:
         """The files, or None when nothing is known about the focus file ``path``."""
-        if not self.packed or _file_key(path) != _file_key(self.path):
+        if not self.packed or not _is_same_file(path, self.path):
             return None
         try:
             data = json.loads(zlib.decompress(base64.b64decode(self.packed)))
@@ -61,8 +63,13 @@ class Baseline:
         return TreeFiles(script, texts, language)
 
 
-def _file_key(path: str) -> str:
-    return os.path.normcase(os.path.realpath(path))
+def _is_same_file(path: str, known: str) -> bool:
+    """Whether ``path`` is the file ``known``, which can be relative to the mod."""
+    key = os.path.normcase(os.path.realpath(path))
+    if os.path.isabs(known):
+        return key == os.path.normcase(os.path.realpath(known))
+    parts = Path(os.path.normcase(known)).parts
+    return bool(parts) and Path(key).parts[-len(parts) :] == parts
 
 
 __all__ = ["Baseline", "TreeFiles"]
