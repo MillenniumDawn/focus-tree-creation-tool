@@ -3,9 +3,9 @@
 import copy
 from types import SimpleNamespace
 
-from tree_fakes import extra_tree
+from tree_fakes import WorkspaceApp, extra_tree, live_workspace
 
-from hoi4cm.models import EditorWorkspace, FocusDocument
+from hoi4cm.models import FocusDocument
 from hoi4cm.ui.project_index import (
     ExplorerItem,
     discover_focus_files,
@@ -24,14 +24,10 @@ def test_project_uses_existing_ownership_and_searches_labels_ids_and_paths():
     second.tree_idx = 1
     document.extend((first, second))
     document.touch()
-    workspace = EditorWorkspace(focuses=document)
-    workspace.main_tree.file_path = "common/national_focus/ambiguous.txt"
-    app = SimpleNamespace(
-        focuses=document,
-        workspace=workspace,
-        _last_project_path="my-project.json",
-        _tree_id=SimpleNamespace(get=lambda: "main_tree"),
-        _extra_trees=[
+    workspace = live_workspace(
+        tree_id="main_tree",
+        file_path="common/national_focus/ambiguous.txt",
+        extra_trees=[
             extra_tree(
                 "shared_registry",
                 "joint",
@@ -40,8 +36,12 @@ def test_project_uses_existing_ownership_and_searches_labels_ids_and_paths():
             )
         ],
     )
-    mod = SimpleNamespace(root=None, edit_focus_file="", mod_name="")
-    before = copy.deepcopy(([f.to_dict() for f in document.values()], app._extra_trees))
+    workspace.focuses = document
+    app = WorkspaceApp(workspace, _last_project_path="my-project.json")
+    mod = SimpleNamespace(root=None, mod_name="")
+    before = copy.deepcopy(
+        ([f.to_dict() for f in document.values()], app.workspace.extra_trees)
+    )
     items = project_items(app, mod)
     focuses = [item for item in items if item.kind == "focus"]
     assert len(focuses) == 2
@@ -57,7 +57,10 @@ def test_project_uses_existing_ownership_and_searches_labels_ids_and_paths():
     assert focuses[1] in filter_project(items, "common/shared.txt")
     assert not filter_project(items, "unfindable")
     assert filter_project(items, " ") is items
-    assert before == ([f.to_dict() for f in document.values()], app._extra_trees)
+    assert before == (
+        [f.to_dict() for f in document.values()],
+        app.workspace.extra_trees,
+    )
 
 
 def test_matching_group_keeps_children_and_ancestors():
@@ -70,29 +73,19 @@ def test_matching_group_keeps_children_and_ancestors():
 
 
 def test_empty_project_does_not_invent_content():
-    app = SimpleNamespace(
-        focuses=FocusDocument(),
-        workspace=EditorWorkspace(),
-        _extra_trees=[],
-        _last_project_path=None,
-    )
-    mod = SimpleNamespace(root=None, edit_focus_file="")
+    app = WorkspaceApp(live_workspace(), _last_project_path=None)
+    mod = SimpleNamespace(root=None)
     assert project_items(app, mod) == ()
 
 
 def test_explicit_empty_project_and_unloaded_mod_have_distinct_states():
-    app = SimpleNamespace(
-        focuses=FocusDocument(),
-        workspace=EditorWorkspace(),
-        _extra_trees=[],
+    app = WorkspaceApp(
+        live_workspace(tree_id="new_empty_tree", file_path="old_export_target.txt"),
         _last_project_path=None,
         _navigation_started=True,
         _navigation_source="",
-        _tree_id=SimpleNamespace(get=lambda: "new_empty_tree"),
     )
-    mod = SimpleNamespace(
-        root=None, edit_focus_file="old_export_target.txt", mod_name=""
-    )
+    mod = SimpleNamespace(root=None, mod_name="")
     items = project_items(app, mod)
     assert next(item for item in items if item.kind == "tree").label == "new_empty_tree"
     assert any(item.key == "empty-tree:0" for item in items)

@@ -43,6 +43,18 @@ def test_batch_load_worker_returns_all_files_when_not_cancelled(tmp_path):
     assert [item["path"] for item in results] == [first, second]
     assert all(item["ok"] for item in results)
     assert seen == ["a.txt", "b.txt"]
+    assert [item["baseline"].files(item["path"]).script for item in results] == [
+        _TREE.replace("{name}", name) for name in ("a", "b")
+    ]
+
+
+def test_batch_load_says_why_a_file_was_not_read(tmp_path):
+    results, _stopped = batch_load_trees(
+        [(str(tmp_path / "gone.txt"), "shared")], [], 0, "TST", lambda *_args: None
+    )
+
+    assert [item["ok"] for item in results] == [False]
+    assert "could not be read" in str(results[0]["error"])
 
 
 def test_batch_load_allocates_unique_ids_across_trees_and_existing_seed(tmp_path):

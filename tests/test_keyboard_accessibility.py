@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import hoi4_content_maker as m
+import hoi4cm.app as m
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.focus_tree.build import BuildContext, build_focuses
 from hoi4cm.focus_tree.export import export_focus_tree

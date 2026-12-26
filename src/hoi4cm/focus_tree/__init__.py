@@ -1,8 +1,7 @@
 """Focus-tree loading: parse script text, build focuses, serialize back.
 
-Shared core behind the monolith's shared/joint tree loaders. The flow is
-parse_focus_tree (text -> ParsedFocusTree) -> build_focuses (-> Focus objects)
--> export_focus_tree (Focus objects -> script text).
+The flow is parse_focus_tree (text -> ParsedFocusTree) -> build_focuses
+(-> Focus objects) -> export_focus_tree (Focus objects -> script text).
 """
 
 from .batch_load import batch_load_trees, make_cancel_handle
@@ -19,6 +18,7 @@ from .export_plan import (
     ExportPlan,
     ExportResult,
     execute_export_plans,
+    kept_changes_note,
     make_extra_export_plan,
     make_main_export_plan,
     render_export_plan,
@@ -29,6 +29,7 @@ from .loc import (
     LocTarget,
     build_loc_yml,
     focus_loc_keys,
+    focus_texts,
     hydrate_focus_localization,
     parse_loc_values,
 )
@@ -39,7 +40,6 @@ from .operations import (
 )
 from .parse import (
     EmptyFocusTreeError,
-    FocusTreeParseBudgetExceeded,
     FocusTreeParseCancelled,
     ParsedFocusTree,
     parse_focus_tree,
@@ -57,11 +57,11 @@ from .validate import (
 
 __all__ = [
     "batch_load_trees",
+    "kept_changes_note",
     "make_cancel_handle",
     "parse_focus_tree",
     "ParsedFocusTree",
     "EmptyFocusTreeError",
-    "FocusTreeParseBudgetExceeded",
     "FocusTreeParseCancelled",
     "BuildContext",
     "apply_focus_code",
@@ -82,6 +82,7 @@ __all__ = [
     "render_focus_body",
     "build_loc_yml",
     "focus_loc_keys",
+    "focus_texts",
     "checked_focus_names",
     "focus_identifier",
     "hydrate_focus_localization",

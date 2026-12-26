@@ -100,6 +100,54 @@ def test_main_plan_rejects_focus_text_with_double_quote(tmp_path):
     assert calls == []
 
 
+def test_unmatched_brace_leaves_the_file_alone_and_batch_continues(tmp_path):
+    main = _main_plan(tmp_path)
+    extra = _extra_plan(tmp_path)
+    write = WorkspaceFiles().write_texts
+    assert all(result.ok for result in execute_export_plans([main, extra], write))
+    written = read_file(main.focus_path)
+    main.focuses[0].available_cond = "NOT = { has_war = yes"
+    main.focuses[0].cost = 5
+    extra.focuses[0].cost = 5
+
+    broken, fine = execute_export_plans([main, extra], write)
+
+    assert "NOT = { has_war = yes" in str(broken.error)
+    assert read_file(main.focus_path) == written
+    assert fine.ok
+    assert "cost = 5" in read_file(extra.focus_path)
+
+
+def test_a_repeated_id_in_the_file_does_not_stop_the_export(tmp_path):
+    """The tree can be right again, after one of the two was renamed or deleted."""
+    plan = _main_plan(tmp_path)
+    block = "\tfocus = {\n\t\tid = TST_root\n\t}\n"
+    (tmp_path / "05_TST.txt").write_text(
+        f"focus_tree = {{\n\tid = TST_focus_tree\n{block}{block}}}\n", encoding="utf-8"
+    )
+
+    (result,) = execute_export_plans([plan], WorkspaceFiles().write_texts)
+
+    assert result.ok
+    assert read_file(plan.focus_path).count("id = TST_root\n") == 1
+
+
+def test_two_focuses_with_one_id_in_the_file_are_not_mixed_up(tmp_path):
+    """An import has put their script together, so it can't be written."""
+    plan = _main_plan(tmp_path)
+    block = "\tfocus = {{\n\t\tid = TST_root\n\t\tavailable = {{ tag = {} }}\n\t}}\n"
+    source = (
+        "focus_tree = {\n\tid = TST_focus_tree\n"
+        f"{block.format('GER')}{block.format('SOV')}}}\n"
+    )
+    (tmp_path / "05_TST.txt").write_text(source, encoding="utf-8")
+
+    (result,) = execute_export_plans([plan], WorkspaceFiles().write_texts)
+
+    assert "two different focuses with the ID TST_root" in str(result.error)
+    assert read_file(plan.focus_path) == source
+
+
 def test_main_plan_writes_focus_gfx_declarations(tmp_path):
     gfx_path = tmp_path / "interface" / "TST_focus.gfx"
     plan = _main_plan(
@@ -302,6 +350,18 @@ def test_localisation_read_oserror_names_path_and_skips_writer(tmp_path):
     assert loc_path.read_bytes() == b"original localisation"
 
 
+def test_a_focus_file_that_cannot_be_read_is_not_overwritten(tmp_path):
+    plan = _main_plan(tmp_path)
+    (tmp_path / "05_TST.txt").write_text("focus_tree = {}", encoding="utf-8")
+    calls = []
+
+    [result] = execute_export_plans([plan], calls.append, read_text=lambda _path: None)
+
+    assert isinstance(result.error, OSError)
+    assert plan.focus_path in str(result.error)
+    assert calls == []
+
+
 def test_missing_localisation_is_created(tmp_path):
     plan = _main_plan(tmp_path)
 
@@ -452,10 +512,10 @@ def test_export_leaves_a_source_that_already_holds_the_tree_untouched(tmp_path):
             extra_tree_idx=1,
         )
 
-    writes, _ = render_export_plan(plan_for(focuses))
+    writes = render_export_plan(plan_for(focuses)).writes
     assert writes == ()
 
     focuses[0].cost = 9
-    writes, _ = render_export_plan(plan_for(focuses))
+    writes = render_export_plan(plan_for(focuses)).writes
     assert [path for path, _text, _encoding in writes] == [str(path)]
     assert "cost = 9" in writes[0][1]

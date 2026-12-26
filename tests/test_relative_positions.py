@@ -1,0 +1,306 @@
+"""Focuses that have their place relative to another one, when that one changes.
+
+A file gives most focuses as an offset to the focus in ``relative_position_id``.
+A change to that focus has to leave them where the canvas has them.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import fields
+from types import MethodType, SimpleNamespace
+from typing import Any, cast
+
+import pytest
+from ui_fakes import AppFake
+
+import hoi4cm.app as app_module
+from hoi4cm.focus_tree.build import build_focuses
+from hoi4cm.focus_tree.export import export_focus_tree, export_main_tree
+from hoi4cm.focus_tree.parse import parse_focus_tree
+from hoi4cm.models import Focus, FocusSidebarValues
+from hoi4cm.ui.theme import XGRID, YGRID
+
+type Places = dict[str, tuple[int, int, str | None]]
+
+_FOCUSES = """
+	focus = {
+		id = TST_top
+		icon = GFX_goal
+		x = 5
+		y = 1
+	}
+	focus = {
+		id = TST_middle
+		icon = GFX_goal
+		x = 1
+		y = 1
+		relative_position_id = TST_top
+	}
+	focus = {
+		id = TST_low
+		icon = GFX_goal
+		x = 2
+		y = 1
+		relative_position_id = TST_middle
+	}
+"""
+_MAIN_FILE = f"focus_tree = {{\n\tid = TST_tree\n{_FOCUSES}}}\n"
+_SHARED_FILE = _FOCUSES.replace("\tfocus =", "shared_focus =")
+_AS_LOADED: Places = {
+    "TST_top": (5, 1, None),
+    "TST_middle": (1, 1, "TST_top"),
+    "TST_low": (2, 1, "TST_middle"),
+}
+
+
+def _as_app(app: AppFake) -> app_module.App:
+    return cast(app_module.App, app)
+
+
+def _load(tree_idx: int) -> AppFake:
+    text = _SHARED_FILE if tree_idx else _MAIN_FILE
+    app = AppFake(build_focuses(parse_focus_tree(text, "TST.txt"), tree_idx=tree_idx))
+    stub = cast(Any, app)
+    stub._push_undo = MethodType(app_module.App._push_undo, app)
+    stub.focus_get = lambda: None
+    return app
+
+
+def _exported(app: AppFake, tree_idx: int) -> Places:
+    """What the file says about each focus. Read back, it must match the canvas."""
+    info: dict[str, Any] = {
+        "tree_id": "TST_tree",
+        "country_tag": "TST",
+        "type": "shared",
+        "had_wrapper": False,
+        "shared_focuses": [],
+        "joint_focuses": [],
+    }
+    export = export_focus_tree if tree_idx else export_main_tree
+    text = export([*app.focuses.values()], info, focus_lookup=app.focuses)
+    parsed = parse_focus_tree(text, "exported.txt")
+    assert {
+        focus.name: (focus.x, focus.y)
+        for focus in build_focuses(parsed, tree_idx=tree_idx)
+    } == {focus.name: (focus.x, focus.y) for focus in app.focuses.values()}
+    return {
+        block["id"]: (
+            int(block["x"]),
+            int(block["y"]),
+            block.get("relative_position_id"),
+        )
+        for block in parsed.focuses_data
+    }
+
+
+def _focus(app: AppFake, name: str) -> Focus:
+    return app.focuses.by_name[name]
+
+
+def _type(app: AppFake, target: str, changes: dict[str, Any]) -> None:
+    """Select ``target`` and type ``changes`` into the side panel."""
+    focus = app.selected = _focus(app, target)
+    shown = {
+        field.name: getattr(focus, field.name) for field in fields(FocusSidebarValues)
+    }
+    values = FocusSidebarValues(**{**shown, "offsets": (), **changes})
+    cast(Any, app)._read_sidebar_values = lambda: values
+
+
+def _apply(target: str, **changes: Any) -> Callable[[AppFake], None]:
+    def edit(app: AppFake) -> None:
+        _type(app, target, changes)
+        app_module.App._apply(_as_app(app))
+
+    return edit
+
+
+def _select_another(target: str, **changes: Any) -> Callable[[AppFake], None]:
+    def edit(app: AppFake) -> None:
+        _type(app, target, changes)
+        app_module.App._autosave(_as_app(app))
+
+    return edit
+
+
+def _edit_code(target: str, *changes: tuple[str, str]) -> Callable[[AppFake], None]:
+    def edit(app: AppFake) -> None:
+        focus = _focus(app, target)
+        code = app_module.App._build_focus_code(_as_app(app), focus)
+        for old, new in changes:
+            assert old in code
+            code = code.replace(old, new, 1)
+        assert app_module.App._apply_focus_code(_as_app(app), focus, code) is True
+
+    return edit
+
+
+@pytest.mark.parametrize("edit", [_apply, _select_another, _edit_code])
+def test_a_focus_that_waits_for_a_name_keeps_its_offset(edit):
+    """Its anchor isn't loaded. Another focus gets the name of that, and moves."""
+    app = _load(1)
+    _focus(app, "TST_low").relative_position_id = "TST_new"
+    app.focuses.touch()
+    if edit is _edit_code:
+        edit("TST_top", ("id = TST_top", "id = TST_new"), ("x = 5", "x = 7"))(app)
+    else:
+        edit("TST_top", name="TST_new", x=7)(app)
+    assert (_focus(app, "TST_new").x, _focus(app, "TST_low")._rel_dx) == (7, 2)
+    assert _focus(app, "TST_middle")._rel_dx == -1
+    app_module.App._undo(_as_app(app))
+    assert _focus(app, "TST_low")._rel_dx == 2
+    assert _focus(app, "TST_middle")._rel_dx == 1
+
+
+@pytest.mark.parametrize("tree_idx", [0, 1], ids=["main", "shared"])
+def test_an_export_after_unloading_an_anchor_keeps_the_offset(tree_idx):
+    app = _load(tree_idx)
+    top = _focus(app, "TST_top")
+    app.focuses.delete_many((top.id,), clean_references=False)
+    export = export_focus_tree if tree_idx else export_main_tree
+    info = {"tree_id": "T", "country_tag": "TST", "had_wrapper": False}
+    text = export([*app.focuses.values()], info, focus_lookup=app.focuses)
+    middle, _low = parse_focus_tree(text, "exported.txt").focuses_data
+    assert (middle["x"], middle["y"]) == ("1", "1")
+    assert middle["relative_position_id"] == "TST_top"
+
+
+def _drag(target: str, dx: int, dy: int) -> Callable[[AppFake], None]:
+    def edit(app: AppFake) -> None:
+        focus = _focus(app, target)
+        app._drag = {
+            "id": focus.id,
+            "cx": 0,
+            "cy": 0,
+            "sx": focus.x,
+            "sy": focus.y,
+            "moved": False,
+            "undo_pushed": False,
+            "last_snap": (focus.x, focus.y),
+        }
+        for step in (1, 2):  # A drag comes in several events.
+            event = SimpleNamespace(x=step * dx * XGRID / 2, y=step * dy * YGRID / 2)
+            app._foc_mv(focus.id, event)
+
+    return edit
+
+
+def _nudge(*targets: str) -> Callable[[AppFake], None]:
+    def edit(app: AppFake) -> None:
+        app._multi_sel = {_focus(app, target).id for target in targets}
+        app_module.App._nudge_selection(_as_app(app), 1, 0)
+
+    return edit
+
+
+def _delete(target: str) -> Callable[[AppFake], None]:
+    def edit(app: AppFake) -> None:
+        app.selected = _focus(app, target)
+        app_module.App._delete_focus(_as_app(app))
+
+    return edit
+
+
+def _delete_selected(*targets: str) -> Callable[[AppFake], None]:
+    def edit(app: AppFake) -> None:
+        app._multi_sel = {_focus(app, target).id for target in targets}
+        app_module.App._delete_selected(_as_app(app))
+
+    return edit
+
+
+_RENAMED: Places = {
+    "TST_top": (5, 1, None),
+    "TST_new": (1, 1, "TST_top"),
+    "TST_low": (2, 1, "TST_new"),
+}
+_MOVED: Places = {
+    "TST_top": (5, 1, None),
+    "TST_middle": (4, 3, "TST_top"),
+    "TST_low": (-1, -1, "TST_middle"),
+}
+_RENAMED_AND_MOVED: Places = {
+    "TST_top": (5, 1, None),
+    "TST_new": (4, 3, "TST_top"),
+    "TST_low": (-1, -1, "TST_new"),
+}
+_NEW_NAME = ("id = TST_middle", "id = TST_new")
+_NEW_PLACE = ("x = 1\n\t\ty = 1", "x = 4\n\t\ty = 3")
+
+
+@pytest.mark.parametrize("tree_idx", [0, 1], ids=["main", "shared"])
+@pytest.mark.parametrize(
+    ("edit", "exported"),
+    [
+        (_apply("TST_middle", name="TST_new"), _RENAMED),
+        (_apply("TST_middle", x=9, y=4), _MOVED),
+        (_apply("TST_middle", name="TST_new", x=9, y=4), _RENAMED_AND_MOVED),
+        (_select_another("TST_middle", name="TST_new"), _RENAMED),
+        (_select_another("TST_middle", x=9, y=4), _MOVED),
+        (_select_another("TST_middle", name="TST_new", x=9, y=4), _RENAMED_AND_MOVED),
+        (_edit_code("TST_middle", _NEW_NAME), _RENAMED),
+        (_edit_code("TST_middle", _NEW_PLACE), _MOVED),
+        (_edit_code("TST_middle", _NEW_NAME, _NEW_PLACE), _RENAMED_AND_MOVED),
+        (_drag("TST_middle", 3, 2), _MOVED),
+        (
+            _nudge("TST_middle"),
+            {
+                "TST_top": (5, 1, None),
+                "TST_middle": (2, 1, "TST_top"),
+                "TST_low": (1, 1, "TST_middle"),
+            },
+        ),
+        (
+            _nudge("TST_middle", "TST_low"),
+            {
+                "TST_top": (5, 1, None),
+                "TST_middle": (2, 1, "TST_top"),
+                "TST_low": (2, 1, "TST_middle"),
+            },
+        ),
+        (
+            _delete("TST_middle"),
+            {"TST_top": (5, 1, None), "TST_low": (3, 2, "TST_top")},
+        ),
+        (
+            _delete("TST_top"),
+            {"TST_middle": (6, 2, None), "TST_low": (2, 1, "TST_middle")},
+        ),
+        (_delete_selected("TST_top", "TST_middle"), {"TST_low": (8, 3, None)}),
+    ],
+    ids=[
+        "apply-name",
+        "apply-place",
+        "apply-both",
+        "select-another-name",
+        "select-another-place",
+        "select-another-both",
+        "code-name",
+        "code-place",
+        "code-both",
+        "drag",
+        "nudge",
+        "nudge-both",
+        "delete",
+        "delete-first",
+        "delete-two",
+    ],
+)
+def test_what_is_placed_relative_to_a_changed_focus_stays_in_place(
+    monkeypatch: pytest.MonkeyPatch,
+    tree_idx: int,
+    edit: Callable[[AppFake], None],
+    exported: Places,
+):
+    monkeypatch.setattr(app_module.messagebox, "askyesno", lambda *_a, **_kw: True)
+    app = _load(tree_idx)
+    assert _exported(app, tree_idx) == _AS_LOADED
+
+    edit(app)
+
+    assert _exported(app, tree_idx) == exported
+    app_module.App._undo(_as_app(app))
+    assert _exported(app, tree_idx) == _AS_LOADED
+    app_module.App._redo(_as_app(app))
+    assert _exported(app, tree_idx) == exported

@@ -5,29 +5,22 @@ from typing import Any, cast
 from unittest.mock import Mock
 
 import pytest
+from tree_fakes import WorkspaceApp, live_workspace
 
-import hoi4_content_maker as m
-import hoi4cm.focus_tree.parse as parse_module
-from hoi4cm.models import Focus, FocusDocument
+import hoi4cm.app as m
+from hoi4cm.models import Focus, TreeFiles
 
 
 def _shell():
     old_focus = Focus(id=1)
     old_focus.name = "OLD_focus"
-    app = SimpleNamespace(
+    app = WorkspaceApp(
+        live_workspace([old_focus], country_tag="OLD"),
         cv=SimpleNamespace(delete=Mock()),
-        focuses=FocusDocument([old_focus]),
         selected=old_focus,
         _lines=set(),
         _grid_item=None,
         _grid_key=None,
-        _grid_img=None,
-        _extra_trees=[],
-        _tree_id=SimpleNamespace(set=Mock()),
-        _cfp_x_var=SimpleNamespace(set=Mock()),
-        _cfp_y_var=SimpleNamespace(set=Mock()),
-        _default_focus_prefix="",
-        _tree_country_tag="OLD",
         _begin_document_generation=Mock(),
         _reset_canvas_bounds=Mock(),
         _invalidate_tree_badges=Mock(),
@@ -70,7 +63,7 @@ def _patch_import_ui(monkeypatch, warnings, infos):
     def run_background(_app, work, on_done, on_error=None, **_kwargs):
         try:
             result = work()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             if on_error is None:
                 raise
             on_error(exc)
@@ -103,12 +96,12 @@ def _configure_mod(monkeypatch, tmp_path, app, old_focus, old_loc):
     monkeypatch.setattr(m, "detect_loc_file", lambda *_args, **_kwargs: str(loc_path))
     app.index = SimpleNamespace(loaded=True, root=str(tmp_path))
     app.app_config = SimpleNamespace(loc_language="english")
-    app.edit_focus_file = str(old_focus)
+    app.workspace.main_tree.file_path = str(old_focus)
     app.edit_loc_file = str(old_loc)
     return focus_path, loc_path
 
 
-def test_import_budget_failure_preserves_targets_and_model(tmp_path, monkeypatch):
+def test_failed_import_preserves_targets_and_model(tmp_path, monkeypatch):
     old_focus = tmp_path / "old.txt"
     old_loc = tmp_path / "old.yml"
     app, old_model_focus = _shell()
@@ -121,15 +114,15 @@ def test_import_budget_failure_preserves_targets_and_model(tmp_path, monkeypatch
     monkeypatch.setattr(
         m.filedialog, "askopenfilename", lambda **_kwargs: str(focus_path)
     )
-    monkeypatch.setattr(parse_module, "MAX_RAW_BLOCK_RESCANS", 0)
+    focus_path.write_text("focus_tree = { id = empty }\n", encoding="utf-8")
 
     m.App._import_txt(cast(m.App, app))
 
-    assert app.edit_focus_file == str(old_focus)
+    assert app.workspace.main_tree.file_path == str(old_focus)
     assert app.edit_loc_file == str(old_loc)
     assert list(app.focuses.values()) == [old_model_focus]
     assert app._last_project_path == "old-project.json"
-    assert warnings and "parse budget exhausted" in warnings[0][1]
+    assert warnings and "No focus data found in new.txt" in warnings[0][1]
     assert infos == []
 
 
@@ -149,7 +142,7 @@ def test_import_success_assigns_targets_after_build(tmp_path, monkeypatch):
 
     m.App._import_txt(cast(m.App, app))
 
-    assert app.edit_focus_file == str(focus_path)
+    assert app.workspace.main_tree.file_path == str(focus_path)
     assert app.edit_loc_file == str(loc_path)
     assert [focus.name for focus in app.focuses.values()] == ["TST_new_focus"]
     assert app._last_project_path is None
@@ -180,6 +173,9 @@ def test_import_links_the_trees_own_localisation_file(tmp_path, monkeypatch):
     [focus] = app.focuses.values()
     assert focus.loc_name == "Own"
     assert app.edit_loc_file == str(own_loc)
+    assert app.workspace.main_tree.baseline.files(str(focus_path)) == TreeFiles(
+        focus_path.read_text(encoding="utf-8"), {"TST_new_focus": "Own"}, "english"
+    )
 
 
 @pytest.mark.parametrize(
@@ -213,7 +209,7 @@ def test_import_nonfinite_ai_commits_the_built_document(
     [focus] = app.focuses.values()
     assert focus.name == "TST_new_focus"
     assert focus.ai_will_do == 1
-    assert app.edit_focus_file == str(focus_path)
+    assert app.workspace.main_tree.file_path == str(focus_path)
     assert app.edit_loc_file == str(loc_path)
     assert app._last_project_path is None
     assert warnings == []

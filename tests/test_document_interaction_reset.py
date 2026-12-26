@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 from test_import_undo import _a_to_b_app
 
-import hoi4_content_maker as m
+import hoi4cm.app as m
 from hoi4cm.ui.canvas import CanvasMixin
 
 

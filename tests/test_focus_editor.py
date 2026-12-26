@@ -8,7 +8,7 @@ from unittest.mock import Mock
 import pytest
 from builders import make_focus
 
-import hoi4_content_maker as main
+import hoi4cm.app as main
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.models import Focus, FocusDocument, FocusSidebarValues, apply_sidebar_values
 from hoi4cm.ui.focus_editor import FocusEditor, flush_pending_editor

@@ -137,13 +137,9 @@ def test_clear_invalidates_every_cache_without_losing_registration():
     caches = WizardImageCaches()
     window_cache: dict = {"k": object()}
     caches.register_window_cache(window_cache)
-    caches.event_gfx["GFX_a"] = "/gfx/a.png"
-    caches.event_imgsize["/gfx/a.png"] = (64, 64)
 
     caches.clear()
 
-    assert caches.event_gfx == {}
-    assert caches.event_imgsize == {}
     assert caches.window_caches == [window_cache]
     assert window_cache == {}
 
@@ -151,13 +147,12 @@ def test_clear_invalidates_every_cache_without_losing_registration():
 def test_caches_are_owned_by_one_app_instance():
     first = WizardImageCaches()
     second = WizardImageCaches()
-    first.event_gfx["GFX_a"] = "/gfx/a.png"
-    first.register_window_cache({})
+    window_cache = {"GFX_a": object()}
+    first.register_window_cache(window_cache)
 
     second.clear()
 
-    assert first.event_gfx == {"GFX_a": "/gfx/a.png"}
-    assert len(first.window_caches) == 1
+    assert list(window_cache) == ["GFX_a"]
 
 
 def test_helper_is_reachable_from_the_mod_package():

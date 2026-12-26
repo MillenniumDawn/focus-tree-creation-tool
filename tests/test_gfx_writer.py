@@ -128,7 +128,7 @@ def test_build_focus_sprite_entries_filters_default_declared_and_unresolved(tmp_
     image.parent.mkdir(parents=True)
     image.write_bytes(b"image")
 
-    entries, unresolved = build_focus_sprite_entries(
+    entries = build_focus_sprite_entries(
         [
             DEFAULT_FOCUS_ICON,
             "GFX_focus_custom",
@@ -141,15 +141,14 @@ def test_build_focus_sprite_entries_filters_default_declared_and_unresolved(tmp_
     )
 
     assert entries == (("GFX_focus_custom", "gfx/interface/goals/custom.dds"),)
-    assert unresolved == ("GFX_focus_missing",)
 
 
-def test_build_focus_sprite_entries_reports_unsafe_name_as_unresolved(tmp_path):
+def test_build_focus_sprite_entries_leaves_out_an_unsafe_name(tmp_path):
     image = tmp_path / "gfx" / "interface" / "goals" / "custom.dds"
     image.parent.mkdir(parents=True)
     image.write_bytes(b"image")
 
-    entries, unresolved = build_focus_sprite_entries(
+    entries = build_focus_sprite_entries(
         ['GFX_focus_bad"name'],
         declared_names=set(),
         image_paths={'GFX_focus_bad"name': str(image)},
@@ -157,7 +156,6 @@ def test_build_focus_sprite_entries_reports_unsafe_name_as_unresolved(tmp_path):
     )
 
     assert entries == ()
-    assert unresolved == ('GFX_focus_bad"name',)
 
 
 def test_resolve_focus_image_paths_uses_catalog_stem_fallback(tmp_path):

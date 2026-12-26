@@ -7,7 +7,7 @@ from unittest.mock import Mock, call
 import pytest
 from ui_fakes import AppFake
 
-import hoi4_content_maker as app_module
+import hoi4cm.app as app_module
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.focus_tree.codec import apply_focus_code, render_focus_block
 from hoi4cm.models import Focus
@@ -127,31 +127,6 @@ def test_undo_clears_selected_focus_after_removal():
     app._hide_form.assert_called_once_with()
     assert focus.id not in app._focus_bundles
     assert app.cv.delete.call_args_list == [call(11, 12)]
-
-
-def test_make_prereq_pushes_child_id():
-    child = Focus(id=5)
-    parent = Focus(id=6)
-    app = AppFake([child, parent])
-
-    app_module.App._make_prereq(_as_app(app), child, parent)
-
-    app.mock("_push_undo").assert_called_once_with(
-        "add prerequisite", touched_ids=(child.id,)
-    )
-    assert child.prereqs == [[parent.id]]
-
-
-def test_duplicate_prereq_does_not_push_undo():
-    child = Focus(id=7)
-    parent = Focus(id=8)
-    child.prereqs = [[parent.id]]
-    app = AppFake([child, parent])
-
-    app_module.App._make_prereq(_as_app(app), child, parent)
-
-    app.mock("_push_undo").assert_not_called()
-    assert child.prereqs == [[parent.id]]
 
 
 def test_remove_prereq_without_selection_does_not_push_undo():
@@ -595,7 +570,7 @@ def test_add_focus_picks_first_free_cell_without_repairing_indexes():
 def test_new_focus_at_keeps_indexes_exact_without_a_rebuild():
     existing = Focus(id=32, x=0, y=0)
     app = AppFake([existing])
-    app._default_focus_prefix = "tag_"
+    app.workspace.default_focus_prefix = "tag_"
     app.focuses.rebuild_indexes = Mock()  # type: ignore[method-assign]
 
     app_module.App._new_focus_at(_as_app(app), 2, 0)
@@ -698,53 +673,6 @@ def test_raw_edit_bare_key_release_pushes_nothing_and_keeps_redo():
     assert _raw_of(app) == "a = 2"
 
 
-def test_rename_effect_key_pushes_and_undo_restores_the_key():
-    focus = Focus(id=41)
-    focus.effects = [{"type": "mine", "fields": {"amount": "1", "tag": "GER"}}]
-    app = _live_undo_app(focus)
-    app._effects_sig = "built"
-    revision = app.focuses.content_revision
-
-    app._rename_effect_key(0, "amount", "value")
-
-    assert _fields_of(app, 41) == {"value": "1", "tag": "GER"}
-    assert app.focuses.content_revision > revision
-    assert app._effects_sig is None
-    assert len(app._undo_stack) == 1
-    app_module.App._undo(_as_app(app))
-    assert _fields_of(app, 41) == {"amount": "1", "tag": "GER"}
-
-
-def test_rename_effect_key_onto_an_existing_key_is_undoable():
-    focus = Focus(id=41)
-    focus.effects = [{"type": "mine", "fields": {"amount": "1", "tag": "GER"}}]
-    app = _live_undo_app(focus)
-
-    app._rename_effect_key(0, "amount", "tag")
-
-    assert _fields_of(app, 41) == {"tag": "1"}
-    app_module.App._undo(_as_app(app))
-    assert _fields_of(app, 41) == {"amount": "1", "tag": "GER"}
-
-
-@pytest.mark.parametrize(
-    ("old", "new"), [("amount", "amount"), ("missing", "value")], ids=["same", "gone"]
-)
-def test_rename_effect_key_without_a_change_pushes_nothing(old, new):
-    focus = Focus(id=41)
-    focus.effects = [{"type": "mine", "fields": {"amount": "1", "tag": "GER"}}]
-    app = _live_undo_app(focus)
-    app._effects_sig = "built"
-    revision = app.focuses.content_revision
-
-    app._rename_effect_key(0, old, new)
-
-    assert list(_fields_of(app, 41).items()) == [("amount", "1"), ("tag", "GER")]
-    assert app.focuses.content_revision == revision
-    assert app._effects_sig == "built"
-    assert len(app._undo_stack) == 0
-
-
 @pytest.mark.parametrize(
     ("effect", "added"),
     [
@@ -780,7 +708,6 @@ def test_raw_effect_edits_ignore_a_missing_selection_or_stale_index(selected, in
         cast(Any, app).selected = None
 
     app._live_raw_block(index, _TextFake("b"))
-    app._rename_effect_key(index, "raw", "other")
     app._add_raw_effect_field(index)
 
     assert focus.effects == [{"type": "_raw_block", "fields": {"raw": "a = 1"}}]

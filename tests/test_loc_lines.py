@@ -2,7 +2,7 @@
 
 import pytest
 
-from hoi4cm.script.loc_lines import loc_key, loc_keys
+from hoi4cm.script.loc_lines import first_words, loc_key, loc_keys
 
 
 @pytest.mark.parametrize("indent", ["", " ", "\t", "    "])
@@ -37,3 +37,27 @@ def test_keys_are_collected_line_by_line(newline):
         ]
     )
     assert loc_keys(text) == {"TST_a", "TST_b", "TST_c"}
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'TST_a: "Text"',
+        '\tTST_a:0 "Text"',
+        '  TST_a "Text"',
+        'TST_a:"Text"',
+        'TST_a"Text"',
+        'my event.1.t:0 "Text"',
+        'odd:key:1 "Text"',
+        ':odd: "Text"',
+        'TST#1: "Text"',
+    ],
+)
+def test_a_line_starts_with_the_first_word_of_its_key(line):
+    (word,) = first_words(line)
+    assert first_words(loc_key(line) or "") == [word]
+
+
+def test_first_words_leave_out_comments_and_blank_lines():
+    text = 'l_english:\r\n # TST_a: "No"\r\n\r\n \r\n TST_b: "Two words"\r\n'
+    assert first_words(text) == ["l_english", "TST_b"]

@@ -89,7 +89,9 @@ and stay editable as raw HOI4 script.
   the flags `available_if_capitulated`, `cancel_if_invalid` and
   `continue_if_invalid`.
 - **Code**: the focus as HOI4 script. Read it, or edit it directly. Use this for
-  any block without its own field, such as `ai_will_do`.
+  any block without its own field, such as `ai_will_do`. **View Focus Code** in
+  the Properties tab opens the same script in a window that can stay open while
+  you work on.
 
 ## Connecting focuses
 
@@ -118,6 +120,10 @@ the first focus again, to stop without linking.
 `gfx/interface/goals/` folder and any extra folders set in
 [Settings](/focus-tree-creation-tool/reference/settings/). Filter by name, then
 click a sprite to use it. It reads `.png`, `.tga` and `.dds` files.
+
+The picked name is the one your mod's `.gfx` files declare for that picture. A
+picture none of them declares gets the name `GFX_focus_` plus its file name, and
+the export offers to declare it for you.
 
 ## More than one tree
 

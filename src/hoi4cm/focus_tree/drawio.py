@@ -1,7 +1,7 @@
 """Draw.io diagram import — mxGraph XML in, HOI4 focus data out.
 
 Pure functions: no tkinter, no file I/O. The caller (the Tk shell in
-``hoi4_content_maker.py``) reads the file, decompresses/parses it through
+``app.py``) reads the file, decompresses/parses it through
 :mod:`hoi4cm.core.safe_xml`'s hardened helpers via :func:`parse_drawio_graph`,
 shows the user a setup dialog to collect the country tag/prefix, calls
 :func:`drawio_to_focus_data` to snap the shapes onto the HOI4 grid for
@@ -45,8 +45,8 @@ class DrawioVertex:
 class DrawioGraph:
     """Vertices + prerequisite edges extracted from an mxGraph document."""
 
-    vertices: dict  # cid -> DrawioVertex
-    edges: list  # [(source_cid, target_cid), ...]
+    vertices: dict[str, DrawioVertex]  # by cid
+    edges: list[tuple[str, str]]  # source and target cid
 
 
 @dataclass
@@ -64,9 +64,9 @@ class DrawioFocus:
 class DrawioResult:
     """Output of :func:`drawio_to_focus_data`, ready for preview or commit."""
 
-    focuses: list  # [DrawioFocus, ...], sorted in visual (row, then col) order
-    edges: list  # [(source_cid, target_cid), ...], same as the parsed graph
-    auto_shifted: list  # [(label, orig_x, orig_y, new_x, new_y), ...]
+    focuses: list[DrawioFocus]  # by row, then by column
+    edges: list[tuple[str, str]]  # source and target cid, as in the graph
+    auto_shifted: list[tuple[str, int, int, int, int]]  # label, old x, y, new x, y
 
 
 def decompress_drawio(b64_text):
@@ -228,7 +228,7 @@ def _cluster_axis(values, tolerance_ratio=0.55):
     gaps = [b - a for a, b in zip(vals, vals[1:], strict=False) if b - a > 2]
     median_gap = sorted(gaps)[len(gaps) // 2] if gaps else 80
     tol = max(10, median_gap * tolerance_ratio)
-    clusters = []
+    clusters: list[list[float]] = []
     for v in vals:
         if clusters and v - clusters[-1][-1] <= tol:
             clusters[-1].append(v)

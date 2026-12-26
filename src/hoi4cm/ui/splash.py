@@ -12,8 +12,8 @@ def show_splash(callback, apply_dpi_scaling=None):
     """Show a borderless animated splash screen, then invoke *callback*.
 
     *apply_dpi_scaling* is an optional callable that receives the splash
-    root and configures per-monitor DPI scaling. The caller (the monolith
-    App) provides this because platform-specific DPI setup lives there.
+    root and configures per-monitor DPI scaling. The caller (``hoi4cm.app``)
+    provides this because platform-specific DPI setup lives there.
     """
 
     log.info("Splash: creating Tk root...")

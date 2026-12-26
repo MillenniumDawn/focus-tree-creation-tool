@@ -11,6 +11,7 @@ from hoi4cm.editor.project_codec import (
     encode_project,
     project_relative_path,
     read_project,
+    resolve_project_paths,
     validate_project_file_path,
     write_project,
 )
@@ -18,10 +19,12 @@ from hoi4cm.focus_tree.build import build_focuses
 from hoi4cm.focus_tree.export import export_main_tree
 from hoi4cm.focus_tree.parse import parse_focus_tree
 from hoi4cm.models import (
+    Baseline,
     EditorWorkspace,
     Focus,
     FocusDocument,
     TreeDocument,
+    TreeFiles,
     TreeMetadata,
 )
 from hoi4cm.models.focus import MAX_FOCUS_ID
@@ -242,6 +245,40 @@ def test_project_destinations_save_relative_and_resolve_after_moving_the_mod(tmp
         )
         assert Path(main_path).is_file()
         assert Path(extra_path).is_file()
+
+
+def test_a_project_remembers_the_files_its_trees_were_read_from(tmp_path):
+    mod, moved = tmp_path / "mod", tmp_path / "moved"
+    paths = [str(mod / name) for name in ("main.txt", "shared.txt")]
+    files = [TreeFiles("focus_tree = {}", {"A": "Älpha"}, "english"), TreeFiles("x")]
+    main, shared = (
+        TreeDocument(file_path=path, baseline=Baseline.of(path, known))
+        for path, known in zip(paths, files, strict=True)
+    )
+    project = tmp_path / "project.json"
+    write_project(
+        project, EditorWorkspace(main_tree=main, extra_trees=[shared]), str(mod)
+    )
+
+    restored = read_project(project)
+    resolve_project_paths(restored, str(moved))
+
+    assert restored.main_tree.extras == {}
+    trees = (restored.main_tree, *restored.extra_trees)
+    assert [
+        tree.baseline.files(path.replace(str(mod), str(moved)))
+        for tree, path in zip(trees, paths, strict=True)
+    ] == files
+
+
+def test_a_project_without_known_files_does_not_mention_them(tmp_path):
+    outside = str(tmp_path / "outside.txt")
+    tree = TreeDocument(baseline=Baseline.of(outside, TreeFiles("x")))
+    data = encode_project(EditorWorkspace(main_tree=tree), str(tmp_path / "mod"))
+    assert "baseline" not in data["workspace"]["main_tree"]
+    assert decode_project(data).main_tree.baseline == Baseline()
+    data["workspace"]["main_tree"]["baseline"] = "not an object"
+    assert decode_project(data).main_tree.baseline == Baseline()
 
 
 def test_project_relative_path_keeps_a_safe_relative_path(tmp_path):

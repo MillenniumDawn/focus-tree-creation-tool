@@ -1,9 +1,3 @@
-# ruff: noqa: E501, F821, UP031, E741, B007, B008, B023, S311
-# This file was extracted from hoi4_content_maker.py. The wizard body
-# retains the original monolith's style (long lines, ambiguous names,
-# percent-format strings, nested helpers referenced before def). Tightening
-# any of this is a separate refactor.
-
 """MD Additional Income wizard."""
 
 import json
@@ -11,7 +5,11 @@ import os
 import tkinter as tk
 from tkinter import messagebox
 
-from hoi4cm.core import read_file_with_encoding, sanitize_component, tr
+from hoi4cm.core import (
+    read_existing_file,
+    sanitize_component,
+    tr,
+)
 from hoi4cm.core.paths import separate_line_append
 from hoi4cm.script.loc_lines import loc_keys
 from hoi4cm.ui import (
@@ -76,9 +74,9 @@ def _save_tooltip_localisation(app, idea_id, tooltip_key, tooltip_text):
         if selected_loc and not loc_exists:
             raise OSError("selected localisation file no longer exists")
         if loc_exists:
-            loc_text, loc_encoding = read_file_with_encoding(loc_path)
-            if loc_text is None or loc_encoding is None:
-                raise OSError("localisation file could not be read")
+            loc_text, loc_encoding = read_existing_file(
+                loc_path, "localisation file could not be read"
+            )
             existing_keys = loc_keys(loc_text)
         os.makedirs(os.path.dirname(loc_path), exist_ok=True)
         wf = notifying_workspace_files(
@@ -102,7 +100,8 @@ def _save_tooltip_localisation(app, idea_id, tooltip_key, tooltip_text):
                 encoding=loc_encoding,
             )
             output_lines.append(
-                f"✅ {os.path.relpath(loc_path, app.index.root)}  — wrote tooltip localisation"
+                f"✅ {os.path.relpath(loc_path, app.index.root)}  — wrote tooltip"
+                " localisation"
             )
     except (OSError, ValueError, UnicodeDecodeError, RuntimeError) as exc:
         output_lines.append(f"❌ Tooltip localisation: {exc}")
@@ -111,7 +110,7 @@ def _save_tooltip_localisation(app, idea_id, tooltip_key, tooltip_text):
 
 
 def open_additional_income_wizard(app):
-    """MD Additional Income Wizard — creates/links a spirit and wires up all 3 money system files."""
+    """Create or link a spirit and connect it to MD's three money system files."""
     if not app.index.is_md:
         return
     win = tk.Toplevel(app)
@@ -124,7 +123,8 @@ def open_additional_income_wizard(app):
         layout.header,
         text=tr(
             "wizard.additional_income.subtitle",
-            "Wires up 00_money_system.txt · money_scripted_localization.txt · {filename}",
+            "Wires up 00_money_system.txt · money_scripted_localization.txt ·"
+            " {filename}",
             filename=app.app_config.loc_target.filename("MD_money"),
         ),
         bg=theme.BG_DARK,
@@ -271,11 +271,13 @@ def open_additional_income_wizard(app):
         ),
         "gdp_pct": tr(
             "income.formula_hint.gdp_pct",
-            "Amount = multiplier applied to gdp_total each week.  e.g. 0.004 (~20% of GDP/year)",
+            "Amount = multiplier applied to gdp_total each week.  e.g. 0.004 (~20% of"
+            " GDP/year)",
         ),
         "population": tr(
             "income.formula_hint.population",
-            "Amount = multiplier applied to population_total.  e.g. 0.00016 (~$160 per million people)",
+            "Amount = multiplier applied to population_total.  e.g. 0.00016 (~$160 per"
+            " million people)",
         ),
     }
 
@@ -316,7 +318,8 @@ def open_additional_income_wizard(app):
         inner,
         tr(
             "income.hint.spirit_details",
-            "These fill the localisation and idea block. You can edit the generated file after.",
+            "These fill the localisation and idea block. You can edit the generated"
+            " file after.",
         ),
     )
     v_spirit_name = _field(
@@ -394,7 +397,8 @@ def open_additional_income_wizard(app):
         lines = []
         lines.append(f"  Mod: {app.index.root}")
         lines.append(
-            f"  00_money_system.txt       {'✅ found' if app.index.md_money_system_file else '❌ not found'}"
+            "  00_money_system.txt      "
+            f" {'✅ found' if app.index.md_money_system_file else '❌ not found'}"
         )
         lines.append(
             "  money_scripted_loc.txt    "
@@ -406,7 +410,11 @@ def open_additional_income_wizard(app):
         )
         lines.append(
             f"  {app.app_config.loc_target.filename('MD_money')}    "
-            f"{'✅ found' if app.index.md_money_yml_file else '❌ not found (will create)'}"
+            + (
+                "✅ found"
+                if app.index.md_money_yml_file
+                else "❌ not found (will create)"
+            )
         )
         status_lbl.config(text="\n".join(lines), fg=theme.TEXT_DIM)
 
@@ -544,7 +552,8 @@ def open_additional_income_wizard(app):
                 tr("dialog.no_mod_loaded.title", "No Mod Loaded"),
                 tr(
                     "income.dialog.no_mod_loaded.body",
-                    "Load your mod first (File > Load Mod) so the tool can edit the money system files.",
+                    "Load your mod first (File > Load Mod) so the tool can edit the"
+                    " money system files.",
                 ),
                 parent=win,
             )
@@ -578,7 +587,6 @@ def open_additional_income_wizard(app):
             snippet = _generators.income_spirit_from_state(state)
             output_lines.append(snippet)
 
-            # Copy to clipboard
             win.clipboard_clear()
             win.clipboard_append(snippet)
             output_lines.append("(Spirit snippet copied to clipboard)")

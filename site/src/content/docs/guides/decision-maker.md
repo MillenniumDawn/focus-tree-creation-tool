@@ -26,19 +26,19 @@ Shows your categories and their decisions in a collapsible tree.
 - **ID**: the `cat_id` in small monospace text.
 - **Count badge**: the number of decisions in the category (gold when visible,
   gray when hidden).
-- **👁 / 🚫 eye button** toggles the category in the preview and in exports.
+- **👁 / 🚫 eye button** shows or hides the category in the preview.
 
 ### Decision rows
 
 - **GFX icon**, or 📋 as a fallback.
-- **Display name** with a PP cost badge.
+- **Display name** with badges for the PP cost, a targeted decision and the chain.
 
 ### Quick action buttons (above the tree)
 
 | Button | Action |
 | --- | --- |
-| `👁 All` | Show every category in the preview |
-| `🚫 All` | Hide every category from the preview |
+| `Show All` | Show every category in the preview |
+| `Hide All` | Hide every category from the preview |
 | `Solo` | Show only the selected category and hide the rest |
 
 **Solo** works with a category or a decision selected. With a decision, it
@@ -50,7 +50,10 @@ Type to filter the tree by category ID, decision ID or display name.
 
 ## The properties editor (lower left)
 
-Click a category or decision in the tree to load it into the editor.
+Click a category or decision in the tree to load it into the editor. The tree and
+the open tab on the right follow your edits as you type.
+
+Every trigger and effect field has a button that inserts one from a list.
 
 ### Category fields
 
@@ -105,9 +108,13 @@ A close match of the in-game decision screen:
 - Color codes (`§Y`, `§R` and so on) in their colors
 - Loc tokens resolved: `[SOV:NameWithFlag]` becomes `Soviet Union`
 
+Click a decision to open it in the editor. Right-click an icon to copy its GFX
+key.
+
 ### Chain View
 
-Shows decision chains (group tag relationships).
+Groups the decisions by the chain tag set in their form. Chains only exist in
+this view and are not written to the mod.
 
 ### Code
 
@@ -146,17 +153,11 @@ preview uses them to render loc tokens:
 
 **Load Vanilla HOI4 Tags** fills in about 45 common tags.
 
-## Large mods
+## Working on one category
 
-The preview slows down with many categories. Work on one at a time:
-
-1. Click **Solo** to hide everything but the selected category.
-2. Edit the form below the tree. The preview renders only that category.
-3. Click **👁 All** to see everything again.
-
-Hidden categories are **left out** of the decisions and categories `.txt`
-exports, so half-done work doesn't ship by accident. They **are** included in
-localization exports, so you never lose `.yml` keys.
+Click **Solo** to see only the selected category in the preview, and **Show All**
+to see the others again. Hiding a category only changes the preview. **Save** and
+the exports always include every category.
 
 ## Import and export
 
@@ -168,15 +169,17 @@ Reads a HOI4 decisions file, including:
 - Nested decision blocks
 - `.yml` localization found in the same folder tree
 
-Imports merge into the current session. A category with a matching ID is
-updated, not duplicated.
+An import adds to what is already open. A categories file updates the categories
+with the same IDs. A decisions file adds its categories and decisions even when
+they are open already, so **Browse Mod** asks you first.
 
 ### Export `.txt`
 
 Writes two files:
 
-- `TAG_decisions.txt`: categories with their decision blocks
-- `TAG_categories.txt`: category metadata only
+- The file you name, with the categories and their decisions
+- A file beside it whose name ends in `_categories`, with the fields of the
+  categories
 
 ### Copy `.yml`
 
@@ -187,6 +190,21 @@ and `desc:0` key.
 
 Writes to your mod's `common/decisions/` and `localisation/` folders. If no
 mod is loaded, choose the mod folder when prompted.
+
+Imported categories and decisions go back to the files they came from. You can work
+on those files somewhere else in the meantime, for example in a text editor: only
+what you edited in the Decision Maker changes, everything else stays as it is in the
+file. New categories go to the file you imported last, or to new files if there is
+none. What you import from outside the mod goes to new files, too.
+
+Display names and descriptions work the same way: only the ones you edited change. When
+your mod already has another text for the ID of a new category or decision, that text
+stays, and the summary lists the ID.
+
+A missing or extra brace or quote in a decision stops the save before anything is
+written. The message names the decision and the line: correct it and save again. If the
+mistake is in the file, for example after an edit in a text editor, that file stays as
+it was. **Export .txt** makes the same check.
 
 ## Autosave
 

@@ -45,6 +45,10 @@ def _project_root():
 
 
 def _locales_dir():
+    """Folder of the locale files: the package's own copy in an installed wheel."""
+    installed = os.path.join(os.path.dirname(os.path.dirname(__file__)), "locales")
+    if os.path.isdir(installed):
+        return installed
     return os.path.join(_project_root(), "locales")
 
 

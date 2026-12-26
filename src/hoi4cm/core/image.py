@@ -62,7 +62,19 @@ def _import_pillow():
         return None, None, False
 
 
+def _speed_up_dds() -> None:
+    try:
+        from hoi4cm.core.dds import register
+    except ImportError as exc:
+        # An older Pillow without this decoder copies these files itself.
+        _log.debug("fast DDS decoder not available: %s", exc)
+        return
+    register()
+
+
 PILImage, PILImageTk, PIL_OK = _import_pillow()
+if PIL_OK:
+    _speed_up_dds()
 
 
 __all__ = ["PIL_OK", "PILImage", "PILImageTk"]

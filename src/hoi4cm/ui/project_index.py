@@ -43,12 +43,12 @@ def project_items(app, mod) -> tuple[ExplorerItem, ...]:
             project
             or app.workspace.main_tree.file_path
             or app.focuses
-            or app._extra_trees
+            or app.workspace.extra_trees
         ),
     )
     source = getattr(app, "_navigation_source", app.workspace.main_tree.file_path) or ""
     root_path = mod.root or project or source
-    if not (root_path or started or app.focuses or app._extra_trees):
+    if not (root_path or started or app.focuses or app.workspace.extra_trees):
         return ()
     name = (
         (mod.mod_name or Path(mod.root).name)
@@ -71,10 +71,14 @@ def project_items(app, mod) -> tuple[ExplorerItem, ...]:
             str(Path(mod.root) / "common" / "national_focus") if mod.root else "",
         ),
     ]
-    trees = [(0, app._tree_id.get(), source, "main")] if started else []
+    trees = (
+        [(0, app.workspace.main_tree.metadata.tree_id, source, "main")]
+        if started
+        else []
+    )
     trees.extend(
         (index, tree.metadata.tree_id, tree.file_path, tree.tree_type)
-        for index, tree in enumerate(app._extra_trees, 1)
+        for index, tree in enumerate(app.workspace.extra_trees, 1)
     )
     known = {tree[0] for tree in trees}
     trees.extend(

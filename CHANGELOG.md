@@ -8,11 +8,119 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- **Save to Mod** in the Decision Maker keeps what has changed in the files of your
+  mod since you imported them, for example in a text editor or through Git. Before,
+  it put every category and decision back to how it was at the import. This also
+  works for a session that you restore from the autosave.
+- **Apply edits** in the Decision Maker's Code tab leaves decisions in their files when
+  several files have decisions of one category. The next save used to move them all to
+  one file and to remove the icon and conditions of the category.
+- An undo with `Ctrl+Z` in a text field no longer empties it, or brings back the script of
+  the focus that was selected before.
+- When you undo an import in the Decision Maker, **Save to Mod** no longer writes to
+  the file of that import. Decisions from another mod, or from a file outside your
+  mod, are saved to new files in the mod that is loaded.
+- One missing brace or quote in an event, decision, national spirit or dynamic modifier
+  no longer breaks the file it is saved to. **Save to Mod** and **Export .txt** stop,
+  leave your files as they are and name the entry and the line. The same goes for an
+  entry without an ID, or with a space in it. Before, the game could misread everything
+  after it, a spirit could lose its modifiers, and a decisions file lost your comments.
+  The Character Editor names the line, too.
+- Nested conditions and effects are indented by their blocks in all wizards. National
+  Spirit and Dynamic Modifier used to write them on one level, and script from the
+  pickers was indented unevenly. A new spirit is lined up with the others in its file.
+- Moved lines and new comments in the effects of an event option are saved. Before,
+  **Save to Mod** left them out.
+- Export keeps the layout of a focus when you move lines or change comments in its
+  reward. Before, it wrote the whole focus anew.
+- Edited conditions and effects of an imported decision keep their indentation. The
+  text fields of an imported focus no longer end with an empty line, so what you add
+  there gets the right indentation as well.
+- **Save to Mod** in the Event Maker and the Decision Maker no longer freezes the
+  window for seconds. With all events or decisions of Ukraine in Millennium Dawn
+  open, it takes about 0.3 seconds instead of 2 to 3. Importing them and opening
+  national spirits and dynamic modifiers is faster too.
+- Saving a national spirit or a dynamic modifier that you didn't edit no longer
+  removes a line break at the end of its name or description.
+- **Save to Mod** in the wizards for events, decisions, national spirits and dynamic
+  modifiers only writes the names, descriptions and option texts that you edited. What
+  others have changed in your mod since you opened it stays. Before, a save put all of
+  these texts back to how they were.
+- Exporting a focus tree keeps what has changed in its file since you opened it, for
+  example in a text editor or through Git, and only writes your edits. The same goes
+  for the names and descriptions of its focuses. Before, an export put the whole tree
+  and its texts back to how they were. The message after the export names the files
+  that have such changes. A project remembers this too, so it counts as unsaved after
+  an export.
+- An export keeps the layout of the file when you rename a focus, or change the ID, the
+  country or the shared focuses of the tree. Before, it wrote that focus or the whole
+  file anew.
+- An export leaves a position or prerequisite alone that refers to a focus of another
+  loaded tree. It could take such a line for an edit and undo a change to it.
+- An export no longer overwrites a focus file that can't be read, for example because
+  another program has locked it.
+- An option text that two events share can be edited in either of them. The title of a
+  new decision can be edited again after the first save, and a title you clear is
+  cleared where it stands. Before, these edits were lost or went to a second file.
+- A new event option no longer gets the key of the event's description, which happened
+  to the fourth one. When you give an option the key of another text of your mod, that
+  text is no longer overwritten. The summary of the save lists such keys.
+- Saving a new national spirit again updates it. Before, the second save left your edits
+  out because the spirit was in the file already. The same goes for edits to a spirit or
+  a dynamic modifier when a save has failed: the next one writes them.
+- When no mod is loaded and you add a national spirit to a file you selected, its name
+  goes to the localisation folder of that mod. Before, it went to a new one in `common`.
+- When a file has two events with the same ID, every edit goes into the event you
+  opened. The second save used to change the other one.
+- A localisation text without its closing quote no longer hides the text on the
+  next line, and an edit no longer overwrites that line.
+- Focus trees open several times faster. **Load All Trees** reads all trees of
+  Millennium Dawn in about 2 seconds instead of 8. A tree may also have any
+  number of focuses now: very large ones were refused.
+- Focus tree files with mistakes in them open more reliably. A missing `}` only
+  affects the focus it is in, and an `id` or `relative_position_id` written twice
+  no longer stops the import.
+- Export no longer turns the first `every_country` effect of a tree into its
+  `country` block. This happened to trees whose `country` block is missing or
+  stands below the focuses. Blocks in an effect no longer count as conditions of
+  the focus either.
+- Changing a country tag twice in the settings no longer keeps the first new tag
+  as well, and **✕** removes a tag that you have just changed.
+- The Visual Placement Editor moves the question mark of a picture it can't load
+  along with it, instead of leaving one behind at every place the picture was.
+- The window behind **View Focus Code** always works with the focus as it is
+  now. After an undo, edits made there went nowhere. Editing there also took back
+  what you had changed in the form since you opened the window, and **Discard**
+  returned to the version from back then. The code keeps its colors after an edit.
+- When only one number of the continuous focus position is set, an export keeps it and
+  computes the other one. Before, it replaced both.
+- In the settings, a country tag can't be renamed to one that is in the list already.
+  That used to replace the name of the other one.
+- An installed copy starts with the `hoi4-content-maker` command or
+  `python -m hoi4cm`, and has every interface language. Running
+  `hoi4_content_maker.py` from a clone still works. Issue #180.
+- Settings are saved safely when two copies of the app are open. Both used the
+  same temporary file, so one could store the other's half-written settings.
+- Focus, idea and event icons appear much faster, and the window no longer
+  stutters while they load. Uncompressed `.dds` files, most of Millennium
+  Dawn's icons, now take about 0.1 ms to read instead of 20 ms.
+- Loading a large mod again is faster: about a third less for Millennium Dawn.
+  The first load after this update scans the images once more.
 - Draw.io import keeps accented letters in focus IDs as plain ones, so
   `Élysée` becomes `Elysee` instead of `lyse`. Words on separate lines of a
   shape no longer run together, shapes with the same label get different IDs,
   and the label becomes the focus title. The Focus ID field spells accents the
   same way instead of putting `_` in their place.
+- The picture browsers insert the name your mod gives a picture in its `.gfx`
+  files. Before, they made a name up from the file, so the game showed nothing
+  for most focus icons, event pictures and decision icons picked there. You can
+  search by either name.
+- Validation points out focus icons that no `.gfx` file declares, and export
+  offers to declare them. Neither lists icons any more that your mod does
+  declare, and export no longer asks the same question about base-game icons
+  every time.
+- New national spirits write their picture without the `GFX_idea_` prefix, which
+  the game adds itself.
 - Loading or unloading a shared or joint tree next to your tree no longer
   adds or removes `shared_focus` and `joint_focus` lines in your tree's file.
   Issue #597.
@@ -54,7 +162,8 @@ the version by hand. See `AGENTS.md`.
   written to a second file without its nested blocks, and edits to a spirit
   were skipped. Issue #604.
 - Saving a dynamic modifier no longer declares its icon a second time when the
-  mod already has it. Issue #604.
+  mod already has it, and a new declaration names the folder the picture is
+  really in. Issue #604.
 - Importing events no longer adds the wizard's sample event to them.
   Issue #602.
 - Exporting a focus you edited changes only the lines you edited. Before, the
@@ -66,6 +175,70 @@ the version by hand. See `AGENTS.md`.
 - The lists of events, decisions, dynamic modifiers and spirits behind
   **Browse Mod** have a search box. `Enter` opens the first match.
 - Bulk Rename Prefix starts in the **To** field, and `Enter` runs the rename.
+- The Decision Maker shows the whole form of a targeted decision again. It
+  stopped after the war warnings, so effects, map mode and AI were missing, and
+  the next decision you selected was overwritten with the targeted one.
+- Importing a categories file or localisation into the Decision Maker also fills
+  in the category or decision that is open in the form. The form used to put its
+  old values back, and saving then removed that category's icon, priority and
+  triggers from the mod's file.
+- Clicking the name of a decision or category in the Decision Maker's list
+  selects it. Only a click beside the text did.
+- The two war warnings of a decision each have their own tag field.
+  `war_with_on_remove` had none, and a tag typed for it went into
+  `war_with_on_complete`. Clearing a warning also clears its tag.
+- **Apply edits** in the Decision Maker's Code tab no longer adds a copy of the
+  preview below the code, and switching between the files there keeps the syntax
+  colors. The code now fills the tab, and its scrollbar scrolls it.
+- Clearing a checkbox in the Decision Maker's form no longer leaves a blank gap
+  where its fields were.
+- Removed two hints in the Decision Maker for things it can't do: dropping image
+  files on an icon field, and the **+ New Chain** button.
+- The Decision Maker's Code tab opens at once, also with a big file. With the
+  decisions of Millennium Dawn's Ukraine, the app froze for over a minute.
+- The Decision Maker's list shows names, costs and tags as you edit them. The
+  preview, Chain View and Code tab stay where you scrolled, instead of jumping
+  back to the top at every click and key press.
+- Every trigger and effect field in the Decision Maker has a button to insert
+  one. The fields for missions, targets and custom costs had none.
+- In the Decision Maker's preview, clicking an icon opens the decision and
+  right-clicking it offers to copy the GFX key. Neither worked on an icon.
+- **Undo** in the Decision Maker takes back imported localisation too, and no
+  longer has steps that change nothing. **+ New Decision** works again after
+  **Apply edits** and after you undo a new category.
+- Changing an option's AI chance in the Event Maker no longer deletes its AI
+  modifiers, and a chance written with `factor` stays one. The modifiers of a
+  mean time to happen stay too when you set its days or months.
+- The Event Maker's form looks like the Decision Maker's: a colored heading for
+  each part, and each name above its field.
+- Options named after their event, like `my_event.1.a`, get a new name when you
+  change the event's ID in the Event Maker. A new option no longer gets the name
+  of another one after you delete an option, and **+ New** picks an event ID your
+  mod doesn't use yet.
+- The Event Maker's GFX Picker always shows the picture of the event you
+  selected, and whether it has the right size. It stayed on the picture you
+  clicked last.
+- Importing a large events file no longer freezes the Event Maker while it reads
+  the file. **Browse Mod** asks about repeated events only when the file has one
+  you already loaded, not when it just fires one.
+- Deleting an event in the Event Maker selects the next one. After the last one
+  the form is empty, instead of still showing the deleted event.
+- Opening an event in the Event Maker no longer trims the end of its description.
+- An event without a picture, or an option without an AI chance, no longer gets
+  an empty `picture =` or `base =` that breaks the event in the game.
+- One missing brace or quote in a focus no longer breaks the exported tree. The
+  export stops, leaves the file as it is and names the focus and the line, and
+  **Validate Tree** lists it. Apply Changes in Focus Code names the line too.
+  Before, it dropped the rest of the focus without a message.
+- A tree whose file has two copies of a focus with the same ID can be exported once
+  you rename or delete one of them in the app. If the two differ, the export tells
+  you to correct the file first.
+- When you rename, move or delete a focus, the focuses placed relative to it stay
+  where the canvas shows them. Before, a rename or delete left the old ID in
+  their `relative_position_id`, and in shared and joint trees a move also
+  shifted them in the exported file.
+- After you unload a tree, an export of the main tree keeps the position of focuses that
+  are placed relative to a focus of that tree.
 
 ---
 
@@ -104,6 +277,13 @@ the version by hand. See `AGENTS.md`.
 - A saved project now keeps the `country` block of a loaded shared or joint tree
   with that tree's other details, as it does for the main tree. Older projects
   still open, and older versions can open new ones.
+- A project saved after **New Tree** or a Draw.io import no longer holds script
+  blocks of the tree that was open before, and importing a tree no longer keeps
+  the previous tree's country name. Project fields added by a newer version
+  survive opening and saving for the main tree too, as they did for loaded ones.
+  Issue #164.
+- Clearing a continuous focus position box now removes that value. Before, the
+  old number stayed in the export.
 - Loading a mod and importing a tree no longer stop you with an OK dialog. A
   short note shows in the status bar, and a dialog appears only when something
   went wrong. Hover the mod name for what the mod contains. Issues #536 and

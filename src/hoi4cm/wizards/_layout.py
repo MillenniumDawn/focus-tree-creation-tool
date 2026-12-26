@@ -27,6 +27,17 @@ def on_text_change(widget: tk.Text, callback: Callable[[], None]) -> None:
     widget.bind("<<Modified>>", changed, add="+")
 
 
+def bind_click(row: tk.Misc, command: Callable[[tk.Event[tk.Misc]], object]) -> None:
+    """Run `command` on a click anywhere in `row`, apart from its buttons.
+
+    Tk gives a click to the widget under the pointer only, not to its parents."""
+    if isinstance(row, tk.Button):
+        return
+    row.bind("<Button-1>", command)
+    for child in row.winfo_children():
+        bind_click(child, command)
+
+
 def scrolling_form(parent: tk.Frame) -> tuple[tk.Canvas, tk.Frame]:
     """Fit the form to its viewport and scroll only under the pointer."""
     canvas = tk.Canvas(parent, bg=theme.BG_PANEL, highlightthickness=0)
@@ -104,6 +115,32 @@ def button(
     )
     control.pack(side=side, padx=3)
     return control
+
+
+def badge(
+    parent,
+    text,
+    fg,
+    bg,
+    border,
+    *,
+    padx=(0, 3),
+    pady=1,
+    font=None,
+    inset: tuple[int, int] = (4, 0),
+):
+    """A small bordered label, packed at the left of its row."""
+    frame = tk.Frame(parent, bg=bg, highlightthickness=1, highlightbackground=border)
+    frame.pack(side="left", padx=padx, pady=pady)
+    tk.Label(
+        frame,
+        text=text,
+        bg=bg,
+        fg=fg,
+        font=font or (theme.UI_FONT, 8),
+        padx=inset[0],
+        pady=inset[1],
+    ).pack()
 
 
 # Where the user left each wizard's record/properties sash, for this session.
@@ -217,6 +254,57 @@ class WizardLayout:
         )
         Tooltip(save_button, save_hint)
         self.status.pack(side="right", padx=8)
+
+
+def record_list_head(
+    parent: tk.Frame, title: str, on_search: Callable[[], object]
+) -> tk.StringVar:
+    """The title and search box above a list of records. Returns the search text."""
+    tk.Label(
+        parent,
+        text=title,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
+        font=(theme.UI_FONT, 9, "bold"),
+        anchor="w",
+        pady=6,
+    ).pack(fill="x")
+    tk.Frame(parent, bg=theme.BORDER_G, height=1).pack(fill="x")
+    query = tk.StringVar(parent)
+    query.trace_add("write", lambda *_: on_search())
+    row = tk.Frame(parent, bg=theme.BG_PANEL)
+    row.pack(fill="x", padx=4, pady=3)
+    tk.Label(
+        row,
+        text="🔍",
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
+        font=(theme.UI_FONT, 9),
+    ).pack(side="left", padx=(2, 0))
+    tk.Entry(
+        row,
+        textvariable=query,
+        bg=theme.BG_CARD,
+        fg=theme.TEXT,
+        insertbackground=theme.BLUE,
+        relief="flat",
+        font=(theme.UI_FONT, 9),
+        highlightthickness=1,
+        highlightbackground=theme.BORDER_G,
+    ).pack(side="left", fill="x", expand=True, ipady=3, padx=4)
+    tk.Button(
+        row,
+        text="✕",
+        command=lambda: query.set(""),
+        bg=theme.BG_PANEL,
+        fg=theme.TEXT_DIM,
+        relief="flat",
+        font=(theme.UI_FONT, 8),
+        cursor="hand2",
+        padx=2,
+    ).pack(side="left")
+    tk.Frame(parent, bg=theme.BORDER_G, height=1).pack(fill="x")
+    return query
 
 
 def script_preview(parent: tk.Frame, *, editable: bool = False) -> tk.Text:

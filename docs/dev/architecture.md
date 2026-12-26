@@ -5,7 +5,8 @@
 `src/hoi4cm/`, one bullet per subpackage:
 
 - **`core/`**: logging, config, paths, i18n, the Pillow import gate
-  (`image.py`, so a missing optional extra degrades to placeholders),
+  (`image.py`, so a missing optional extra degrades to placeholders), a block
+  copy for uncompressed DDS files (`dds.py`, registered with Pillow by `image.py`),
   path/XML sanitizing, the sparse undo stack (`undo.py`, `UndoStack`; a
   keyed `run` folds a stream of edits such as keystrokes in one effect field
   into one entry, and `record` pushes only if the edit changed something),
@@ -23,16 +24,29 @@
   and `document.py` (`FocusDocument`/`TreeDocument`/`EditorWorkspace`, the
   revision-tracked document the canvas caches key off, see "Revision
   discipline"). `to_dict`/`from_dict` for JSON round-trips (autosave, tree
-  files). `App._extra_trees` holds one `TreeDocument` per loaded shared or
-  joint tree, with absolute file paths; `_capture_workspace` copies them into
-  `workspace.extra_trees` with mod-relative ones. Snapshot a tree with
+  files). `App.workspace` is the open project: the main tree, one
+  `TreeDocument` per loaded shared or joint tree, and the focuses, which
+  `App.focuses` returns. Read and change the project there and keep no second
+  copy in an `App` attribute. File paths are absolute while a mod is loaded;
+  `encode_project` writes them relative to the mod and
+  `resolve_project_paths` turns them back. A path that is still relative comes
+  from a project opened without its mod, and an export does not write to it.
+  `EditorWorkspace.signature()` covers every saved field besides the focuses,
+  so a new field on one of the dataclasses counts as an unsaved change without
+  further code. `baseline.py` holds what the script and the texts of a tree were
+  when the app last read or wrote them (`Baseline`, compressed). The copies of a
+  tree that undo keeps share it, and a project saves it. An export changes nothing
+  else, so it leaves the project unsaved but its validation current.
+  `ui/tree_fields.py` ties the tree id and continuous focus
+  position entries to the workspace. Snapshot a tree with
   `TreeDocument.copy()`, since `dataclasses.replace` shares its metadata and
   lists with the original. `sidebar_form.py` holds the pure sidebar-form
   snapshot helpers (`FocusSidebarValues`, `sidebar_values_match_focus`) the
   select-away autosave dirty check runs through.
 - **`script/`**: low-level HOI4 script marshalling: `dict_to_raw`,
   `normalize_effect_fields`, `append_scripted_loc`. Pure string/dict work.
-  `loc_lines.py` holds the one pattern that finds a localisation key.
+  `loc_lines.py` holds the one pattern that finds a localisation key, and
+  `first_words`, a quick check for whether a file can define some keys at all.
 - **`focus_tree/`**: the parse/build/export pipeline for focus-tree script
   text. Pure, no tkinter: `parse.py` tokenizes and parses, `build.py` turns
   a `ParsedFocusTree` into `Focus` objects, `export.py` renders focuses back
@@ -48,9 +62,14 @@
   `operations.py` hold the tree-script codec and focus operations, and
   `export_plan.py` owns the plain-data export plans the Tk shells submit to
   a sequential worker. When a plan writes back to an existing file,
-  `source_layout.py` splices only the changed statements into the file on
-  disk (#587). The result is used only if it exports to the same text again;
-  otherwise the whole tree is written. `validate.py` is the pure validator (#132):
+  `source_layout.py` puts only the changed statements into it (#587). What
+  changed is the difference to the tree's `Baseline`, so an edit that someone
+  else made to the file since then stays, and `loc.py` does the same for each
+  text. Without a baseline, as for a project from an older version, the file on
+  disk takes its place. The file with the edits is used only if it exports to the
+  same tree again; otherwise the whole tree is written, or, when the file has
+  changed, the difference of the two exports is put into it.
+  `validate.py` is the pure validator (#132):
   `validate_document` takes the focus map plus caller-supplied sprite and
   loc-key sets, no Tk and no `MOD` globals.
 - **`mod/`**: `ModIndex` (`index.py`): walks a mod's directory
@@ -69,20 +88,24 @@
   catalog keeps its own cancellable inventory walk. `localisation.py` shares
   the spirit and dynamic-modifier browsers' raw title/description lookup,
   preserving discovery order and their existing versioned-key matching rather
-  than substituting the focus localisation decoder. `focus_references.py`
+  than substituting the focus localisation decoder. `LocFinder` finds the
+  definition the game uses for some keys, and `find_loc_definitions` all of them.
+  `focus_references.py`
   plans a focus rename across the mod's files (#590). `focus_tree/rename.py`
   decides, by the key or block an ID sits in, whether it names the focus or an
   idea, flag or event with the same ID.
 - **`wizards/`**: the `open_*_wizard(app)` entry points (decision,
   event, national spirit, dynamic modifier, additional income, character).
-  `_layout.py` builds the scrolling form, preview pane and bottom action bar.
+  `_layout.py` builds the scrolling form, preview pane and bottom action bar,
+  and `_fields.py` the form's fields, tied to a record. The Decision Maker is a
+  package, `decision/`, with one module per part of its window.
+  `_saves.py` writes what the wizards save, and `_texts.py` its localisation.
   `_shared.py` holds cross-wizard state and the effect and trigger pickers.
   `character_codec.py` keeps character-file assignments as ordered
   occurrences so duplicate roles/portraits and unknown fields survive edits.
-  The package `__init__` resolves the
-  six names through a module-level `__getattr__`, so importing one wizard
-  doesn't load the other five; keep it that way when adding a seventh. See
-  `wizards.md`.
+  Each menu callback in `app.py` imports its wizard from the submodule, and
+  the package `__init__` imports none, so a launch loads no wizard; keep it
+  that way when adding a seventh. See `wizards.md`.
 - **`ui/`**: Tk-facing code: the three mixins `App` is built from —
   `CanvasMixin` (`canvas.py`), `EffectsMixin` (`effects_panel.py`, the
   sidebar Effects tab, the effect browser popup and the per-effect
@@ -91,12 +114,11 @@
   `ModLoadingHost` protocols in `app_contracts.py`, checked against `App`
   without adding runtime inheritance. `CanvasMixin` additionally binds
   `CanvasHost` as a type-check-time base (never at runtime — `Protocol`
-  must stay out of `App`'s MRO, pinned by `tests/test_app_mixin_mro.py`),
-  so every canvas-owned attribute resolves from the one protocol contract
-  and is initialized exactly once by `CanvasMixin._init_canvas_state`
-  (production via `_bind_canvas`, tests via `AppFake`); render paths read
-  the typed `None`-optional handles (minimap) directly instead of probing
-  for attribute presence. `sprite_images.py` owns the separate synchronous
+  must stay out of `App`'s MRO, pinned by `tests/test_app_mixin_mro.py`).
+  The canvas's own state is typed and initialized in one place,
+  `CanvasMixin._init_canvas_state` (production via `_bind_canvas`, tests
+  via `AppFake`); render paths read the `None`-optional handles (minimap)
+  directly instead of probing for attribute presence. `sprite_images.py` owns the separate synchronous
   PhotoImage LRU. Also
   `gfx_browser.py` (the universal GFX picker, the drag-to-place GFX
   editor, and the sidebar's narrower focus-icon picker, see
@@ -111,7 +133,8 @@
   status), `project_sidebar.py` (resizable/collapsible content navigation and
   native project Treeview), `project_index.py` (read-only ownership snapshots,
   ancestor-preserving name/ID/path filtering and resource discovery), `focus_editor.py` (the persistent contextual focus editor and tree
-  settings), `focus_actions.py` (captured-target canvas actions),
+  settings), `focus_code.py` (the window with the script of one focus),
+  `focus_actions.py` (captured-target canvas actions),
   `tutorial.py` (the first-launch teaching controller
   and widget highlights; it drives preview-only dropdowns through
   `dropdown.MenuController`), `tasks.py` (the `run_bg`/`progress_modal`
@@ -293,7 +316,7 @@ intended trade — the alternative is truncating the user's tree and hoping.
 
 ## The core facade
 
-The monolith does not import individual `hoi4cm.core.foo` submodules. It
+`app.py` does not import individual `hoi4cm.core.foo` submodules. It
 imports canonical names from `hoi4cm.core` itself:
 
 ```python
@@ -477,7 +500,7 @@ The hard rule for anything inside `work`: **never touch Tk** (widgets,
 `StringVar`/`BooleanVar`, canvas items, dialogs; Tkinter isn't
 thread-safe), **never call `SpriteImageCache.get_image`** (`PhotoImage` construction is
 Tk-thread-only), and **never mutate `App` state** (`self.focuses`,
-`self._extra_trees`, ...). The pattern every call site follows: take a
+`self.workspace`, ...). The pattern every call site follows: take a
 snapshot of whatever `self` state the computation needs *on the Tk thread*
 before calling `run_bg`, compute against that snapshot inside `work`, and
 apply the result to `self` inside `on_done`, which always runs on the Tk

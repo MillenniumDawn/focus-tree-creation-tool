@@ -1,9 +1,8 @@
 """Sparse undo stack with a paired redo stack: snapshot only the focuses an
 edit actually touches.
 
-The old design deep-copied every loaded focus on every push (`_snapshot` in
-the monolith). On a several-hundred-focus tree that's a lot of CPU and
-retained memory for a 60-entry deque, most of which is never looked at again.
+Copying every loaded focus on every push would cost a lot of CPU and memory on
+a tree of several hundred focuses, for entries that are mostly never used.
 
 This module has no opinion on what a "focus" is beyond ``to_dict()``/a
 factory to rebuild one from a dict, and it never imports tkinter, so it can

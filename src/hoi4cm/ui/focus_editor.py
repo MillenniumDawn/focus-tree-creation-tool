@@ -72,7 +72,7 @@ def flush_pending_editor(
 
 
 class FocusEditor:
-    """Keep the legacy field builders alive in a resizable, hidden-until-used form."""
+    """The focus form in a resizable window, hidden until it is used."""
 
     def __init__(self, app: Any):
         self.app = app
@@ -245,7 +245,9 @@ class FocusEditor:
             bg=theme.BG_PANEL,
             fg=theme.TEXT,
         ).pack(anchor="w")
-        self._tree_entry(controls, self.app._tree_id).pack(fill="x", pady=(0, 5))
+        self._tree_entry(controls, self.app._tree_fields.tree_id).pack(
+            fill="x", pady=(0, 5)
+        )
         tk.Label(
             controls,
             text=tr("toolbar.continuous_focus_pos", "Continuous Focus Pos:"),
@@ -255,8 +257,8 @@ class FocusEditor:
         position = tk.Frame(controls, bg=theme.BG_PANEL)
         position.pack(fill="x", pady=(0, 5))
         for axis, variable in (
-            ("x:", self.app._cfp_x_var),
-            ("y:", self.app._cfp_y_var),
+            ("x:", self.app._tree_fields.cfp_x),
+            ("y:", self.app._tree_fields.cfp_y),
         ):
             tk.Label(position, text=axis, bg=theme.BG_PANEL, fg=theme.TEXT).pack(
                 side="left"
@@ -345,12 +347,6 @@ class FocusEditor:
         return entry
 
     def _commit_tree_settings(self, _event: Any = None) -> None:
-        for axis in ("x", "y"):
-            value = getattr(self.app, f"_cfp_{axis}_var").get().strip()
-            try:
-                setattr(self.app, f"_cfp_{axis}", int(value) if value else None)
-            except ValueError:
-                return
         self.app._update_title()
         self.app._redraw()
 

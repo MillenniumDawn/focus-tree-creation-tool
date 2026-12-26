@@ -5,11 +5,18 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Mapping
 from copy import deepcopy
+from operator import attrgetter
 from typing import Literal
 
 from hoi4cm.models import Focus
+from hoi4cm.models.document import offset_in_file
 from hoi4cm.script.effects import render_effect
-from hoi4cm.script.syntax import emit_scalar, serialize_block, strip_comments
+from hoi4cm.script.syntax import (
+    emit_scalar,
+    serialize_block,
+    strip_comments,
+    unmatched_brace,
+)
 
 from .build import build_focuses
 from .identifiers import focus_identifier
@@ -20,6 +27,8 @@ __all__ = [
     "place_focus_comments",
     "render_focus_block",
     "render_focus_body",
+    "typed_scripts",
+    "unmatched_line",
 ]
 
 EffectRenderer = Callable[[Mapping[str, object]], str]
@@ -115,6 +124,7 @@ def _render_coordinates(
     relative_id = getattr(focus, "relative_position_id", None)
     parent = name_lookup.get(relative_id) if relative_id else None
     if parent is None:
+        x, y = offset_in_file(focus) or (x, y)
         return x, y, relative_id
 
     if policy == "raw":
@@ -125,6 +135,52 @@ def _render_coordinates(
     else:
         dx, dy = x - parent.x, y - parent.y
     return dx, dy, relative_id
+
+
+# The script that a user types into a focus, apart from its effects, position offsets
+# and search filters.
+_typed_fields = attrgetter(
+    "allow_branch",
+    "available_cond",
+    "bypass_cond",
+    "cancel_cond",
+    "will_lead_to_war_with",
+    "complete_tooltip",
+    "select_effect",
+    "bypass_effect",
+    "ai_will_do_raw",
+)
+_BRACE_OR_QUOTE = re.compile(r'[{}"]')
+
+
+def typed_scripts(focus: Focus) -> tuple[str, ...]:
+    """The parts of a focus that hold script, each as it is exported.
+
+    Validation collects them for all focuses on the Tk thread, so this has to be fast.
+    """
+    triggers = [str(offset.get("trigger", "")) for offset in focus.offsets]
+    effects = map(_effect_script, focus.effects)
+    filters = f"search_filters = {{ {focus.search_filters} }}"
+    return (*_typed_fields(focus), *triggers, *effects, filters)
+
+
+def _effect_script(effect: Mapping[str, object]) -> str:
+    fields = effect.get("fields")
+    if effect.get("type") == "_raw_block" and isinstance(fields, dict):
+        return str(fields.get("raw", ""))  # as most are, and faster than to render it
+    return render_effect(effect)
+
+
+def unmatched_line(scripts: tuple[str, ...]) -> str:
+    """The first line with an unmatched brace or quote in :func:`typed_scripts`, or "".
+
+    Each part counts for itself. Two mistakes in different ones can add up to an even
+    number of braces.
+    """
+    for script in scripts:
+        if _BRACE_OR_QUOTE.search(script) and (line := unmatched_brace(script)):
+            return line
+    return ""
 
 
 def _reindent_effect(text: str, indent: str) -> str:
@@ -376,6 +432,9 @@ def apply_focus_code(
     country_tag: str = "",
 ) -> None:
     """Validate Code-tab text and atomically update an existing focus."""
+    # The parser reads what it can, so it would drop fields or put one into another.
+    if line := unmatched_brace(code):
+        raise ValueError(f"This line has an unmatched brace or quote:\n{line}")
     parsed = parse_focus_tree(code, "code_tab_focus.txt")
     if len(parsed.focuses_data) != 1:
         raise ValueError("Code tab must contain exactly one focus block")

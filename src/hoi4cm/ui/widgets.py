@@ -1,7 +1,6 @@
 """Reusable Tk widgets: dark tooltip, scrollable dropdown, safe ``after()``.
 
-These helpers were inlined as closures in the monolith — they're now plain
-functions/classes here so the App and every wizard can share them.
+Shared by the App and every wizard.
 """
 
 import time
@@ -416,6 +415,15 @@ def fit_on_screen(
     return max(0, x), max(0, min(y, screen_height - height))
 
 
+def empty_frame(frame: tk.Frame) -> None:
+    """Destroy everything in `frame` and let it shrink.
+
+    A frame keeps its size when its last child goes, which leaves a blank gap."""
+    for child in frame.winfo_children():
+        child.destroy()
+    frame.config(height=1)
+
+
 # ── Dark tooltip ─────────────────────────────────────────────────
 class Tooltip:
     """Show a dark tooltip after a short hover delay (1.2s by default)."""
@@ -486,6 +494,7 @@ __all__ = [
     "Debouncer",
     "Tooltip",
     "UnderlinedTabButton",
+    "empty_frame",
     "fit_on_screen",
     "grab_when_visible",
     "_safe_after",

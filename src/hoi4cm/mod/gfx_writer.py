@@ -119,8 +119,8 @@ def build_focus_sprite_entries(
     declared_names: Collection[str],
     image_paths: Mapping[str, str | os.PathLike[str]],
     mod_root: str,
-) -> tuple[tuple[SpriteTypeEntry, ...], tuple[str, ...]]:
-    """Build safe declarations and report icon keys with unresolved images."""
+) -> tuple[SpriteTypeEntry, ...]:
+    """Declarations for the undeclared icons that have an image in the mod."""
     candidates = sorted(
         {
             name
@@ -129,19 +129,16 @@ def build_focus_sprite_entries(
         }
     )
     entries: list[SpriteTypeEntry] = []
-    unresolved: list[str] = []
     for name in candidates:
         texture_path = resolve_mod_texture_path(mod_root, image_paths.get(name))
         if texture_path is None:
-            unresolved.append(name)
-        else:
-            try:
-                build_sprite_type(name, texture_path)
-            except ValueError:
-                unresolved.append(name)
-            else:
-                entries.append((name, texture_path))
-    return tuple(entries), tuple(unresolved)
+            continue
+        try:
+            build_sprite_type(name, texture_path)
+        except ValueError:
+            continue
+        entries.append((name, texture_path))
+    return tuple(entries)
 
 
 def resolve_focus_image_paths(

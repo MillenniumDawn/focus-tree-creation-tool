@@ -111,8 +111,10 @@ pip install ".[image]"
 python hoi4_content_maker.py
 ```
 
-Running from a clone also picks up the `src/hoi4cm` package automatically — the entry
-point adds `src/` to the import path at startup, so no install step is needed.
+Running from a clone also picks up the `src/hoi4cm` package automatically — the launcher
+adds `src/` to the import path at startup, so no install step is needed. After
+`pip install ".[image]"` the `hoi4-content-maker` command and `python -m hoi4cm`
+start the same application from any folder.
 
 ### Running tests and linters
 
@@ -164,8 +166,9 @@ to GitHub Pages from `main`.
 ## File Structure
 
 ```
-hoi4_content_maker.py       ← application entry point and Tk shell
+hoi4_content_maker.py       ← starts the app from a clone, without an install
 src/hoi4cm/                 ← application package, organized by domain
+  app.py                    ← main window and entry point
   core/                     ← configuration, logging, paths, and shared services
   data/                     ← effect and trigger catalogues
   editor/                   ← project encoding and workspace autosave
@@ -193,8 +196,7 @@ site/                       ← user guide (Astro Starlight, published to GitHub
 docs/                       ← contributing guide and developer documentation
 ```
 
-The package contains the extracted application modules; the root script remains
-the launcher and Tk application shell.
+All application code is in the package; the root script only starts it.
 
 ---
 

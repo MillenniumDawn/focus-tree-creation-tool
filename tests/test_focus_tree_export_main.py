@@ -7,7 +7,7 @@ from focus_tree_helpers import focus_summary, raw_block_renderer
 
 from hoi4cm.core import read_file
 from hoi4cm.focus_tree.build import build_focuses
-from hoi4cm.focus_tree.export import export_main_tree
+from hoi4cm.focus_tree.export import export_focus_tree, export_main_tree
 from hoi4cm.focus_tree.loc import build_loc_yml
 from hoi4cm.focus_tree.parse import parse_focus_tree
 from hoi4cm.models import Focus
@@ -175,6 +175,16 @@ def test_cfp_none_derives_from_focus_bounds():
     assert "continuous_focus_position = { x = 100 y = 500 }" in text
 
 
+@pytest.mark.parametrize(
+    ("x", "y", "expected"),
+    [(None, 1700, "x = 100 y = 1700"), (50, None, "x = 50 y = 0")],
+)
+def test_only_the_missing_part_of_the_continuous_position_is_computed(x, y, expected):
+    focus = Focus(id=1, x=1)
+    text = export_main_tree([focus], _info(cfp_x=x, cfp_y=y), focus_lookup={1: focus})
+    assert f"continuous_focus_position = {{ {expected} }}" in text
+
+
 def test_cfp_none_and_no_focuses_defaults_to_zero():
     info = _info(cfp_x=None, cfp_y=None)
     text = export_main_tree(
@@ -220,6 +230,55 @@ def test_focus_id_with_quote_and_newline_is_rejected_without_renaming():
     with pytest.raises(ValueError, match="cannot be exported safely"):
         build_loc_yml(None, [focus], "TST")
     assert focus.name == 'a"\n b: c'
+
+
+def _raw_effect(script):
+    return [{"type": "_raw_block", "fields": {"raw": script}}]
+
+
+@pytest.mark.parametrize("export", [export_main_tree, export_focus_tree])
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("allow_branch", "NOT = { has_war = yes"),
+        ("available_cond", "NOT = { has_war = yes"),
+        ("bypass_cond", "has_war = yes }"),
+        ("cancel_cond", 'has_country_flag = "at_war'),
+        ("complete_tooltip", "NOT = { has_war = yes } }"),
+        ("select_effect", "NOT = { has_war = yes"),
+        ("bypass_effect", "has_war = yes }"),
+        ("ai_will_do_raw", "base = 1 }"),
+        ("will_lead_to_war_with", "NOT = { has_war = yes"),
+        ("search_filters", "FOCUS_FILTER_POLITICAL }"),
+        ("effects", _raw_effect("if = { add_stability = 0.1")),
+        ("offsets", [{"x": 1, "y": 1, "trigger": "has_war = yes }"}]),
+    ],
+)
+def test_a_focus_with_an_unmatched_brace_is_not_exported(export, field, value):
+    root, broken = Focus(id=1), Focus(id=2, x=1)
+    broken.name = "TST_broken"
+    setattr(broken, field, value)
+    typed = value
+    if field == "effects":
+        typed = value[0]["fields"]["raw"]
+    elif field == "offsets":
+        typed = value[0]["trigger"]
+
+    with pytest.raises(ValueError, match="TST_broken has an unmatched") as error:
+        export([root, broken], _info(), focus_lookup={1: root, 2: broken})
+
+    assert typed in str(error.value).splitlines()[-1]
+
+
+def test_braces_in_texts_and_comments_are_exported():
+    focus = Focus(id=1)
+    focus.available_cond = "always = yes # } {{"
+    focus.effects = [{"type": "log", "fields": {"text": "a { in a text"}}]
+
+    text = export_main_tree([focus], _info(), focus_lookup={1: focus})
+
+    assert "always = yes # } {{" in text
+    assert 'log = "a { in a text"' in text
 
 
 def test_country_raw_written_verbatim_with_nested_indent_preserved():

@@ -1,18 +1,23 @@
-"""Keep a focus file's own layout for the focuses an export did not change.
+"""Put the edits of a focus tree into its file and leave the rest as it is.
 
 An export writes the whole tree in the tool's layout. For an imported file that
 rewrites every block, so a one-focus edit shows up as thousands of changed
-lines. :func:`splice_changed_focuses` instead takes the file as it is on disk
-and edits only the focus blocks whose export changed, removes the deleted ones
-and adds the new ones after their neighbour.
+lines. :func:`merge_focus_file` instead takes the file as it is written and changes
+only what differs between two exports. :func:`merge_focus_file_versions` does the same
+for a file that someone else has changed since the tree was loaded.
+
+Both work on an outline of the file, in which one statement stands for each focus, and
+then on the text of each focus that changed.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Collection
+from typing import NamedTuple
 
 from hoi4cm.core.paths import convert_newlines, newline_style
-from hoi4cm.script.merge import merge_block
+from hoi4cm.script.merge import merge_block, merge_versions, renamed_blocks
 
 _BLOCK_KEYS = ("focus", "shared_focus", "joint_focus")
 _TOKEN = re.compile(
@@ -23,6 +28,8 @@ _TOKEN = re.compile(
 )
 _BLOCK_NAME = re.compile(r"([^\s{}=\"#]+)\s*=\s*\{")
 _VALUE = re.compile(r'"([^"]*)"|([^\s{}#"]+)')
+# The statement that stands for a focus. No script has a NUL character.
+_STAND_IN = re.compile(r"\0(\d+)(?: = edited)?")
 
 Span = tuple[str, int, int]
 
@@ -30,11 +37,32 @@ Span = tuple[str, int, int]
 def focus_blocks(text: str) -> list[Span] | None:
     """``(id, start, end)`` of each focus block, or None when it can't tell.
 
-    A block starts at its line's indentation and ends after its closing brace.
     Blocks are ``focus`` at the first level of ``focus_tree`` and bare
     ``shared_focus`` or ``joint_focus`` blocks at the top of the file. Text with
     unbalanced braces, a block with no id or a repeated id gives None.
     """
+    spans = _spans(text)
+    if spans is None or len({focus_id for focus_id, _, _ in spans}) != len(spans):
+        return None
+    return spans
+
+
+def repeated_id(text: str) -> str:
+    """An ID that two different focuses of ``text`` have, or "".
+
+    An import puts the script of such focuses together. A copy with the same script
+    does no harm.
+    """
+    seen: dict[str, str] = {}
+    for focus_id, start, end in _spans(text) or ():
+        script = " ".join(text[start:end].split())
+        if seen.setdefault(focus_id, script) != script:
+            return focus_id
+    return ""
+
+
+def _spans(text: str) -> list[Span] | None:
+    """:func:`focus_blocks`, also when an ID is repeated."""
     spans: list[Span] = []
     depth = 0
     block_depth = -1  # the depth a block opened at, or -1 outside one
@@ -55,9 +83,6 @@ def focus_blocks(text: str) -> list[Span] | None:
         elif token == "{":
             if key_end == match.start():
                 block_start = key_start
-                line_start = text.rfind("\n", 0, block_start) + 1
-                if not text[line_start:block_start].strip():
-                    block_start = line_start
                 block_depth = depth
                 block_id = None
             key_end = -1
@@ -74,144 +99,148 @@ def focus_blocks(text: str) -> list[Span] | None:
                 block_depth = -1
     if depth != 0 or block_depth >= 0:
         return None
-    if len({focus_id for focus_id, _, _ in spans}) != len(spans):
-        return None
     return spans
 
 
-def _texts(text: str, spans: list[Span]) -> dict[str, str]:
-    return {focus_id: text[start:end] for focus_id, start, end in spans}
+class _Version(NamedTuple):
+    """A focus file, with the place and the text of each focus."""
+
+    text: str
+    spans: list[Span]
+    focuses: dict[str, str]
 
 
-def _merged_focus(written: str, old: str, new: str, newline: str) -> str | None:
-    """``written`` with only the statements that differ from ``old`` to ``new``."""
-    text = convert_newlines(written, "\n")
-    merged = merge_block(text, old, new, nested=set(_BLOCK_NAME.findall(new)))
-    if merged is None or ("\n" in merged and "\n" not in text):
+def _version(text: str) -> _Version | None:
+    """The parts of ``text``, or None when its focuses can't be told apart."""
+    spans = focus_blocks(text)
+    if spans is None:
         return None
-    indent = text[: len(text) - len(text.lstrip())]
-    return convert_newlines(indent + merged, newline)
+    focuses = {focus_id: text[start:end] for focus_id, start, end in spans}
+    return _Version(text, spans, focuses)
 
 
-def splice_changed_focuses(
-    source: str, old: str, new: str, *, merge: bool = True
-) -> str | None:
-    """``source`` with ``new``'s changed, new and removed focus blocks applied.
+def _numbers(written: _Version, old: _Version, new: _Version) -> dict[str, str]:
+    """A number for each focus ID. One that has another ID now keeps its number."""
+    numbers = {focus_id: str(number) for number, focus_id in enumerate(old.focuses)}
+    for one, other in ((written, new), (new, written)):
+        gone = {key: old.focuses[key] for key in old.focuses if key not in one.focuses}
+        added = {
+            key: text
+            for key, text in one.focuses.items()
+            if key not in old.focuses and key not in other.focuses
+        }
+        for focus_id, old_id in renamed_blocks(gone, added).items():
+            numbers[focus_id] = numbers[old_id]
+    for focus_id in (*written.focuses, *new.focuses):
+        numbers.setdefault(focus_id, str(len(numbers)))
+    return numbers
 
-    ``old`` is the tool's export of ``source`` as it is on disk and ``new`` the
-    export being written. A block whose text is the same in both keeps the text
-    it has in ``source``. With ``merge``, a changed block keeps the text of every
-    statement that is the same in both; otherwise it is rewritten. Returns None
-    when the three don't line up, such as a changed tree header, so the caller can
-    write ``new`` as it is.
+
+def _outline(
+    version: _Version, numbers: dict[str, str], edited: Collection[str] = ()
+) -> str:
+    """The text of ``version`` with a statement in the place of each focus.
+
+    It has the number of the focus, and says when that is one of the ``edited`` ones.
     """
-    source_spans = focus_blocks(source)
-    old_spans = focus_blocks(old)
-    new_spans = focus_blocks(new)
-    if not source_spans or not old_spans or new_spans is None:
-        return None
-    if _header(old, old_spans) != _header(new, new_spans):
-        return None
-    # Comments whose focus was removed move to the end of the tree.
-    moved: list[str] | None = []
-    if new_spans and old[old_spans[-1][2] :] != new[new_spans[-1][2] :]:
-        moved = _added_lines(old[old_spans[-1][2] :], new[new_spans[-1][2] :])
-        if moved is None:
-            return None
-    if [span[0] for span in source_spans] != [span[0] for span in old_spans]:
-        return None
-    old_text = _texts(old, old_spans)
-    new_text = _texts(new, new_spans)
-    newline = newline_style(source)
-
-    def block(focus_id: str) -> str:
-        return convert_newlines(new_text[focus_id], newline)
-
-    added_after: dict[str | None, list[str]] = {}
-    previous: str | None = None
-    for focus_id, _start, _end in new_spans:
-        if focus_id in old_text:
-            previous = focus_id
-        else:
-            added_after.setdefault(previous, []).append(focus_id)
-
-    pieces = []
+    parts = []
     position = 0
-    for index, (focus_id, start, end) in enumerate(source_spans):
-        if index == 0 and None in added_after:
-            position = _comments_above(source, start)
-            pieces.append(source[:position])
-            for added in added_after[None]:
-                pieces.append(block(added) + newline + newline)
-        if focus_id not in new_text:
-            pieces.append(source[position : _comments_above(source, start)])
-            position = _after_blank_line(source, end)
-            continue
-        pieces.append(source[position:start])
-        if new_text[focus_id] == old_text[focus_id]:
-            pieces.append(source[start:end])
-        else:
-            merged = None
-            if merge:
-                merged = _merged_focus(
-                    source[start:end],
-                    old_text[focus_id],
-                    new_text[focus_id],
-                    newline,
-                )
-            pieces.append(block(focus_id) if merged is None else merged)
-        for added in added_after.get(focus_id, ()):
-            pieces.append(newline + newline + block(added))
+    for focus_id, start, end in version.spans:
+        number = numbers[focus_id]
+        parts += [version.text[position:start], f"\0{number}"]
+        if number in edited:
+            parts.append(" = edited")
         position = end
-    rest = source[position:]
-    if moved:
-        close = rest.rfind("}")
-        if close < 0:
+    return convert_newlines("".join([*parts, version.text[position:]]), "\n")
+
+
+def _merge(
+    written: str,
+    old: str,
+    new: str,
+    merge_focus: Callable[[str, str | None, str], str],
+) -> str | None:
+    """``written`` with the changes from ``old`` to ``new``, or None.
+
+    ``merge_focus`` gets the text of a focus that changed in the same order.
+    """
+    current, loaded, edited = _version(written), _version(old), _version(new)
+    if current is None or loaded is None or edited is None:
+        return None
+    numbers = _numbers(current, loaded, edited)
+    focuses, before, after = (
+        {numbers[focus_id]: text for focus_id, text in version.focuses.items()}
+        for version in (current, loaded, edited)
+    )
+    changed = {number for number, text in after.items() if text != before.get(number)}
+    outline = merge_versions(
+        _outline(current, numbers),
+        _outline(loaded, numbers),
+        _outline(edited, numbers, changed),
+    )
+    if outline is None:
+        return None
+    newline = newline_style(written)
+    outline = convert_newlines(outline, newline)
+    parts = []
+    position = 0
+    for match in _STAND_IN.finditer(outline):
+        number = match[1]
+        focus = focuses.get(number)
+        if number in changed:
+            text = after[number]
+            if focus is not None:
+                text = merge_focus(focus, before.get(number), text)
+            focus = convert_newlines(text, newline)
+        if focus is None:
             return None
-        line_start = rest.rfind("\n", 0, close) + 1
-        insert = "".join(line + newline for line in moved)
-        rest = rest[:line_start] + insert + rest[line_start:]
-    pieces.append(rest)
-    return "".join(pieces)
+        parts += [outline[position : match.start()], focus]
+        position = match.end()
+    merged = "".join([*parts, outline[position:]])
+    # A focus that others have moved into or out of the tree can be there twice.
+    return None if focus_blocks(merged) is None else merged
 
 
-def _header(text: str, spans: list[Span]) -> str:
-    """The text above the first block, without the comments that belong to it."""
-    return text[: _comments_above(text, spans[0][1])] if spans else text
+def merge_focus_file(
+    written: str, old: str, new: str, *, whole: bool = False
+) -> str | None:
+    """The file ``written`` with the changes made from ``old`` to ``new``.
+
+    ``old`` is the tool's export of ``written`` and ``new`` the one to write. What is
+    the same in both keeps the text it has in the file, down to single statements of a
+    focus. With ``whole``, a focus that changed takes all of its text from ``new``. None
+    when the focuses of a text can't be told apart.
+    """
+
+    def merge_focus(written: str, old: str | None, new: str) -> str:
+        if whole or old is None:
+            return new
+        text = convert_newlines(written, "\n")
+        merged = merge_block(text, old, new, nested=set(_BLOCK_NAME.findall(new)))
+        if merged is None or ("\n" in merged and "\n" not in text):
+            return new
+        return merged
+
+    return _merge(written, old, new, merge_focus)
 
 
-def _added_lines(old_tail: str, new_tail: str) -> list[str] | None:
-    """The comment lines ``new_tail`` adds to ``old_tail``, or None for more."""
-    old_lines = [line for line in old_tail.split("\n") if line.strip()]
-    added = []
-    for line in (line for line in new_tail.split("\n") if line.strip()):
-        if old_lines and line == old_lines[0]:
-            old_lines.pop(0)
-        elif line.strip().startswith("#"):
-            added.append(line)
-        else:
-            return None
-    return added if not old_lines else None
+def merge_focus_file_versions(current: str, loaded: str, edited: str) -> str | None:
+    """The file ``current`` with the changes made from ``loaded`` to ``edited``.
+
+    All three are versions of one file, which someone else may have changed since it was
+    loaded. The result has both sets of changes, as in
+    :func:`~hoi4cm.script.merge.merge_versions`.
+    """
+
+    def merge_focus(current: str, loaded: str | None, edited: str) -> str:
+        return merge_versions(current, loaded or "", edited) or edited
+
+    return _merge(current, loaded, edited, merge_focus)
 
 
-def _comments_above(source: str, start: int) -> int:
-    """Where the comment lines right above a block at ``start`` begin."""
-    while start > 0:
-        line_start = source.rfind("\n", 0, start - 1) + 1
-        if not source[line_start : start - 1].strip().startswith("#"):
-            return start
-        start = line_start
-    return start
-
-
-def _after_blank_line(source: str, end: int) -> int:
-    """Where to resume after a removed block: past its line and one blank line."""
-    for _ in range(2):
-        line_end = source.find("\n", end)
-        if line_end < 0 or source[end:line_end].strip():
-            return end
-        end = line_end + 1
-    return end
-
-
-__all__ = ["focus_blocks", "splice_changed_focuses"]
+__all__ = [
+    "focus_blocks",
+    "merge_focus_file",
+    "merge_focus_file_versions",
+    "repeated_id",
+]

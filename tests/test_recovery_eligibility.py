@@ -22,7 +22,7 @@ from test_background_recovery import (  # pylint: disable=useless-import-alias,u
     dispatch as dispatch,
 )
 
-import hoi4_content_maker as app_module
+import hoi4cm.app as app_module
 from hoi4cm.editor import recovery as writer
 from hoi4cm.editor import recovery_eligibility as eligibility
 from hoi4cm.editor.project_codec import (

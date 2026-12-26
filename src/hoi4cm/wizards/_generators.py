@@ -5,10 +5,6 @@ Each generator takes plain-data snapshots of what the wizard dialogs build
 and returns the rendered script/loc text. Keeping them out of the closures
 in `open_*_wizard(app)` makes them callable from `tests/` without a display
 (see `docs/dev/wizards.md` and `docs/dev/testing.md`).
-
-The functions preserve the exact output of the in-closure originals — they
-are extracted verbatim, only relocated — so widget-driven callers and
-headless callers agree byte-for-byte.
 """
 
 import json
@@ -16,14 +12,30 @@ import re
 import textwrap
 
 from hoi4cm.focus_tree.loc import LocTarget
-from hoi4cm.script.merge import merge_block
-from hoi4cm.script.syntax import emit_scalar
+from hoi4cm.script.loc_lines import loc_line
+from hoi4cm.script.merge import is_mergeable, merge_block
+from hoi4cm.script.syntax import emit_scalar, match_brace
+
+_BRACE = re.compile(r'"[^"]*"?|#.*|[{}]')
 
 
 def _indent_lines(text, n=1):
-    """Indent every non-blank line by n tabs."""
-    tab = "\t" * n
-    return "\n".join(tab + line if line.strip() else line for line in text.splitlines())
+    """Indent each line of a script by the blocks it is in, plus ``n`` tabs.
+
+    With an unmatched brace, the lines keep the indentation they have. It shows
+    ``unmatched_brace`` which one that is.
+    """
+    lines = []
+    depth = lowest = n
+    for line in map(str.strip, text.splitlines()):
+        braces = _BRACE.findall(line)
+        tabs = depth - line.startswith("}")
+        lines.append(line and "\t" * tabs + line)
+        depth += braces.count("{") - braces.count("}")
+        lowest = min(lowest, tabs)
+    if lowest < n or depth != n:
+        return textwrap.indent(text, "\t" * n)
+    return "\n".join(lines)
 
 
 _DECISION_MODELED_KEYS = frozenset(
@@ -109,31 +121,10 @@ def _skip_space_and_comments(source, position):
     return position
 
 
-def _block_value_end(source, position):
-    depth = 0
-    while position < len(source):
-        char = source[position]
-        if char == '"':
-            position = _skip_script_string(source, position)
-        elif char == "#":
-            position = _skip_script_comment(source, position)
-        elif char == "{":
-            depth += 1
-            position += 1
-        elif char == "}":
-            depth -= 1
-            position += 1
-            if depth == 0:
-                return position
-        else:
-            position += 1
-    return len(source)
-
-
 def _assignment_end(source, position):
     position = _skip_space_and_comments(source, position)
-    if position < len(source) and source[position] == "{":
-        return _block_value_end(source, position)
+    if source.startswith("{", position):
+        return min(match_brace(source, position) + 1, len(source))
     while position < len(source) and source[position] != "\n":
         if source[position] == '"':
             position = _skip_script_string(source, position)
@@ -227,6 +218,11 @@ def _event_text_lines(ev):
     return lines
 
 
+# The wizard shows these blocks of an event only in part. The rest of them, such
+# as AI modifiers, stays when an edit changes the part it shows.
+_EVENT_NESTED_BLOCKS = ("option", "ai_chance", "mean_time_to_happen")
+
+
 def render_event_txt(ev):
     """Render a single HOI4 event block from an event data object.
 
@@ -234,7 +230,9 @@ def render_event_txt(ev):
     parts changed. See :func:`render_event_fields`.
     """
     return keep_source(
-        getattr(ev, "source", None), render_event_fields(ev), nested=("option",)
+        getattr(ev, "source", None),
+        render_event_fields(ev),
+        nested=_EVENT_NESTED_BLOCKS,
     )
 
 
@@ -249,7 +247,7 @@ def render_event_fields(ev):
         eid             event id (namespace.number)
         title_text
         desc_text
-        picture         gfx key
+        picture         gfx key ("" for none)
         major           bool
         fire_once       bool
         triggered       bool
@@ -261,30 +259,22 @@ def render_event_fields(ev):
         options         list of dicts with keys: name, text, effects, ai_chance
 
     Optional ``title_key`` / ``desc_key`` pin a custom localisation key; blank
-    or absent means ``<eid>.t`` / ``<eid>.d``.
+    or absent means ``<eid>.t`` / ``<eid>.d``. An option's ``ai_key`` says how its
+    script gives the AI chance: ``base`` when absent, or ``factor``.
     """
-
-    def ind(text, n=2):
-        return (
-            "\n".join("\t" * n + ln for ln in text.splitlines()) if text.strip() else ""
-        )
-
-    out = [f"{ev.etype} = {{"]
-    out.append(f"\tid = {ev.eid}")
-    out.extend(_event_text_lines(ev))
-    out.append(f"\tpicture = {ev.picture}")
-    if ev.major:
-        out.append("\tmajor = yes")
-    if ev.fire_once:
-        out.append("\tfire_only_once = yes")
-    if ev.triggered:
-        out.append("\tis_triggered_only = yes")
-    if ev.hidden:
-        out.append("\thidden = yes")
-    if ev.trigger_code.strip():
-        out.append("\ttrigger = {")
-        out.append(ind(ev.trigger_code))
-        out.append("\t}")
+    out = [f"{ev.etype} = {{", f"\tid = {ev.eid}", *_event_text_lines(ev)]
+    if ev.picture:
+        out.append(f"\tpicture = {ev.picture}")
+    for key, flag in (
+        ("major", ev.major),
+        ("fire_only_once", ev.fire_once),
+        ("is_triggered_only", ev.triggered),
+        ("hidden", ev.hidden),
+    ):
+        if flag:
+            out.append(f"\t{key} = yes")
+    if trigger := ev.trigger_code.strip():
+        out += ["\ttrigger = {", _indent_lines(trigger, 2), "\t}"]
     if ev.mtth_days or ev.mtth_months:
         out.append("\tmean_time_to_happen = {")
         if ev.mtth_days:
@@ -292,31 +282,32 @@ def render_event_fields(ev):
         if ev.mtth_months:
             out.append(f"\t\tmonths = {ev.mtth_months}")
         out.append("\t}")
-    if ev.immediate.strip():
-        # Blank line before immediate block (matches MD event file convention).
-        out.append("")
-        out.append("\timmediate = {")
-        # No log injection in immediate — MD convention.
-        out.append(ind(ev.immediate))
-        out.append("\t}")
+    if immediate := ev.immediate.strip():
+        # MD puts a blank line before this block, and no log line in it.
+        out += ["", "\timmediate = {", _indent_lines(immediate, 2), "\t}"]
     out.append("")
-    for opt in ev.options:
-        out.append("\toption = {")
-        out.append(f"\t\tname = {opt.get('name', 'opt')}")
-        opt_effects = opt.get("effects", "").strip()
-        opt_name = opt.get("name", "opt")
-        # Inject log line only when there are actual effects
-        # (MD rule: log only if effects present).
-        if opt_effects and "log = " not in opt_effects:
-            out.append(
-                f'\t\tlog = "[GetDateText]: [This.GetName]: {opt_name} executed"'
-            )
-        if opt_effects:
-            out.append(ind(opt_effects))
-        out.append(f"\t\tai_chance = {{ base = {opt.get('ai_chance', '1')} }}")
-        out.append("\t}")
+    for option in ev.options:
+        out += _event_option_lines(option)
     out.append("}")
     return "\n".join(out)
+
+
+def _event_option_lines(option):
+    """The ``option`` block of one option of an event."""
+    name = option.get("name", "opt")
+    lines = ["\toption = {"]
+    if name:
+        lines.append(f"\t\tname = {emit_scalar(name)}")
+    if effects := option.get("effects", "").strip():
+        # MD logs an option only when it has effects.
+        if "log = " not in effects:
+            lines.append(f'\t\tlog = "[GetDateText]: [This.GetName]: {name} executed"')
+        lines.append(_indent_lines(effects, 2))
+    if ai_chance := option.get("ai_chance", "1"):
+        ai_key = option.get("ai_key", "base")
+        lines.append(f"\t\tai_chance = {{ {ai_key} = {ai_chance} }}")
+    lines.append("\t}")
+    return lines
 
 
 def event_namespaces(events):
@@ -338,6 +329,21 @@ def generate_events_txt(events):
     return "\n".join(lines)
 
 
+def event_texts(event):
+    """The localisation keys of an event, each with its text, which can be blank."""
+    return [
+        (
+            _event_loc_key(event, field, suffix, event.eid),
+            getattr(event, f"{field}_text"),
+        )
+        for field, suffix in _EVENT_TEXT_FIELDS
+    ] + [
+        (name, option.get("text", name))
+        for option in event.options
+        if (name := option["name"])
+    ]
+
+
 def generate_event_loc_yml(events, *, loc_language="english"):
     """Render a localisation YML block for a list of event data objects.
 
@@ -349,18 +355,11 @@ def generate_event_loc_yml(events, *, loc_language="english"):
         return ""
     lines = [LocTarget(loc_language).header(), ""]
     written = set()
-
-    def add(key, text):
-        if text.strip() and key not in written:
-            written.add(key)
-            lines.append(f" {key}: {json.dumps(text, ensure_ascii=False)}")
-
-    for ev in events:
-        for field, suffix in _EVENT_TEXT_FIELDS:
-            key = _event_loc_key(ev, field, suffix, ev.eid)
-            add(key, getattr(ev, f"{field}_text"))
-        for opt in ev.options:
-            add(opt["name"], opt.get("text", opt["name"]))
+    for event in events:
+        for key, text in event_texts(event):
+            if text.strip() and key not in written:
+                written.add(key)
+                lines.append(loc_line(key, text))
         lines.append("")
     return "\n".join(lines)
 
@@ -408,9 +407,7 @@ def keep_source(source, rendered, nested=()):
 def imported_source(text, rendered):
     """The ``source`` to store for a block, or None when it can't be kept."""
     text = text.strip()
-    if merge_block(text, rendered, rendered) is None:
-        return None
-    return {"text": text, "rendered": rendered}
+    return {"text": text, "rendered": rendered} if is_mergeable(text) else None
 
 
 def generate_decision_block(dec, *, targeted=None, cost_type=None):
@@ -443,7 +440,6 @@ def render_decision_fields(dec, *, targeted=None, cost_type=None):
     s = _strip_val
     lines = [f"{T1}{dec['dec_id']} = {{"]
 
-    # allowed
     if s(dec["allowed"]):
         allowed_indented = _indent_lines(s(dec["allowed"]), 3)
         lines.append(f"{T2}allowed = {{\n{allowed_indented}\n{T2}}}")
@@ -455,7 +451,6 @@ def render_decision_fields(dec, *, targeted=None, cost_type=None):
             icon_val = f"GFX_decision_{icon_val}"
         lines.append(f"{T2}icon = {icon_val}")
 
-    # targeting
     if targeted != "none":
         if s(dec["target_root_trigger"]):
             trig_indented = _indent_lines(s(dec["target_root_trigger"]), 3)
@@ -504,7 +499,6 @@ def render_decision_fields(dec, *, targeted=None, cost_type=None):
     if targeted == "none" and s(dec.get("on_map_mode", "")):
         lines.append(f"{T2}on_map_mode = {s(dec['on_map_mode'])}")
 
-    # mission fields
     if dec.get("is_mission"):
         timeout = s(dec.get("mission_timeout", "100"))
         if timeout:
@@ -538,7 +532,6 @@ def render_decision_fields(dec, *, targeted=None, cost_type=None):
     if not dec.get("fixed_random_seed", True):
         lines.append(f"{T2}fixed_random_seed = no")
 
-    # war warnings
     if targeted != "none":
         if dec.get("war_target_complete"):
             lines.append(f"{T2}war_with_target_on_complete = yes")
@@ -604,7 +597,6 @@ def render_decision_fields(dec, *, targeted=None, cost_type=None):
         rt_indented = _indent_lines(s(dec["remove_trigger"]), 3)
         lines.append(f"{T2}remove_trigger = {{\n{rt_indented}\n{T2}}}")
 
-    # AI
     if s(dec.get("ai_will_do", "")):
         ai_indented = _indent_lines(s(dec["ai_will_do"]), 3)
         lines.append(f"{T2}ai_will_do = {{\n{ai_indented}\n{T2}}}")
@@ -657,9 +649,7 @@ def render_dyn_mod_block(*, mid, scope, icon, enable, mod_entries, const_lines):
     if icon_gfx:
         lines.append(f"\ticon = {icon_gfx}")
     if enable:
-        lines.append("\tenable = {")
-        lines.extend(f"\t\t{ln.strip()}" for ln in enable.splitlines() if ln.strip())
-        lines.append("\t}")
+        lines += ["\tenable = {", _indent_lines(enable, 2), "\t}"]
     lines.append("")
     lines.extend(f"\t{modifier} = {var}" for modifier, var, _ in mod_entries)
     if const_lines:
@@ -707,11 +697,7 @@ def build_dyn_mod_output(
     if icon:
         dm.append(f"\ticon = {icon}")
     if enable:
-        dm.append("\tenable = {")
-        for line in enable.splitlines():
-            if line.strip():
-                dm.append(f"\t\t{line.strip()}")
-        dm.append("\t}")
+        dm += ["\tenable = {", _indent_lines(enable, 2), "\t}"]
     dm.append("")
     if mod_entries:
         dm.append("\t# Variable modifiers — read daily from variables")
@@ -735,7 +721,7 @@ def build_dyn_mod_output(
         "# ============================================================",
         "",
         "\t\tcompletion_reward = {",
-        "\t\t\t# Show player which dynamic modifier is being changed",  # noqa: E501
+        "\t\t\t# Show player which dynamic modifier is being changed",
         "\t\t\t# Use adds_dynamic_modifier_tt if this focus also calls add_dynamic_modifier",  # noqa: E501
         "\t\t\t# Use modifies_dynamic_modifier_tt if only changing variables (no add_dynamic_modifier)",  # noqa: E501
         "\t\t\tcustom_effect_tooltip = {",
@@ -758,8 +744,8 @@ def build_dyn_mod_output(
         "# File must be UTF-8-BOM encoded",
         "# ============================================================",
         "",
-        f" {mid}: {json.dumps(name, ensure_ascii=False)}",
-        f" {mid}_desc: {json.dumps(desc, ensure_ascii=False)}",
+        loc_line(mid, name),
+        loc_line(f"{mid}_desc", desc),
         ' modifies_dynamic_modifier_tt: "Modifies $MODIFIER$"',
         ' adds_dynamic_modifier_tt: "Adds $MODIFIER$ which grants:"  # for activation focuses',  # noqa: E501
     ]
@@ -803,7 +789,8 @@ def build_national_spirit_output(
     """
     sid = (mod_id or "").strip() or "TAG_my_spirit"
     namekey = (name_key or "").strip() or sid
-    pic = (picture or "").strip() or f"GFX_idea_{sid}"
+    # The game puts "GFX_idea_" in front of an idea's picture itself.
+    pic = (picture or "").strip().removeprefix("GFX_idea_") or sid
     slot = (slot or "").strip() or "country"
     cost = (cost or "").strip()
     removal = (removal_cost or "").strip()
@@ -812,13 +799,8 @@ def build_national_spirit_output(
     ai_f = (ai_factor or "").strip()
     loc_target = LocTarget(loc_language)
 
-    def _block(name, body, indent="\t\t\t"):
-        lines = [f"{indent}{name} = {{"]
-        for line in body.splitlines():
-            if line.strip():
-                lines.append(f"{indent}\t{line.strip()}")
-        lines.append(f"{indent}}}")
-        return lines
+    def _block(name, body):
+        return [f"\t\t\t{name} = {{", _indent_lines(body, 4), "\t\t\t}"]
 
     out = []
     out.append("# ============================================================")
@@ -893,8 +875,8 @@ def build_national_spirit_output(
     )
     out.append("# ============================================================")
     out.append("")
-    out.append(f" {sid}: {json.dumps(loc_n, ensure_ascii=False)}")
-    out.append(f" {sid}_desc: {json.dumps(loc_d, ensure_ascii=False)}")
+    out.append(loc_line(sid, loc_n))
+    out.append(loc_line(f"{sid}_desc", loc_d))
     return "\n".join(out)
 
 
@@ -954,6 +936,12 @@ def generate_decision_scripted_loc(cats, decs):
     return "\n".join(out)
 
 
+def _value_lines(record, fields, tabs):
+    """``key = value`` for each ``{key: field}`` whose field isn't blank."""
+    values = {key: _strip_val(record.get(field)) for key, field in fields.items()}
+    return [f"{tabs}{key} = {value}" for key, value in values.items() if value]
+
+
 def render_category_fields(cat):
     """Render one decision category block from its record's fields."""
     T1 = "\t"
@@ -966,10 +954,7 @@ def render_category_fields(cat):
     if _strip_val(cat["visible"]):
         vis_ind = _indent_lines(_strip_val(cat["visible"]), 2)
         out.append(f"{T1}visible = {{\n{vis_ind}\n{T1}}}")
-    if _strip_val(cat["icon"]):
-        out.append(f"{T1}icon = {_strip_val(cat['icon'])}")
-    if _strip_val(cat["picture"]):
-        out.append(f"{T1}picture = {_strip_val(cat['picture'])}")
+    out += _value_lines(cat, {"icon": "icon", "picture": "picture"}, T1)
     if _strip_val(cat["priority"]) not in ("", "1"):
         out.append(f"{T1}priority = {_strip_val(cat['priority'])}")
     if cat.get("visible_when_empty"):
@@ -984,9 +969,8 @@ def render_category_fields(cat):
             out.append(_indent_lines(hs, 1))
     if cat["on_map_area"]:
         out.append(f"{T1}on_map_area = {{")
-        out.append(f"{T2}state = {_strip_val(cat.get('map_state', ''))}")
-        out.append(f"{T2}name = {_strip_val(cat.get('map_name', ''))}")
-        out.append(f"{T2}zoom = {_strip_val(cat.get('map_zoom', '850'))}")
+        fields = {"state": "map_state", "name": "map_name", "zoom": "map_zoom"}
+        out += _value_lines(cat, fields, T2)
         if _strip_val(cat.get("map_trigger", "")):
             trig_ind = _indent_lines(_strip_val(cat["map_trigger"]), 3)
             out.append(f"{T2}target_root_trigger = {{\n{trig_ind}\n{T2}}}")
@@ -994,6 +978,21 @@ def render_category_fields(cat):
     out.extend(render_decision_extras(cat.get("_extras", []), indent=1))
     out.append("}")
     return "\n".join(out)
+
+
+def generate_category_block(cat):
+    """One category definition; an imported one keeps the script it was read from."""
+    return keep_source(cat.get("_source"), render_category_fields(cat))
+
+
+def decision_scripts(cats, decs):
+    """Each category and decision as its ID and script, in the order of the list."""
+    for cat in cats:
+        yield cat["cat_id"], generate_category_block(cat)
+        for dec in _decs_for_uid(decs, cat["uid"]):
+            yield dec["dec_id"], generate_decision_block(
+                dec, targeted=dec.get("targeted"), cost_type=dec.get("cost_type")
+            )
 
 
 def generate_decision_categories_file(cats, decs):
@@ -1004,18 +1003,14 @@ def generate_decision_categories_file(cats, decs):
         "# ================================================================\n",
     ]
     for cat in cats:
-        out.append(keep_source(cat.get("_source"), render_category_fields(cat)))
+        out.append(generate_category_block(cat))
         out.append("")
     return "\n".join(out)
 
 
-def generate_decisions_file(cats, decs):
-    """Render each decision using its stored targeting and cost modes."""
-    out = [
-        "# ================================================================",
-        "# FILE: common/decisions/TAG_decisions.txt",
-        "# ================================================================\n",
-    ]
+def generate_decisions_script(cats, decs):
+    """Render each decision in its category, with its targeting and cost modes."""
+    out = []
     for cat in cats:
         cat_decs = _decs_for_uid(decs, cat["uid"])
         if not cat_decs:
@@ -1032,28 +1027,38 @@ def generate_decisions_file(cats, decs):
     return "\n".join(out)
 
 
+def generate_decisions_file(cats, decs):
+    """Render the common/decisions/...txt file."""
+    header = [
+        "# ================================================================",
+        "# FILE: common/decisions/TAG_decisions.txt",
+        "# ================================================================\n",
+    ]
+    return "\n".join([*header, generate_decisions_script(cats, decs)])
+
+
+def name_and_desc(record_id, name, desc):
+    """The localisation keys of a record, each with its text, which can be blank."""
+    record_id = record_id.strip()
+    return [(record_id, name), (f"{record_id}_desc", desc)] if record_id else []
+
+
+def decision_texts(cats, decs):
+    """Each category and decision with its texts, in the order of a decisions file."""
+    for cat in cats:
+        records = [(cat["cat_id"], cat)]
+        records += [(dec["dec_id"], dec) for dec in _decs_for_uid(decs, cat["uid"])]
+        for record_id, record in records:
+            desc = record.get("loc_desc", "")
+            yield record, name_and_desc(record_id, record["loc_name"], desc)
+
+
 def generate_decision_loc_yml(cats, decs, *, loc_language="english"):
     """Render a localisation YML block for the decision wizard."""
     lines = [LocTarget(loc_language).header()]
-    for cat in cats:
-        cid = _strip_val(cat["cat_id"])
-        if cid:
-            lines.append(f" {cid}: {json.dumps(cat['loc_name'], ensure_ascii=False)}")
-            if _strip_val(cat.get("loc_desc", "")):
-                cat_desc = cat[
-                    "loc_desc"
-                ]  # leading blank lines make room for a picture
-                lines.append(f" {cid}_desc: {json.dumps(cat_desc, ensure_ascii=False)}")
-        for dec in _decs_for_uid(decs, cat["uid"]):
-            did = _strip_val(dec["dec_id"])
-            if did:
-                dec_name = json.dumps(dec["loc_name"], ensure_ascii=False)
-                lines.append(f" {did}: {dec_name}")
-                if _strip_val(dec.get("loc_desc", "")):
-                    dec_desc = dec["loc_desc"]
-                    lines.append(
-                        f" {did}_desc: {json.dumps(dec_desc, ensure_ascii=False)}"
-                    )
+    for _record, texts in decision_texts(cats, decs):
+        # Blank lines at the start of a text make room for a picture.
+        lines += [loc_line(key, text) for key, text in texts if text.strip()]
     return "\n".join(lines) + "\n"
 
 
@@ -1133,7 +1138,7 @@ def build_income_spirit_snippet(
         f"\t{idea_id} = {{\n"
         f"\t\tname = {idea_id}\n"
         f"\t\tallowed_civil_war = {{ always = yes }}\n"
-        f"\t\tpicture = GFX_idea_{idea_id}\n"
+        f"\t\tpicture = {idea_id}\n"
         f"\t\tcancel = {{\n"
         f"\t\t\tNOT = {{ original_tag = {country_tag} }}\n"
         f"\t\t}}\n"

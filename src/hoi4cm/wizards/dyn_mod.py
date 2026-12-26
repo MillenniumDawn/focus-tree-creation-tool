@@ -1,9 +1,3 @@
-# ruff: noqa: E501, F821, UP031, E741, B007, B008, B023, S311
-# This file was extracted from hoi4_content_maker.py. The wizard body
-# retains the original monolith's style (long lines, ambiguous names,
-# percent-format strings, nested helpers referenced before def). Tightening
-# any of this is a separate refactor.
-
 """Dynamic Modifier builder wizard."""
 
 import os
@@ -18,7 +12,6 @@ from hoi4cm.core import (
     get_logger,
     parse_loc_values,
     read_file_with_encoding,
-    sanitize_component,
     tr,
 )
 from hoi4cm.mod import glob_script_paths, lookup_localisation
@@ -32,17 +25,13 @@ from hoi4cm.ui.dialogs import setup_dialog
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards._generators import (
     build_dyn_mod_output,
+    name_and_desc,
     parse_dyn_mod_lines,
     render_dyn_mod_block,
 )
 from hoi4cm.wizards._graphics import browser_folders, collect_image_pairs
 from hoi4cm.wizards._layout import WizardLayout, button, on_text_change, raw_preview
-from hoi4cm.wizards._loaded import (
-    apply_source,
-    find_definition,
-    make_source,
-    source_file,
-)
+from hoi4cm.wizards._loaded import apply_source, find_definition, make_source
 from hoi4cm.wizards._saves import save_dyn_mod
 from hoi4cm.wizards._search_list import SearchList
 from hoi4cm.wizards._session import (
@@ -120,6 +109,61 @@ def show_loaded_modifier(output, state, source):
         return output
     block = render_dyn_mod_block(mid=mid, **dyn_mod_block_fields(state))
     return output[: span[0]] + apply_source(source, block, mid) + output[span[1] :]
+
+
+def _show_save_summary(win, mod_root, results, errors):
+    """Tell the user what a save wrote, and what is left for them to do."""
+    if errors:
+        report_error(
+            "\n".join(errors),
+            parent=win,
+            title=tr(
+                "dynamic_modifier.dialog.generation_errors.title",
+                "Errors during file generation",
+            ),
+        )
+    if not results:
+        return
+
+    lines = [
+        tr("dynamic_modifier.summary.mod_root", "Mod root: {path}", path=mod_root)
+        + "\n"
+    ]
+    for rel, action, note in results:
+        note_str = f"  ({note})" if note else ""
+        lines.append(f"  [{action}]  {rel}{note_str}")
+    lines += [
+        "",
+        tr("dynamic_modifier.summary.next_steps", "Next steps:"),
+        tr(
+            "dynamic_modifier.summary.step_copy_snippet",
+            "  1. Copy snippet from _focus_snippets/ into your focus .txt",
+        ),
+        tr(
+            "dynamic_modifier.summary.step_add_effect",
+            "  2. Add add_dynamic_modifier effect to activate the modifier",
+        ),
+        tr(
+            "dynamic_modifier.summary.step_add_icon",
+            "  3. Add icon .dds to gfx/interface/ideas/ if needed",
+        ),
+        tr(
+            "dynamic_modifier.summary.step_restart",
+            "  4. Restart HOI4 (dynamic modifiers require full restart)",
+        ),
+    ]
+    messagebox.showinfo(
+        (
+            tr("dynamic_modifier.dialog.done.title", "Done")
+            if not errors
+            else tr(
+                "dynamic_modifier.dialog.done_with_errors.title",
+                "Done (with errors)",
+            )
+        ),
+        "\n".join(lines),
+        parent=win,
+    )
 
 
 def open_dyn_mod_wizard(app):
@@ -284,7 +328,8 @@ def open_dyn_mod_wizard(app):
     lbl(
         tr(
             "dynamic_modifier.field.enable_trigger",
-            "Enable Trigger  (optional - modifier removed when trigger becomes false)\ne.g.  has_country_flag = TAG_modifier_active",
+            "Enable Trigger  (optional - modifier removed when trigger becomes"
+            " false)\ne.g.  has_country_flag = TAG_modifier_active",
         )
     )
     v_enable = tk.Text(
@@ -319,14 +364,18 @@ def open_dyn_mod_wizard(app):
     lbl(
         tr(
             "dynamic_modifier.section.variable_modifiers",
-            "VARIABLE MODIFIERS  (modifier_key = variable_name = tooltip_key, one per line)",
+            "VARIABLE MODIFIERS  (modifier_key = variable_name = tooltip_key, one per"
+            " line)",
         ),
         bold=True,
     )
     lbl(
         tr(
             "dynamic_modifier.hint.variable_modifiers",
-            "Format:  stability_factor = TAG_stability_var = stability_factor_tt\nThe 3rd value is the tooltip localisation key shown to the player in the focus reward.\nLeave tooltip blank to omit it:  stability_factor = TAG_stability_var",
+            "Format:  stability_factor = TAG_stability_var = stability_factor_tt\nThe"
+            " 3rd value is the tooltip localisation key shown to the player in the"
+            " focus reward.\nLeave tooltip blank to omit it:  stability_factor ="
+            " TAG_stability_var",
         )
     )
     v_mods = tk.Text(
@@ -344,16 +393,19 @@ def open_dyn_mod_wizard(app):
     v_mods.pack(fill="x", padx=12, pady=2)
     v_mods.insert(
         "1.0",
-        "stability_factor = TAG_stability_factor_var = stability_factor_tt\n"
-        "industrial_capacity_factory = TAG_industrial_capacity_factory_var = industrial_capacity_factory_tt\n"
-        "political_power_factor = TAG_political_power_var = political_power_gain_tt",
+        "stability_factor = TAG_stability_factor_var ="
+        " stability_factor_tt\nindustrial_capacity_factory ="
+        " TAG_industrial_capacity_factory_var ="
+        " industrial_capacity_factory_tt\npolitical_power_factor ="
+        " TAG_political_power_var = political_power_gain_tt",
     )
 
     sep()
     lbl(
         tr(
             "dynamic_modifier.section.constant_modifiers",
-            "CONSTANT MODIFIERS  (modifier_key = 0.05, one per line)\nExample:  political_power_gain = 0.1",
+            "CONSTANT MODIFIERS  (modifier_key = 0.05, one per line)\nExample: "
+            " political_power_gain = 0.1",
         ),
         bold=True,
     )
@@ -463,9 +515,8 @@ def open_dyn_mod_wizard(app):
         stop_at = next(
             (
                 i
-                for i, l in enumerate(txt.splitlines())
-                if l.strip().startswith("# FOCUS SNIPPET")
-                or l.strip().startswith("# LOCALISATION")
+                for i, line in enumerate(txt.splitlines())
+                if line.strip().startswith(("# FOCUS SNIPPET", "# LOCALISATION"))
             ),
             None,
         )
@@ -476,7 +527,7 @@ def open_dyn_mod_wizard(app):
         in_block = False
         in_enable = False
         enable_depth = 0
-        enable_buf = []
+        enable_buf: list[str] = []
 
         for ln in dm_lines:
             s = ln.strip()
@@ -511,7 +562,8 @@ def open_dyn_mod_wizard(app):
                     if enable_depth == 0:
                         in_enable = False
                         content = "\n".join(
-                            l[2:] if l.startswith("\t\t") else l for l in enable_buf
+                            line[2:] if line.startswith("\t\t") else line
+                            for line in enable_buf
                         ).strip()
                         old = v_enable.get("1.0", "end").strip()
                         if content != old:
@@ -589,7 +641,8 @@ def open_dyn_mod_wizard(app):
 
         # Localisation — accept both `key: "value"` and legacy `key:0 "value"`
         loc_idx = next(
-            (i for i, l in enumerate(txt.splitlines()) if "# LOCALISATION" in l), None
+            (i for i, line in enumerate(txt.splitlines()) if "# LOCALISATION" in line),
+            None,
         )
         if loc_idx:
             loc_text = "\n".join(txt.splitlines()[loc_idx:])
@@ -664,7 +717,7 @@ def open_dyn_mod_wizard(app):
         try:
             text = _dm_get_output()
         # intentional: generator may raise any Exception
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             get_logger("dyn_mod").error("Preview build failed: %s", exc, exc_info=True)
             add_error(
                 f"Dynamic modifier preview failed: {exc}\n{traceback.format_exc()}"
@@ -700,13 +753,6 @@ def open_dyn_mod_wizard(app):
         output = build_dyn_mod_output(**state, loc_language=app.app_config.loc_language)
         return show_loaded_modifier(output, state, v_source.get())
 
-    def _tie_to_file(modifier_id, path):
-        """Remember where the modifier in the form came from, as it is now."""
-        text, _encoding = read_file_with_encoding(path)
-        fields = dyn_mod_block_fields(collect_dyn_mod_state(_dm_svars, _dm_texts))
-        block = render_dyn_mod_block(mid=modifier_id, **fields)
-        v_source.set(make_source(path, text, modifier_id, block))
-
     def _preview(*_):
         if _dm_edit_mode[0]:
             return
@@ -715,7 +761,7 @@ def open_dyn_mod_wizard(app):
         try:
             text = _build_output()
         # intentional: builder may raise any Exception
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             get_logger("dyn_mod").error("Preview build failed: %s", exc, exc_info=True)
             add_error(
                 f"Dynamic modifier preview failed: {exc}\n{traceback.format_exc()}"
@@ -762,10 +808,7 @@ def open_dyn_mod_wizard(app):
     win.after(50, _try_restore)
 
     def _save_file():
-        mid = sanitize_component(
-            v_id.get().strip() or "TAG_my_dynamic_modifier",
-            fallback="TAG_my_dynamic_modifier",
-        )
+        mid = v_id.get().strip() or "TAG_my_dynamic_modifier"
         name = v_loc_name.get().strip()
         desc = v_loc_desc.get().strip()
         fields = dyn_mod_block_fields(collect_dyn_mod_state(_dm_svars, _dm_texts))
@@ -791,60 +834,11 @@ def open_dyn_mod_wizard(app):
             name=name,
             desc=desc,
             source=v_source.get(),
+            on_saved=v_source.set,
             **fields,
         )
-        loaded_from = source_file(v_source.get(), mid, mod_root)
-        if loaded_from:
-            _tie_to_file(mid, loaded_from)
 
-        # ── Summary ───────────────────────────────────────────
-        if errors:
-            report_error(
-                "\n".join(errors),
-                title=tr(
-                    "dynamic_modifier.dialog.generation_errors.title",
-                    "Errors during file generation",
-                ),
-            )
-
-        lines = [
-            tr("dynamic_modifier.summary.mod_root", "Mod root: {path}", path=mod_root)
-            + "\n"
-        ]
-        for rel, action, note in results:
-            note_str = f"  ({note})" if note else ""
-            lines.append(f"  [{action}]  {rel}{note_str}")
-        lines += [
-            "",
-            tr("dynamic_modifier.summary.next_steps", "Next steps:"),
-            tr(
-                "dynamic_modifier.summary.step_copy_snippet",
-                "  1. Copy snippet from _focus_snippets/ into your focus .txt",
-            ),
-            tr(
-                "dynamic_modifier.summary.step_add_effect",
-                "  2. Add add_dynamic_modifier effect to activate the modifier",
-            ),
-            tr(
-                "dynamic_modifier.summary.step_add_icon",
-                "  3. Add icon .dds to gfx/interface/ideas/ if needed",
-            ),
-            tr(
-                "dynamic_modifier.summary.step_restart",
-                "  4. Restart HOI4 (dynamic modifiers require full restart)",
-            ),
-        ]
-        messagebox.showinfo(
-            (
-                tr("dynamic_modifier.dialog.done.title", "Done")
-                if not errors
-                else tr(
-                    "dynamic_modifier.dialog.done_with_errors.title",
-                    "Done (with errors)",
-                )
-            ),
-            "\n".join(lines),
-        )
+        _show_save_summary(win, mod_root, results, errors)
 
     def _browse_mod_dynmods():
         if not app.index.loaded or not app.index.root:
@@ -1007,7 +1001,10 @@ def open_dyn_mod_wizard(app):
             )
             v_loc_name.set(loc_name)
             v_loc_desc.set(loc_desc)
-            _tie_to_file(modifier_id, fp)
+            fields = dyn_mod_block_fields(collect_dyn_mod_state(_dm_svars, _dm_texts))
+            block = render_dyn_mod_block(mid=modifier_id, **fields)
+            texts = name_and_desc(modifier_id, loc_name.strip(), loc_desc.strip())
+            v_source.set(make_source(fp, src, modifier_id, block, texts))
 
             _preview()
             dlg.destroy()

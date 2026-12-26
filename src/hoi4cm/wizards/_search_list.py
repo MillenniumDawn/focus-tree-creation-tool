@@ -7,8 +7,9 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from hoi4cm.ui import theme
+from hoi4cm.ui.dialogs import setup_dialog
 
-from ._shared import make_scrolled_listbox
+from ._shared import make_scrolled_listbox, pack_action_footer
 
 Row = tuple[str, Any]
 
@@ -90,4 +91,51 @@ class SearchList:
         return [self._shown[index][1] for index in self.listbox.curselection()]
 
 
-__all__ = ["SearchList", "matching_rows"]
+def open_search_dialog(
+    parent: tk.Toplevel,
+    rows: Sequence[Row],
+    on_pick: Callable[[list[Any], tk.Toplevel], object],
+    *,
+    title: str,
+    header: str,
+    hint: str,
+    action: str,
+    **options: Any,
+) -> None:
+    """Let the user pick from ``rows`` in a dialog with a search box.
+
+    ``on_pick`` gets the picked values and the dialog, which stays open until
+    ``on_pick`` closes it.
+    """
+    dialog = tk.Toplevel(parent)
+    dialog.title(title)
+    dialog.configure(bg=theme.BG_DARK)
+    setup_dialog(dialog, parent, 520, 440)
+    dialog.resizable(True, True)
+    tk.Label(
+        dialog,
+        text=header,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT,
+        font=(theme.UI_FONT, 11, "bold"),
+        pady=8,
+    ).pack(fill="x", padx=12)
+    tk.Label(
+        dialog,
+        text=hint,
+        bg=theme.BG_DARK,
+        fg=theme.TEXT_DIM,
+        font=(theme.UI_FONT, 9),
+    ).pack(fill="x", padx=12)
+    tk.Frame(dialog, bg=theme.BORDER_G, height=1).pack(fill="x", pady=(4, 0))
+
+    def pick() -> None:
+        values = picker.selected()
+        if values:
+            on_pick(values, dialog)
+
+    picker = SearchList(dialog, rows, pick, **options)
+    pack_action_footer(dialog, action, pick)
+
+
+__all__ = ["SearchList", "matching_rows", "open_search_dialog"]

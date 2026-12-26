@@ -1,7 +1,11 @@
+import pytest
+
 from hoi4cm.focus_tree import validate as validate_mod
+from hoi4cm.focus_tree.export import export_main_tree
 from hoi4cm.focus_tree.validate import (
     DEFAULT_GFX,
     Issue,
+    capture_validation_snapshot,
     collect_loc_keys_from_text,
     validate_document,
     worst_severity_per_focus,
@@ -100,6 +104,75 @@ def test_empty_effects_is_warning_not_error():
     assert empty
     assert empty[0].severity == "warning"
     assert empty[0].field == "effects"
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("allow_branch", "NOT = { has_war = yes"),
+        ("available_cond", "NOT = { has_war = yes"),
+        ("bypass_cond", "has_war = yes }"),
+        ("cancel_cond", 'has_country_flag = "at_war'),
+        ("will_lead_to_war_with", "NOT = { has_war = yes"),
+        ("complete_tooltip", "has_war = yes }"),
+        ("select_effect", "NOT = { has_war = yes"),
+        ("bypass_effect", "has_war = yes }"),
+        ("ai_will_do_raw", "base = 1 }"),
+        ("search_filters", "FOCUS_FILTER_POLITICAL }"),
+        ("effects", [{"type": "_raw_block", "fields": {"raw": "if = {"}}]),
+        ("offsets", [{"x": 1, "y": 1, "trigger": "has_war = yes }"}]),
+    ],
+)
+@pytest.mark.parametrize("capture", [FocusDocument, capture_validation_snapshot])
+def test_unmatched_brace_is_an_error(capture, field, value):
+    fine, broken = _focus(1), _focus(2, name="B", x=1)
+    fine.available_cond = "NOT = { has_war = yes } # one } too many"
+    fine.effects = [{"type": "add_political_power", "fields": {"value": 50}}]
+    fine.offsets = [{"x": 1, "y": 1}]
+    setattr(broken, field, value)
+
+    issues = validate_document(capture({1: fine, 2: broken}))
+
+    (issue,) = issues
+    assert (issue.severity, issue.code) == ("error", "unmatched_brace")
+    assert (issue.focus_id, issue.focus_name) == (2, "B")
+    line = issue.message.removeprefix("[B] unmatched brace or quote: ")
+    # The line of the search filters is the exported one, with the block around them.
+    assert line in str(value) or str(value) in line
+
+
+@pytest.mark.parametrize(
+    ("fields", "line"),
+    [
+        # Two mistakes that make an even number of braces.
+        (
+            {"available_cond": "NOT = { tag = GER", "bypass_cond": "tag = SOV }"},
+            "NOT = { tag = GER",
+        ),
+        ({"available_cond": "tag = GER } OR = {"}, "tag = GER } OR = {"),
+        ({"available_cond": "NOT = { tag = GER # }"}, "NOT = { tag = GER # }"),
+        ({"search_filters": "X # old"}, "search_filters = { X # old }"),
+        ({"effects": [{"type": "log", "fields": {"text": "a { in a text"}}]}, ""),
+        ({"available_cond": 'log = "}" # {'}, ""),
+    ],
+)
+def test_an_unmatched_brace_is_reported_when_an_export_refuses_it(fields, line):
+    focus = _focus(1, name="A", gfx="GFX_a")
+    for name, value in fields.items():
+        setattr(focus, name, value)
+    found = [
+        issue.message
+        for issue in validate_document(FocusDocument([focus]))
+        if issue.code == "unmatched_brace"
+    ]
+    assert found == ([f"[A] unmatched brace or quote: {line}"] if line else [])
+
+    info = {"tree_id": "T", "country_tag": "TST"}
+    if line:
+        with pytest.raises(ValueError, match="unmatched brace"):
+            export_main_tree([focus], info, focus_lookup={1: focus})
+    else:
+        assert export_main_tree([focus], info, focus_lookup={1: focus})
 
 
 def test_default_icon_is_warning():

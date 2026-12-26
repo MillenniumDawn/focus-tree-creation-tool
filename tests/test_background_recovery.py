@@ -5,12 +5,13 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from queue import Queue
+from types import SimpleNamespace
 from typing import cast
 from unittest.mock import Mock
 
 import pytest
 
-import hoi4_content_maker as app_module
+import hoi4cm.app as app_module
 from hoi4cm.editor import recovery as recovery_editor
 from hoi4cm.editor.project_codec import encode_project, read_project
 from hoi4cm.editor.recovery_eligibility import RECOVERY_KEY
@@ -29,7 +30,7 @@ class _Owner:
         self._autosave_job = None
         self._last_project_path = str(tmp_path / "project.json")
         self._lifecycle = ApplicationLifecycle(None)
-        self._capture_workspace = lambda: self.workspace
+        self.index = SimpleNamespace(root="")
         self._is_dirty = lambda: self.dirty
         self._schedule_autosave = Mock()
         self._cancel_autosave = Mock()

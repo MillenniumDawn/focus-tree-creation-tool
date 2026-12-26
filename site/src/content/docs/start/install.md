@@ -60,6 +60,8 @@ pip install ".[image]"   # optional: icon previews
 python hoi4_content_maker.py
 ```
 
+After the `pip install` step, `hoi4-content-maker` starts the app from any folder.
+
 ### Icon previews
 
 Icon previews need Pillow. Without it the app still runs, and icons show as

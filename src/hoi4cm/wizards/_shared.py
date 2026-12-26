@@ -1,11 +1,13 @@
 """Module-level state shared between the wizard modules.
 
-These were module-level globals in the monolith's tk-handling block.
-Pulling them into one module keeps the wizard code free of cross-wizard
-coupling and gives the App a single place to clear caches on mod reload.
+Keeping it here means no wizard imports another, and the App has one place to
+clear caches when a mod is reloaded.
 """
 
 import tkinter as tk
+from functools import partial
+from tkinter import messagebox
+from typing import Any
 
 from hoi4cm.core import (
     EFFECT_CATS,
@@ -21,15 +23,11 @@ from hoi4cm.ui import (
 from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.dialogs import setup_dialog
 
-# ``notifying_workspace_files`` is imported from ``hoi4cm.mod`` here and
-# re-exported for wizard convenience.
-
-
 # ── Shared widget-read helpers ────────────────────────────────────
 # Small ``.get()`` adapters used by the ``collect_*_state`` helpers so
-# the seam between Tk widgets and the ``_generators`` stays DRY and
-# testable.  Each accepts duck-typed fakes in tests (``hasattr(.get)``)
-# and real ``tk.StringVar``/``tk.Text`` in the dialogs.
+# the ``_generators`` never see a Tk widget and can be tested without one.
+# Each accepts duck-typed fakes in tests (``hasattr(.get)``) and real
+# ``tk.StringVar``/``tk.Text`` in the dialogs.
 
 
 def svar_get(var, default=""):
@@ -130,22 +128,29 @@ def format_save_summary(saved, warnings, errs):
     return "\n\n".join(sections) or "Nothing to save."
 
 
+def show_save_summary(win, saved, warnings, errs):
+    """Tell the user what a save wrote to the mod, or why it didn't."""
+    title = tr("dialog.saved_to_mod.title", "Saved to Mod")
+    show = messagebox.showinfo
+    if errs and not saved:
+        title = tr("dialog.save_error.title", "Save Error")
+        show = messagebox.showerror
+    show(title, format_save_summary(saved, warnings, errs), parent=win)
+
+
 # ── App-owned image caches ────────────────────────────────────────
 
 
 class WizardImageCaches:
-    """Image caches owned by one App instance.
+    """The image caches of one App's open wizard windows.
 
-    ``event_gfx`` and ``event_imgsize`` serve the event wizard for the
-    App's lifetime. The decision wizard registers each window's preview
-    dict in ``window_caches`` and must release it when the window is
-    destroyed, so closed windows stop keeping PhotoImages alive and
-    repeated opens do not grow any retained registry.
+    The decision wizard registers each window's preview dict in
+    ``window_caches`` and must release it when the window is destroyed, so
+    closed windows stop keeping PhotoImages alive and repeated opens do not
+    grow any retained registry.
     """
 
     def __init__(self) -> None:
-        self.event_gfx: dict[str, str | None] = {}
-        self.event_imgsize: dict[str, tuple[int, int] | None] = {}
         self.window_caches: list[dict] = []
 
     def register_window_cache(self, cache: dict) -> None:
@@ -166,8 +171,6 @@ class WizardImageCaches:
 
     def clear(self) -> None:
         """Invalidate every cache on mod reload; registration is kept."""
-        self.event_gfx.clear()
-        self.event_imgsize.clear()
         for cache in self.window_caches:
             cache.clear()
 
@@ -203,6 +206,11 @@ def render_script_snippet(key, definition, values, *, is_trigger=False):
 
 
 # ── Script picker popups (event, decision and condition wizards) ────────────
+def _choose(variable, value, refresh):
+    variable.set(value)
+    refresh()
+
+
 def open_script_picker(
     parent,
     target_text,
@@ -319,7 +327,7 @@ def open_script_picker(
         for k, lbl in items:
             menu.add_command(
                 label=f"{k}  —  {lbl}",
-                command=lambda v=k: [eff_type.set(v), _refresh_fields()],
+                command=partial(_choose, eff_type, k, _refresh_fields),
             )
         om.config(
             bg=theme.BG_CARD,
@@ -378,7 +386,7 @@ def open_script_picker(
             cat = definitions[k].get("cat", "")
             menu.add_command(
                 label=f"[{cat}]  {k}  —  {lbl}",
-                command=lambda v=k: [eff_type.set(v), _refresh_fields()],
+                command=partial(_choose, eff_type, k, _refresh_fields),
             )
         om.config(
             bg=theme.BG_CARD,
@@ -435,7 +443,8 @@ def open_script_picker(
     fields_sb.pack(side="right", fill="y")
 
     # live field value store: {field_name: StringVar or Text ref}
-    _fvars = {}
+    # field name -> ("text", widget) or ("var", variable)
+    _fvars: dict[str, tuple[str, Any]] = {}
 
     def _refresh_fields(*_):
         for w in fields_frm.winfo_children():
@@ -722,6 +731,7 @@ __all__ = [
     "open_trigger_picker",
     "pack_action_footer",
     "render_script_snippet",
+    "show_save_summary",
     "svar_get",
     "text_get",
 ]

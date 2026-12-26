@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from copy import deepcopy
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
@@ -73,7 +72,6 @@ class RecoveryController:
             if self._busy:
                 self._pending = True
                 return
-            owner._capture_workspace()
             workspace = owner.workspace
             document = workspace.focuses
             primary = workspace_autosave_path()
@@ -83,10 +81,13 @@ class RecoveryController:
                 else None
             )
             paths = (primary, sibling) if sibling else (primary,)
-            metadata = {
-                key: value for key, value in vars(workspace).items() if key != "focuses"
-            }
-            token = (document.content_revision, metadata, paths)
+            mod_root = owner.index.root
+            token = (
+                document.content_revision,
+                workspace.signature(),
+                mod_root,
+                paths,
+            )
             if (
                 self._document is document
                 and self._token == token
@@ -103,8 +104,8 @@ class RecoveryController:
                 paths,
                 self._gate.generation,
                 eligibility=self._gate.eligibility(),
+                mod_root=mod_root,
             )
-            token = deepcopy(token)
             self._gate.activate(paths)
             self._busy = True
 

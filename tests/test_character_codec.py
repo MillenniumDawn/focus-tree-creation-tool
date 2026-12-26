@@ -332,9 +332,21 @@ characters = {
 
 
 @pytest.mark.parametrize(
-    "source",
-    ["characters = { X = {", "characters = }", "x = { } }"],
+    ("source", "line"),
+    [
+        ("characters = {\n\tX = {\n}", "X = {"),
+        ("characters = }", "characters = }"),
+        ("x = {\n\ty = { } }\n}", "y = { } }"),
+        ('x = {\n\ty = "z\n}', 'y = "z'),
+    ],
 )
-def test_malformed_script_is_rejected(source):
-    with pytest.raises(ValueError):
+def test_the_line_with_an_unmatched_brace_or_quote_is_named(source, line):
+    with pytest.raises(ValueError) as error:
+        parse_character_script(source)
+    assert str(error.value) == f"This line has an unmatched brace or quote:\n{line}"
+
+
+@pytest.mark.parametrize("source", ["characters = { x = }", "x =", "x > "])
+def test_a_missing_value_is_rejected(source):
+    with pytest.raises(ValueError, match=r"value for 'x'|right operand"):
         parse_character_script(source)

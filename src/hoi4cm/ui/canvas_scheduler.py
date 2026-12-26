@@ -1,3 +1,5 @@
+"""Collects redraw requests so many edits in one frame cause one redraw."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import tkinter as tk
+from functools import partial
 from pathlib import Path
 from tkinter import ttk
 from typing import Any
@@ -47,12 +48,12 @@ class ProjectSidebar:
 
     def __init__(self, app, body):
         self.app = app
-        self.items = ()
+        self.items: tuple[ExplorerItem, ...] = ()
         self.by_key = {}
         self._signature = None
         self._resource_root = None
         self.resources = ()
-        self.catalog = ()
+        self.catalog: tuple[ExplorerItem, ...] = ()
         self._focus_files = None
         self._focus_errors = ()
         self._discovery_generation = 0
@@ -83,9 +84,7 @@ class ProjectSidebar:
         )
         self.panes.pack(fill="both", expand=True)
         app._left_panel_visible = True
-        app._left_panel = self.panel = tk.Frame(
-            self.panes, bg=theme.SIDEBAR_BG, width=int(280 * scale)
-        )
+        self.panel = tk.Frame(self.panes, bg=theme.SIDEBAR_BG, width=int(280 * scale))
         self.panel.pack_propagate(False)
         self.panes.add(self.panel, minsize=int(230 * scale), width=int(280 * scale))
         self.canvas_host = tk.Frame(self.panes, bg=theme.SIDEBAR_BG)
@@ -179,9 +178,7 @@ class ProjectSidebar:
                 image=icon,
                 compound="left",
                 anchor="w",
-                command=lambda label=label, command=command: chrome.navigate(
-                    label, command
-                ),
+                command=partial(chrome.navigate, label, command),
                 bg=theme.SIDEBAR_BG,
                 fg=theme.TEXT,
                 activebackground=theme.SIDEBAR_ACTIVE,
@@ -518,15 +515,15 @@ class ProjectSidebar:
         signature = (
             id(app.focuses),
             app.focuses.structure_revision,
-            app._tree_id.get(),
+            app.workspace.main_tree.metadata.tree_id,
             app._last_project_path,
             getattr(app, "_navigation_started", False),
             getattr(app, "_navigation_source", ""),
             app.workspace.main_tree.file_path,
             app.index.root,
-            app.edit_focus_file,
             tuple(
-                (t.metadata.tree_id, t.file_path, t.tree_type) for t in app._extra_trees
+                (t.metadata.tree_id, t.file_path, t.tree_type)
+                for t in app.workspace.extra_trees
             ),
         )
         rebuild = signature != self._signature
@@ -595,7 +592,7 @@ class ProjectSidebar:
         )
 
         def work():
-            results = []
+            results: list[tuple[ExplorerItem, Any, tuple[ExplorerItem, ...]]] = []
             for category in categories:
                 if category.kind == "tree_catalog":
                     results.append((category, discover_focus_files(category.path), ()))

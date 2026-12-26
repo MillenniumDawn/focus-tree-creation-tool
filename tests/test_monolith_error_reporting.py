@@ -13,13 +13,14 @@ from typing import cast
 
 import pytest
 
-import hoi4_content_maker as m
+import hoi4cm.app as m
 import hoi4cm.core.logger as logmod
 import hoi4cm.ui.error_report as error_report
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.editor import decode_project
 from hoi4cm.editor.extra_tree_undo import ExtraTreeUndoHistory
-from hoi4cm.models import Focus, FocusDocument
+from hoi4cm.mod.index import ModIndex
+from hoi4cm.models import EditorWorkspace, Focus, FocusDocument
 from hoi4cm.models.focus import MAX_FOCUS_ID
 
 
@@ -52,7 +53,7 @@ def _patch_load_background(monkeypatch):
     ):
         try:
             result = work()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             if on_finally is not None:
                 on_finally()
             if on_error is not None:
@@ -172,8 +173,7 @@ def test_load_warns_when_stored_export_paths_are_dropped(shown, monkeypatch):
             "_lines": set(),
             "_grid_item": None,
             "_grid_key": None,
-            "_grid_img": None,
-            "_install_workspace": lambda self, _workspace: None,
+            "_open_workspace": lambda self, _workspace: None,
             "_mark_clean": lambda self: None,
             "_detect_and_apply_tag": lambda self: None,
             "_refresh_tree_meta_panel": lambda self: None,
@@ -210,8 +210,7 @@ def test_load_parses_on_worker_before_installing_workspace(monkeypatch):
         _lines=set(),
         _grid_item=None,
         _grid_key=None,
-        _grid_img=None,
-        _install_workspace=lambda value: events.append(("install", value)),
+        _open_workspace=lambda value: events.append(("install", value)),
         _last_project_path=None,
         _mark_clean=lambda: events.append("clean"),
         _refresh_tree_meta_panel=lambda: events.append("meta"),
@@ -245,7 +244,7 @@ def test_load_parses_on_worker_before_installing_workspace(monkeypatch):
         def worker():
             try:
                 result.append(work())
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 errors.append(exc)
 
         thread = threading.Thread(target=worker)
@@ -295,7 +294,7 @@ def test_load_cancel_shows_nothing(shown, monkeypatch):
 def test_save_reports_a_write_failure(shown, monkeypatch):
     monkeypatch.setattr(m.filedialog, "asksaveasfilename", lambda **_kw: "out.json")
 
-    def boom(path, workspace):
+    def boom(_path, _workspace, _mod_root):
         raise PermissionError("read-only folder")
 
     monkeypatch.setattr(m, "write_project", boom)
@@ -303,8 +302,8 @@ def test_save_reports_a_write_failure(shown, monkeypatch):
     class _SaveShell:
         _last_project_path: str | None = None
 
-        def _capture_workspace(self):
-            return None
+        workspace = EditorWorkspace()
+        index = ModIndex()
 
     shell = _SaveShell()
 

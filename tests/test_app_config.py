@@ -6,7 +6,7 @@ from typing import cast
 
 import pytest
 
-import hoi4_content_maker as main
+import hoi4cm.app as main
 from hoi4cm.core import config
 from hoi4cm.core.app_config import AppConfig
 from hoi4cm.mod.index import ModIndex

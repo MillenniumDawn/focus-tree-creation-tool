@@ -3,11 +3,9 @@ import ast
 from source_scan import ROOT, SOURCE_PATHS, source_calls
 
 
-def test_source_inventory_keeps_sorted_package_and_monolith():
-    assert SOURCE_PATHS == (
-        *sorted((ROOT / "src" / "hoi4cm").rglob("*.py")),
-        ROOT / "hoi4_content_maker.py",
-    )
+def test_source_inventory_keeps_the_sorted_package():
+    assert SOURCE_PATHS == tuple(sorted((ROOT / "src" / "hoi4cm").rglob("*.py")))
+    assert ROOT / "src" / "hoi4cm" / "app.py" in SOURCE_PATHS
     assert len(SOURCE_PATHS) == len(set(SOURCE_PATHS))
 
 

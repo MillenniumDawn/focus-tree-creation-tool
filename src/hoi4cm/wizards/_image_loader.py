@@ -1,3 +1,5 @@
+"""Decodes wizard images on a worker thread and applies them on the Tk thread."""
+
 from __future__ import annotations
 
 import queue

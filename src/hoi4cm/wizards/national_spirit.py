@@ -1,9 +1,3 @@
-# ruff: noqa: E501, F821, UP031, E741, B007, B008, B023, S311
-# This file was extracted from hoi4_content_maker.py. The wizard body
-# retains the original monolith's style (long lines, ambiguous names,
-# percent-format strings, nested helpers referenced before def). Tightening
-# any of this is a separate refactor.
-
 """National Spirit / Idea builder wizard."""
 
 import copy
@@ -23,6 +17,7 @@ from hoi4cm.core import (
     get_logger,
     modifiers_in_cat,
     parse_loc_values,
+    read_existing_file,
     read_file_with_encoding,
     sanitize_component,
     tr,
@@ -38,7 +33,7 @@ from hoi4cm.ui import (
 )
 from hoi4cm.ui.dialogs import setup_dialog
 from hoi4cm.ui.widgets import grab_when_visible
-from hoi4cm.wizards._generators import build_national_spirit_output
+from hoi4cm.wizards._generators import build_national_spirit_output, name_and_desc
 from hoi4cm.wizards._graphics import browser_folders, collect_image_pairs
 from hoi4cm.wizards._layout import WizardLayout, button, on_text_change, raw_preview
 from hoi4cm.wizards._loaded import apply_source, make_source, source_file
@@ -53,9 +48,9 @@ from hoi4cm.wizards._session import (
     snapshot_session,
 )
 from hoi4cm.wizards._shared import (
-    format_save_summary,
     open_trigger_picker,
     pack_action_footer,
+    show_save_summary,
     svar_get,
     text_get,
 )
@@ -196,8 +191,8 @@ def _ideas_target(app, sid, loaded_from):
     if loaded_from:
         return app.index.root, loaded_from
     if app.edit_ideas_file:
-        path = app.edit_ideas_file
-        return app.index.root or os.path.dirname(os.path.dirname(path)), path
+        path = app.edit_ideas_file  # <mod root>/common/ideas/<file>
+        return app.index.root or os.path.normpath(f"{path}/../../.."), path
     mod_root = app.index.root or filedialog.askdirectory(
         title=tr(
             "filedialog.spirit_mod_root",
@@ -206,7 +201,8 @@ def _ideas_target(app, sid, loaded_from):
     )
     if not mod_root:
         return None
-    return mod_root, os.path.join(mod_root, "common", "ideas", f"{sid}.txt")
+    file_name = f"{sanitize_component(sid)}.txt"
+    return mod_root, os.path.join(mod_root, "common", "ideas", file_name)
 
 
 def open_national_spirit_wizard(app):
@@ -236,7 +232,7 @@ def open_national_spirit_wizard(app):
 
     # ── State ─────────────────────────────────────────────────────────
     v_source = tk.StringVar()  # the block a loaded spirit came from
-    spirit_modifiers = []  # list of {"key": str, "value": str}
+    spirit_modifiers: list[dict[str, str]] = []  # list of {"key": str, "value": str}
     _spirit_svars = {}  # scalar StringVars, filled once the form is built
     _spirit_texts = {}  # editable text boxes, filled once the form is built
 
@@ -358,9 +354,7 @@ def open_national_spirit_wizard(app):
             tk.Button(
                 label_row,
                 text=tr("trigger_picker.button", "+ Insert trigger"),
-                command=lambda tw=t: open_trigger_picker(
-                    win, tw, on_insert=_refresh_preview
-                ),
+                command=lambda: open_trigger_picker(win, t, on_insert=_refresh_preview),
                 bg=theme.BG_CARD,
                 fg=theme.BLUE,
                 relief="flat",
@@ -518,7 +512,7 @@ def open_national_spirit_wizard(app):
     mod_outer = tk.Frame(lfrm, bg=theme.BG_PANEL)
     mod_outer.pack(fill="x", padx=8, pady=4)
 
-    # Search bar — use _sv.set() exclusively (not entry.insert/delete which bypasses textvariable)
+    # Search bar. Change it through _sv.set() only.
     _sv = tk.StringVar()
     _PH = "Search modifiers..."
     search_entry = tk.Entry(
@@ -602,17 +596,12 @@ def open_national_spirit_wizard(app):
 
     _rebuild_mod_dd()
 
-    def _set_cat_menu(cats, on_select_cmd):
+    def _set_cat_menu(cats, on_select=""):
         """Repopulate the category OptionMenu with `cats`."""
         menu = cat_om["menu"]
         menu.delete(0, "end")
         for cat in cats:
-            menu.add_radiobutton(
-                label=cat,
-                variable=_mc,
-                value=cat,
-                command=lambda c=cat: on_select_cmd(c),
-            )
+            menu.add_radiobutton(label=cat, variable=_mc, value=cat, command=on_select)
 
     def _filter_mod_dd(*_):
         raw = _sv.get()
@@ -620,11 +609,9 @@ def open_national_spirit_wizard(app):
 
         if not query:
             # Restore full category list and show category-filtered modifiers
-            _set_cat_menu(MODIFIER_CATS, lambda c: [_mc.set(c), _rebuild_mod_dd()])
+            _set_cat_menu(MODIFIER_CATS, _rebuild_mod_dd)
             if _mc.get() not in MODIFIER_CATS:
                 _mc.set(MODIFIER_CATS[0])
-            for w in dd_frame.winfo_children():
-                w.destroy()
             _rebuild_mod_dd()
             return
 
@@ -639,11 +626,11 @@ def open_national_spirit_wizard(app):
 
         # Update category dropdown to show only categories that have matches
         matching_cats = sorted(set(v["cat"] for _, v in matches)) if matches else []
-        _set_cat_menu(matching_cats or MODIFIER_CATS, lambda c: [_mc.set(c)])
+        _set_cat_menu(matching_cats or MODIFIER_CATS)
         if matching_cats and _mc.get() not in matching_cats:
             _mc.set(matching_cats[0])
 
-        # Rebuild modifier dropdown with all matches (ignoring category filter while searching)
+        # A search lists the matches of every category.
         for w in dd_frame.winfo_children():
             w.destroy()
         if not matches:
@@ -738,7 +725,7 @@ def open_national_spirit_wizard(app):
         tk.Button(
             hdr,
             text="X",
-            command=lambda idx=i: _rm_mod(idx),
+            command=lambda: _rm_mod(i),
             bg=hdr_bg,
             fg=theme.RED,
             relief="flat",
@@ -889,12 +876,6 @@ def open_national_spirit_wizard(app):
         output = _spirit_output(app, _spirit_svars, _spirit_texts, spirit_modifiers)
         return apply_source(v_source.get(), output, v_id.get().strip())
 
-    def _tie_to_file(spirit_id, path):
-        """Remember where the spirit in the form came from, as it is now."""
-        text, _encoding = read_file_with_encoding(path)
-        output = _spirit_output(app, _spirit_svars, _spirit_texts, spirit_modifiers)
-        v_source.set(make_source(path, text, spirit_id, output))
-
     def _refresh_preview(*_):
         """Rebuild preview from form fields (no-op in edit mode or raw override)."""
         if _edit_mode[0]:
@@ -904,7 +885,7 @@ def open_national_spirit_wizard(app):
         try:
             text = _build_output()
         # intentional: builder may raise any Exception
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             get_logger("national_spirit").error(
                 "Preview build failed: %s", exc, exc_info=True
             )
@@ -984,7 +965,8 @@ def open_national_spirit_wizard(app):
 
         # Section split
         loc_idx = next(
-            (i for i, l in enumerate(txt.splitlines()) if "# LOCALISATION" in l), None
+            (i for i, line in enumerate(txt.splitlines()) if "# LOCALISATION" in line),
+            None,
         )
         ideas_lines = txt.splitlines()[:loc_idx] if loc_idx else txt.splitlines()
         loc_lines = txt.splitlines()[loc_idx:] if loc_idx else []
@@ -1018,18 +1000,18 @@ def open_national_spirit_wizard(app):
         spirit_id = None
         slot_val = None
         current_block = None
-        block_buf = []
+        block_buf: list[str] = []
 
         def _strip_block(buf):
             """Strip one level of leading tabs from block body lines."""
             out = []
-            for l in buf:
-                if l.startswith("\t\t\t\t"):
-                    out.append(l[4:])
-                elif l.startswith("\t\t\t"):
-                    out.append(l[3:])
+            for line in buf:
+                if line.startswith("\t\t\t\t"):
+                    out.append(line[4:])
+                elif line.startswith("\t\t\t"):
+                    out.append(line[3:])
                 else:
-                    out.append(l)
+                    out.append(line)
             return "\n".join(out).strip()
 
         def _set_text(widget, content, label):
@@ -1281,9 +1263,7 @@ def open_national_spirit_wizard(app):
     _refresh_preview()
 
     def _save_to_mod():
-        sid = sanitize_component(
-            v_id.get().strip() or "TAG_my_spirit", fallback="TAG_my_spirit"
-        )
+        sid = v_id.get().strip() or "TAG_my_spirit"
         full_txt = _get_output_text()
 
         split_idx = full_txt.find("# LOCALISATION")
@@ -1308,13 +1288,12 @@ def open_national_spirit_wizard(app):
             loc_name=v_loc_name.get().strip(),
             loc_desc=v_loc_desc.get().strip(),
             source=v_source.get(),
+            rendered=_spirit_output(
+                app, _spirit_svars, _spirit_texts, spirit_modifiers
+            ),
+            on_saved=v_source.set,
         )
-        if loaded_from:
-            _tie_to_file(sid, loaded_from)
-        msg = format_save_summary(saved, warnings, errs)
-        messagebox.showinfo(
-            tr("dialog.saved_to_mod.title", "Saved to Mod"), msg, parent=win
-        )
+        show_save_summary(win, saved, warnings, errs)
 
     def _browse_existing_spirits():
         if not app.index.loaded or not app.index.root:
@@ -1341,7 +1320,7 @@ def open_national_spirit_wizard(app):
             return
 
         # Scan all .txt files for spirit/idea IDs
-        spirits = []  # list of (spirit_id, slot, file_path)
+        spirits: list[tuple[str, str, str]] = []  # list of (spirit_id, slot, file_path)
         for fp in glob_script_paths(ideas_dir):
             try:
                 src, encoding = read_file_with_encoding(fp)
@@ -1428,9 +1407,7 @@ def open_national_spirit_wizard(app):
                 return
             spirit_id, slot_key, fp = selected[0]
             try:
-                src, encoding = read_file_with_encoding(fp)
-                if src is None or encoding is None:
-                    raise OSError("ideas file could not be read")
+                src, encoding = read_existing_file(fp, "ideas file could not be read")
                 spirit = find_idea_block(parse_script(src), slot_key, spirit_id)
                 if spirit is None:
                     report_error(
@@ -1492,7 +1469,9 @@ def open_national_spirit_wizard(app):
             v_loc_name.set(loc_name)
             v_loc_desc.set(loc_desc)
 
-            _tie_to_file(spirit_id, fp)
+            output = _spirit_output(app, _spirit_svars, _spirit_texts, spirit_modifiers)
+            texts = name_and_desc(spirit_id, loc_name.strip(), loc_desc.strip())
+            v_source.set(make_source(fp, src, spirit_id, output, texts))
 
             # Set edit target file so Save to Mod updates the correct file
             app.edit_ideas_file = fp
@@ -1548,9 +1527,3 @@ def open_national_spirit_wizard(app):
         _refresh_preview()
 
     win.after(50, _try_restore)
-
-
-# ══════════════════════════════════════════════════════════════════════════════
-#  DECISION MAKER WIZARD
-#  open_decision_wizard(app)
-# ══════════════════════════════════════════════════════════════════════════════

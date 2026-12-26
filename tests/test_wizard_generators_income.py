@@ -57,7 +57,7 @@ def test_build_income_spirit_snippet_minimal():
     assert "TAG_idea = {" in out
     assert "name = TAG_idea" in out
     assert "allowed_civil_war = { always = yes }" in out
-    assert "picture = GFX_idea_TAG_idea" in out
+    assert "picture = TAG_idea" in out
     assert "NOT = { original_tag = TAG }" in out
     assert "custom_modifier_tooltip = tag_money_tt" in out
 

@@ -87,6 +87,17 @@ def test_lookup_localisation_mixes_versioned_and_unversioned_entries(
     )
 
 
+def test_lookup_localisation_takes_the_first_description_above_a_title(tmp_path):
+    folder = tmp_path / "localisation" / "english"
+    folder.mkdir(parents=True)
+    (folder / "values.yml").write_text(
+        'l_english:\n TST_desc: "First"\n TST_desc: "Later"\n TST: "Title"\n',
+        encoding="utf-8",
+    )
+
+    assert localisation.lookup_localisation(str(tmp_path), "TST") == ("Title", "First")
+
+
 def test_lookup_localisation_does_not_confuse_similar_unversioned_keys(tmp_path):
     folder = tmp_path / "localisation" / "english"
     folder.mkdir(parents=True)
@@ -281,3 +292,29 @@ def test_lookup_localisation_keeps_a_value_it_cannot_decode(tmp_path):
         'The "big" one',
         "50\\% off",
     )
+
+
+def test_all_definitions_of_the_asked_keys_are_found_the_games_one_first(tmp_path):
+    folder = tmp_path / "localisation" / "english"
+    (folder / "replace").mkdir(parents=True)
+    plain, replacing = folder / "a.yml", folder / "replace" / "z.yml"
+    plain.write_text(
+        'l_english:\n TST: "One"\n TST_x: "No"\n TST: "50\\% \\n"\n', encoding="utf-8"
+    )
+    replacing.write_text('l_english:\n TST:0 "A \\"third\\" one"\n', encoding="utf-8")
+    find = localisation.find_loc_definitions
+    definition = localisation.LocDefinition
+    assert find(str(tmp_path), {"TST", "TST_y"}) == {
+        "TST": [
+            definition(str(replacing), 'A "third" one'),
+            definition(str(plain), "One"),
+            definition(str(plain), "50\\% \\n"),
+        ]
+    }
+
+
+def test_no_file_is_read_without_a_key_to_find(tmp_path, monkeypatch):
+    (tmp_path / "localisation" / "english").mkdir(parents=True)
+    (tmp_path / "localisation" / "english" / "a.yml").touch()
+    monkeypatch.setattr(localisation, "read_file_with_encoding", None)
+    assert localisation.find_loc_definitions(str(tmp_path), set()) == {}

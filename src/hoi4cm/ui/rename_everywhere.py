@@ -44,8 +44,8 @@ def problem_text(problem: str) -> str:
 
 def loaded_tree_paths(app: Any) -> list[str]:
     """Files the editor exports itself, which the file scan leaves alone."""
-    paths = [getattr(app, "edit_focus_file", "") or ""]
-    paths.extend(tree.file_path for tree in app._extra_trees)
+    paths = [app.workspace.main_tree.export_path]
+    paths.extend(tree.file_path for tree in app.workspace.extra_trees)
     return [path for path in paths if path]
 
 
@@ -70,35 +70,20 @@ def summary_text(focus_count: int, plan: RenamePlan, old: str) -> str:
 def _rename_loaded_trees(app: Any, old: str, new: str, *, keep_text: bool) -> None:
     """Rename the focus in every loaded tree as one undo step."""
     focuses = focus_changes(app.focuses.values(), old, new, keep_text=keep_text)
-    main = tree_changes(
-        {
-            "country_raw": getattr(app, "_tree_country_raw", ""),
-            "tree_extras": getattr(app, "_tree_extras", {}),
-            "shared_focuses": list(app._shared_focuses),
-            "joint_focuses": list(app._joint_focuses),
-        },
-        old,
-        new,
-    )
-    extra = [tree_changes(tree.script_info(), old, new) for tree in app._extra_trees]
+    trees = [app.workspace.main_tree, *app.workspace.extra_trees]
+    renamed = [tree_changes(tree.script_info(), old, new) for tree in trees]
     app._push_undo(
         "rename everywhere",
         touched_ids=set(focuses),
-        document_state=bool(main or any(extra)),
+        document_state=any(renamed),
     )
     for focus_id, fields in focuses.items():
         for field, value in fields.items():
             setattr(app.focuses[focus_id], field, value)
-    if "country_raw" in main:
-        app._tree_country_raw = main["country_raw"]
-    if "tree_extras" in main:
-        app._tree_extras = main["tree_extras"]
-    app._shared_focuses[:] = main.get("shared_focuses", app._shared_focuses)
-    app._joint_focuses[:] = main.get("joint_focuses", app._joint_focuses)
-    for tree, changes in zip(app._extra_trees, extra, strict=True):
+    for tree, changes in zip(trees, renamed, strict=True):
         for field, value in changes.items():
             if field == "tree_extras":
-                tree.extras[field] = value
+                tree.tree_extras = value
             else:
                 setattr(tree.metadata, field, value)
     app.focuses.touch()

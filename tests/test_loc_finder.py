@@ -6,7 +6,6 @@ import pytest
 
 from hoi4cm.focus_tree import export_plan
 from hoi4cm.focus_tree.export_plan import make_main_export_plan, render_export_plan
-from hoi4cm.focus_tree.loc import find_loc_values
 from hoi4cm.mod import LocFinder, hydrate_focuses_from_mod
 from hoi4cm.models import Focus
 
@@ -52,7 +51,7 @@ def _loc_writes(mod, focuses):
         focus_name_lookup={focus.name: focus for focus in focuses},
         mod_root=str(mod),
     )
-    writes, count = render_export_plan(plan)
+    writes, count, *_ = render_export_plan(plan)
     return {path: text for path, text, _ in writes if path.endswith(".yml")}, count
 
 
@@ -120,8 +119,12 @@ def test_export_updates_edited_text_in_the_file_that_holds_it(mod):
     assert count == 3
 
 
-@pytest.mark.parametrize("extra", [0, 50])
-def test_find_loc_values_ignores_comments_and_partial_keys(extra):
-    text = HEADER + ' #KEY: "no"\n KEY_LONG: "no"\n KEY: "yes"\n KEY: "later"\n'
-    keys = {"KEY", *(f"X{number}" for number in range(extra))}
-    assert find_loc_values(text, keys) == {"KEY": "yes"}
+def test_comments_and_longer_keys_do_not_define_a_key(tmp_path):
+    folder = tmp_path / "localisation" / "english"
+    folder.mkdir(parents=True)
+    (folder / "a_l_english.yml").write_text(
+        HEADER + ' #KEY: "no"\n KEY_LONG: "no"\n KEY: "yes"\n KEY: "later"\n',
+        encoding="utf-8-sig",
+    )
+    found = LocFinder().find(str(tmp_path), {"KEY", "OTHER"})
+    assert {key: text.value for key, text in found.items()} == {"KEY": "yes"}

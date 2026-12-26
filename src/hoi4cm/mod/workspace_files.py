@@ -1,3 +1,9 @@
+"""The one place that writes files in a mod.
+
+A write is atomic, and a failed group write puts the earlier files back. See
+"Writing mod files" in ``docs/dev/architecture.md``.
+"""
+
 from __future__ import annotations
 
 import os
@@ -16,11 +22,11 @@ _log = get_logger("workspace_files")
 WriteEntry = tuple[str | Path, str, str]
 
 
-def _open_temporary_file(target: Path) -> tuple[Path, int]:
+def _open_temporary_file(target: Path, mode: int = 0o666) -> tuple[Path, int]:
     for _ in range(100):
         path = target.parent / f".{target.name}.{secrets.token_hex(8)}.tmp"
         try:
-            return path, os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
+            return path, os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
         except FileExistsError:
             continue
     raise FileExistsError(f"could not create a temporary file for {target}")
@@ -79,8 +85,10 @@ def _stage(target: Path, text: str, encoding: str) -> Path:
     return _stage_bytes(target, _encode_text(text, encoding))
 
 
-def _stage_bytes(target: Path, content: bytes) -> Path:
+def _stage_bytes(target: Path, content: bytes, mode: int | None = None) -> Path:
     """Write ``content`` to a sibling temp file, fully flushed to disk.
+
+    The file keeps the permissions of ``target``, unless ``mode`` sets them.
 
     Everything that can reasonably fail — a missing parent, an unwritable
     directory, a full disk — fails here, before the target itself is touched.
@@ -91,9 +99,11 @@ def _stage_bytes(target: Path, content: bytes) -> Path:
         target_mode = stat.S_IMODE(target.stat().st_mode)
     except FileNotFoundError:
         target_mode = None
-    temporary_path, descriptor = _open_temporary_file(target)
+    temporary_path, descriptor = _open_temporary_file(
+        target, 0o666 if mode is None else mode
+    )
     try:
-        if target_mode is not None:
+        if mode is None and target_mode is not None:
             os.chmod(temporary_path, target_mode)
         with os.fdopen(descriptor, "wb") as temporary:
             descriptor = -1
@@ -126,11 +136,11 @@ class WorkspaceFiles:
 
     @contextmanager
     def stage_bytes(
-        self, path: str | Path, content: bytes
+        self, path: str | Path, content: bytes, *, mode: int | None = None
     ) -> Iterator[Callable[[], None]]:
         """Stage and fsync outside a caller's commit lock; always remove the temp."""
         target = Path(path)
-        temporary = _stage_bytes(target, content)
+        temporary = _stage_bytes(target, content, mode)
 
         def commit() -> None:
             os.replace(temporary, target)

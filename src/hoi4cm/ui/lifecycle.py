@@ -1,3 +1,9 @@
+"""Owns the background work and timers of the App.
+
+Closing the App cancels both. A generation token lets a worker's result be
+dropped when newer work in the same scope has started since.
+"""
+
 from __future__ import annotations
 
 import threading

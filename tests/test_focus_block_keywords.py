@@ -125,7 +125,7 @@ def test_editing_one_focus_changes_only_its_block(tmp_path, source, main):
         plan = make_main_export_plan(loc_path=None, **common)
     else:
         plan = make_extra_export_plan(extra_tree_idx=1, **common)
-    writes, _added = render_export_plan(plan)
+    writes = render_export_plan(plan).writes
     text = next(text for written, text, _ in writes if written == str(path))
     assert _outline(text) == _outline(source)
     head = source.rindex("\n", 0, source.index(focuses[-1].name)) + 1

@@ -4,13 +4,13 @@ import json
 import os
 import re
 import threading
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 
 from hoi4cm.core.paths import read_file_with_encoding
 from hoi4cm.mod.context import find_loc_files
 from hoi4cm.models import Focus
-from hoi4cm.script.loc_lines import LOC_KEY
+from hoi4cm.script.loc_lines import LOC_KEY, LOC_VALUE_RE, first_words
 
 _VALUE_RE = re.compile(rf'^{LOC_KEY}(?P<value>.*)"', re.MULTILINE)
 
@@ -23,26 +23,42 @@ def _decoded(value: str) -> str:
         return value
 
 
+def _defining_lines(
+    paths: Iterable[str],
+    keys: Collection[str],
+    pattern: re.Pattern[str] = LOC_VALUE_RE,
+) -> Iterator[tuple[str, re.Match[str]]]:
+    """The path and match of each line in the files that defines one of ``keys``.
+
+    A file is read once its lines are needed, and skipped when that fails.
+    """
+    words = set(first_words("\n".join(keys)))
+    for path in paths if words else ():
+        try:
+            text, _encoding = read_file_with_encoding(path)
+        except OSError, ValueError:
+            continue
+        if text and not words.isdisjoint(first_words(text)):
+            for match in pattern.finditer(text):
+                if match["key"] in keys:
+                    yield path, match
+
+
 def lookup_localisation(
     mod_root: str | None, identifier: str, *, language: str = "english"
 ) -> tuple[str, str]:
     """Return the first nonempty title and description in discovery order."""
     name = description = ""
-    for path in find_loc_files(mod_root, language=language):
-        try:
-            source, _encoding = read_file_with_encoding(path)
-            if source is None:
-                continue
-            for match in _VALUE_RE.finditer(source):
-                key, value = match["key"], _decoded(match["value"])
-                if key == identifier and not name:
-                    name = value
-                elif key == f"{identifier}_desc" and not description:
-                    description = value
-            if name and description:
-                break
-        except OSError, ValueError, UnicodeDecodeError:
-            pass
+    paths = find_loc_files(mod_root, language=language)
+    for _path, match in _defining_lines(
+        paths, {identifier, f"{identifier}_desc"}, _VALUE_RE
+    ):
+        if match["key"] == identifier:
+            name = name or _decoded(match["value"])
+        else:
+            description = description or _decoded(match["value"])
+        if name and description:
+            break
     return name, description
 
 
@@ -79,11 +95,36 @@ class LocDefinition:
     value: str
 
 
+def _files_by_priority(mod_root: str, language: str) -> list[str]:
+    """The localisation files, those in a ``replace`` folder first, as in the game."""
+    return sorted(
+        find_loc_files(mod_root, language=language),
+        key=lambda path: "replace" not in _folders(path, mod_root),
+    )
+
+
+def find_loc_definitions(
+    mod_root: str, keys: Collection[str], *, language: str = "english", also: str = ""
+) -> dict[str, list[LocDefinition]]:
+    """Every definition of ``keys`` in the mod. The game uses a key's first one.
+
+    ``also`` is one more file to look in. It can be outside the mod, or missing.
+    """
+    paths = _files_by_priority(mod_root, language)
+    if also and also not in paths:
+        paths.append(also)
+    found: dict[str, list[LocDefinition]] = {}
+    for path, match in _defining_lines(paths, keys):
+        definition = LocDefinition(path, _decoded(match["value"]))
+        found.setdefault(match["key"], []).append(definition)
+    return found
+
+
 class LocFinder:
     """Find the files that define some keys, remembering earlier answers.
 
     The answers are dropped when any localisation file changes. Reading a large
-    mod takes about 0.1 s, or 0.6 s for many keys, so use it off the Tk thread.
+    mod takes 0.1 to 0.5 s, so use it off the Tk thread.
     """
 
     def __init__(self) -> None:
@@ -104,34 +145,28 @@ class LocFinder:
 
         A file in a ``replace`` folder wins over the others, as in the game.
         """
-        from hoi4cm.focus_tree.loc import find_loc_values
-
         wanted = set(keys)
         if not mod_root or not wanted:
             return {}
         skip = os.path.normcase(os.path.normpath(exclude)) if exclude else ""
         paths = [
             path
-            for path in find_loc_files(mod_root, language=language)
+            for path in _files_by_priority(mod_root, language)
             if os.path.normcase(os.path.normpath(path)) != skip
         ]
-        paths.sort(key=lambda path: "replace" not in _folders(path, mod_root))
         with self._lock:
             stamp = tuple((path, _file_stamp(path)) for path in paths)
             if stamp != self._stamp:
                 self._stamp, self._asked, self._found = stamp, set(), {}
             unasked = wanted - self._asked
             missing = set(unasked)
-            for path in paths:
+            for path, match in _defining_lines(paths, unasked):
+                key = match["key"]
+                if key in missing:
+                    missing.remove(key)
+                    self._found[key] = LocDefinition(path, _decoded(match["value"]))
                 if not missing:
                     break
-                try:
-                    text, _encoding = read_file_with_encoding(path)
-                except OSError:
-                    continue
-                for key, value in find_loc_values(text or "", missing).items():
-                    self._found[key] = LocDefinition(path, value)
-                    missing.discard(key)
             self._asked |= unasked
             return {key: self._found[key] for key in wanted if key in self._found}
 

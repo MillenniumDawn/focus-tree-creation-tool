@@ -9,7 +9,6 @@ wrong script.
 """
 
 from functools import partial
-from types import SimpleNamespace
 
 from builders import default_decision
 
@@ -20,9 +19,7 @@ from hoi4cm.wizards._generators import (
     generate_decision_block,
 )
 from hoi4cm.wizards.additional_income import collect_additional_income_state
-from hoi4cm.wizards.decision import collect_decision_state
 from hoi4cm.wizards.dyn_mod import collect_dyn_mod_state
-from hoi4cm.wizards.event import collect_event_state
 from hoi4cm.wizards.national_spirit import collect_national_spirit_state
 
 
@@ -53,59 +50,11 @@ class _BadVar:
 # ── decision ──────────────────────────────────────────────────────────
 
 
-def test_collect_decision_state_from_vars():
-    evars = {"targeted": _FakeVar("state"), "cost_type": _FakeVar("custom")}
-    assert collect_decision_state(evars) == {"targeted": "state", "cost_type": "custom"}
-
-
-def test_collect_decision_state_falls_back_to_dec():
-    evars = {}
-    dec = {"targeted": "country", "cost_type": "custom"}
-    assert collect_decision_state(evars, dec) == {
-        "targeted": "country",
-        "cost_type": "custom",
-    }
-
-
-def test_collect_decision_state_literal_defaults_when_no_dec():
-    assert collect_decision_state({}) == {"targeted": "none", "cost_type": "pp"}
-    assert collect_decision_state({}, None) == {"targeted": "none", "cost_type": "pp"}
-
-
-def test_collect_decision_state_var_wins_over_dec():
-    evars = {"targeted": _FakeVar("state")}
-    dec = {"targeted": "country", "cost_type": "pp"}
-    out = collect_decision_state(evars, dec)
-    assert out["targeted"] == "state"
-    assert out["cost_type"] == "pp"
-
-
-def test_collect_decision_state_bad_var_falls_back():
-    evars = {"targeted": _BadVar(), "cost_type": _BadVar()}
-    dec = {"targeted": "country"}
-    out = collect_decision_state(evars, dec)
-    assert out["targeted"] == "country"
-    assert out["cost_type"] == "pp"
-
-
-def test_collect_decision_state_renamed_key_uses_fallback():
-    # Simulate a rename of _evars["targeted"] -> typo; old code would silently
-    # render untargeted.  The helper must fall through to dec/default.
-    evars = {"targeted_typo": _FakeVar("state"), "cost_type": _FakeVar("custom")}
-    dec = {"targeted": "country", "cost_type": "pp"}
-    out = collect_decision_state(evars, dec)
-    assert out["targeted"] == "country"
-    assert out["cost_type"] == "custom"
-
-
-def test_collect_decision_state_into_generator_targeted():
-    # Seam proof: what the closure hands over actually changes the rendered block.
+def test_decision_block_follows_the_target_kind():
     base = default_decision()
-    untargeted = generate_decision_block(base, **collect_decision_state({}))
+    untargeted = generate_decision_block(base, targeted="none", cost_type="pp")
     assert "state_target" not in untargeted
-    targeted = generate_decision_block(
-        base, **collect_decision_state({"targeted": _FakeVar("state")})
-    )
+    targeted = generate_decision_block(base, targeted="state", cost_type="pp")
     assert "state_target = yes" in targeted
 
 
@@ -248,101 +197,19 @@ def test_collect_additional_income_state_defaults():
     assert state["country_tag"] == ""
 
 
-# ── event ─────────────────────────────────────────────────────────────
-
-
-def test_collect_event_state_copies_and_handles_none():
-    assert collect_event_state(None) == []
-    evs = [SimpleNamespace(eid="a.1"), SimpleNamespace(eid="a.2")]
-    snap = collect_event_state(evs)
-    assert snap == evs
-    assert snap is not evs
-    evs.append(SimpleNamespace(eid="a.3"))
-    assert len(snap) == 2
-
-
-def test_collect_event_state_into_generators():
-    from hoi4cm.wizards._generators import generate_events_txt
-
-    ev = SimpleNamespace(
-        etype="country_event",
-        eid="test.1",
-        title_text="T",
-        desc_text="D",
-        picture="GFX_report_event_generic_handshake",
-        major=False,
-        fire_once=False,
-        triggered=False,
-        hidden=False,
-        trigger_code="",
-        mtth_days="",
-        mtth_months="",
-        immediate="",
-        options=[{"name": "test.1.a", "text": "OK", "effects": "", "ai_chance": "1"}],
-    )
-    snap = collect_event_state([ev])
-    out = generate_events_txt(snap)
-    assert "id = test.1" in out
-    assert 'test.1.t: "T"' not in out  # txt file, not loc
-
-
-def test_collect_decision_state_both_defaults_seam():
-    # Replicates the drift the issue flagged: _gen_decision_txt fell back to
-    # dec values while _gen_decisions_file fell back to literals. Now both
-    # go through the same helper, so the file-level call with no dec matches
-    # the single-decision call with an empty dec.
-    assert collect_decision_state({}) == collect_decision_state({}, {})
-
-
 # ── edge / contract ─────────────────────────────────────────────────
 
 
-def test_collect_decision_state_handles_non_string_and_empty():
-    # Non-string .get() is coerced via str(); empty/whitespace now falls
-    # through to fallback (previously propagated as "" and rendered a
-    # broken targeted block).
-    assert collect_decision_state({"targeted": _FakeVar(123)})["targeted"] == "123"
-    assert collect_decision_state({"targeted": _FakeVar("")})["targeted"] == "none"
-    assert collect_decision_state({"targeted": _FakeVar("  \n")})["targeted"] == "none"
-    assert (
-        collect_decision_state({"targeted": _FakeVar("")}, {"targeted": "state"})[
-            "targeted"
-        ]
-        == "state"
-    )
-    assert (
-        collect_decision_state({"targeted": _FakeVar("")}, {"targeted": ""})["targeted"]
-        == "none"
-    )
-    # evars not a dict -> literal fallback, dec not a dict -> literal fallback
-    assert collect_decision_state(None) == {"targeted": "none", "cost_type": "pp"}
-    assert collect_decision_state({}, dec="not-a-dict") == {
-        "targeted": "none",
-        "cost_type": "pp",
-    }
-    # var without .get falls through
-    assert (
-        collect_decision_state({"targeted": object()}, {"targeted": "country"})[
-            "targeted"
-        ]
-        == "country"
-    )
-
-
-def test_collect_decision_state_cost_type_into_generator():
+def test_decision_block_follows_the_cost_type():
     base = default_decision(
         custom_cost_trigger="has_dlc = 1",
         custom_cost_text="CUSTOM",
         ai_hint_pp_cost="10",
     )
-    pp = generate_decision_block(
-        base, **collect_decision_state({"cost_type": _FakeVar("pp")})
-    )
+    pp = generate_decision_block(base, targeted="none", cost_type="pp")
     assert "cost = 25" in pp
     assert "custom_cost_text" not in pp
-    custom = generate_decision_block(
-        base, **collect_decision_state({"cost_type": _FakeVar("custom")})
-    )
+    custom = generate_decision_block(base, targeted="none", cost_type="custom")
     assert "custom_cost_text = CUSTOM" in custom
     assert "custom_cost_trigger" in custom
 
@@ -400,16 +267,6 @@ def test_collect_additional_income_state_handles_bad_and_missing():
     )
 
 
-def test_collect_event_state_accepts_any_iterable_and_is_shallow():
-    snap_tuple = collect_event_state((1, 2, 3))
-    assert snap_tuple == [1, 2, 3]
-    # shallow copy: objects are shared
-    obj = SimpleNamespace(eid="a.1")
-    snap = collect_event_state([obj])
-    obj.eid = "mutated"
-    assert snap[0].eid == "mutated"
-
-
 def test_national_spirit_and_dyn_mod_integration_roundtrip():
     # Contract: collected state must be a valid generator input without extra glue.
     ns_state = collect_national_spirit_state(
@@ -429,7 +286,7 @@ def test_national_spirit_and_dyn_mod_integration_roundtrip():
     assert "stability_factor = my_var" in dm_out
 
 
-def test_collect_decision_state_targeted_matrix():
+def test_decision_block_for_every_target_kind():
     # Covers the most-branching generator path (state vs country vs none).
     _base = partial(
         default_decision,
@@ -441,9 +298,7 @@ def test_collect_decision_state_targeted_matrix():
     )
 
     # state-targeted with scope "any" -> state_target = yes
-    state_any = generate_decision_block(
-        _base(), **collect_decision_state({"targeted": _FakeVar("state")})
-    )
+    state_any = generate_decision_block(_base(), targeted="state", cost_type="pp")
     assert "state_target = yes" in state_any
     assert "on_map_mode = map_and_decisions_view" in state_any
     assert "target_root_trigger" in state_any
@@ -452,67 +307,20 @@ def test_collect_decision_state_targeted_matrix():
     # state-targeted with specific scope
     state_specific = generate_decision_block(
         _base(state_target_scope="state:123"),
-        **collect_decision_state({"targeted": _FakeVar("state")}),
+        targeted="state",
+        cost_type="pp",
     )
     assert "state_target = state:123" in state_specific
     # country-targeted -> no state_target, but targets still emitted
     country = generate_decision_block(
         _base(target_array="my_array"),
-        **collect_decision_state({"targeted": _FakeVar("country")}),
+        targeted="country",
+        cost_type="pp",
     )
     assert "state_target" not in country
     assert "target_array = my_array" in country
     # untargeted -> on_map_mode emitted at bottom, state_target not emitted
-    none = generate_decision_block(
-        _base(), **collect_decision_state({"targeted": _FakeVar("none")})
-    )
+    none = generate_decision_block(_base(), targeted="none", cost_type="pp")
     assert "state_target" not in none
     # on_map_mode appears for untargeted (bottom branch)
     assert "on_map_mode = map_and_decisions_view" in none
-
-
-def test_event_wizard_roundtrip_via_collect():
-    # Lightweight roundtrip: collect -> generate -> tokenise/parse survives.
-    from hoi4cm.script.syntax import parse_block, tokenize
-
-    ev = SimpleNamespace(
-        etype="country_event",
-        eid="test.99",
-        title_text="T",
-        desc_text="D",
-        picture="GFX_report_event_generic_handshake",
-        major=True,
-        fire_once=True,
-        triggered=True,
-        hidden=False,
-        trigger_code="has_war = yes",
-        mtth_days="10",
-        mtth_months="",
-        immediate="add_political_power = 10",
-        options=[
-            {
-                "name": "test.99.a",
-                "text": "Go",
-                "effects": "add_stability = 0.05",
-                "ai_chance": "5",
-            }
-        ],
-    )
-    snap = collect_event_state([ev])
-    from hoi4cm.wizards._generators import generate_events_txt
-
-    txt = generate_events_txt(snap)
-    # Txt must contain the structured blocks the parser can recover.
-    assert "add_namespace = test" in txt
-    assert "major = yes" in txt
-    assert "fire_only_once = yes" in txt
-    assert "add_political_power = 10" in txt
-    assert "add_stability = 0.05" in txt
-    # Parser roundtrip: tokenise and extract the country_event block.
-    toks = tokenize(txt)
-    # Find the event id via parse_block following the "country_event =" header.
-    idx = toks.index("country_event")
-    blk, _ = parse_block(toks, idx + 2)
-    assert blk.get("id") == "test.99"
-    assert blk.get("picture") == "GFX_report_event_generic_handshake"
-    assert blk.get("major") == "yes"

@@ -1,4 +1,4 @@
-"""Keep CI's package and monolith coverage measurements independent."""
+"""Keep CI's package and application window coverage measurements independent."""
 
 import re
 import tomllib
@@ -11,11 +11,8 @@ PYPROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 NON_TK_OMITS = {"src/hoi4cm/mod/_cache_permissions.py"}
 
 
-def test_coverage_sources_include_the_package_and_monolith():
-    assert PYPROJECT["tool"]["coverage"]["run"]["source"] == [
-        "hoi4cm",
-        "hoi4_content_maker",
-    ]
+def test_coverage_source_is_the_package():
+    assert PYPROJECT["tool"]["coverage"]["run"]["source"] == ["hoi4cm"]
 
 
 def test_only_tk_modules_are_omitted_from_the_package_floor():
@@ -28,7 +25,7 @@ def test_only_tk_modules_are_omitted_from_the_package_floor():
         ), f"{path} is omitted from coverage but does not import tkinter"
 
 
-def test_ci_measures_both_sources_and_applies_independent_floors():
+def test_ci_applies_independent_floors_to_the_package_and_the_window():
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
 
     full_test_run = re.search(r"run: >\s+pytest\s+--cov\b", workflow)
@@ -37,15 +34,16 @@ def test_ci_measures_both_sources_and_applies_independent_floors():
     package_gate = re.search(
         r"coverage report --include='src/hoi4cm/\*' --fail-under=(\d+)", workflow
     )
-    monolith_gate = re.search(
-        r"coverage report --include='hoi4_content_maker\.py' --fail-under=(\d+)",
+    app_gate = re.search(
+        r"coverage report --include='src/hoi4cm/app\.py' --omit='build/\*'"
+        r" --fail-under=(\d+)",
         workflow,
     )
     assert package_gate is not None
-    assert monolith_gate is not None
-    assert full_test_run.start() < package_gate.start() < monolith_gate.start()
+    assert app_gate is not None
+    assert full_test_run.start() < package_gate.start() < app_gate.start()
     assert int(package_gate.group(1)) >= 91
-    assert int(monolith_gate.group(1)) >= 34
+    assert int(app_gate.group(1)) >= 34
     assert "xvfb-run -a pytest -m tk" in workflow
 
 

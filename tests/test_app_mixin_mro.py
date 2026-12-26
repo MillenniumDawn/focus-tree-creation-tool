@@ -5,7 +5,7 @@ from __future__ import annotations
 import tkinter as tk
 from typing import Protocol
 
-import hoi4_content_maker as app_module
+import hoi4cm.app as app_module
 
 
 def test_app_initializer_reaches_tk_before_ui_setup(monkeypatch) -> None:
@@ -28,15 +28,14 @@ def test_app_initializer_reaches_tk_before_ui_setup(monkeypatch) -> None:
         "_schedule_validation",
         "_update_title",
         "_schedule_autosave",
-        "_workspace_fingerprint",
     ):
         monkeypatch.setattr(app_module.App, method, lambda *_args, **_kwargs: None)
 
     app = app_module.App()
 
     assert tk_initializations == [True]
-    assert app._extra_trees == []
+    assert app.workspace.extra_trees == []
     # Canvas-owned state moved to the shared initializer (#167); App-owned
     # attributes are what this bootstrap test pins before _build_ui.
-    assert app._canvas_min == [0, 0]
+    assert app.workspace.canvas_min == (0, 0)
     assert Protocol not in app_module.App.__mro__

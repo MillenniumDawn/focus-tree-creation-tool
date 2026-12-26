@@ -3,20 +3,24 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 
 __all__ = [
+    "comment_spans",
     "emit_scalar",
     "extract_block",
     "extract_named_block",
     "find_blocks",
     "mask_comments",
+    "mask_spans",
+    "mask_strings",
     "match_brace",
     "parse_block",
     "parse_script",
     "serialize_block",
     "strip_comments",
     "tokenize",
+    "unmatched_brace",
 ]
 
 
@@ -41,12 +45,6 @@ _QUOTED = r'"[^"]*"?'
 # loop over match objects.
 _TOKEN_RE = re.compile(rf'#[^\n]*|({_QUOTED}|[{{}}=]|[^ \t\n\r{{}}="#]+)')
 
-# Group 1 keeps quoted strings verbatim; comments match outside it and, being
-# an unmatched group in the ``\1`` template, substitute to nothing. Both
-# alternatives stop at a newline: a comment ends with its line, and a string
-# that never closes must not swallow the next line's comment.
-_COMMENT_RE = re.compile(r'("[^"\n]*"?)|#[^\n]*')
-
 _BRACE_RE = re.compile(rf"{_QUOTED}|#[^\n]*|[{{}}]")
 
 # ``(?<!\w)`` replaces the old "is the previous character part of an
@@ -58,33 +56,78 @@ _BLOCK_SCAN_RE = re.compile(
 )
 
 
+def comment_spans(source: str) -> list[tuple[int, int]]:
+    """Return where each comment outside quoted strings starts and ends.
+
+    ``source`` must break its lines with ``\\n`` only. A comment ends with its
+    line, and so does a string that is never closed: it must not swallow the
+    comment on the next line.
+    """
+    spans = []
+    start = source.find("#")
+    while start >= 0:
+        line_start = source.rfind("\n", 0, start) + 1
+        if source.count('"', line_start, start) % 2:  # inside a string
+            start = source.find("#", start + 1)
+            continue
+        end = source.find("\n", start)
+        if end < 0:
+            end = len(source)
+        spans.append((start, end))
+        start = source.find("#", end)
+    return spans
+
+
+def mask_spans(
+    source: str,
+    spans: Iterable[tuple[int, int]],
+    fill: str = " ",
+    start: int = 0,
+    end: int | None = None,
+) -> str:
+    """Return ``source`` with ``fill`` for every character in ``spans``.
+
+    ``start`` and ``end`` select the part to return, and the spans lie in it.
+    """
+    kept: list[str] = []
+    for first, last in spans:
+        kept += (source[start:first], fill * (last - first))
+        start = last
+    return "".join((*kept, source[start:end]))
+
+
 def strip_comments(source: str) -> str:
     """Remove comments outside quoted strings while retaining line structure.
 
-    Line endings are normalized to ``\\n`` first (``str.splitlines`` also
-    breaks on ``\\v``, ``\\f`` and friends), so the substitution below can
-    treat ``\\n`` as the only line break. Doing it in this order also keeps a
-    line that was nothing but a comment as an empty line rather than deleting
-    it, which downstream raw-block dedenting depends on.
+    Line endings are normalized to ``\\n`` (``str.splitlines`` also breaks on
+    ``\\v``, ``\\f`` and friends). A line that was nothing but a comment stays as
+    an empty line.
     """
-    return _COMMENT_RE.sub(r"\1", "\n".join(source.splitlines()))
+    source = "\n".join(source.splitlines())
+    return mask_spans(source, comment_spans(source), "")
 
 
 def mask_comments(source: str) -> str:
     """Blank comments outside quoted strings, preserving every offset.
 
-    Like :func:`strip_comments`, line endings are normalized to ``\n`` and
-    each comment is replaced by spaces of the same length (quoted strings and
-    newlines untouched), so the result has exactly the length of that
-    normalized source. Scanning this mask cannot match block keys inside
-    comments, while every index remains valid for slicing the normalized
-    comment-bearing source. Used by raw-block extraction in
-    :mod:`hoi4cm.focus_tree.parse` so imported blocks keep their comments.
+    Like :func:`strip_comments`, but each comment is replaced by spaces, so the
+    result has exactly the length of the source with normalized line endings.
+    Scanning this mask cannot match keys inside comments, while every index
+    remains valid for slicing the comment-bearing source.
     """
-    return _COMMENT_RE.sub(
-        lambda match: match.group(1) or " " * len(match.group(0)),
-        "\n".join(source.splitlines()),
-    )
+    source = "\n".join(source.splitlines())
+    return mask_spans(source, comment_spans(source))
+
+
+def mask_strings(source: str) -> str:
+    """Blank quoted strings and their quotes, preserving every offset.
+
+    ``source`` must have no comments, as :func:`mask_comments` returns it. Every
+    brace left opens or closes a block, and no key is part of a text.
+    """
+    parts = source.split('"')
+    parts[1::2] = ["!" * len(part) for part in parts[1::2]]
+    return "!".join(parts)
 
 
 def _unquote(token: str) -> str:
@@ -166,6 +209,60 @@ def match_brace(source: str, open_index: int, end_index: int | None = None) -> i
             if depth == 0:
                 return match.start()
     return len(source) if end_index is None else end_index
+
+
+def _unmatched_line(lines: Sequence[str]) -> int:
+    """The number of the line with an unmatched brace or quote.
+
+    A block closes below the start of the line that opens it, so the indentation tells
+    which brace is missing or too many. ``lines`` must have no blank ones and none with
+    only a comment.
+    """
+    opened: list[tuple[int, int]] = []  # each block's indentation and first line
+    last_at: dict[int, int] = {}  # the last line with each indentation
+    # The last line that closes a block from further up behind other script. If the next
+    # ``}`` then finds its own block closed already, that one was too many.
+    early = -1
+    for number, line in enumerate(lines):
+        indent = len(line) - len(line.lstrip())
+        for match in _BRACE_RE.finditer(line):
+            token = match.group()
+            if token == "{":
+                opened.append((indent, number))
+            elif token == "}":
+                block, first = opened.pop() if opened else (-1, -1)
+                if match.start() > indent:
+                    if first < 0:
+                        return number
+                    if first < number:
+                        early = number
+                elif block > indent:
+                    return first
+                elif block < indent:
+                    if early >= 0:
+                        return early
+                    # The line above has lost its ``{``, unless that is a ``}`` too.
+                    above = last_at.get(indent, number)
+                    return number if lines[above].lstrip()[0] == "}" else above
+            elif token[0] == '"' and token.count('"') == 1:
+                return number
+        last_at[indent] = number
+    return opened[-1][1]
+
+
+def unmatched_brace(source: str) -> str:
+    """The line of ``source`` with an unmatched brace or quote, or "" if there is none.
+
+    A line of nothing but braces comes with the ones above it, to be found by.
+    """
+    block = f"{{{source}\n}}"
+    if match_brace(block, 0) == len(block) - 1:
+        return ""
+    lines = [line for line in source.split("\n") if line.strip()[:1] not in ("", "#")]
+    first = last = _unmatched_line(lines)
+    while first and not lines[first].strip(" \t{}"):
+        first -= 1
+    return " ".join(line.strip() for line in lines[first : last + 1])
 
 
 def extract_block(source: str, open_index: int = 0) -> tuple[str, int]:

@@ -1,3 +1,5 @@
+"""The sidebar list of loaded shared and joint trees."""
+
 from __future__ import annotations
 
 import tkinter as tk

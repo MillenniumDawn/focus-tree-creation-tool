@@ -26,7 +26,7 @@ def test_build_basic_fields():
     assert alpha.search_filters == "FOCUS_FILTER_POLITICAL"
     assert "has_war = no" in alpha.available_cond
     # completion_reward is preserved verbatim as a single _raw_block effect.
-    # extract_raw_block keeps trailing block indentation; the renderer strips it.
+    # It ends with the indentation of its closing brace; the renderer strips it.
     assert len(alpha.effects) == 1
     assert alpha.effects[0]["type"] == "_raw_block"
     assert alpha.effects[0]["fields"]["raw"].strip() == "add_political_power = 120"

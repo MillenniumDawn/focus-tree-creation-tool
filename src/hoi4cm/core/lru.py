@@ -1,8 +1,8 @@
 """A tiny bounded LRU mapping.
 
 Backs the UI-owned ``SpriteImageCache.images`` and the GFX browser's
-``img_cache``. These ``PhotoImage`` caches used to grow without
-limit for a process's whole lifetime. Both also memoize ``None`` on a failed
+``img_cache``. Without a limit these ``PhotoImage`` caches
+would grow for as long as the app runs. Both also memoize ``None`` on a failed
 load so a bad path isn't retried every frame; that still counts as a cache
 hit here; a ``None`` value is not treated specially.
 """

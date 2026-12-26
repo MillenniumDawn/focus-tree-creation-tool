@@ -31,13 +31,15 @@ class EditorStatus:
     validated: object = None
 
     def labels(self, signature, pending=False):
+        """The two labels for a ``project_signature``."""
+        content, _baselines = signature
         if pending or signature != self.saved:
             saved = tr("editor.unsaved", "Unsaved")
         else:
             saved = tr("editor.saved", "Saved")
         if self.validated is None:
             validation = tr("editor.validation.not_run", "Validation: not run")
-        elif not pending and signature == self.validated:
+        elif not pending and content == self.validated:
             validation = tr("editor.validation.current", "Validation: current")
         else:
             validation = tr("editor.validation.outdated", "Validation: outdated")
@@ -51,39 +53,16 @@ def _state(app) -> EditorStatus:
     return state
 
 
-def validation_signature(app):
+def project_signature(app):
     """Snapshot revisions plus metadata, without serializing focus documents."""
     observe_selected_content(app)
-    metadata = tuple(
-        getattr(app, name, None)
-        for name in (
-            "_tree_country_tag",
-            "_tree_country_name",
-            "_tree_country_raw",
-            "_tree_focus_prefix",
-            "_tree_extras",
-            "edit_focus_file",
-            "_deferred_focus_destination",
-            "_tree_had_wrapper",
-            "_shared_focuses",
-            "_joint_focuses",
-            "_canvas_min",
-            "_canvas_max",
-            "_default_focus_prefix",
-        )
-    )
-    extras = tuple(
-        {key: value for key, value in vars(tree).items() if key != "focus_ids"}
-        for tree in getattr(app, "_extra_trees", ())
-    )
-    return (
-        id(app.focuses),
-        app.focuses.content_revision,
-        app._tree_id.get(),
-        app._cfp_x_var.get(),
-        app._cfp_y_var.get(),
-        copy.deepcopy((metadata, extras)),
-    )
+    settings, baselines = app.workspace.signature()
+    return (id(app.focuses), app.focuses.content_revision, settings), baselines
+
+
+def validation_signature(app):
+    """What a validation looks at. An export doesn't change it."""
+    return project_signature(app)[0]
 
 
 def mark_editor_changed(app):
@@ -113,12 +92,12 @@ def observe_selected_content(app):
 
 def mark_editor_saved(app):
     """Record a successful save/load boundary after pending edits are flushed."""
-    _state(app).saved = validation_signature(app)
+    _state(app).saved = project_signature(app)
     update_editor_status(app)
 
 
 def editor_is_dirty(app):
-    return validation_signature(app) != _state(app).saved or pending_editor_changes(app)
+    return project_signature(app) != _state(app).saved or pending_editor_changes(app)
 
 
 def validation_completed(app, signature):
@@ -279,11 +258,11 @@ class EditorChrome:
             self.active_content = label
             self.refresh()
             return
-        window = self.windows.get(label)
-        if window is not None and window.winfo_exists():
-            window.lift()
-            window.grab_set()
-            window.focus_set()
+        existing = self.windows.get(label)
+        if existing is not None and existing.winfo_exists():
+            existing.lift()
+            existing.grab_set()
+            existing.focus_set()
             self.active_content = label
             self.refresh()
             return
@@ -347,11 +326,13 @@ class EditorChrome:
 
     def refresh(self):
         app = self.app
-        tree_id = app._tree_id.get() or tr("status.no_tree", "no tree")
+        tree_id = app.workspace.main_tree.metadata.tree_id or tr(
+            "status.no_tree", "no tree"
+        )
         selected = getattr(app, "selected", None)
         index = selected.tree_idx if selected is not None else 0
-        if 0 < index <= len(app._extra_trees):
-            tree_id = app._extra_trees[index - 1].metadata.tree_id
+        if 0 < index <= len(app.workspace.extra_trees):
+            tree_id = app.workspace.extra_trees[index - 1].metadata.tree_id
         title = self.titles.get(self.active_content, self.active_content)
         app._editor_context_lbl.config(text=f"{title}  /  {tree_id}")
         app._editor_zoom_lbl.config(text=f"{int(app.zoom * 100)}%")
@@ -364,7 +345,7 @@ class EditorChrome:
         if not hasattr(app, "_fv_name"):
             return
         saved, validation = _state(app).labels(
-            validation_signature(app), pending_editor_changes(app)
+            project_signature(app), pending_editor_changes(app)
         )
         app._editor_save_lbl.config(text=saved, fg=theme.TEXT_DIM)
         app._editor_validation_lbl.config(text=validation)
@@ -379,6 +360,7 @@ __all__ = [
     "mark_editor_saved",
     "observe_selected_content",
     "pending_editor_changes",
+    "project_signature",
     "update_editor_status",
     "validation_completed",
     "validation_signature",

@@ -36,12 +36,11 @@ Writing back to an existing file keeps its own layout. Export rewrites only
 the lines you changed, takes out the ones you deleted and adds new ones after
 the focus before them. Blank lines, comments and formatting everywhere else stay
 as they were, so the change reads as a small diff in git. An unedited tree is
-not written at all. If you changed the tree's own settings, such as its id or
-country, export writes the whole file in the tool's layout.
+not written at all.
 
 Localization goes to the tree's existing `.yml` file when the app knows it.
 Otherwise it goes to `localisation/<language>/TAG_focus_l_<language>.yml` in the
-mod. Export adds missing keys and leaves existing ones alone.
+mod. Export adds missing keys and updates the names and descriptions you edited.
 
 **Save All** in Tree Settings exports every loaded tree, including shared and
 joint trees.
@@ -51,6 +50,24 @@ the `replace` folder, stays there. If you edit it, export updates that file.
 
 Export is not a save. **File > Save Project** (`Ctrl+S`) keeps the editable
 project `.json`, so you can reopen the canvas later.
+
+### When a file changes while the tree is open
+
+You or someone else can edit the tree's file or its localization while the tree
+is open, for example in a text editor or through Git. Export writes only what you
+edited in the app and keeps those changes. If a value has changed in both places,
+the one from the app is written.
+
+The message after the export names the files that have such changes. The tree in
+the app doesn't show them until you import the file again.
+
+If the file has a mistake that makes this impossible, such as a missing `}`,
+export leaves it alone and says so.
+
+A project remembers what the files held at your last import or export. That is why
+the project counts as unsaved after an export: save it then as well. A project from
+an older version of the app doesn't have this yet, so its first export writes every
+difference between the tree and the file.
 
 ## Other tools
 
