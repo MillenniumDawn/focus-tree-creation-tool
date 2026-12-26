@@ -20,8 +20,6 @@ from hoi4cm.wizards import _saves as saves
 TARGET_FILES = {
     "edit_ideas_file": "common/ideas/a.txt",
     "edit_events_file": "events/a.txt",
-    "edit_decisions_file": "common/decisions/a.txt",
-    "edit_decisions_cat_file": "common/decisions/categories/a.txt",
     "edit_loc_file": "localisation/english/a_l_english.yml",
     "edit_scripted_loc_file": "common/scripted_localisation/a.txt",
 }

@@ -191,6 +191,15 @@ and `desc:0` key.
 Writes to your mod's `common/decisions/` and `localisation/` folders. If no
 mod is loaded, choose the mod folder when prompted.
 
+Imported categories and decisions go back to the files they came from. You can work
+on those files somewhere else in the meantime, for example in a text editor: only
+what you edited in the Decision Maker changes, everything else stays as it is in the
+file. New categories go to the file you imported last, or to new files if there is
+none. What you import from outside the mod goes to new files, too.
+
+If a `{` or `}` is missing or left over in a decision, its file stays as it was, and
+the summary names it.
+
 ## Autosave
 
 The Decision Maker autosaves every minute and when you close it. When you

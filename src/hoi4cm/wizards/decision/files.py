@@ -2,7 +2,8 @@
 
 import os
 import tkinter as tk
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
+from functools import partial
 from tkinter import filedialog, messagebox
 from typing import TYPE_CHECKING, Any
 
@@ -172,9 +173,7 @@ class DecisionFileActions:
         """Take the records a background import read into the window."""
         wizard = self.wizard
         wizard.snapshot()
-        count, decisions_files, category_files, errors = adopt_decision_imports(
-            results, wizard.cats, wizard.decs
-        )
+        count, errors = adopt_decision_imports(results, wizard.cats, wizard.decs)
         for error in errors:
             report_error(
                 str(error),
@@ -182,12 +181,6 @@ class DecisionFileActions:
                 parent=self.win,
                 title=tr("dialog.import_error.title", "Import Error"),
             )
-        # Save works while an import loads, so its target only moves to a file once
-        # that file's records are in.
-        if decisions_files:
-            self.app.edit_decisions_file = decisions_files[0]
-        if category_files:
-            self.app.edit_decisions_cat_file = category_files[0]
         wizard.files.note_imports(results)
         wizard.refresh()
         wizard.autosave()
@@ -343,41 +336,39 @@ class DecisionFileActions:
             return
         folder = os.path.join(mod_root, "common", "decisions")
         ns = sanitize_component(wizard.cats[0]["cat_id"].split("_")[0], fallback="TAG")
-        # The imported or chosen file wins, so the source is overwritten in place.
-        dec_path = files.decisions_target(
-            app.edit_decisions_file,
+        decision_files = files.decision_files(
+            wizard.cats, mod_root, os.path.join(folder, f"{ns}_decisions.txt")
+        )
+        category_files = files.category_files(
             wizard.cats,
-            os.path.join(folder, f"{ns}_decisions.txt"),
+            mod_root,
+            os.path.join(folder, "categories", f"{ns}_categories.txt"),
         )
-        cat_path = app.edit_decisions_cat_file or os.path.join(
-            folder, "categories", f"{ns}_categories.txt"
-        )
-        decision_files = files.decision_files(wizard.cats, dec_path)
-        category_files = files.category_files(wizard.cats, cat_path)
-        if not self._may_overwrite(
-            dec_path, cat_path if cat_path in category_files else ""
-        ):
+        if not self._may_overwrite(decision_files, category_files):
             return
-        main_decisions = decision_files.pop(dec_path)
-        main_categories = category_files.pop(cat_path, None)
+        scripts = {
+            path: partial(files.render_decisions, path, cats, wizard.decs)
+            for path, cats in decision_files.items()
+        } | {
+            path: partial(files.render_categories, path, cats)
+            for path, cats in category_files.items()
+        }
+
+        def note_saved(path: str) -> None:
+            if path in decision_files:
+                files.note_decisions_saved(path, decision_files[path], wizard.decs)
+            else:
+                files.note_categories_saved(path, category_files[path])
+
         saved, errors = save_decisions(
             app.index,
             app.app_config,
             app,
             mod_root,
+            on_saved=note_saved,
             on_written=app.note_mod_file_written,
             ns=ns,
-            dec_path=dec_path,
-            cat_path=cat_path,
-            render_decisions=lambda: files.render_decisions(
-                dec_path, main_decisions, wizard.decs
-            ),
-            render_categories=(
-                None
-                if main_categories is None
-                else lambda: files.render_categories(cat_path, main_categories)
-            ),
-            other_files=files.renderers(decision_files, category_files, wizard.decs),
+            scripts=scripts,
             render_yml=wizard.code.gen_yml,
             sloc_blocks=(
                 scripted_loc_blocks(wizard.cats, wizard.decs_for)
@@ -403,13 +394,15 @@ class DecisionFileActions:
             title=tr("filedialog.decision_mod_root", "Select MOD ROOT folder"),
         )
 
-    def _may_overwrite(self, dec_path: str, cat_path: str) -> bool:
+    def _may_overwrite(
+        self, decision_files: Iterable[str], category_files: Iterable[str]
+    ) -> bool:
         """Ask before a save replaces a file the records did not come from."""
         files, cats = self.wizard.files, self.wizard.cats
-        for path, known, title, question in (
+        for paths, holds, title, question in (
             (
-                dec_path,
-                files.holds_decisions(dec_path, cats),
+                decision_files,
+                files.holds_decisions,
                 tr(
                     "decision.dialog.overwrite_decisions.title",
                     "Overwrite Existing Decisions",
@@ -421,8 +414,8 @@ class DecisionFileActions:
                 ),
             ),
             (
-                cat_path,
-                files.holds_categories(cat_path, cats),
+                category_files,
+                files.holds_categories,
                 tr(
                     "decision.dialog.overwrite_categories.title",
                     "Overwrite Existing Decision Categories",
@@ -434,10 +427,9 @@ class DecisionFileActions:
                 ),
             ),
         ):
-            if (
-                os.path.isfile(path)
-                and not known
-                and not messagebox.askyesno(title, question, parent=self.win)
-            ):
+            replaces = any(
+                os.path.isfile(path) and not holds(path, cats) for path in paths
+            )
+            if replaces and not messagebox.askyesno(title, question, parent=self.win):
                 return False
         return True

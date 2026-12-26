@@ -204,7 +204,7 @@ def _event_text_lines(ev):
 
 # The wizard shows these blocks of an event only in part. The rest of them, such
 # as AI modifiers, stays when an edit changes the part it shows.
-EVENT_NESTED_BLOCKS = ("option", "ai_chance", "mean_time_to_happen")
+_EVENT_NESTED_BLOCKS = ("option", "ai_chance", "mean_time_to_happen")
 
 
 def render_event_txt(ev):
@@ -216,7 +216,7 @@ def render_event_txt(ev):
     return keep_source(
         getattr(ev, "source", None),
         render_event_fields(ev),
-        nested=EVENT_NESTED_BLOCKS,
+        nested=_EVENT_NESTED_BLOCKS,
     )
 
 
@@ -963,6 +963,11 @@ def render_category_fields(cat):
     return "\n".join(out)
 
 
+def generate_category_block(cat):
+    """One category definition; an imported one keeps the script it was read from."""
+    return keep_source(cat.get("_source"), render_category_fields(cat))
+
+
 def generate_decision_categories_file(cats, decs):
     """Render the common/decisions/categories/...txt file."""
     out = [
@@ -971,40 +976,38 @@ def generate_decision_categories_file(cats, decs):
         "# ================================================================\n",
     ]
     for cat in cats:
-        out.append(keep_source(cat.get("_source"), render_category_fields(cat)))
+        out.append(generate_category_block(cat))
         out.append("")
     return "\n".join(out)
 
 
-def generate_decisions_file(cats, decs):
-    """Render each decision using its stored targeting and cost modes."""
-    return join_decision_blocks(
-        (
-            cat["cat_id"],
-            [
-                generate_decision_block(
+def generate_decisions_script(cats, decs):
+    """Render each decision in its category, with its targeting and cost modes."""
+    out = []
+    for cat in cats:
+        cat_decs = _decs_for_uid(decs, cat["uid"])
+        if not cat_decs:
+            continue
+        out.append(f"{cat['cat_id']} = {{")
+        for dec in cat_decs:
+            out.append(
+                "\n"
+                + generate_decision_block(
                     dec, targeted=dec.get("targeted"), cost_type=dec.get("cost_type")
                 )
-                for dec in _decs_for_uid(decs, cat["uid"])
-            ],
-        )
-        for cat in cats
-    )
+            )
+        out.append("}\n")
+    return "\n".join(out)
 
 
-def join_decision_blocks(categories):
-    """A decisions file from the ID and decision blocks of each category."""
-    out = [
+def generate_decisions_file(cats, decs):
+    """Render the common/decisions/...txt file."""
+    header = [
         "# ================================================================",
         "# FILE: common/decisions/TAG_decisions.txt",
         "# ================================================================\n",
     ]
-    for cat_id, blocks in categories:
-        if blocks:
-            out.append(f"{cat_id} = {{")
-            out.extend("\n" + block for block in blocks)
-            out.append("}\n")
-    return "\n".join(out)
+    return "\n".join([*header, generate_decisions_script(cats, decs)])
 
 
 def generate_decision_loc_yml(cats, decs, *, loc_language="english"):

@@ -99,6 +99,40 @@ def test_a_loaded_modifier_goes_back_to_its_own_file(root, modifier):
     assert [p.name for p in path.parent.iterdir()] == ["99_UKR.txt"]
 
 
+def test_a_line_added_to_a_loaded_modifier_brings_no_heading(root):
+    text = "UKR_first = {\n\tstability_factor = UKR_stability\n}\n"
+    path = root / "common" / "dynamic_modifiers" / "99_UKR.txt"
+    path.write_text(text, encoding="utf-8")
+    fields = {**_fields(), "enable": "", "icon": "", "const_lines": []}
+    block = render_dyn_mod_block(mid="UKR_first", **fields)
+    source = _loaded.make_source(str(path), text, "UKR_first", block)
+    fields["const_lines"] = ["political_power_gain = 0.1"]
+    _save_modifier(root, source, **fields)
+    assert path.read_text("utf-8") == text.replace(
+        "UKR_stability", "UKR_stability\n\tpolitical_power_gain = 0.1"
+    )
+
+
+def test_a_modifier_is_not_tied_to_a_file_the_mod_does_not_have(root, modifier):
+    path, source = modifier
+    assert _loaded.source_file(source, "UKR_first", str(root)) == str(path)
+    assert _loaded.source_file(source, "UKR_first", None) is None
+    assert _loaded.source_file(source, "UKR_first", str(root / "common/ideas")) is None
+    path.unlink()
+    assert _loaded.source_file(source, "UKR_first", str(root)) is None
+
+
+def test_a_modifier_loaded_through_a_link_goes_back_to_its_own_file(root, modifier):
+    path, source = modifier
+    link = root.with_name(f"{root.name}_link")
+    try:
+        link.symlink_to(root, target_is_directory=True)
+    except OSError as exc:
+        pytest.skip(f"directory symlinks are unavailable: {exc}")
+    _save_modifier(link, source, **_fields("0.25"))
+    assert path.read_text("utf-8") == MODIFIERS.replace("0.10", "0.25")
+
+
 def test_a_loaded_modifier_adds_no_blank_text_or_second_icon(root, modifier):
     _path, source = modifier
     _results, errors = _saves.save_dyn_mod(
@@ -136,7 +170,9 @@ def test_a_renamed_modifier_becomes_a_new_one_with_the_same_script(root, modifie
 
 def test_a_save_keeps_what_changed_in_the_file_since_loading(root, modifier):
     path, source = modifier
-    changed = MODIFIERS.replace("has_war = no", "has_war = yes")
+    changed = MODIFIERS.replace("has_war = no", "has_war = yes").replace(
+        "\tpolitical_power_gain", "\twar_support_factor = 0.1\n\tpolitical_power_gain"
+    )
     path.write_text(changed, encoding="utf-8")
     _save_modifier(root, source, **_fields("0.25"))
     assert path.read_text("utf-8") == changed.replace("0.10", "0.25")

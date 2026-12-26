@@ -170,7 +170,7 @@ the block as written plus what the generator rendered for it unedited
 `script/merge.py`, which changes only the statements that differ. A new field
 in a generator needs nothing extra, unless it shows only part of a block, as the
 AI chance of an event option does with `ai_chance`. Name such a block in
-`EVENT_NESTED_BLOCKS`, or an edit replaces all of it. A record without a source
+`_EVENT_NESTED_BLOCKS`, or an edit replaces all of it. A record without a source
 renders in full.
 
 The dynamic modifier and national spirit forms hold one record each, so they
@@ -210,6 +210,26 @@ matters for user data: an existing file keeps its bytes, its encoding (one
 BOM) and its newline style; a new record whose ID or localisation
 key is already in the file is skipped; an unreadable or missing selected file is reported and left alone.
 
+A script file can change while a wizard is open, in a text editor or through Git. So a
+save reads the file again and puts only the user's edits into it:
+`merge_versions(current, loaded, edited)` in `script/merge.py` is a three-way merge of
+one script. `loaded` is the script when the wizard last read or saved it, and `edited`
+is the same script now. An event, a spirit or a modifier keeps `loaded` in its source.
+The Decision Maker saves whole files, so `DecisionFiles` in `decision/records.py` keeps
+what was rendered for each file it has read or written. Undo steps and the autosave
+contain it, too:
+
+- An undo step shares the text with the window. The file has an edit that was saved and
+  then undone, so the next save has to take it back.
+- A category of a known file that the window no longer has was deleted by the user, so
+  the save deletes it from the file. An autosave from an older version has no files,
+  and then nothing is deleted.
+- New categories go to the file that was read last. Files outside the mod that is loaded
+  don't count, neither for new categories nor for those that came from them.
+
+`tests/test_decision_saving.py` opens the window's class without widgets and changes the
+files between its steps.
+
 `save_events` and `save_decisions` take the wizard's renderers as callables
 and call them where the closure used to, so a failed render is still caught
 by the same handler. A file that would come out unchanged is not written. Events that
@@ -220,10 +240,8 @@ imported record replaces the definition the mod already has
 localisation key goes into the output file only if the mod does not already
 have that text. A save looks for its keys in the mod once, before it writes
 (`_texts_in_mod`). It runs on the Tk thread, so don't read every localisation file a
-second time. `DecisionFiles` in `decision/records.py` maps each imported record to
-the file it came from, so a save updates that file and not a second definition
-elsewhere. New save logic goes here with a test, not back into a closure. The character and additional-income saves are still in their
-dialogs.
+second time. New save logic goes here with a test, not back into a closure. The
+character and additional-income saves are still in their dialogs.
 
 ## Dialog interaction coverage
 

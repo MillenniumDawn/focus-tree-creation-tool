@@ -243,8 +243,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     wiz_img_caches: WizardImageCaches
     edit_ideas_file: str
     edit_events_file: str
-    edit_decisions_file: str
-    edit_decisions_cat_file: str
     edit_loc_file: str
     edit_scripted_loc_file: str
     # Widgets and state that the build methods below create.
@@ -332,8 +330,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self.wiz_img_caches = WizardImageCaches()
         self.edit_ideas_file = ""
         self.edit_events_file = ""
-        self.edit_decisions_file = ""
-        self.edit_decisions_cat_file = ""
         self.edit_loc_file = ""
         self.edit_scripted_loc_file = ""
         _apply_tk_dpi_scaling(self)
@@ -1837,7 +1833,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 highlightbackground=theme.BORDER_G,
             )
             trig_text.pack(fill="x", padx=4, pady=(0, 2))
-            trig_text.insert("1.0", off.get("trigger", ""))
+            trig_text.insert("1.0", off.get("trigger", "").strip())
             tk.Button(
                 row,
                 text=tr("trigger_picker.button", "+ Insert trigger"),
@@ -2641,7 +2637,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             (self._fv_cancel2, "cancel_cond"),
         ]:
             tv.delete("1.0", "end")
-            tv.insert("1.0", getattr(f, attr, ""))
+            tv.insert("1.0", getattr(f, attr, "").strip())
         self._fv_cancel.set(f.cancel_if_invalid)
         self._fv_continue.set(f.continue_if_invalid)
         self._fv_cap.set(f.available_if_capitulated)

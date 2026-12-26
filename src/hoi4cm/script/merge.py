@@ -5,45 +5,68 @@ block from its fields loses whatever the wizard does not know. Instead,
 :func:`merge_block` takes the block as it was written, what the wizard renders
 for it unedited, and what it renders now. Only statements that differ between
 the two renderings change in the written block.
+
+:func:`merge_versions` puts an edit into a script that someone else may have changed
+since the wizard read it.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from collections import Counter
+from collections.abc import Collection, Iterable, Sequence
+from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
 from functools import cached_property
+from math import inf
+from operator import itemgetter
 from typing import NamedTuple
+
+from hoi4cm.core.paths import convert_newlines
 
 _STRING = r'"(?:[^"\\]|\\.)*"'
 _GAP = re.compile(r"(?:\s+|#[^\n]*)*")
+_TAIL = re.compile(r"[ \t]*#[^\n]*")
 _WORD = re.compile(_STRING + r'|[^\s{}="#<>]+')
 _OPERATOR = re.compile(r"[<>!]=|[=<>]")
 _BRACE = re.compile(_STRING + r"|#[^\n]*|[{}]")
+_BLANK_LINE = re.compile(r"\n[ \t]*\n")
 
 
-@dataclass
+@dataclass(eq=False)
 class _Statement:
-    """``key = value`` or a bare value, with the space and comments before it."""
+    """``key = value`` or a bare value, with the space and comments around it."""
 
     key: str
+    # The space and comments before it.
     gap: str
     text: str
     # Where the block's contents start and end in ``text``; None for a scalar.
     body: tuple[int, int] | None = None
+    # The comment after it on the same line.
+    tail: str = ""
 
     @cached_property
     def same_as(self) -> str:
         """The text without its layout, to compare two renderings."""
         return " ".join(self.text.split())
 
+    @cached_property
+    def contents(self) -> list[_Statement]:
+        """What a block holds. Nothing for a value, or a block this can't split."""
+        inside = self.body and _statements(self.text[slice(*self.body)])
+        return inside[:-1] if inside else []
+
+
+# For statements of one text, those of another that they are.
+_Pairs = dict[_Statement, _Statement]
+
 
 class _Block(NamedTuple):
-    """``name = { ... }`` in its parts, up to the closing brace."""
+    """``name = { ... }`` in its parts. Both braces count as statements."""
 
     name: str
-    opening: str
+    operator: str
     statements: list[_Statement]
 
 
@@ -63,6 +86,12 @@ def _close(text: str, start: int) -> int:
 def _gap_end(text: str, position: int) -> int:
     match = _GAP.match(text, position)
     return match.end() if match else position
+
+
+def _tail(text: str, position: int) -> str:
+    """The comment that follows on the same line, if there is one."""
+    match = _TAIL.match(text, position)
+    return match.group() if match else ""
 
 
 def _statements(text: str) -> list[_Statement] | None:
@@ -97,8 +126,22 @@ def _statements(text: str) -> list[_Statement] | None:
                 if scalar is None:
                     return None
                 end = scalar.end()
-        found.append(_Statement(word.group(), gap, text[start:end], body))
-        position = end
+        tail = _tail(text, end)
+        found.append(_Statement(word.group(), gap, text[start:end], body, tail))
+        position = end + len(tail)
+
+
+def _joined(statements: Iterable[_Statement]) -> str:
+    """The text of ``statements``. One that follows a comment gets a new line."""
+    parts = []
+    tail = ""
+    for item in statements:
+        gap = item.gap
+        if tail and not gap.lstrip(" \t").startswith("\n"):
+            gap = "\n" + gap.lstrip(" \t")
+        parts += [gap, item.text, item.tail]
+        tail = item.tail
+    return "".join(parts)
 
 
 def _block(text: str) -> _Block | None:
@@ -108,17 +151,113 @@ def _block(text: str) -> _Block | None:
         return None
     name, script = parts[0].key, parts[0].text
     start, end = parts[0].body
-    inside = _statements(script[start:end])
+    brace = _Statement("{", "", "{", tail=_tail(script[:end], start))
+    inside = _statements(script[start + len(brace.tail) : end])
     if inside is None:
         return None
-    return _Block(name, script[len(name) : start], inside)
+    inside[-1] = _Statement("}", inside[-1].gap, "}")
+    return _Block(name, script[len(name) : start - 1], [brace, *inside])
 
 
-def _grouped(statements: Sequence[_Statement]) -> dict[str, list[_Statement]]:
+def _empty_block(key: str) -> _Statement:
+    return _Statement(key, "", f"{key} = {{}}", (0, 0))
+
+
+def _grouped(statements: Iterable[_Statement]) -> dict[str, list[_Statement]]:
     groups: dict[str, list[_Statement]] = {}
     for statement in statements:
         groups.setdefault(statement.key, []).append(statement)
     return groups
+
+
+def _likeness(one: _Statement, other: _Statement) -> tuple[bool, bool, int]:
+    """Whether two statements share the key and a ``name``, and how alike they are.
+
+    Two that differ in one of these, such as two options of an event, score below 0
+    unless more than half of their contents is the same.
+    """
+    parts, others = (
+        {part.same_as for part in block.contents} for block in (one, other)
+    )
+    same = len(parts & others)
+    names, other_names = (
+        {part.same_as for part in block.contents if part.key == "name"}
+        for block in (one, other)
+    )
+    same_key, same_name = one.key == other.key, not names.isdisjoint(other_names)
+    if not same_key or (names and other_names and not same_name):
+        more_than_half = 2 * same - max(len(parts), len(others))
+        return same_key, same_name, more_than_half or -1
+    if not (parts and others):
+        return same_key, same_name, int(one.same_as == other.same_as)
+    keys = {part.key for part in one.contents} & {part.key for part in other.contents}
+    return same_key, same_name, 2 * same + len(keys)
+
+
+def _most_alike(
+    one: Sequence[_Statement], other: Sequence[_Statement], least: float
+) -> _Pairs:
+    """Pair statements, those first that are the most alike.
+
+    Two that score below ``least`` are no pair. Equally good ones keep their order.
+    """
+    candidates = [
+        (_likeness(first, second), first, second) for first in one for second in other
+    ]
+    pairs: _Pairs = {}
+    paired = set()
+    for likeness, first, second in sorted(candidates, key=itemgetter(0), reverse=True):
+        if likeness[-1] >= least and first not in pairs and second not in paired:
+            pairs[first] = second
+            paired.add(second)
+    return pairs
+
+
+def _pairs(one: Sequence[_Statement], other: Sequence[_Statement]) -> _Pairs:
+    """Which statement of ``other`` each one of ``one`` is, in two versions of a script.
+
+    What is the same in both comes first, in its order, because a line can be there more
+    than once.
+    """
+    matcher = SequenceMatcher(
+        None,
+        [statement.same_as for statement in one],
+        [statement.same_as for statement in other],
+        autojunk=False,
+    )
+    pairs: _Pairs = {}
+    for tag, start, end, other_start, other_end in matcher.get_opcodes():
+        here, there = one[start:end], other[other_start:other_end]
+        if tag == "equal":
+            pairs.update(zip(here, there, strict=True))
+            continue
+        groups = _grouped(there)
+        for key, group in _grouped(here).items():
+            pairs |= _most_alike(group, groups.get(key, []), -inf)
+    # What is left has moved or has another name, if it is still there.
+    left, left_there = _without(one, pairs), _without(other, pairs.values())
+    return pairs | _most_alike(left, left_there, 1)
+
+
+def _without(
+    statements: Iterable[_Statement], others: Iterable[_Statement]
+) -> list[_Statement]:
+    known = set(others)
+    return [statement for statement in statements if statement not in known]
+
+
+def _moved(
+    old: Sequence[_Statement], new: Sequence[_Statement], origins: _Pairs
+) -> set[_Statement]:
+    """The statements of ``new`` that the edit put into another place."""
+    positions = {statement: index for index, statement in enumerate(old)}
+    known = [statement for statement in new if statement in origins]
+    order = [positions[origins[statement]] for statement in known]
+    matcher = SequenceMatcher(None, sorted(order), order, autojunk=False)
+    moved = set(known)
+    for block in matcher.get_matching_blocks():
+        moved -= set(known[block.b : block.b + block.size])
+    return moved
 
 
 def _swap_value(written: _Statement, old: _Statement, new: _Statement) -> bool:
@@ -136,6 +275,16 @@ def _swap_value(written: _Statement, old: _Statement, new: _Statement) -> bool:
     return count > 0
 
 
+def _comments(statements: Iterable[_Statement]) -> Counter[str]:
+    """How often each comment is between ``statements``."""
+    return Counter(
+        line.strip()
+        for statement in statements
+        for line in [*statement.gap.split("\n"), statement.tail]
+        if line.strip()
+    )
+
+
 def _breaks_line(written: str, merged: str) -> bool:
     """True when a block written on one line no longer fits on it."""
     return "\n" not in written and "\n" in merged
@@ -143,27 +292,153 @@ def _breaks_line(written: str, merged: str) -> bool:
 
 def _shown_in_full(written: _Statement, old: _Statement) -> bool:
     """Whether the wizard rendered every statement of a written block."""
-    if not written.body or not old.body:
-        return False
-    held = _statements(written.text[slice(*written.body)]) or []
-    shown = _statements(old.text[slice(*old.body)]) or []
-    return {part.same_as for part in held} <= {part.same_as for part in shown}
+    shown = {part.same_as for part in old.contents}
+    return {part.same_as for part in written.contents} <= shown
 
 
 class _Merge:
-    """The statements of one written block while an edit is applied to them."""
+    """The statements of one written block while an edit is applied to them.
 
-    def __init__(self, written: list[_Statement], nested: Collection[str]) -> None:
+    Without ``nested``, the edit is to another version of the same script.
+    """
+
+    def __init__(
+        self, written: list[_Statement], nested: Collection[str] | None
+    ) -> None:
         self.written = written
         self._nested = nested
-        # For each rendered statement, by identity, the written one it became.
-        self._placed: dict[int, _Statement] = {}
+        # The written statement that each one of the edited script has become.
+        self._placed: _Pairs = {}
+        # Those that aren't written yet.
+        self._pending: _Pairs = {}
+
+    def apply(self, old: list[_Statement], new: list[_Statement]) -> None:
+        """Change what differs between ``old`` and ``new``."""
+        shown, edited = _comments(old), _comments(new)
+        # The other version may have some of the new comments already.
+        added = edited - shown - (_comments(self.written) - shown)
+        _remove_comments(self.written, shown - edited)
+        if self._nested is None:
+            counterparts = _pairs(old, self.written)
+        else:
+            counterparts = self._by_count(old, new)
+        self._change(old, new, _pairs(new, old), counterparts)
+        if self._nested is None:
+            self._join(_without(self.written, counterparts.values()))
+        for index, statement in enumerate(new):
+            if statement in self._pending:
+                self._insert(self._pending[statement], new[:index])
+                self._placed[statement] = self._pending[statement]
+        self._add_comments(new, added)
+
+    def _change(
+        self,
+        old: Sequence[_Statement],
+        new: Sequence[_Statement],
+        origins: _Pairs,
+        counterparts: _Pairs,
+    ) -> None:
+        """Change, move and remove statements, and note those to add.
+
+        ``origins`` gives the ``old`` statement for each ``new`` one, and
+        ``counterparts`` the written one for each ``old`` one.
+        """
+        moved = _moved(old, new, origins)
+        for statement in new:
+            if statement in self._placed or statement in self._pending:
+                continue
+            before = origins.get(statement)
+            if before is None:
+                self._add(statement)
+                continue
+            current = counterparts.get(before)
+            changed = before.same_as != statement.same_as
+            if current is None:
+                # It is gone from the other version. An edited one comes back.
+                if changed:
+                    self._add(statement)
+                continue
+            if changed:
+                self._replace(current, before, statement)
+            if statement in moved:
+                self.written.remove(current)
+                self._pending[statement] = current
+            else:
+                self._placed[statement] = current
+        for before in _without(old, origins.values()):
+            if before in counterparts:
+                self._drop(counterparts[before])
+
+    def _by_count(self, old: Sequence[_Statement], new: Sequence[_Statement]) -> _Pairs:
+        """The written statement for each ``old`` one, which the wizard rendered.
+
+        Those with one key are rendered in the order in which they are written. When
+        there are more or fewer of them, the wizard shows them differently from how they
+        are written, and there is no telling which one an edit belongs to.
+        """
+        counterparts: _Pairs = {}
+        written_by_key = _grouped(self.written)
+        old_by_key, new_by_key = _grouped(old), _grouped(new)
+        for key in {**old_by_key, **new_by_key}:
+            written = written_by_key.get(key, [])
+            before, after = old_by_key.get(key, []), new_by_key.get(key, [])
+            if len(written) == len(before):
+                counterparts.update(zip(before, written, strict=True))
+            elif [part.same_as for part in before] == [part.same_as for part in after]:
+                self._placed.update(zip(after, written, strict=False))
+            else:
+                self._overwrite(written, before, after)
+        return counterparts
+
+    def _overwrite(
+        self,
+        written: Sequence[_Statement],
+        old: Sequence[_Statement],
+        new: Sequence[_Statement],
+    ) -> None:
+        """Put ``new``, all with one key, in the place of the ``written`` ones."""
+        if len(new) == len(written) == 1 and not old:
+            # The wizard showed nothing of it, so all that a block holds stays.
+            self._replace(written[0], _empty_block(new[0].key), new[0])
+            self._placed[new[0]] = written[0]
+            return
+        if len(old) == len(new) == 1 and len(written) > 1:
+            swapped = [_swap_value(item, old[0], new[0]) for item in written]
+            if any(swapped):
+                self._placed[new[0]] = written[swapped.index(True)]
+                return
+        for statement in written[len(new) :]:
+            self._drop(statement)
+        for kept, statement in zip(written, new, strict=False):
+            kept.text = statement.text
+            self._placed[statement] = kept
+        for statement in new[len(written) :]:
+            self._add(statement)
+
+    def _join(self, written: Iterable[_Statement]) -> None:
+        """Put what the edit adds into what the other version adds likewise."""
+        others = _grouped(written)
+        for key, added in _grouped(self._pending).items():
+            alike = others.get(key, [])
+            # One on each side is taken for the same, even with another value.
+            least = 0 if len(added) == len(alike) == 1 else 1
+            for statement, current in _most_alike(added, alike, least).items():
+                if current.same_as != statement.same_as:
+                    self._replace(current, _empty_block(key), statement)
+                self._placed[statement] = current
+                del self._pending[statement]
 
     def _replace(self, written: _Statement, old: _Statement, new: _Statement) -> None:
-        if written.key in self._nested and written.body and old.body and new.body:
+        if written.text == old.text:
+            written.text = new.text
+            return
+        nested = self._nested is None or written.key in self._nested
+        if nested and written.body and old.body and new.body:
             merged = merge_block(written.text, old.text, new.text, nested=self._nested)
             if merged is None or (
-                _breaks_line(written.text, merged) and _shown_in_full(written, old)
+                self._nested is not None
+                and _breaks_line(written.text, merged)
+                and _shown_in_full(written, old)
             ):
                 merged = new.text
             written.text = merged
@@ -172,110 +447,99 @@ class _Merge:
             written.text = new.text
 
     def _drop(self, written: _Statement) -> None:
-        index = next(i for i, item in enumerate(self.written) if item is written)
-        if "#" in written.gap:
-            # Comments above a removed statement stay in the block.
-            following = self.written[index + 1]
-            following.gap = written.gap.rstrip(" \t\n") + following.gap
+        """Remove a statement. The comments around it stay."""
+        index = self.written.index(written)
+        above, newline, indent = written.gap.rpartition("\n")
+        above, tail = above.rstrip(), written.tail
+        if above and tail:
+            tail = newline + indent + tail.strip()
+        following = self.written[index + 1]
+        following.gap = above + tail + following.gap
         del self.written[index]
 
-    def _insert(self, new: _Statement, before: Sequence[_Statement]) -> None:
-        """Put ``new`` after the nearest statement rendered before it."""
-        index = 0
+    def _add(self, new: _Statement) -> None:
+        """Have ``new`` inserted once everything else is in its place."""
+        _above, newline, indent = new.gap.rpartition("\n")
+        gap = newline + indent
+        if self._nested is None and _BLANK_LINE.search(new.gap):
+            # Not how the wizard renders it, but how it is written.
+            gap = "\n" + gap
+        self._pending[new] = replace(new, gap=gap, tail="")
+
+    def _insert(self, item: _Statement, before: Sequence[_Statement]) -> None:
+        """Put ``item`` after the nearest statement rendered before it.
+
+        If there is none, it goes to the end of the file.
+        """
         for earlier in reversed(before):
-            anchor = self._placed.get(id(earlier))
-            if anchor is not None:
-                index = 1 + next(
-                    i for i, item in enumerate(self.written) if item is anchor
-                )
-                break
-        gap = "\n" + new.gap.rpartition("\n")[2] if "\n" in new.gap else " "
-        # A comment on the same line belongs to the statement before it.
-        following = self.written[index]
-        same_line, newline, rest = following.gap.partition("\n")
-        if "#" in same_line:
-            gap, following.gap = same_line + gap, newline + rest
-        added = _Statement(new.key, gap, new.text, new.body)
-        self.written.insert(index, added)
-        self._placed[id(new)] = added
+            if earlier in self._placed:
+                index = self.written.index(self._placed[earlier]) + 1
+                self.written.insert(index, item)
+                # The first one in a block can follow the brace without a space.
+                for statement in self.written[index:-1][:2]:
+                    statement.gap = statement.gap or " "
+                return
+        end = self.written[-1]
+        gap = item.gap if "\n" in item.gap else "\n\n"
+        item.gap = end.gap.rstrip() + gap
+        end.gap = "\n" if end.gap.endswith("\n") else ""
+        self.written.insert(-1, item)
 
-    def apply(self, old: list[_Statement], new: list[_Statement]) -> None:
-        written_by_key = _grouped(self.written)
-        old_by_key, new_by_key = _grouped(old), _grouped(new)
-        pending: set[int] = set()
-        for key in dict.fromkeys([*old_by_key, *new_by_key]):
-            pending |= self._apply_key(
-                written_by_key.get(key, []),
-                old_by_key.get(key, []),
-                new_by_key.get(key, []),
-            )
-        for index, statement in enumerate(new):
-            if id(statement) in pending:
-                self._insert(statement, new[:index])
+    def _add_comments(self, new: Iterable[_Statement], added: Counter[str]) -> None:
+        """Put the ``added`` comments next to the statements that they are at."""
+        above: list[str] = []
+        for statement in new:
+            lines = statement.gap.split("\n")
+            above += [line for line in lines if _take(added, line)]
+            tail = statement.tail if _take(added, statement.tail) else ""
+            current = self._placed.get(statement)
+            if current is None:
+                continue
+            if above:
+                gap, _newline, indent = current.gap.rpartition("\n")
+                current.gap = "\n".join([gap, *above, indent])
+                above = []
+            current.tail += tail
 
-    def _apply_key(
-        self,
-        written: list[_Statement],
-        old: list[_Statement],
-        new: list[_Statement],
-    ) -> set[int]:
-        """Apply one key's changes; returns the statements still to be added."""
-        if not old and len(written) == len(new) == 1 and written[0].body:
-            # The wizard showed nothing of this block, so all it holds stays.
-            old = (_statements(f"{new[0].key} = {{}}") or [])[:1]
-        old_texts = [statement.same_as for statement in old]
-        new_texts = [statement.same_as for statement in new]
-        if old_texts == new_texts:
-            for statement, kept in zip(new, written, strict=False):
-                self._placed[id(statement)] = kept
-            return set()
-        if len(written) != len(old):
-            if len(old) == len(new) == 1 and len(written) > 1:
-                swapped = [_swap_value(item, old[0], new[0]) for item in written]
-                if any(swapped):
-                    self._placed[id(new[0])] = written[swapped.index(True)]
-                    return set()
-            # The wizard shows these differently from how they are written, so
-            # there is no telling which one an edit belongs to.
-            for statement in written[len(new) :]:
-                self._drop(statement)
-            for kept, statement in zip(written, new, strict=False):
-                kept.text = statement.text
-                self._placed[id(statement)] = kept
-            return {id(statement) for statement in new[len(written) :]}
-        pending: set[int] = set()
-        matcher = SequenceMatcher(None, old_texts, new_texts, autojunk=False)
-        for _tag, a1, a2, b1, b2 in matcher.get_opcodes():
-            shared = min(a2 - a1, b2 - b1)
-            for offset in range(shared):
-                kept, statement = written[a1 + offset], new[b1 + offset]
-                before = old[a1 + offset]
-                if before.same_as != statement.same_as:
-                    self._replace(kept, before, statement)
-                self._placed[id(statement)] = kept
-            for statement in written[a1 + shared : a2]:
-                self._drop(statement)
-            pending |= {id(statement) for statement in new[b1 + shared : b2]}
-        return pending
+
+def _take(comments: Counter[str], line: str) -> bool:
+    """Count a comment down. False when there is none left of it."""
+    comment = line.strip()
+    found = comments[comment] > 0
+    comments[comment] -= found
+    return found
+
+
+def _remove_comments(statements: Iterable[_Statement], removed: Counter[str]) -> None:
+    for item in statements:
+        lines = item.gap.split("\n")
+        item.gap = "\n".join(line for line in lines if not _take(removed, line))
+        if _take(removed, item.tail):
+            item.tail = ""
 
 
 def merge_statements(
-    written: str, old: str, new: str, *, nested: Collection[str] = ()
+    written: str, old: str, new: str, *, nested: Collection[str] | None = ()
 ) -> str | None:
     """``written`` with the statements that differ from ``old`` to ``new`` changed.
 
     Blocks whose key is in ``nested`` are merged statement by statement, too;
-    any other changed block takes its text from ``new``. None when one of the
-    texts can't be split into statements.
+    any other changed block takes its text from ``new``. ``nested`` is None when
+    :func:`merge_versions` asks. None when one of the texts can't be split into
+    statements.
     """
     parts = _statements(written), _statements(old), _statements(new)
     if parts[0] is None or parts[1] is None or parts[2] is None:
         return None
-    return _merged(parts[0], parts[1], parts[2], nested)
+    merge = _Merge(parts[0], nested)
+    merge.apply(parts[1], parts[2])
+    merged = _joined(merge.written)
+    # What was between the first statements isn't left at the top without them.
+    return merged if written.startswith("\n") else merged.lstrip("\n")
 
 
 def merge_block(
-    written: str, old: str, new: str, *, nested: Collection[str] = ()
+    written: str, old: str, new: str, *, nested: Collection[str] | None = ()
 ) -> str | None:
     """:func:`merge_statements` for the contents of one ``name = { ... }`` block.
 
@@ -284,19 +548,21 @@ def merge_block(
     block, before, after = _block(written), _block(old), _block(new)
     if block is None or before is None or after is None:
         return None
-    body = _merged(block.statements, before.statements, after.statements, nested)
-    return f"{after.name}{block.opening}{body}}}"
+    merge = _Merge(block.statements, nested)
+    merge.apply(before.statements, after.statements)
+    return after.name + block.operator + _joined(merge.written)
 
 
-def _merged(
-    written: list[_Statement],
-    old: list[_Statement],
-    new: list[_Statement],
-    nested: Collection[str],
-) -> str:
-    merge = _Merge(written, nested)
-    merge.apply(old, new)
-    return "".join(item.gap + item.text for item in merge.written)
+def merge_versions(current: str, loaded: str, edited: str) -> str | None:
+    """``current`` with the changes made from ``loaded`` to ``edited``.
+
+    All three are versions of one script, which someone else may have changed since it
+    was loaded. The result has both sets of changes. Where both change one value, it
+    is the one in ``edited``. None when one can't be split into statements. ``current``
+    can have any line ends, and the result has ``\\n``.
+    """
+    current = convert_newlines(current, "\n")
+    return merge_statements(current, loaded, edited, nested=None)
 
 
 def is_mergeable(text: str) -> bool:
@@ -304,4 +570,4 @@ def is_mergeable(text: str) -> bool:
     return _block(text) is not None
 
 
-__all__ = ["is_mergeable", "merge_block", "merge_statements"]
+__all__ = ["is_mergeable", "merge_block", "merge_statements", "merge_versions"]

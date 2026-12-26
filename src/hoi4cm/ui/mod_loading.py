@@ -71,8 +71,6 @@ def format_mod_label(base: str, targets: Mapping[str, str]) -> str:
 EDIT_TARGET_PATH_ATTRS = (
     "edit_ideas_file",
     "edit_events_file",
-    "edit_decisions_file",
-    "edit_decisions_cat_file",
     "edit_loc_file",
     "edit_scripted_loc_file",
 )
@@ -121,8 +119,6 @@ class ModLoadingMixin:
     edit_ideas_file: str
     edit_events_file: str
     workspace: EditorWorkspace
-    edit_decisions_file: str
-    edit_decisions_cat_file: str
     edit_loc_file: str
     edit_scripted_loc_file: str
 

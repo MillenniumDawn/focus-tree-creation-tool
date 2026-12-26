@@ -2267,46 +2267,6 @@ def test_decision_commands_fit_with_long_translations(app, opened, monkeypatch):
                 assert command.winfo_x() + command.winfo_width() <= frame.winfo_width()
 
 
-def test_decision_import_switches_the_save_target_with_the_records(
-    app, opened, monkeypatch, tmp_path
-):
-    """#512: Save works while an import loads, so until a file's records are in,
-    the target must stay the file the wizard's records belong to."""
-    source = tmp_path / "TAG.txt"
-    source.write_text("TAG_cat = {\n\tTAG_first = { }\n}\n", encoding="utf-8")
-    picked, pending, reported = [], [], []
-    monkeypatch.setattr(
-        decision_files,
-        "run_bg",
-        lambda _widget, work, on_done, _on_error: pending.append((work, on_done)),
-    )
-    monkeypatch.setattr(
-        decision_window, "autosave_path", lambda name: str(tmp_path / name)
-    )
-    monkeypatch.setattr("tkinter.filedialog.askopenfilenames", lambda **_kw: picked)
-    monkeypatch.setattr(
-        decision_files, "report_error", lambda msg, *_a, **_kw: reported.append(msg)
-    )
-    monkeypatch.setattr(app, "edit_decisions_file", "previous.txt")
-    app._decision_wizard()
-    (win,) = opened()
-
-    def import_file(path):
-        picked[:] = [str(path)]
-        _wizard_button(win, tr("common.import_txt", "Import .txt")).invoke()
-        assert app.edit_decisions_file == "previous.txt"
-        work, on_done = pending.pop()
-        on_done(work())
-
-    import_file(tmp_path / "missing.txt")
-    assert app.edit_decisions_file == "previous.txt"
-    assert len(reported) == 1
-
-    import_file(source)
-    assert app.edit_decisions_file == str(source)
-    assert len(reported) == 1
-
-
 def test_edit_targets_prompt_opens_with_a_loaded_mod(
     app, opened, tmp_path, monkeypatch
 ):
@@ -3174,6 +3134,24 @@ def test_each_sidebar_row_changes_its_own_entry(app):
     assert len(focus.effects) == 1
     assert focus.mutex == [left.id]
     assert [offset["x"] for offset in focus.offsets] == [1]
+
+
+def test_the_sidebar_shows_no_empty_line_at_the_end_of_a_block(app):
+    """An imported block keeps the space before its closing brace."""
+    focus = Focus(id=906)
+    script = "a = yes\nb = yes"
+    padded = f"{script}\n\t\t"
+    focus.available_cond = focus.bypass_cond = focus.cancel_cond = padded
+    focus.offsets = [{"x": 1, "y": 1, "trigger": padded}]
+    focus.effects = [{"type": "_raw_block", "fields": {"raw": padded}}]
+    app.focuses[906] = focus
+    assert app._select(focus)
+
+    shown = [app._fv_avail, app._fv_bypass, app._fv_cancel2]
+    for box in (app._offset_box, app._eff_box):
+        shown += [w for w in _descendants(box) if isinstance(w, tk.Text)]
+
+    assert [text.get("1.0", "end-1c") for text in shown] == [script] * 5
 
 
 def test_raw_list_and_dict_values_are_read_only(app):

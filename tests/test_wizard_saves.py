@@ -41,8 +41,6 @@ def mod():
         edit_ideas_file="",
         edit_events_file="",
         edit_loc_file="",
-        edit_decisions_file="",
-        edit_decisions_cat_file="",
         edit_scripted_loc_file="",
     )
 
@@ -864,10 +862,10 @@ def _save_decisions(mod, root, dec_path, cat_path):
         mod,
         str(root),
         ns="TAG",
-        dec_path=str(dec_path),
-        cat_path=str(cat_path),
-        render_decisions=lambda: "TAG_category = {\n\tTAG_decision = {\n\t}\n}\n",
-        render_categories=lambda: "TAG_category = {\n}\n",
+        scripts={
+            str(dec_path): lambda: "TAG_category = {\n\tTAG_decision = {\n\t}\n}\n",
+            str(cat_path): lambda: "TAG_category = {\n}\n",
+        },
         render_yml=lambda: 'l_english:\n TAG_decision: "Decision"\n',
         sloc_blocks=[],
     )
@@ -884,8 +882,6 @@ def test_decision_save_keeps_a_selected_files_encoding_and_newlines(tmp_path, mo
     cat_path.write_bytes(b"OLD_category = {\r\n}\r\n")
     loc_before = 'l_english:\n TAG_other: "Other"\n'.encode("utf-8-sig")
     loc_path.write_bytes(loc_before)
-    mod.edit_decisions_file = str(dec_path)
-    mod.edit_decisions_cat_file = str(cat_path)
     mod.edit_loc_file = str(loc_path)
 
     saved, errs = _save_decisions(mod, root, dec_path, cat_path)
@@ -936,13 +932,12 @@ def test_decision_save_reports_an_unreadable_selected_file(tmp_path, mod, monkey
     dec_path.parent.mkdir(parents=True)
     original = b"\xff\xfeunreadable decisions\n"
     dec_path.write_bytes(original)
-    mod.edit_decisions_file = str(dec_path)
     _unreadable(monkeypatch, dec_path)
 
     saved, errs = _save_decisions(mod, root, dec_path, cat_path)
 
     assert dec_path.read_bytes() == original
-    assert "selected decisions file could not be read" in errs
+    assert "imported.txt could not be read" in errs
     assert cat_path.is_file()
     assert len(saved) == 2
 
@@ -1150,7 +1145,6 @@ def test_event_append_after_legacy_encoded_forward_reference(tmp_path, mod):
 def test_decision_save_adds_no_text_the_mod_already_has(tmp_path, mod):
     root = tmp_path / "mod"
     dec_path = root / "common" / "decisions" / "TAG_decisions.txt"
-    cat_path = root / "common" / "decisions" / "categories" / "TAG_categories.txt"
     elsewhere = root / "localisation" / "english" / "TAG_misc_l_english.yml"
     elsewhere.parent.mkdir(parents=True)
     elsewhere.write_text(
@@ -1170,10 +1164,7 @@ def test_decision_save_adds_no_text_the_mod_already_has(tmp_path, mod):
             mod,
             str(root),
             ns="TAG",
-            dec_path=str(dec_path),
-            cat_path=str(cat_path),
-            render_decisions=lambda: "TAG_category = {\n}\n",
-            render_categories=None,
+            scripts={str(dec_path): lambda: "TAG_category = {\n}\n"},
             render_yml=lambda: "l_english:\n" + "\n".join(lines) + "\n",
             sloc_blocks=[],
         )

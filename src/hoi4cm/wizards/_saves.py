@@ -30,17 +30,17 @@ from hoi4cm.mod import (
 )
 from hoi4cm.script.events import EventIndex, event_definition_ids, event_tokens
 from hoi4cm.script.loc_lines import loc_key, loc_keys
+from hoi4cm.script.merge import merge_versions
 from hoi4cm.script.syntax import match_brace
 from hoi4cm.wizards._generators import (
-    EVENT_NESTED_BLOCKS,
     build_event_scripted_loc_blocks,
     event_namespaces,
     generate_event_loc_yml,
-    keep_source,
     render_dyn_mod_block,
 )
 from hoi4cm.wizards._loaded import (
     apply_source,
+    existing_mod_file,
     find_definition,
     read_source,
     source_file,
@@ -312,11 +312,9 @@ def event_file(ev, mod_root):
     None for a new or renamed event, too. A renamed one is a new event.
     """
     source = getattr(ev, "source", None) or {}
-    if not mod_root or not source.get("file") or source.get("id") != ev.eid:
+    if not source.get("file") or source.get("id") != ev.eid:
         return None
-    path = os.path.abspath(source["file"])
-    root = os.path.abspath(mod_root) + os.sep
-    return path if path.startswith(root) and os.path.isfile(path) else None
+    return existing_mod_file(source["file"], mod_root)
 
 
 def _edited_event(ev, current, render_event):
@@ -327,8 +325,7 @@ def _edited_event(ev, current, render_event):
         return None
     if current != loaded:
         # Someone else changed the event since it was loaded. Keep both edits.
-        source = {"text": current, "rendered": loaded}
-        edited = keep_source(source, edited, nested=EVENT_NESTED_BLOCKS)
+        return merge_versions(current, loaded, edited) or edited
     return edited
 
 
@@ -917,28 +914,24 @@ def _new_loc_lines(lines, existing_keys, texts):
     ]
 
 
-def _rewrite_script(wf, mod_root, path, render, selected, what, saved, errs):
+def _rewrite_script(wf, mod_root, path, render, on_saved, saved, errs):
     """Write one rendered script file, reporting the outcome to the lists."""
+    name = os.path.basename(path)
     try:
-        encoding = "utf-8"
-        existing = ""
-        if selected:
-            existing, encoding = read_existing_file(
-                path, f"selected {what} file could not be read"
-            )
-        text = render()
-        if selected:
-            text = convert_newlines(text, newline_style(existing))
-            if text == existing:
-                return
-        wf.write_text(path, text, encoding=encoding)
-        try:
-            saved.append(os.path.relpath(path, mod_root))
-        except ValueError:
-            saved.append(path)
-    except OSError as e:
+        existing, encoding = "", "utf-8"
+        if os.path.isfile(path):
+            existing, encoding = read_existing_file(path, f"{name} could not be read")
+        text = convert_newlines(render(), newline_style(existing))
+        if text != existing:
+            wf.write_text(path, text, encoding=encoding)
+            try:
+                saved.append(os.path.relpath(path, mod_root))
+            except ValueError:
+                saved.append(path)
+        on_saved(path)
+    except (OSError, ValueError) as e:
         errs.append(str(e))
-        get_logger("decision").error("save %s failed: %s", what, e, exc_info=True)
+        get_logger("decision").error("save of %s failed: %s", name, e, exc_info=True)
 
 
 def save_decisions(
@@ -948,47 +941,27 @@ def save_decisions(
     mod_root,
     *,
     ns,
-    dec_path,
-    cat_path,
-    render_decisions,
-    render_categories,
+    scripts,
     render_yml,
     sloc_blocks,
     loaded_keys=frozenset(),
-    other_files=(),
+    on_saved=lambda path: None,
     on_written=None,
 ):
     """Write the decisions and categories files and append their localisation.
 
-    A file chosen as an edit target is rewritten in its own encoding and
-    newline style. Each renderer runs just before its file is written, and a
-    file it leaves as it was is not written. ``render_categories`` is None when
-    ``cat_path`` has nothing to hold. ``other_files`` lists further
-    existing files as ``(path, renderer)``. Edited text of ``loaded_keys``, those
-    of records imported from the mod, replaces the text the mod has.
-    Returns ``(saved, errs)`` for ``format_save_summary``.
+    ``scripts`` maps the path of each file to its renderer, which runs just before the
+    file is written. A file that exists keeps its encoding and newline style, and one
+    that stays as it was is not written. ``on_saved`` is called with the path of each
+    file that now holds what was rendered. Edited text of ``loaded_keys``, those of
+    records imported from the mod, replaces the text the mod has. Returns
+    ``(saved, errs)`` for ``format_save_summary``.
     """
     saved: list[str] = []
     errs: list[str] = []
     wf = notifying_workspace_files(index, mod_root, on_written)
-    selected_dec = bool(edits.edit_decisions_file)
-    selected_cat = bool(edits.edit_decisions_cat_file)
-    _rewrite_script(
-        wf, mod_root, dec_path, render_decisions, selected_dec, "decisions", saved, errs
-    )
-    if render_categories is not None:
-        _rewrite_script(
-            wf,
-            mod_root,
-            cat_path,
-            render_categories,
-            selected_cat,
-            "decision categories",
-            saved,
-            errs,
-        )
-    for path, render in other_files:
-        _rewrite_script(wf, mod_root, path, render, True, "decisions", saved, errs)
+    for path, render in scripts.items():
+        _rewrite_script(wf, mod_root, path, render, on_saved, saved, errs)
     loc_target = config.loc_target
     selected_loc = bool(edits.edit_loc_file)
     yml_path = (

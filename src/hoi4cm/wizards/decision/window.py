@@ -33,7 +33,6 @@ from hoi4cm.wizards.decision.records import (
     decision_has_tags,
     decision_pp_cost,
     filter_record_list,
-    forget_missing_files,
     new_category_record,
     new_decision_record,
     push_decision_undo,
@@ -219,8 +218,9 @@ class DecisionWizard:
         """Save the form and all records to the autosave file."""
         self.form.save()
         try:
+            state = serialize_decision_state(self.cats, self.decs)
             text = json.dumps(
-                serialize_decision_state(self.cats, self.decs),
+                {**state, "files": self.files.to_autosave()},
                 ensure_ascii=False,
                 indent=2,
             )
@@ -234,8 +234,8 @@ class DecisionWizard:
         self.autosave()
         self.win.after(_AUTOSAVE_MS, self._periodic_autosave)
 
-    def _read_autosave(self) -> tuple[Records, Records] | None:
-        """The records of the last session, if it left any."""
+    def _read_autosave(self) -> tuple[Records, Records, DecisionFiles] | None:
+        """The records of the last session and their files, if it left any."""
         if not os.path.isfile(self.autosave_path):
             return None
         try:
@@ -244,11 +244,13 @@ class DecisionWizard:
         except (OSError, ValueError) as exc:
             get_logger("decision").debug("autosave restore failed: %s", exc)
             return None
-        return restore_decision_autosave(data)
+        records = restore_decision_autosave(data)
+        if records is None:
+            return None
+        return *records, DecisionFiles.from_autosave(data.get("files"))
 
-    def _offer_autosave(self, saved: tuple[Records, Records]) -> None:
-        cats, decs = saved
-        forget_missing_files(cats, self.app.index.root)
+    def _offer_autosave(self, saved: tuple[Records, Records, DecisionFiles]) -> None:
+        cats, decs, files = saved
         if messagebox.askyesno(
             tr("decision.dialog.restore_autosave.title", "Restore autosave"),
             tr(
@@ -260,7 +262,8 @@ class DecisionWizard:
             ),
             parent=self.win,
         ):
-            restore_decision_state(self.cats, self.decs, saved)
+            restore_decision_state(self.cats, self.decs, (cats, decs))
+            self.files = files
             self._select_first_category()
             self.refresh()
 

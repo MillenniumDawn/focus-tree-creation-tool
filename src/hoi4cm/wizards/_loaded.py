@@ -11,8 +11,10 @@ from __future__ import annotations
 import json
 import os
 import re
+from pathlib import Path
 
 from hoi4cm.core import convert_newlines, newline_style
+from hoi4cm.script.merge import merge_versions
 from hoi4cm.script.syntax import match_brace
 from hoi4cm.wizards._generators import keep_source
 
@@ -70,19 +72,26 @@ def apply_source(raw: str, output: str, block_id: str) -> str:
     return output[: span[0]] + block + output[span[1] :]
 
 
+def is_in_mod(path: str, mod_root: str) -> bool:
+    """Whether ``path`` is in the mod's folder, or in the one it links to."""
+    return Path(path).resolve().is_relative_to(Path(mod_root).resolve())
+
+
+def existing_mod_file(path: str, mod_root: str | None) -> str | None:
+    """The absolute ``path`` of a file, or None if this mod has no such file."""
+    found = mod_root and os.path.isfile(path) and is_in_mod(path, mod_root)
+    return os.path.abspath(path) if found else None
+
+
 def source_file(raw: str, block_id: str, mod_root: str | None) -> str | None:
     """The file to save ``block_id`` to, if it was loaded from this mod.
 
     None for a new or renamed record, or one whose file is gone.
     """
     source = read_source(raw)
-    if source is None or source["id"] != block_id or not mod_root:
+    if source is None or source["id"] != block_id:
         return None
-    path = os.path.abspath(source["file"])
-    root = os.path.abspath(mod_root)
-    if not path.startswith(root + os.sep) or not os.path.isfile(path):
-        return None
-    return path
+    return existing_mod_file(source["file"], mod_root)
 
 
 def update_definition(raw: str, file_text: str, block_id: str, block: str) -> str:
@@ -92,14 +101,9 @@ def update_definition(raw: str, file_text: str, block_id: str, block: str) -> st
     """
     source = read_source(raw)
     span = find_definition(file_text, block_id)
-    if source is None or span is None:
+    if source is None or span is None or block == source["text"]:
         return file_text
-    current = {
-        "text": convert_newlines(file_text[slice(*span)], "\n"),
-        "rendered": source["text"],
-    }
-    if block == source["text"]:
-        return file_text
-    updated = keep_source(current, block, nested=_NESTED)
+    current = file_text[slice(*span)]
+    updated = merge_versions(current, source["text"], block) or block
     updated = convert_newlines(updated, newline_style(file_text))
     return file_text[: span[0]] + updated + file_text[span[1] :]

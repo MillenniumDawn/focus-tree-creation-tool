@@ -88,8 +88,6 @@ class ModLoadingHost(Protocol):
     edit_loc_file: str
     edit_ideas_file: str
     edit_events_file: str
-    edit_decisions_file: str
-    edit_decisions_cat_file: str
     edit_scripted_loc_file: str
     _mod_lbl: tk.Label
     cv: tk.Canvas

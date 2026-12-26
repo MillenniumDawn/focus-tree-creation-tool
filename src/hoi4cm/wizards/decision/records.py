@@ -5,15 +5,21 @@ from __future__ import annotations
 import copy
 import os
 import re
+import textwrap
 import uuid
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from functools import partial
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from contextlib import suppress
+from dataclasses import dataclass
 from typing import Any
 
-from hoi4cm.core import read_existing_file, read_file_with_encoding
+from hoi4cm.core import (
+    convert_newlines,
+    read_existing_file,
+    read_file_with_encoding,
+)
 from hoi4cm.core.logger import get_logger
 from hoi4cm.mod import read_import_localisation
-from hoi4cm.script.merge import merge_statements
+from hoi4cm.script.merge import merge_versions
 from hoi4cm.script.syntax import (
     emit_scalar,
     extract_named_block,
@@ -22,6 +28,7 @@ from hoi4cm.script.syntax import (
     tokenize,
 )
 from hoi4cm.wizards import _generators
+from hoi4cm.wizards._loaded import is_in_mod
 
 # A category or a decision: the values of its form fields, by key.
 type Record = dict[str, Any]
@@ -98,7 +105,7 @@ def import_decision_record(
     fields = parse_script(dec_inner)
     blocks: dict[str, str] = {}
     for name, inner, _ in find_blocks(dec_inner):
-        blocks.setdefault(name, inner.strip())
+        blocks.setdefault(name, _without_indent(inner))
 
     def _value(key: str) -> str | None:
         value = fields.get(key)
@@ -188,10 +195,15 @@ def import_decision_record(
     return d
 
 
+def _without_indent(inner: str) -> str:
+    """The contents of a block as a form shows them, starting at the left margin."""
+    return textwrap.dedent(inner).strip()
+
+
 def _script_block(text: str, key: str) -> str | None:
     """Inner text of the first ``key = { ... }`` block in ``text``."""
     inner = extract_named_block(text, key)
-    return inner.strip() if inner is not None else None
+    return _without_indent(inner) if inner is not None else None
 
 
 def _script_value(text: str, key: str) -> str | None:
@@ -300,69 +312,6 @@ def import_decision_file_blocks(
     return imported
 
 
-def merge_decisions_file(source: str, cats: Records, decs: Records) -> str:
-    """The wizard's decisions in the layout of the ``source`` file.
-
-    Comments, blank lines and anything outside the decisions stay as they are
-    in ``source``, and only the blocks that were edited, added or removed
-    change.
-    """
-    rendered = _generators.generate_decisions_file(cats, decs)
-    loaded = {dec["_source"]["text"] for dec in decs if dec.get("_source")}
-    in_file = [
-        (name, [_unedited_block(*block, loaded) for block in find_blocks(inner)])
-        for name, inner, _raw in find_blocks(source)
-        if name not in ("add_namespace", "namespace")
-    ]
-    old = _generators.join_decision_blocks(in_file)
-    if rendered == old:
-        return source  # even one with braces the merge can't pair
-    nested = {name for name, _blocks in in_file}
-    merged = merge_statements(source, old, rendered, nested=nested)
-    return rendered if merged is None else merged
-
-
-def _unedited_block(name: str, inner: str, raw: str, loaded: Collection[str]) -> str:
-    """What the wizard renders for a decision of a file as long as it is unedited.
-
-    ``loaded`` holds the script of the decisions that were read from files. They
-    render as that script, so there is no need to read them again.
-    """
-    script = raw.strip()
-    if script in loaded:
-        return "\t" + script
-    record = import_decision_record(name, inner, "", {}, raw)
-    return _generators.generate_decision_block(
-        record, targeted=record["targeted"], cost_type=record["cost_type"]
-    )
-
-
-def merge_categories_file(source: str, cats: Records, loaded: Collection[str]) -> str:
-    """The categories ``cats`` in the layout of the ``source`` file.
-
-    A category that is in ``source`` but not in ``cats`` is removed only if it
-    is in ``loaded``, the IDs the wizard read from that file.
-    """
-    in_file: Records = []
-    import_decision_file_blocks(source, True, {}, in_file, [])
-    by_id: dict[str, Record] = {}
-    for cat in cats:
-        by_id.setdefault(cat["cat_id"], cat)
-    kept = [
-        by_id.pop(cat["cat_id"], cat)
-        for cat in in_file
-        if cat["cat_id"] in by_id or cat["cat_id"] not in loaded
-    ]
-    rendered = _generators.generate_decision_categories_file(
-        [*kept, *by_id.values()], []
-    )
-    old = _generators.generate_decision_categories_file(in_file, [])
-    if rendered == old:
-        return source
-    merged = merge_statements(source, old, rendered)
-    return rendered if merged is None else merged
-
-
 def find_category_files(
     decision_paths: Iterable[str], cats: Records, loc: Texts
 ) -> dict[str, Records]:
@@ -387,6 +336,7 @@ def find_category_files(
         raw, _encoding = read_file_with_encoding(path)
         if not raw or not any(cat_id in raw for cat_id in wanted):
             continue
+        raw = convert_newlines(raw, "\n")
         records: Records = []
         import_decision_file_blocks(raw, True, loc, records, [])
         records = [cat for cat in records if cat["cat_id"] in wanted]
@@ -398,119 +348,219 @@ def find_category_files(
     return found
 
 
-def forget_missing_files(cats: Records, mod_root: str | None) -> None:
-    """Drop the source files of restored ``cats`` that aren't in this mod."""
-    root = os.path.join(os.path.abspath(mod_root), "") if mod_root else None
-    for cat in cats:
-        for key in ("_decisions_file", "_category_file"):
-            path = cat.get(key)
-            if path and not (
-                root and os.path.abspath(path).startswith(root) and os.path.isfile(path)
-            ):
-                del cat[key]
+def _edited_file(path: str, loaded: str, edited: str) -> str:
+    """The text of ``path`` with the changes from ``loaded`` to ``edited``.
+
+    Anything else in the file stays, whether the wizard knows of it or not.
+    """
+    name = os.path.basename(path)
+    text, _encoding = read_existing_file(path, f"{name} could not be read")
+    if loaded == edited:
+        return text
+    merged = merge_versions(text, loaded, edited)
+    if merged is None:
+        raise ValueError(
+            f"{name} was not saved, because the braces in it or in an edited "
+            "decision don't pair up. Correct them and save again."
+        )
+    return merged
+
+
+@dataclass(eq=False)
+class _Rendered:
+    """What the wizard rendered when its records last matched a file."""
+
+    text: str
 
 
 class DecisionFiles:
-    """The mod files the wizard's records came from, for saving back to them."""
+    """The mod files the wizard's records came from, for saving back to them.
+
+    A save compares the records with what they were when a file was last read or
+    written, and changes only what differs. So it keeps what others have changed in
+    the file since then.
+    """
 
     def __init__(self) -> None:
-        self._decisions: list[str] = []
-        # Which categories were read from each categories file.
-        self._loaded: dict[str, set[str]] = {}
+        # By path. The categories of a categories file are kept apart, by their ID,
+        # because an import can read some of them only.
+        self._decisions: dict[str, _Rendered] = {}
+        self._categories: dict[str, dict[str, _Rendered]] = {}
 
-    def note_imports(self, results: Iterable[ImportResult]) -> None:
+    def copy(self) -> DecisionFiles:
+        """These files for an undo step.
+
+        The copy shares what was rendered. A file still holds an edit that was saved
+        and then undone, so the next save has to change it back.
+        """
+        files = DecisionFiles()
+        files._decisions = dict(self._decisions)
+        files._categories = dict(self._categories)
+        return files
+
+    def to_autosave(self) -> dict[str, Any]:
+        """The files in the form :meth:`from_autosave` reads."""
+        return {
+            "decisions": {path: seen.text for path, seen in self._decisions.items()},
+            "categories": {
+                path: {cat_id: seen.text for cat_id, seen in blocks.items()}
+                for path, blocks in self._categories.items()
+            },
+        }
+
+    @classmethod
+    def from_autosave(cls, data: Any) -> DecisionFiles:
+        """The files of an autosave.
+
+        An autosave from an older version has none. A save then puts the records into
+        the files they came from, but deletes nothing there.
+        """
+        files = cls()
+        with suppress(AttributeError, KeyError, TypeError):
+            for path, text in data["decisions"].items():
+                files._decisions[path] = _Rendered(str(text))
+            for path, blocks in data["categories"].items():
+                files._categories[path] = {
+                    cat_id: _Rendered(str(text)) for cat_id, text in blocks.items()
+                }
+        return files
+
+    def note_imports(self, results: Sequence[ImportResult]) -> None:
         """Remember the files of :func:`read_decision_imports` ``results``."""
-        for path, is_category, cats, _decs, _count, error in results:
+        # New records go to the file noted last. Of several files picked together,
+        # that is the first.
+        for path, is_category, cats, decs, _count, error in reversed(results):
             if error is not None:
                 continue
             if is_category:
-                ids = {cat["cat_id"] for cat in cats}
-                self._loaded.setdefault(path, set()).update(ids)
-            elif path not in self._decisions:
-                self._decisions.append(path)
+                known = self._categories.pop(path, {})
+                self._categories[path] = {**known, **_category_blocks(cats)}
+            else:
+                self._decisions.pop(path, None)
+                rendered = _generators.generate_decisions_script(cats, decs)
+                self._decisions[path] = _Rendered(rendered)
 
-    def decisions_target(self, chosen: str | None, cats: Records, default: str) -> str:
-        """The file for decisions that came from none."""
-        origins = (cat.get("_decisions_file") for cat in cats)
-        return chosen or next(filter(None, origins), "") or default
+    def note_decisions_saved(self, path: str, cats: Records, decs: Records) -> None:
+        """Remember that ``path`` holds the decisions of ``cats`` now."""
+        rendered = _generators.generate_decisions_script(cats, decs)
+        self._decisions.setdefault(path, _Rendered("")).text = rendered
+        for cat in cats:
+            cat.setdefault("_decisions_file", path)
+
+    def note_categories_saved(self, path: str, cats: Records) -> None:
+        """Remember that ``path`` defines ``cats`` now."""
+        known = self._categories.setdefault(path, {})
+        blocks = _category_blocks(cats)
+        for cat_id in known.keys() - blocks.keys():
+            known.pop(cat_id).text = ""
+        for cat_id, block in blocks.items():
+            known.setdefault(cat_id, block).text = block.text
+        for cat in cats:
+            cat.setdefault("_category_file", path)
 
     def holds_decisions(self, path: str, cats: Records) -> bool:
         """Whether the wizard's decisions include those in ``path``."""
-        return any(
-            not decision_save_needs_confirmation(path, imported, True)
-            for imported in self._decisions
-        ) or any(cat.get("_decisions_file") == path for cat in cats)
+        return path in self._decisions or any(
+            cat.get("_decisions_file") == path for cat in cats
+        )
 
     def holds_categories(self, path: str, cats: Records) -> bool:
-        """Whether ``cats`` were read from the ``path`` categories file."""
-        return path in self._loaded or any(
+        """Whether the wizard's categories include those in ``path``."""
+        return path in self._categories or any(
             cat.get("_category_file") == path for cat in cats
         )
 
-    def decision_files(self, cats: Records, main_path: str) -> dict[str, Records]:
-        """``{path: categories}`` for the decisions files to write."""
-        if not self.holds_decisions(main_path, cats):
-            return {main_path: list(cats)}
+    def decision_files(
+        self, cats: Records, mod_root: str, default: str
+    ) -> dict[str, Records]:
+        """``{path: categories}`` for the decisions files of the mod to write.
+
+        New categories, and those from outside the mod, go to the file of the mod that
+        was read last, or else to ``default``.
+        """
+        known, last = _files_in_mod(
+            self._decisions, "_decisions_file", cats, mod_root, default
+        )
         # A file whose categories were all deleted still has to be written.
         groups: dict[str, Records] = {
-            path: [] for path in (main_path, *self._decisions)
+            path: [] for path in self._decisions if path in known
         }
         for cat in cats:
-            groups.setdefault(cat.get("_decisions_file") or main_path, []).append(cat)
+            path = cat.get("_decisions_file")
+            groups.setdefault(path if path in known else last, []).append(cat)
         return groups
 
-    def category_files(self, cats: Records, new_path: str) -> dict[str, Records]:
-        """``{path: categories}`` for the category files to write.
+    def category_files(
+        self, cats: Records, mod_root: str, default: str
+    ) -> dict[str, Records]:
+        """``{path: categories}`` for the category files of the mod to write.
 
-        Categories defined nowhere go to ``new_path``. Of several records with
-        the same ID, only the first counts.
+        Categories the mod doesn't define go to its file that was read last, or else to
+        ``default``. Of several records with the same ID, only the first counts.
         """
-        defined: dict[str, str] = {}
-        for cat in cats:
-            if cat.get("_category_file"):
-                defined.setdefault(cat["cat_id"], cat["_category_file"])
-        groups: dict[str, Records] = {path: [] for path in self._loaded}
+        known, last = _files_in_mod(
+            self._categories, "_category_file", cats, mod_root, default
+        )
+        defined = {
+            cat["cat_id"]: cat["_category_file"]
+            for cat in cats
+            if cat.get("_category_file") in known
+        }
+        groups: dict[str, Records] = {
+            path: [] for path in self._categories if path in known
+        }
         seen = set()
         for cat in cats:
             if cat["cat_id"] not in seen:
                 seen.add(cat["cat_id"])
-                path = defined.get(cat["cat_id"], new_path)
-                groups.setdefault(path, []).append(cat)
+                groups.setdefault(defined.get(cat["cat_id"], last), []).append(cat)
         return groups
 
     def render_decisions(self, path: str, cats: Records, decs: Records) -> str:
-        text = None
-        if os.path.isfile(path) and self.holds_decisions(path, cats):
-            text, _encoding = read_file_with_encoding(path)
-        if text is None:
+        """What a save writes to the ``path`` decisions file."""
+        if not (os.path.isfile(path) and self.holds_decisions(path, cats)):
             return _generators.generate_decisions_file(cats, decs)
-        return merge_decisions_file(text, cats, decs)
+        loaded = self._decisions.get(path)
+        edited = _generators.generate_decisions_script(cats, decs)
+        return _edited_file(path, loaded.text if loaded else "", edited)
 
     def render_categories(self, path: str, cats: Records) -> str:
-        text = None
-        if self.holds_categories(path, cats):
-            text, _encoding = read_file_with_encoding(path)
-        if text is None:
+        """What a save writes to the ``path`` categories file."""
+        if not (os.path.isfile(path) and self.holds_categories(path, cats)):
             return _generators.generate_decision_categories_file(cats, [])
-        return merge_categories_file(text, cats, self._loaded.get(path, ()))
-
-    def renderers(
-        self,
-        decision_files: dict[str, Records],
-        category_files: dict[str, Records],
-        decs: Records,
-    ) -> list[tuple[str, Callable[[], str]]]:
-        """``[(path, render)]`` for the files besides the two main ones."""
-        return [
-            *(
-                (path, partial(self.render_decisions, path, cats, decs))
-                for path, cats in decision_files.items()
-            ),
-            *(
-                (path, partial(self.render_categories, path, cats))
-                for path, cats in category_files.items()
-            ),
+        loaded = self._categories.get(path, {})
+        blocks = _category_blocks(cats)
+        # In the same order, the two texts are equal when nothing was edited.
+        ordered = [
+            blocks[cat_id] for cat_id in {**loaded, **blocks} if cat_id in blocks
         ]
+        return _edited_file(
+            path,
+            "".join("\n\n" + block.text for block in loaded.values()),
+            "".join("\n\n" + block.text for block in ordered),
+        )
+
+
+def _files_in_mod(
+    files: Iterable[str], key: str, cats: Records, mod_root: str, default: str
+) -> tuple[set[str], str]:
+    """The files of this mod, and the one that was read last or else ``default``.
+
+    The window can stay open while another mod is loaded, and files can be imported
+    from anywhere.
+    """
+    # A session from an older version knows its files only by the records.
+    paths = [*(cat[key] for cat in cats if key in cat), *files]
+    known = {path for path in set(paths) if is_in_mod(path, mod_root)}
+    return known, next((path for path in reversed(paths) if path in known), default)
+
+
+def _category_blocks(cats: Records) -> dict[str, _Rendered]:
+    """What the wizard renders for each category, by ID."""
+    return {
+        cat["cat_id"]: _Rendered(_generators.generate_category_block(cat))
+        for cat in cats
+    }
 
 
 def import_localisation(
@@ -617,9 +667,9 @@ def read_decision_imports(
         categories: Records = []
         decisions: Records = []
         try:
-            raw, encoding = read_existing_file(path, "decision file could not be read")
+            raw, _encoding = read_existing_file(path, "decision file could not be read")
             count = import_decision_file_blocks(
-                raw, is_category, loc, categories, decisions
+                convert_newlines(raw, "\n"), is_category, loc, categories, decisions
             )
             for cat in categories:
                 cat["_category_file" if is_category else "_decisions_file"] = path
@@ -654,27 +704,24 @@ def _implied_category_files(
 
 def adopt_decision_imports(
     results: Iterable[ImportResult], categories: Records, decisions: Records
-) -> tuple[int, list[str], list[str], list[Exception]]:
+) -> tuple[int, list[Exception]]:
     """Add :func:`read_decision_imports` results to the wizard's records.
 
-    Returns ``(count, decision_paths, category_paths, errors)``.
+    Returns the number of decisions and the errors.
     """
     count = 0
-    paths: dict[bool, list[str]] = {False: [], True: []}
     errors = []
-    for path, is_category, cats, decs, imported, error in results:
+    for _path, is_category, cats, decs, imported, error in results:
         if error is not None:
             errors.append(error)
-            continue
-        paths[is_category].append(path)
-        if is_category:
+        elif is_category:
             for cat in cats:
                 _merge_category(categories, cat)
         else:
             categories.extend(cats)
             decisions.extend(decs)
         count += imported
-    return count, paths[False], paths[True], errors
+    return count, errors
 
 
 def apply_decisions_code(
@@ -733,17 +780,6 @@ def loaded_text_keys(cats: Records, decs: Records) -> set[str]:
     return {*ids, *(f"{record_id}_desc" for record_id in ids)}
 
 
-def decision_save_needs_confirmation(
-    target_path: str, import_source: str | None, target_exists: bool
-) -> bool:
-    """Return whether saving would overwrite a file not imported by the wizard."""
-    if not target_exists:
-        return False
-    target = os.path.normcase(os.path.abspath(target_path))
-    source = os.path.normcase(os.path.abspath(import_source)) if import_source else None
-    return target != source
-
-
 # Undo depth for the decision wizard: oldest snapshots are dropped past this.
 DECISION_UNDO_LIMIT = 30
 
@@ -769,7 +805,7 @@ def push_decision_undo(
     ``files`` is the wizard's :class:`DecisionFiles`. Without it, a save after an
     undone import would delete what the import had read from those files.
     """
-    stack.append((*snapshot_decision_state(cats, decs), copy.deepcopy(files)))
+    stack.append((*snapshot_decision_state(cats, decs), files and files.copy()))
     if len(stack) > limit:
         stack.pop(0)
 

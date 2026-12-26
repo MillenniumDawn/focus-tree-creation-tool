@@ -850,7 +850,7 @@ class EffectsMixin:
             fields = eff.get("fields", {})
             # _raw_block: verbatim HOI4 code — show as editable multiline code box
             if etype == "_raw_block":
-                raw_val = fields.get("raw", "")
+                raw_val = fields.get("raw", "").strip()
                 tk.Label(
                     ef,
                     text=tr(

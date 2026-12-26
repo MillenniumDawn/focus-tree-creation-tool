@@ -1,0 +1,648 @@
+"""Save to Mod of the Decision Maker, when its files change while it is open."""
+
+import json
+import os
+from types import SimpleNamespace
+
+import pytest
+
+from hoi4cm.core.app_config import AppConfig
+from hoi4cm.mod.index import ModIndex
+from hoi4cm.mod.workspace_files import WorkspaceFiles
+from hoi4cm.wizards._generators import generate_decision_loc_yml
+from hoi4cm.wizards.decision import files as decision_files
+from hoi4cm.wizards.decision import window as decision_window
+from hoi4cm.wizards.decision.records import (
+    DecisionFiles,
+    is_category_path,
+    new_category_record,
+    new_decision_record,
+    read_decision_imports,
+)
+
+DECISIONS = """# Economy
+TST_economy = {
+	# about one
+	TST_one = {
+		cost = 10 # price
+		complete_effect = { add_stability = 0.1 }
+	}
+
+	TST_two = {
+		cost = 20
+	}
+}
+"""
+CATEGORIES = """# Defined here
+TST_economy = {
+	icon = economy # small
+}
+
+TST_other = { icon = other }
+"""
+# The same files after someone else has worked on them.
+CHANGED_DECISIONS = (
+    DECISIONS.replace("cost = 20", "cost = 25")
+    .replace("\t\tcomplete_effect", "\t\tfire_only_once = yes\n\t\tcomplete_effect")
+    .replace("\tTST_two", "\tTST_three = {\n\t\tcost = 3\n\t}\n\n\tTST_two")
+    + "\nTST_army = {\n\tTST_four = {\n\t\tcost = 4\n\t}\n}\n"
+)
+CHANGED_CATEGORIES = CATEGORIES.replace(
+    "economy # small", "economy # small\n\tpriority = 5"
+).replace("icon = other", "icon = changed")
+# Another decisions file, for the second category.
+MORE_DECISIONS = "TST_other = {\n\tTST_five = {\n\t\tcost = 5\n\t}\n}\n"
+
+
+class _Session:
+    """A Decision Maker window without its widgets, and the files of its mod."""
+
+    def __init__(self, root, monkeypatch):
+        self.root = root
+        self.decisions = root / "common" / "decisions" / "TST.txt"
+        self.categories = root / "common" / "decisions" / "categories" / "TST.txt"
+        self.asked: list[str] = []
+        self.answers: list[bool] = []
+        self.summaries: list[str] = []
+        dialogs = SimpleNamespace(
+            askyesno=self._answer,
+            showinfo=lambda _title, text, **_kw: self.summaries.append(text),
+        )
+        monkeypatch.setattr(decision_files, "messagebox", dialogs)
+        monkeypatch.setattr(decision_window, "messagebox", dialogs)
+        self.window = self.open()
+
+    def _answer(self, title, *_args, **_kw):
+        """Answer a question with the next of the answers, or with yes."""
+        self.asked.append(title)
+        return self.answers.pop(0) if self.answers else True
+
+    def open(self, mod=None):
+        """Another window, on the same mod or another one."""
+        index = ModIndex()
+        index.root = str(mod or self.root)
+        window = decision_window.DecisionWizard.__new__(decision_window.DecisionWizard)
+        vars(window).update(
+            app=SimpleNamespace(
+                index=index,
+                app_config=AppConfig(),
+                note_mod_file_written=lambda _path: None,
+                edit_loc_file="",
+                edit_scripted_loc_file="",
+            ),
+            win=None,
+            form=SimpleNamespace(save=lambda: None, show_selected=lambda: None),
+            code=SimpleNamespace(
+                gen_yml=lambda: generate_decision_loc_yml(window.cats, window.decs)
+            ),
+            files=DecisionFiles(),
+            cats=[],
+            decs=[],
+            undo_stack=[],
+            autosave_path=str(self.root / "autosave.json"),
+            show_status=lambda _text: None,
+            _show_records=lambda: None,
+        )
+        window.file_actions = decision_files.DecisionFileActions(window)
+        return window
+
+    def write(self, decisions=DECISIONS, categories=CATEGORIES):
+        for path, text in ((self.decisions, decisions), (self.categories, categories)):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8", newline="")
+
+    def load(self, *paths):
+        """Import files together, or else the decisions file."""
+        picked = [str(path) for path in paths or [self.decisions]]
+        results = read_decision_imports(picked, is_category_path, {})
+        self.window.file_actions._adopt_imports(results)
+
+    def write_more(self):
+        """Add a second pair of files, for the category TST_other."""
+        more = [
+            path.with_name("more.txt") for path in (self.decisions, self.categories)
+        ]
+        economy, other = CATEGORIES.split("\n\nTST_other")
+        for path, text in zip(
+            [*more, self.categories],
+            [MORE_DECISIONS, "TST_other" + other, economy + "\n"],
+            strict=True,
+        ):
+            path.write_text(text, encoding="utf-8")
+        return more
+
+    def restore(self, mod=None, is_older=False):
+        """Close the window and open one that restores its autosave.
+
+        An older version of the app left the files out of the autosave.
+        """
+        self.window.autosave()
+        path = self.window.autosave_path
+        self.window = self.open(mod)
+        if is_older:
+            with open(path, encoding="utf-8") as file:
+                saved = json.load(file)
+            del saved["files"]
+            with open(path, "w", encoding="utf-8") as file:
+                json.dump(saved, file)
+        self.window._offer_autosave(self.window._read_autosave())
+        self.asked.clear()
+
+    def add(self):
+        """Add a category with one decision, as the buttons do."""
+        category = {**new_category_record(), "cat_id": "TST_new"}
+        decision = {**new_decision_record(category["uid"]), "dec_id": "TST_first"}
+        self.window.cats.append(category)
+        self.window.decs.append(decision)
+        return category, decision
+
+    def decision(self, dec_id):
+        return next(dec for dec in self.window.decs if dec["dec_id"] == dec_id)
+
+    def save(self):
+        """Save to the mod; returns the texts of both files."""
+        self.window.file_actions.save_to_mod()
+        return self.read(self.decisions), self.read(self.categories)
+
+    @staticmethod
+    def read(path):
+        with open(path, encoding="utf-8", newline="") as file:
+            return file.read()
+
+
+@pytest.fixture
+def session(tmp_path, monkeypatch):
+    """The Decision Maker with the files of a mod imported."""
+    session = _Session(tmp_path / "mod10", monkeypatch)
+    session.write()
+    session.load()
+    return session
+
+
+def test_a_save_keeps_what_others_changed_in_the_files(session):
+    session.write(CHANGED_DECISIONS, CHANGED_CATEGORIES)
+    session.decision("TST_one")["cost"] = "99"
+    session.window.cats[0]["picture"] = "GFX_new"
+
+    assert session.save() == (
+        CHANGED_DECISIONS.replace("cost = 10 #", "cost = 99 #"),
+        CHANGED_CATEGORIES.replace("# small", "# small\n\tpicture = GFX_new"),
+    )
+    assert not session.asked
+
+
+def test_an_unedited_save_changes_nothing(session):
+    session.write(CHANGED_DECISIONS, CHANGED_CATEGORIES)
+    assert session.save() == (CHANGED_DECISIONS, CHANGED_CATEGORIES)
+    assert "TST.txt" not in session.summaries[0]
+
+
+def test_an_edit_replaces_a_change_to_the_same_value(session):
+    session.write(CHANGED_DECISIONS)
+    session.decision("TST_two")["cost"] = "99"
+    decisions, _categories = session.save()
+    assert decisions == CHANGED_DECISIONS.replace("cost = 25", "cost = 99")
+
+
+def test_an_edit_someone_else_has_made_too_counts_as_saved(session):
+    session.decision("TST_two")["cost"] = "25"
+    session.write(CHANGED_DECISIONS, CHANGED_CATEGORIES)
+    assert session.save() == (CHANGED_DECISIONS, CHANGED_CATEGORIES)
+    later = CHANGED_DECISIONS.replace("cost = 25", "cost = 30")
+    session.write(later, CHANGED_CATEGORIES)
+    assert session.save() == (later, CHANGED_CATEGORIES)
+
+
+def test_a_file_can_change_again_between_two_saves(session):
+    session.decision("TST_one")["cost"] = "11"
+    session.save()
+    session.write(
+        CHANGED_DECISIONS.replace("cost = 10 #", "cost = 11 #"), CHANGED_CATEGORIES
+    )
+    session.decision("TST_one")["cost"] = "12"
+    assert session.save() == (
+        CHANGED_DECISIONS.replace("cost = 10 #", "cost = 12 #"),
+        CHANGED_CATEGORIES,
+    )
+
+
+def test_a_deleted_decision_leaves_the_ones_others_added(session):
+    session.write(CHANGED_DECISIONS)
+    session.window.decs.remove(session.decision("TST_two"))
+    decisions, _categories = session.save()
+    assert decisions == CHANGED_DECISIONS.replace(
+        "\n\n\tTST_two = {\n\t\tcost = 25\n\t}", ""
+    )
+
+
+def test_a_renamed_category_keeps_its_comments_and_what_others_added(session):
+    session.write(CHANGED_DECISIONS, CHANGED_CATEGORIES)
+    session.window.cats[0]["cat_id"] = "TST_money"
+    assert session.save() == (
+        CHANGED_DECISIONS.replace("TST_economy", "TST_money"),
+        CHANGED_CATEGORIES.replace("TST_economy", "TST_money"),
+    )
+
+
+def test_an_undone_edit_is_taken_back_by_the_next_save(session):
+    session.write(CHANGED_DECISIONS, CHANGED_CATEGORIES)
+    session.window.snapshot()
+    session.decision("TST_one")["cost"] = "99"
+    session.window.cats[0]["picture"] = "GFX_new"
+    session.add()
+    decisions, categories = session.save()
+    assert "TST_first = {" in decisions
+    assert "TST_new = {" in categories
+
+    session.window._undo()
+
+    assert session.save() == (CHANGED_DECISIONS, CHANGED_CATEGORIES)
+
+
+def test_an_undone_deletion_is_written_back_by_the_next_save(session):
+    window = session.window
+    window.snapshot()
+    window.set_records([{**new_category_record(), "cat_id": "TST_new"}], [])
+    decisions, categories = session.save()
+    assert "TST_one" not in decisions
+    assert "TST_economy" not in categories
+    assert "\n\nTST_new = {\n}" in categories
+
+    window._undo()
+    decisions, categories = session.save()
+
+    assert "TST_one" in decisions
+    assert "TST_two" in decisions
+    assert "TST_economy = {\n\ticon = economy # small\n}" in categories
+
+
+def test_new_records_are_saved_again_without_a_question(session):
+    session.decisions.unlink()
+    session.categories.unlink()
+    session.window = session.open()
+    category, decision = session.add()
+    session.decisions = session.decisions.with_name("TST_decisions.txt")
+    session.categories = session.categories.with_name("TST_categories.txt")
+    before, _categories = session.save()
+    by_hand = "\n# by hand\nTST_other = {\n\tTST_second = { cost = 2 }\n}\n"
+    with open(session.decisions, "a", encoding="utf-8", newline="") as file:
+        file.write(by_hand)
+
+    decision["cost"] = "26"
+    category["icon"] = "money"
+    decisions, categories = session.save()
+
+    assert decisions == before.replace("cost = 25", "cost = 26") + by_hand
+    assert "TST_new = {\n\ticon = money\n}" in categories
+
+    # New files are named after the first category, but these exist by now.
+    category["cat_id"] = "ABC_new"
+    decisions, categories = session.save()
+    assert "ABC_new = {" in decisions
+    assert "ABC_new = {" in categories
+    assert not list((session.root / "common").rglob("ABC*"))
+    assert not session.asked
+
+
+def test_a_file_that_is_gone_is_written_again(session):
+    session.decisions.unlink()
+    session.categories.unlink()
+    session.decision("TST_one")["cost"] = "99"
+    decisions, categories = session.save()
+    assert "TST_one = {\n\t\tcost = 99 # price" in decisions
+    assert "TST_two = {" in decisions
+    assert "TST_economy = {" in categories
+
+
+def test_new_records_replace_an_unknown_file_only_after_a_question(session):
+    session.window = session.open()
+    session.add()
+    session.decisions = session.decisions.with_name("TST_decisions.txt")
+    session.categories = session.categories.with_name("TST_categories.txt")
+    session.write()
+    questions = [
+        "Overwrite Existing Decisions",
+        "Overwrite Existing Decision Categories",
+    ]
+
+    for answers in ([False], [True, False]):
+        session.asked.clear()
+        session.answers = answers.copy()
+        assert session.save() == (DECISIONS, CATEGORIES)
+        assert session.asked == questions[: len(answers)]
+
+    session.asked.clear()
+    decisions, categories = session.save()
+    assert session.asked == questions
+    assert "TST_first = {" in decisions
+    assert "TST_new = {" in categories
+    assert "TST_economy" not in decisions + categories
+
+
+@pytest.mark.parametrize(
+    "imports", [["more", "TST"], ["TST more"], ["TST", "more", "TST"]]
+)
+def test_new_records_go_to_the_file_read_last(session, imports):
+    """Of several files picked together, that is the first."""
+    more = session.write_more()
+    session.window = session.open()
+    for names in imports:
+        session.load(
+            *(session.decisions.with_name(f"{name}.txt") for name in names.split())
+        )
+    session.add()
+
+    decisions, categories = session.save()
+
+    assert "\nTST_new = {\n\n\tTST_first = {\n" in decisions
+    assert categories.endswith("\nTST_new = {\n}\n")
+    assert [session.read(path) for path in more] == [
+        MORE_DECISIONS,
+        "TST_other = { icon = other }\n",
+    ]
+    assert not session.asked
+
+
+def test_new_records_stay_in_the_file_they_were_saved_to(session):
+    more = session.write_more()
+    session.window = session.open()
+    session.load()
+    category, decision = session.add()
+    session.save()
+    session.load(more[0])
+    before = [session.read(path) for path in more]
+
+    decision["cost"] = "99"
+    category["picture"] = "GFX_new"
+    decisions, categories = session.save()
+
+    assert "cost = 99\n" in decisions
+    assert "TST_new = {\n\tpicture = GFX_new\n}" in categories
+    assert [session.read(path) for path in more] == before
+
+
+def test_a_file_is_not_saved_to_before_its_records_are_in(session, monkeypatch):
+    """#512: Save to Mod works while an import reads its files."""
+    pending: list = []
+    reported: list = []
+    monkeypatch.setattr(
+        decision_files,
+        "run_bg",
+        lambda _win, work, on_done, _on_error: pending.append((work, on_done)),
+    )
+    monkeypatch.setattr(
+        decision_files, "report_error", lambda *args, **_kw: reported.append(args)
+    )
+    more = session.decisions.with_name("more.txt")
+
+    def finish_import():
+        work, on_done = pending.pop()
+        on_done(work())
+
+    session.window.file_actions._import([str(more)])
+    finish_import()
+    assert len(reported) == 1
+    session.add()
+    decisions, _categories = session.save()
+    assert "TST_first = {" in decisions
+    assert not more.exists()
+
+    more.write_text(MORE_DECISIONS, encoding="utf-8")
+    session.window.file_actions._import([str(more)])
+    session.window.cats[-1].pop("_decisions_file")
+    session.save()
+    assert session.read(more) == MORE_DECISIONS
+    finish_import()
+    assert session.decision("TST_five")["cost"] == "5"
+    assert len(reported) == 1
+
+
+def test_an_undone_import_is_not_saved_to(session):
+    session.window = session.open()
+    session.add()
+    session.load()
+    session.window._undo()
+
+    assert session.save() == (DECISIONS, CATEGORIES)
+    folder = session.decisions.parent
+    assert "TST_first = {" in session.read(folder / "TST_decisions.txt")
+    assert "TST_new = {" in session.read(folder / "categories" / "TST_categories.txt")
+    assert not session.asked
+
+
+def test_each_file_gets_the_edits_to_what_came_from_it(session):
+    more, more_categories = session.write_more()
+    economy = session.read(session.categories)
+    session.window = session.open()
+    session.load()
+    session.load(more)
+    for name in ("TST_one", "TST_five"):
+        session.decision(name)["cost"] = "99"
+    for category in session.window.cats:
+        category["picture"] = "GFX_new"
+
+    assert session.save() == (
+        DECISIONS.replace("cost = 10 #", "cost = 99 #"),
+        economy.replace("# small", "# small\n\tpicture = GFX_new"),
+    )
+    assert session.read(more) == MORE_DECISIONS.replace("cost = 5", "cost = 99")
+    assert "picture = GFX_new" in session.read(more_categories)
+
+    session.window.set_records(session.window.cats[:1], session.window.decs[:2])
+    decisions, categories = session.save()
+    assert "TST_two = {" in decisions
+    assert "TST_economy = {" in categories
+    assert (session.read(more), session.read(more_categories)) == ("", "")
+
+
+def test_imports_can_share_a_categories_file(session):
+    more = session.decisions.with_name("more.txt")
+    more.write_text(MORE_DECISIONS, encoding="utf-8")
+    window = session.window
+    session.load(more)
+    # The other category came with the import, so it isn't a deleted one after this.
+    window._undo()
+    assert session.save() == (DECISIONS, CATEGORIES)
+
+    session.load(more)
+    economy, other = window.cats
+    economy["picture"] = "GFX_new"
+    _decisions, categories = session.save()
+    assert "picture = GFX_new" in categories
+    window._undo()
+    assert session.save() == (DECISIONS, CATEGORIES)
+
+    session.load(more)
+    economy, other = window.cats
+    window.set_records([other], [session.decision("TST_five")])
+    _decisions, categories = session.save()
+    assert economy["cat_id"] not in categories
+    assert "TST_other = { icon = other }" in categories
+    window._undo()
+    decisions, categories = session.save()
+    assert "TST_two = {" in decisions
+    assert "TST_economy = {" in categories
+
+
+def test_a_file_can_be_imported_again_after_it_changed(session):
+    session.write(CHANGED_DECISIONS, CHANGED_CATEGORIES)
+    session.load(session.categories)
+    assert session.window.cats[0]["priority"] == "5"
+    later = CHANGED_CATEGORIES.replace("priority = 5", "priority = 6")
+    session.write(CHANGED_DECISIONS, later)
+    assert session.save() == (CHANGED_DECISIONS, later)
+
+
+def test_an_unedited_save_keeps_the_order_of_a_file(session):
+    decisions = f"{DECISIONS}\nTST_army = {{\n\tTST_six = {{ }}\n}}\n{MORE_DECISIONS}"
+    categories = f"{CATEGORIES}\nTST_army = {{\n\ticon = army\n}}\n"
+    session.write(decisions, categories)
+    session.window = session.open()
+    session.load()
+    assert [cat["cat_id"] for cat in session.window.cats] == [
+        "TST_economy",
+        "TST_army",
+        "TST_other",
+    ]
+    assert session.save() == (decisions, categories)
+
+
+def test_a_restored_session_keeps_what_changed_since(session):
+    session.decision("TST_one")["cost"] = "99"
+    session.window.decs.remove(session.decision("TST_two"))
+    session.restore()
+    session.write(CHANGED_DECISIONS, CHANGED_CATEGORIES)
+
+    decisions, categories = session.save()
+
+    assert decisions == CHANGED_DECISIONS.replace("cost = 10 #", "cost = 99 #").replace(
+        "\n\n\tTST_two = {\n\t\tcost = 25\n\t}", ""
+    )
+    assert categories == CHANGED_CATEGORIES
+
+
+def test_a_session_from_an_older_version_deletes_nothing(session):
+    session.decision("TST_one")["cost"] = "99"
+    session.window.decs.remove(session.decision("TST_two"))
+    session.restore(is_older=True)
+    session.write(CHANGED_DECISIONS, CHANGED_CATEGORIES)
+    assert session.save() == (
+        CHANGED_DECISIONS.replace("cost = 10 #", "cost = 99 #"),
+        CHANGED_CATEGORIES,
+    )
+
+    session.restore(is_older=True)
+    session.add()
+    decisions, categories = session.save()
+    assert "TST_first = {" in decisions
+    assert "TST_new = {\n}" in categories
+    assert not session.asked
+
+
+@pytest.mark.parametrize("session_is", ["open", "restored", "older"])
+def test_records_of_another_mod_are_saved_to_new_files(session, session_is):
+    session.decision("TST_one")["cost"] = "99"
+    # The name of the other mod's folder starts with this one.
+    mod = session.root.with_name("mod1")
+    mod.mkdir()
+    if session_is == "open":
+        session.window.app.index.root = str(mod)
+    else:
+        session.restore(mod, is_older=session_is == "older")
+    assert session.save() == (DECISIONS, CATEGORIES)
+    folder = mod / "common" / "decisions"
+    decisions = session.read(folder / "TST_decisions.txt")
+    assert "cost = 99 # price" in decisions
+    assert "TST_two" in decisions
+    categories = session.read(folder / "categories" / "TST_categories.txt")
+    assert "TST_economy = {\n\ticon = economy" in categories
+
+    session.decision("TST_one")["cost"] = "98"
+    session.save()
+    assert "cost = 98 # price" in session.read(folder / "TST_decisions.txt")
+    assert not session.asked
+
+    session.window.app.index.root = str(session.root)
+    assert session.save() == (DECISIONS.replace("cost = 10", "cost = 98"), CATEGORIES)
+
+
+def test_a_save_to_another_mod_leaves_the_records_in_their_files(session):
+    paths = [session.decisions, session.categories, *session.write_more()]
+    before = [session.read(path) for path in paths]
+    session.window = session.open()
+    session.load(paths[2])
+    session.load()
+    for name in ("other", session.root.name):
+        session.window.app.index.root = str(session.root.with_name(name))
+        os.makedirs(session.window.app.index.root, exist_ok=True)
+        session.save()
+    assert [session.read(path) for path in paths] == before
+
+
+@pytest.mark.parametrize("files", [None, 5, {}, {"decisions": {}, "categories": 5}])
+def test_a_damaged_autosave_has_no_files(session, files):
+    restored = DecisionFiles.from_autosave(files)
+    assert not restored.holds_decisions(str(session.decisions), [])
+    assert not restored.holds_categories(str(session.categories), [])
+
+
+@pytest.mark.parametrize("in_file", [True, False])
+def test_unpaired_braces_stop_a_save_until_they_are_corrected(session, in_file):
+    broken = DECISIONS.replace("\n\n\tTST_two", "\n\t}\n\n\tTST_two")
+    decision = session.decision("TST_one")
+    decision["cost"] = "99"
+    if in_file:
+        session.write(broken)
+    else:
+        decision["available"] = "has_war = yes }"
+    decisions, _categories = session.save()
+    assert decisions == (broken if in_file else DECISIONS)
+    assert "Errors:\nTST.txt was not saved" in session.summaries[0]
+
+    session.write()
+    decision["available"] = ""
+    decisions, _categories = session.save()
+    assert decisions == DECISIONS.replace("cost = 10 #", "cost = 99 #")
+
+
+def test_an_edit_that_could_not_be_written_is_saved_the_next_time(session, monkeypatch):
+    session.decision("TST_one")["cost"] = "99"
+    session.window.cats[0]["picture"] = "GFX_new"
+    with monkeypatch.context() as patch:
+
+        def fail(*_args, **_kwargs):
+            raise OSError("disk full")
+
+        patch.setattr(WorkspaceFiles, "write_text", fail)
+        assert session.save() == (DECISIONS, CATEGORIES)
+    assert session.save() == (
+        DECISIONS.replace("cost = 10 #", "cost = 99 #"),
+        CATEGORIES.replace("# small", "# small\n\tpicture = GFX_new"),
+    )
+
+
+def test_a_file_with_windows_line_ends_keeps_them(session):
+    condition = "available = {\n\t\t\thas_war = no\n\n\t\t\tis_ai = yes\n\t\t}"
+    decisions, categories = (
+        text.replace("\n", "\r\n")
+        for text in (
+            DECISIONS.replace("cost = 20", f"cost = 20\n\t\t{condition}"),
+            CATEGORIES,
+        )
+    )
+    session.write(decisions, categories)
+    session.window = session.open()
+    session.load()
+    assert "\\r" not in json.dumps([session.window.cats, session.window.decs])
+
+    session.decision("TST_one")["cost"] = "99"
+    available = session.decision("TST_two")["available"]
+    session.decision("TST_two")["available"] = available.replace("no\n\n", "yes\n")
+    session.window.cats[0]["picture"] = "GFX_new"
+
+    assert session.save() == (
+        decisions.replace("cost = 10 #", "cost = 99 #").replace(
+            "no\r\n\r\n", "yes\r\n"
+        ),
+        categories.replace("# small", "# small\r\n\tpicture = GFX_new"),
+    )

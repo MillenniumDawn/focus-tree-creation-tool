@@ -138,6 +138,15 @@ def test_an_ai_chance_and_ai_modifiers_edited_in_two_places_are_both_kept(mod):
     assert _script(mod) == changed.replace("{ factor = 1 ", "{ factor = 7 ")
 
 
+def test_an_option_added_to_the_file_since_the_import_is_kept(mod):
+    option = "\toption = { name = ukr.1.b }\n\toption = {\n\t\tname = ukr.1.a\n"
+    changed = EVENTS.replace("\toption = {\n\t\tname = ukr.1.a\n", option)
+    mod.path.write_text(changed, "utf-8")
+    mod.events[0].options[0]["ai_chance"] = "7"
+    _save(mod)
+    assert _script(mod) == changed.replace("{ factor = 1 ", "{ factor = 7 ")
+
+
 def test_a_new_event_is_updated_once_it_was_saved(mod):
     new = copy.deepcopy(mod.events[1])
     new.eid, new.source = "ukr.3", None

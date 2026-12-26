@@ -8,6 +8,23 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- **Save to Mod** in the Decision Maker keeps what has changed in the files of your
+  mod since you imported them, for example in a text editor or through Git. Before,
+  it put every category and decision back to how it was at the import. This also
+  works for a session that you restore from the autosave.
+- When you undo an import in the Decision Maker, **Save to Mod** no longer writes to
+  the file of that import. Decisions from another mod, or from a file outside your
+  mod, are saved to new files in the mod that is loaded.
+- When a `{` or `}` is missing or left over in a decision, **Save to Mod** leaves the
+  file alone and tells you why. Before, it wrote the whole file anew, without your
+  comments.
+- Moved lines and new comments in the effects of an event option are saved. Before,
+  **Save to Mod** left them out.
+- Export keeps the layout of a focus when you move lines or change comments in its
+  reward. Before, it wrote the whole focus anew.
+- Edited conditions and effects of an imported decision keep their indentation. The
+  text fields of an imported focus no longer end with an empty line, so what you add
+  there gets the right indentation as well.
 - **Save to Mod** in the Event Maker and the Decision Maker no longer freezes the
   window for seconds. With all events or decisions of Ukraine in Millennium Dawn
   open, it takes about 0.3 seconds instead of 2 to 3. Importing them and opening
