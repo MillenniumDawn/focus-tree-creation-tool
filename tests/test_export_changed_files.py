@@ -20,9 +20,10 @@ from hoi4cm.focus_tree import (
     parse_focus_tree,
 )
 from hoi4cm.focus_tree.export_plan import ExportResult
+from hoi4cm.focus_tree.parse import NO_REWARD_KEY
 from hoi4cm.mod import hydrate_focuses_from_mod
 from hoi4cm.mod.workspace_files import WorkspaceFiles
-from hoi4cm.models import Baseline, Focus, TreeDocument, TreeFiles
+from hoi4cm.models import Baseline, Focus, KnownFile, TreeDocument, TreeFiles
 
 TREE = """focus_tree = {
     id = TST_focus_tree
@@ -143,7 +144,7 @@ class _OpenTree:
             )
         [result] = execute_export_plans([plan], WorkspaceFiles().write_texts)
         if result.ok:
-            self.tree.baseline.replace(result.baseline)
+            self.tree.baseline.update(result.baseline)
         return result
 
     def written(self) -> str:
@@ -188,7 +189,7 @@ def test_a_focus_can_change_on_both_sides(opened, old, new):
 
 @pytest.mark.parametrize("folder", ["common/national_focus", "history/other"])
 def test_a_project_opened_before_its_mod_knows_its_file(opened, folder):
-    opened.tree.baseline.path = f"{folder}/05_TST.txt"
+    opened.tree.baseline.known[0].path = f"{folder}/05_TST.txt"
     opened.change("cost = 5 }", "cost = 6 }")
     opened.focus("TST_c").cost = 11
     is_known = folder.startswith("common")
@@ -462,11 +463,32 @@ def test_a_deleted_or_emptied_file_gets_the_whole_tree(opened, text):
 
 
 def test_a_tree_from_an_older_project_is_compared_with_the_file(opened):
-    opened.tree.baseline.replace(Baseline())
+    opened.tree.baseline.known.clear()
     opened.change("cost = 10", "cost = 20")
     assert opened.written() == TREE
     opened.change("cost = 10", "cost = 20")
     assert opened.export().written_paths == ()
+
+
+def test_an_older_project_adds_no_reward_to_a_focus_without_one(opened):
+    for focus in opened.focuses:  # Older versions didn't tell them apart.
+        getattr(focus, "_script_extras", {}).pop(NO_REWARD_KEY, None)
+    assert opened.export().written_paths == ()
+    opened.focus("TST_c").cost = 11
+    expected = TREE.replace("cost = 10", "cost = 11")
+    assert opened.written() == expected
+
+    effect = {"type": "add_political_power", "fields": {"amount": "25"}}
+    opened.focus("TST_c").effects = [effect]
+    before, reward = opened.written().split("cost = 11\n")
+    assert expected.startswith(before)
+    assert (
+        reward.split()
+        == (
+            'completion_reward = { log = "[GetDateText]: [Root.GetName]: Focus TST_c" '
+            "add_political_power = 25 } } }"
+        ).split()
+    )
 
 
 def test_a_shared_tree_keeps_changes_too(tmp_path):
@@ -582,6 +604,34 @@ def test_the_texts_of_one_language_are_all_new_in_another(opened):
     assert ' TST_b_desc: "About beta"\n' in _texts(opened)
 
 
+def test_an_export_to_a_copy_does_not_forget_the_file(opened):
+    original, copied = opened.script, opened.script.with_name("copy.txt")
+    opened.script = copied
+    opened.export()
+    opened.focus("TST_b").available_cond = "has_war = yes"
+    for opened.script in (original, copied):
+        text = opened.script.read_text(encoding="utf-8")
+        opened.change("cost = 10", "cost = 12")
+        assert opened.written() == text.replace("cost = 10", "cost = 12").replace(
+            "has_war = no", "has_war = yes"
+        )
+
+
+def test_the_file_a_tree_was_read_from_is_never_forgotten():
+    baseline = Baseline.of("tree.txt", TreeFiles("as read"))
+    numbers = (1, 1, 0, 2, 3, 4, 5, 3, 6)
+    for count, number in enumerate(numbers):
+        name = f"copy{number}.txt" if number else "tree.txt"
+        baseline.update(Baseline.of(name, TreeFiles(f"export {count}")))
+        assert baseline.files(name) == TreeFiles(f"export {count}")
+    assert [file.path for file in baseline.known] == [
+        "tree.txt",
+        "copy5.txt",
+        "copy3.txt",
+        "copy6.txt",
+    ]
+
+
 def test_what_is_known_belongs_to_one_file(tmp_path):
     files = TreeFiles("focus_tree = {}", {"TST_a": "Älpha"}, "english")
     baseline = Baseline.of(str(tmp_path / "a.txt"), files)
@@ -592,7 +642,7 @@ def test_what_is_known_belongs_to_one_file(tmp_path):
 
 @pytest.mark.parametrize("packed", ["no base64", "bm8gemxpYg==", "eJyLBgAAXgBe"])
 def test_a_broken_baseline_counts_as_none(packed):
-    assert Baseline("a.txt", packed).files("a.txt") is None
+    assert Baseline([KnownFile("a.txt", packed)]).files("a.txt") is None
 
 
 def test_the_note_names_each_changed_file_once(opened):

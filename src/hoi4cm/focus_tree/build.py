@@ -55,6 +55,8 @@ _KNOWN_FOCUS_FIELDS = frozenset(
         "joint_trigger",
     }
 )
+# A country named in here is one that the trigger leaves out.
+_NOT_BLOCK = re.compile(r"\bNOT\s*=\s*\{(?:[^{}]|\{[^{}]*\})*\}")
 
 
 class BuildContext:
@@ -425,13 +427,12 @@ def build_focuses(
     if active_tag:
         for fid_s in list(raw_pos.keys()):
             for off in raw_rewards.get((fid_s, "_offsets"), []):
-                trig = off.get("trigger", "")
+                trig = _NOT_BLOCK.sub("", off.get("trigger", ""))
                 if re.search(
                     r"\boriginal_tag\s*=\s*" + re.escape(active_tag) + r"\b", trig
                 ):
                     rx, ry, rel = raw_pos[fid_s]
                     raw_pos[fid_s] = (rx + off["x"], ry + off["y"], rel)
-                    break  # apply only the first matching offset per focus
 
     # Resolve relative positions — within this tree first, then cross-tree.
     pending_by_name: dict[str, bool] = {}

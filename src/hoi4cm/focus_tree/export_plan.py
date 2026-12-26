@@ -18,6 +18,7 @@ from hoi4cm.models import Baseline, Focus, TreeFiles
 from hoi4cm.script.loc_lines import loc_keys
 
 from .build import build_focuses
+from .codec import script_extras
 from .export import export_focus_tree, export_main_tree
 from .loc import (
     build_loc_yml,
@@ -27,7 +28,7 @@ from .loc import (
     parse_loc_values,
     rewrite_loc_values,
 )
-from .parse import parse_focus_tree
+from .parse import NO_REWARD_KEY, parse_focus_tree
 from .source_layout import merge_focus_file, merge_focus_file_versions, repeated_id
 
 _log = get_logger("export_plan")
@@ -187,6 +188,16 @@ def _export_script(plan: ExportPlan, source: str, tree_idx: int) -> str:
         id_floor=max(plan.focus_lookup, default=0),
         register_focuses=False,
     )
+    # A project from an older version doesn't say which focuses have no reward, so the
+    # export of its tree has an empty one for them. That is no edit.
+    unknown = {
+        focus.name
+        for focus in plan.focuses
+        if NO_REWARD_KEY not in script_extras(focus)
+    }
+    for focus in focuses:
+        if focus.name in unknown:
+            script_extras(focus).pop(NO_REWARD_KEY, None)
     info = {
         **plan.tree_info,
         "tree_id": parsed.tree_id,

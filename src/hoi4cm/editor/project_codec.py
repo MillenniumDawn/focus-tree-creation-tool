@@ -22,6 +22,7 @@ from hoi4cm.models import (
     EditorWorkspace,
     Focus,
     FocusDocument,
+    KnownFile,
     TreeDocument,
     TreeMetadata,
 )
@@ -173,8 +174,13 @@ def _encode_tree(tree: TreeDocument, mod_root: str | None) -> dict[str, Any]:
             "focus_ids": sorted(tree.focus_ids),
         }
     )
-    if path := project_relative_path(tree.baseline.path, mod_root):
-        data["baseline"] = {"path": path, "packed": tree.baseline.packed}
+    known = [
+        {"path": path, "packed": file.packed}
+        for file in tree.baseline.known
+        if (path := project_relative_path(file.path, mod_root))
+    ]
+    if known:
+        data["baseline"] = known
     return data
 
 
@@ -282,9 +288,15 @@ def _decode_tree(
 
 
 def _decode_baseline(data: object) -> Baseline:
-    if not isinstance(data, Mapping):
-        return Baseline()
-    return Baseline(str(data.get("path", "")), str(data.get("packed", "")))
+    # Pre-releases of 0.5 had a single file here.
+    files = data if isinstance(data, list) else [data]
+    return Baseline(
+        [
+            KnownFile(str(file.get("path", "")), str(file.get("packed", "")))
+            for file in files
+            if isinstance(file, Mapping)
+        ]
+    )
 
 
 def validate_project_file_path(
@@ -340,9 +352,8 @@ def resolve_project_paths(workspace: EditorWorkspace, mod_root: str | None) -> N
     if mod_root:
         for tree in (workspace.main_tree, *workspace.extra_trees):
             tree.file_path = validate_project_file_path(tree.file_path, mod_root)
-            tree.baseline.path = validate_project_file_path(
-                tree.baseline.path, mod_root
-            )
+            for file in tree.baseline.known:
+                file.path = validate_project_file_path(file.path, mod_root)
 
 
 def _pair(value: object, default: tuple[int, int]) -> tuple[int, int]:

@@ -34,8 +34,9 @@
   `EditorWorkspace.signature()` covers every saved field besides the focuses,
   so a new field on one of the dataclasses counts as an unsaved change without
   further code. `baseline.py` holds what the script and the texts of a tree were
-  when the app last read or wrote them (`Baseline`, compressed). The copies of a
-  tree that undo keeps share it, and a project saves it. An export changes nothing
+  when the app last read or wrote them (`Baseline`, compressed). It has them for the
+  file that the tree was read from and for the last ones it was exported to. The copies
+  of a tree that undo keeps share it, and a project saves it. An export changes nothing
   else, so it leaves the project unsaved but its validation current.
   `ui/tree_fields.py` ties the tree id and continuous focus
   position entries to the workspace. Snapshot a tree with
