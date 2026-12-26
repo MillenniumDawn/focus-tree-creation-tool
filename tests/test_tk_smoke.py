@@ -2596,7 +2596,8 @@ def test_an_edit_takes_the_extra_modifiers_into_the_list(
 ):
     win = _open_with_record(app, opened, command)
     form, _right = _wizard_panes(win)
-    extra = [w for w in _descendants(form) if isinstance(w, tk.Text)][-1]
+    boxes = [w for w in _descendants(form) if isinstance(w, tk.Text)]
+    extra = [box for box in boxes if box["wrap"] == "none"][-1]
     extra.insert("1.0", "UKR_factor = 1")
     app.update()
 
