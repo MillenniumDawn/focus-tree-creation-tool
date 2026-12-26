@@ -2614,16 +2614,20 @@ def test_the_modifier_search_does_not_touch_the_ai_value(
 ):
     win = _open_with_record(app, opened, command)
     form, _right = _wizard_panes(win)
-    entries = [w for w in _descendants(form) if isinstance(w, tk.Entry)]
-    (search,) = [w for w in entries if w.get() == "Search modifiers..."]
+    widgets = list(_descendants(form))
+    add = _wizard_button(win, tr("modifier.add", "+ Add Modifier"))
+    entries = [w for w in widgets if isinstance(w, tk.Entry)]
     ai = entries[-1]
+    # The search box is the last field before the button.
+    search = [w for w in entries if widgets.index(w) < widgets.index(add)][-1]
+    hint = search.get()
     _set_entry(ai, "")
     search.event_generate("<FocusIn>")
     search.event_generate("<FocusOut>")
-    assert (ai.get(), search.get()) == ("", "Search modifiers...")
+    assert (ai.get(), search.get()) == ("", hint)
 
     _set_entry(search, "war_support_weekly")
-    _wizard_button(win, tr("modifier.add", "+ Add Modifier")).invoke()
+    add.invoke()
 
     assert "war_support_weekly = " in _wizard_preview(win).get("1.0", "end")
     _set_entry(ai, "3")
