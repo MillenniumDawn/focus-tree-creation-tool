@@ -114,7 +114,8 @@ the version by hand. See `AGENTS.md`.
 - The picture browsers insert the name your mod gives a picture in its `.gfx`
   files. Before, they made a name up from the file, so the game showed nothing
   for most focus icons, event pictures and decision icons picked there. You can
-  search by either name.
+  search by either name. A picture isn't listed when its name belongs to another
+  one, because the game would show that one.
 - Validation points out focus icons that no `.gfx` file declares, and export
   offers to declare them. Neither lists icons any more that your mod does
   declare, and export no longer asks the same question about base-game icons

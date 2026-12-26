@@ -20,7 +20,7 @@ class ImageCatalog(Protocol):
 
     def path_for(self, asset: AssetRef) -> str: ...
 
-    def sprite_name(self, path: str, prefix: str) -> str: ...
+    def sprite_name(self, path: str, prefix: str) -> str | None: ...
 
 
 def browser_folders(
@@ -62,7 +62,8 @@ def collect_image_pairs(
     """``(sprite name, path)`` of each image whose name or file name has ``search``.
 
     ``catalog`` knows the sprites the mod declares. Without it, and for an image
-    without a sprite, the name is ``prefix`` plus the file name.
+    without a sprite, the name is ``prefix`` plus the file name. An image without a
+    sprite is left out when another image has that name.
     """
     if catalog is None:
         paths = walk_image_paths(folder, recursive=recursive)
@@ -78,11 +79,11 @@ def collect_image_pairs(
         if not recursive and not _same_directory(path, folder_key):
             continue
         filename = os.path.basename(path)
-        if catalog is None:
-            name = prefix + os.path.splitext(filename)[0]
-        else:
+        if catalog is not None:
             name = catalog.sprite_name(path, prefix)
-        if (
+        else:
+            name = prefix + os.path.splitext(filename)[0]
+        if name is None or (
             search_text not in filename.casefold()
             and search_text not in name.casefold()
         ):
