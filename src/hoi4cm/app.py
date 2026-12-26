@@ -4429,19 +4429,26 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             self._tree_badge_table = table
         return table[tree_idx - 1]
 
+    def _adopt_focuses(self, new_focuses):
+        """Add the focuses of loaded trees. Tk-thread only.
+
+        Focuses of earlier trees may wait for them, and get their place and links now.
+        The form must show that, or it would put the selected focus back.
+        """
+        self.focuses.extend(new_focuses)
+        BuildContext(self.focuses.values(), id_floor=self.focuses.last_allocated_id)
+        self.focuses.touch()
+        self._undo_stack.preserve_on_redo({f.id: f for f in new_focuses})
+        if self.selected is not None:
+            self._populate(self.selected)
+
     def _install_extra_tree(self, parsed, new_focuses, path, tree_type, baseline):
         """Register a parsed extra tree and adopt its focuses. Tk-thread only."""
         tree = build_tree_document(parsed, tree_type, path, baseline)
         self.workspace.extra_trees.append(tree)
         self._invalidate_tree_badges()
-        self.focuses.extend(new_focuses)
-        # A later extra tree may satisfy imports in earlier trees. Reconcile
-        # on the Tk thread after adoption so the live document and its indexes
-        # observe the completed graph together.
-        BuildContext(self.focuses.values(), id_floor=self.focuses.last_allocated_id)
-        self.focuses.touch()
-        self._undo_stack.preserve_on_redo({f.id: f for f in new_focuses})
         tree.focus_ids.update(f.id for f in new_focuses)
+        self._adopt_focuses(new_focuses)
         self._refresh_loaded_trees_panel()
         self._redraw()
         self._invalidate_focus_list_structure()
@@ -4450,6 +4457,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
     def _load_extra_tree(self, tree_type):
         """Load a shared or joint tree onto the canvas beside the main tree."""
+        editor = self.__dict__.get("_focus_editor")
+        if editor is not None and not editor.flush():
+            return
         init_dir = None
         if self.index.loaded and self.index.root:
             nf_dir = os.path.join(self.index.root, "common", "national_focus")
@@ -4732,6 +4742,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
     def _load_all_trees(self):
         """Scan national_focus and show a checklist for batch-loading trees."""
+        editor = self.__dict__.get("_focus_editor")
+        if editor is not None and not editor.flush():
+            return
         init_dir = None
         if self.index.loaded and self.index.root:
             nf_dir = os.path.join(self.index.root, "common", "national_focus")
@@ -4983,16 +4996,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                         pending_focuses.append(f)
                         tree.focus_ids.add(f.id)
 
-                self.focuses.extend(pending_focuses)
                 if pending_focuses:
-                    BuildContext(
-                        self.focuses.values(),
-                        id_floor=self.focuses.last_allocated_id,
-                    )
-                    self.focuses.touch()
-                self._undo_stack.preserve_on_redo(
-                    {focus.id: focus for focus in pending_focuses}
-                )
+                    self._adopt_focuses(pending_focuses)
 
                 if ok:
                     self._refresh_tree_meta_panel()
