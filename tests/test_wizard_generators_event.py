@@ -271,6 +271,24 @@ def test_generate_event_loc_yml_uses_option_name_when_text_missing():
     assert ' ns.1.a: "ns.1.a"' in out
 
 
+@pytest.mark.parametrize(
+    ("chance", "lines"),
+    [
+        (
+            "5",
+            ["ai_chance = {", "\tbase = 5", "\t# never", "\tmodifier = { x = 1 }", "}"],
+        ),
+        ("", ["ai_chance = {", "\t# never", "\tmodifier = { x = 1 }", "}"]),
+    ],
+)
+def test_ai_modifiers_stand_below_the_ai_chance(chance, lines):
+    option = {"name": "ns.1.a", "effects": "", "ai_chance": chance}
+    option["ai_modifiers"] = "\n# never\nmodifier = { x = 1 }\n"
+    out = render_event_txt(_make_event(options=[option]))
+    script = "".join(f"\t\t{line}\n" for line in ["name = ns.1.a", *lines])
+    assert f"\toption = {{\n{script}\t}}\n" in out
+
+
 def test_an_option_without_a_name_gets_no_text():
     option = {"name": "", "text": "Fine", "effects": "", "ai_chance": "1"}
     event = _make_event(options=[option])

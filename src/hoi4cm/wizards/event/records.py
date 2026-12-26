@@ -5,7 +5,7 @@ from __future__ import annotations
 import itertools
 import string
 import textwrap
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields
 from typing import Any
 
@@ -18,7 +18,7 @@ from hoi4cm.wizards import _generators
 from hoi4cm.wizards._readers import block_contents, read_code, read_statements
 from hoi4cm.wizards._texts import KnownTexts
 
-# An option of an event: its name, text, effects and AI chance.
+# An option of an event: its name, text, effects, AI chance and AI modifiers.
 type Option = dict[str, str]
 type Texts = Mapping[str, str]
 
@@ -77,6 +77,7 @@ def sample_event(eid: str) -> EventRecord:
                 "text": "Option A",
                 "effects": "add_political_power = 50",
                 "ai_chance": "75",
+                "ai_modifiers": "",
             }
         ],
     )
@@ -122,6 +123,7 @@ def new_option(event: EventRecord) -> Option:
         "text": f"Option {len(event.options) + 1}",
         "effects": "",
         "ai_chance": "1",
+        "ai_modifiers": "",
     }
 
 
@@ -220,8 +222,7 @@ def _read_event(etype: str, block: str, loc: Texts) -> EventRecord:
         trigger_code=read_code("trigger", parts),
         immediate=read_code("immediate", parts),
         # An event without options has no text for one either.
-        options=options
-        or [{"name": f"{eid}.a", "text": "", "effects": "", "ai_chance": "1"}],
+        options=options or [_read_option(f"{{ name = {eid}.a }}", {})],
     )
 
 
@@ -250,26 +251,34 @@ def _read_text(value: object, standard: str, loc: Texts) -> tuple[str, str]:
     return "" if key == standard else key, loc.get(key or standard, "")
 
 
+def _without(script: str, keys: Collection[str]) -> str:
+    """The script without the assignments that have fields of their own."""
+    rest = []
+    position = 0
+    for key, _, start, end in raw_assignments(script):
+        if key in keys:
+            rest.append(script[position:start])
+            position = end
+    # The first line is on the same one as the brace, so it has another indentation.
+    first, newline, lines = "".join([*rest, script[position:]]).partition("\n")
+    return f"{first.strip()}{newline}{textwrap.dedent(lines)}".strip()
+
+
 def _read_option(block: str, loc: Texts) -> Option:
     values = parse_block(tokenize(block), 0)[0]
     name = _scalar(values.get("name"), "opt")
-    # The effects are what is left without the parts that have their own fields.
     body = block_contents(block)
-    effects = []
-    position = 0
-    for key, _, start, end in raw_assignments(body):
-        if key in ("name", "ai_chance"):
-            effects.append(body[position:start])
-            position = end
-    effects.append(body[position:])
     ai = values.get("ai_chance", {})
     if not isinstance(ai, dict):
         ai = {"base": ai}
     option = {
         "name": name,
         "text": loc.get(name, ""),
-        "effects": textwrap.dedent("".join(effects)).strip(),
+        "effects": _without(body, ("name", "ai_chance")),
         "ai_chance": str(ai.get("base", ai.get("factor", "1"))),
+        "ai_modifiers": _without(
+            read_code("ai_chance", read_statements(block)), ("base", "factor")
+        ),
     }
     if "factor" in ai and "base" not in ai:
         option["ai_key"] = "factor"
@@ -288,16 +297,32 @@ def restore_events(data: Any) -> list[EventRecord]:
             for saved in data
         ]
         for event in events:
-            _restore_ai_keys(event)
+            _complete_options(event)
     except AttributeError, KeyError, TypeError:
         return []
     return events
 
 
-def _restore_ai_keys(event: EventRecord) -> None:
-    """Add what an older version of the app left out: which AI chances are factors."""
-    for loaded in read_events((event.source or {}).get("text", ""), {}):
-        keys = {option["name"]: option.get("ai_key") for option in loaded.options}
-        for option in event.options:
-            if key := keys.get(option["name"]):
-                option.setdefault("ai_key", key)
+def _complete_options(event: EventRecord) -> None:
+    """Add what an older version of the app did not read from the options of an event.
+
+    These are the AI modifiers, and which AI chances are factors. They go into the
+    source as well, or else they would count as an edit.
+    """
+    if all("ai_modifiers" in option for option in event.options):
+        return
+    source = event.source or {}
+    versions = [read_events(source.get(key, ""), {}) for key in ("text", "rendered")]
+    for loaded, shown in zip(*versions, strict=False):
+        options = [
+            {option["name"]: option for option in version.options}
+            for version in (loaded, shown, event)
+        ]
+        for name in set.intersection(*map(set, options)):
+            read, before, now = (by_name[name] for by_name in options)
+            added = {key: read[key] for key in read.keys() - now.keys()}
+            before |= added
+            now |= added
+        source["rendered"] = _generators.render_event_fields(shown)
+    for option in event.options:
+        option.setdefault("ai_modifiers", "")
