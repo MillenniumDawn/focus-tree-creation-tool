@@ -42,6 +42,7 @@ def host(**changes):
         _update_statusbar=Mock(),
         _code_edit_btn=Mock(),
         _undo_stack=undo,
+        winfo_children=list,
     )
     app._fv_cost.get.return_value = str(values.cost)
     app._fv_x.get.return_value = str(values.x)

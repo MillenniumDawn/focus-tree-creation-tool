@@ -4,6 +4,7 @@ import json
 import os
 from tkinter import messagebox
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -12,6 +13,7 @@ from hoi4cm.mod.index import ModIndex
 from hoi4cm.mod.workspace_files import WorkspaceFiles
 from hoi4cm.wizards import _saves
 from hoi4cm.wizards._generators import generate_decisions_file
+from hoi4cm.wizards._session import Autosave
 from hoi4cm.wizards.decision import files as decision_files
 from hoi4cm.wizards.decision import window as decision_window
 from hoi4cm.wizards.decision.records import (
@@ -114,6 +116,7 @@ class _Session:
             open_new=lambda _kind, _uid: None,
         )
         window.file_actions = decision_files.DecisionFileActions(window)
+        window._autosave = Autosave(Mock(), window.autosave_path, window._session)
         return window
 
     def write(self, decisions=DECISIONS, categories=CATEGORIES):

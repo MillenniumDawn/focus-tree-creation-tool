@@ -452,6 +452,7 @@
   "filetype.yml": "YML",
   "export.localisation_added": "Localización: {file}  (+{count} claves nuevas)",
   "export.localisation_skipped": "Localización: todas las claves ya están en {file} - se omite",
+  "focus_code.apply_before_closing": "Tus cambios en este código aún no se han aplicado.\n\n¿Aplicarlos antes de cerrar?",
   "focus_code.apply_changes": "Aplicar cambios",
   "focus_code.discard": "Descartar",
   "focus_code.edit_code": "Editar código",

@@ -1,6 +1,7 @@
 """Save, validate and restore wizard session sidecars.
 
-A sidecar is a flat JSON object: one string per scalar field, one string per
+``Autosave`` keeps the sidecar of a wizard up to date. That of National Spirit or
+Dynamic Modifier is a flat JSON object: one string per scalar field, one string per
 editable text box, and optionally a list of ``{key, value}`` modifier dicts.
 Validation is all or nothing, so a damaged file never half-fills a form.
 """
@@ -10,13 +11,17 @@ from __future__ import annotations
 import copy
 import json
 import os
+import tkinter as tk
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 from hoi4cm.core import get_logger
+from hoi4cm.ui.widgets import Debouncer
 
 _log = get_logger("wizard_session")
+
+_AUTOSAVE_MS = 60_000
 
 Session = dict[str, Any]
 
@@ -108,28 +113,66 @@ def apply_session(
         modifiers[:] = copy.deepcopy(session["modifiers"])
 
 
-def save_session(path: str, data: Session) -> None:
-    """Write the sidecar atomically; a failed write is logged, not raised."""
-    tmp = f"{path}.tmp"
+class Autosave:
+    """Saves the session of a window every minute and when the window closes.
+
+    ``session`` returns what to save. What it returns first counts as saved, so a
+    window in which nothing changed leaves the session of last time in the file.
+    """
+
+    def __init__(
+        self, win: tk.Toplevel, path: str, session: Callable[[], object]
+    ) -> None:
+        self._win = win
+        self._path = path
+        self._session = session
+        # A hash, because the session of a big import takes megabytes.
+        self._saved = hash(json.dumps(session()))
+        self._schedule = Debouncer(win, _AUTOSAVE_MS, self._tick)
+        self._schedule()
+
+    def _tick(self) -> None:
+        self._schedule()
+        self.save()
+
+    def save(self) -> None:
+        """Write the session if it changed. A failed write is logged, not raised."""
+        text = json.dumps(self._session())
+        if hash(text) == self._saved:
+            return
+        temporary = f"{self._path}.tmp"
+        try:
+            with open(temporary, "w", encoding="utf-8") as file:
+                file.write(text)
+            os.replace(temporary, self._path)
+        except OSError as exc:
+            _log.warning("session save failed: %s", exc)
+        else:
+            self._saved = hash(text)
+
+    def close(self) -> None:
+        """Save the session, then close the window, even when saving fails."""
+        try:
+            self.save()
+        finally:
+            self._win.destroy()
+
+
+def read_session(path: str) -> Any:
+    """What a sidecar holds, or None when it is missing or damaged."""
     try:
-        with open(tmp, "w", encoding="utf-8") as handle:
-            json.dump(data, handle, ensure_ascii=False, indent=2)
-        os.replace(tmp, path)
-    except (OSError, ValueError, TypeError) as exc:
-        _log.debug("session save failed: %s", exc, exc_info=True)
+        with open(path, encoding="utf-8") as file:
+            return json.load(file)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as exc:
+        _log.warning("session load failed: %s", exc)
+        return None
 
 
 def load_session(path: str, schema: SessionSchema) -> Session | None:
     """Read and validate a sidecar. Missing or malformed files give None."""
-    try:
-        with open(path, encoding="utf-8") as handle:
-            data = json.load(handle)
-    except FileNotFoundError:
-        return None
-    except (OSError, ValueError) as exc:
-        _log.debug("session load failed: %s", exc)
-        return None
-    return validate_session(data, schema)
+    return validate_session(read_session(path), schema)
 
 
 def choose_restore(
