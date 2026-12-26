@@ -6,14 +6,16 @@ clear the redo trail — including on freshly imported focuses whose ai_will_do
 blocks hold duplicate, nested, or negative factors.
 """
 
+from collections.abc import Callable
 from dataclasses import replace
+from types import MethodType
 from typing import Any, cast
 from unittest.mock import Mock
 
 import pytest
 from builders import make_focus
 
-import hoi4_content_maker as m
+import hoi4cm.app as m
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.editor.extra_tree_undo import ExtraTreeUndoHistory
 from hoi4cm.focus_tree.build import build_focuses
@@ -24,6 +26,7 @@ from hoi4cm.models import (
     FocusSidebarValues,
     apply_sidebar_values,
     form_focus_id,
+    parse_ai_will_do,
 )
 
 _REFRESH_MOCKS = ("_refresh_prereqs", "_refresh_mutex", "_refresh_effects")
@@ -148,7 +151,7 @@ def _untouched_sidebar_values(focus: Focus) -> FocusSidebarValues:
         icon=focus.icon,
         gfx=focus.gfx.strip() or _DEFAULT_GFX,
         cost=focus.cost,
-        ai_will_do=m.parse_ai_will_do(raw_ai),
+        ai_will_do=parse_ai_will_do(raw_ai),
         ai_will_do_raw=raw_ai,
         x=focus.x,
         y=focus.y,
@@ -176,7 +179,7 @@ def _imported_focus(name: str) -> Focus:
 def _app(focus: Focus) -> _SidebarApp:
     app = _SidebarApp(focus)
     for name in ("_push_undo", "_autosave", "_undo", "_redo"):
-        setattr(app, name, getattr(m.App, name).__get__(app))
+        setattr(app, name, MethodType(getattr(m.App, name), app))
     return app
 
 
@@ -270,6 +273,21 @@ def test_gfx_pick_refreshes_pending_sidebar_name_and_position(picked_gfx: str):
     assert [entry[0] for entry in app._undo_stack._stack] == (
         ["edit focus"] if picked_gfx == "GFX_A" else ["edit focus", "change gfx"]
     )
+
+
+@pytest.mark.parametrize("save", [m.App._apply, m.App._autosave])
+@pytest.mark.parametrize("x", [0, 10], ids=["in place", "moved"])
+def test_a_typed_title_refreshes_the_lists_that_show_it(
+    save: Callable[[m.App], None], x: int
+):
+    app = _app(make_focus(loc_name="Old title", x=0))
+    app._pending_values = replace(app._read_sidebar_values(), loc_name="New title", x=x)
+    structure = app.focuses.structure_revision
+
+    save(cast(m.App, app))
+
+    assert (app.selected.loc_name, app.selected.x) == ("New title", x)
+    assert app.focuses.structure_revision > structure
 
 
 def test_redo_does_not_replay_stale_redo_across_a_fresh_pending_edit():

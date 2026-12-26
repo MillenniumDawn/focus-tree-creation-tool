@@ -2,8 +2,9 @@
 
 ## The story so far
 
-`hoi4_content_maker.py` started as a single ~21k-line file. It's down to about
-6.5k lines. What moved, and when:
+The application started as a single ~21k-line file, `hoi4_content_maker.py`.
+What is left of it is `src/hoi4cm/app.py`, about 6.4k lines. "The monolith" below
+means that file, under either name. What moved, and when:
 
 - **#8**: logging pulled into `hoi4cm.core.logger`, plus the packaging/tooling
   setup (`pyproject.toml`, ruff/black scoping, pytest config) that made an
@@ -89,8 +90,9 @@
   already-extracted `ui/gfx_browser.py` (`open_universal_gfx_browser`,
   `open_gfx_placement_editor`) and found to serve a genuinely different
   contract, not a straight duplicate: the sidebar's focus-icon field only
-  ever browses `gfx/interface/goals/`, always emits a `GFX_focus_`-prefixed
-  key, commits straight to `App._fv_gfx`/`._set_gfx` instead of a generic
+  ever browses `gfx/interface/goals/`, names an icon without a sprite
+  `GFX_focus_` plus its file name, commits straight to
+  `App._fv_gfx`/`._set_gfx` instead of a generic
   `on_select(gfx_key, abs_path)` callback, and has an initial-value-aware
   Select button the universal browser doesn't. Folding it into
   `open_universal_gfx_browser` would have either broadened what the icon
@@ -148,18 +150,20 @@
   catalogue and picker (#151: `data/triggers.py` + `open_trigger_picker`
   in `wizards/_shared.py`), and the sidebar-form snapshot layer (#73,
   issue #25: `models/sidebar_form.py`).
-- **#164 (in progress)**: `App._extra_trees` holds `TreeDocument`s instead of
-  dicts, built by `focus_tree/build.py`'s `build_tree_document`. The main tree
-  still lives in loose `App` attributes, so `_capture_workspace` and
-  `_install_workspace` remain.
+- **#164**: `App.workspace` (`models/document.py`'s `EditorWorkspace`) is the
+  only home of the open project. The loose `App` attributes for the main tree,
+  the extra trees and the canvas bounds are gone, and so are the functions that
+  copied them into a workspace and back.
 
-What's left in `hoi4_content_maker.py` today is essentially: the `sys.path`
-shim and import block (lines ~40-166), two Windows-DPI helpers (~172-222),
-and `class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk)`
-(~223-6426, 137 methods, most bodies much smaller now), plus the
-`__main__` entry point (`--smoke-test` routes to
-`ui/startup_check.py`'s `check_tk_startup`) that calls
-`show_splash(_launch)`. Those 137 methods group into:
+- **#180**: the rest of the file moved into the package as `app.py`, held to mypy
+  and pylint like everything else. `main()` in it is the one entry point, shared by
+  `python -m hoi4cm`, the installed `hoi4-content-maker` command, the executables
+  and the launcher left at the old path.
+
+What's left in `app.py` today is essentially the import block, two DPI helpers,
+`main()` (`--smoke-test` routes to `ui/startup_check.py`'s `check_tk_startup`), and
+`class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk)`. Its 142 methods group
+into:
 
 - **Sidebar** (still deferred, see below): `_build_sidebar`,
   `_build_sidebar_props`, `_build_sidebar_conditions`, `_build_sidebar_code`,
@@ -175,8 +179,7 @@ and `class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk)`
   extracted: `_read_sidebar_values` builds `models/sidebar_form.py`'s
   `FocusSidebarValues`, with `_coerce_numeric`/`_set_field_error` handling
   per-field numeric fallbacks.
-- **Autosave / dirty-state** (#96): `_workspace_fingerprint`, `_is_dirty`,
-  `_mark_clean`, `_confirm_discard`, `_schedule_autosave`,
+- **Autosave / dirty-state** (#96): `_is_dirty`, `_mark_clean`, `_confirm_discard`, `_schedule_autosave`,
   `_cancel_autosave`, `_autosave_tick`, `_maybe_offer_autosave_restore`,
   and `_autosave` (the select-away save that snapshots through
   `_read_sidebar_values`).
@@ -185,11 +188,11 @@ and `class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk)`
   `_key_delete`, `_clear_all`, `_toggle_multisel`, `_select_all_focuses`,
   `_duplicate_focus`, `_on_icon_change`.
 - **Prereq/mutex picking**: `_pick_prereq`,
-  `_make_prereq`, `_rm_prereq`, `_toggle_mutex`, `_end_mutex`, `_make_mutex`,
+  `_rm_prereq`, `_toggle_mutex`, `_end_mutex`, `_make_mutex`,
   `_rm_mutex`, `_refresh_prereqs`, `_refresh_mutex`, `_ref_name` (resolves
   row targets through `self.focuses`).
 - **View-code / Code-tab**: `_refresh_code_tab`, `_apply_focus_code`,
-  `_build_focus_code`, `_view_code`.
+  `_build_focus_code`. `_view_code` opens the window in `ui/focus_code.py`.
 - **Validation** (#132): `_validate_tree`, `_refresh_validation_dialog`,
   and the debounced background pass (`_schedule_validation`,
   `_run_validation`, `_apply_validation_result` plus
@@ -199,9 +202,8 @@ and `class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk)`
 - **New-tree dialog**: `_new_tree_dialog`.
 - **Bulk rename**: `_bulk_rename_dialog`.
 - **Save/load (project + mod)**: `_save`, `_load`, `_detect_and_apply_tag`,
-  `_apply_md_visibility`, `_update_title`, and the workspace snapshot
-  build/apply pair (`_capture_workspace`, `_install_workspace`) shared by
-  save, load, and autosave restore.
+  `_apply_md_visibility`, `_update_title`, and `_open_workspace`, shared by load
+  and autosave restore.
 - **Export**: `_export`, the plan pipeline (`_make_main_export_plan`,
   `_make_extra_export_plan`, `_run_export_plans`, `_apply_export_results`),
   and the GFX-export helper (`_focus_gfx_export`).
@@ -210,7 +212,7 @@ and `class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk)`
   already moved).
 - **Multi-tree** (shared/joint trees loaded alongside the main one):
   `_get_tree_badge`/`_invalidate_tree_badges` (the badge table comes from
-  `ui/tree_badges.py`, rebuilt when `_extra_trees` changes),
+  `ui/tree_badges.py`, rebuilt when the extra trees change),
   `_install_extra_tree`, `_load_extra_tree`,
   `_unload_extra_tree`, `_refresh_loaded_trees_panel` (rows rendered by
   `ui/loaded_trees.py`'s `VirtualLoadedTreesList`),
@@ -301,15 +303,16 @@ converge it with, just a straight lift into its own module.
 same feature (both browse mod GFX folders in a lazy-loaded tile grid with a
 Select button). The contracts differ in ways that matter: the sidebar's
 Icon GFX field only ever wants `gfx/interface/goals/` (never decisions,
-ideas, event pictures, etc.), always wants a `GFX_focus_`-prefixed key even
-when no mod is loaded and the user is browsing an arbitrary folder, and
-commits its result straight into `App._fv_gfx`/`.selected.gfx` rather than
-going through a generic `on_select(gfx_key, abs_path)` callback. Routing the
+ideas, event pictures, etc.), wants a `GFX_focus_`-prefixed key for an icon
+the mod declares no sprite for, also when no mod is loaded and the user is
+browsing an arbitrary folder, and commits its result straight into
+`App._fv_gfx`/`.selected.gfx` rather than going through a generic
+`on_select(gfx_key, abs_path)` callback. Routing the
 sidebar button through `open_universal_gfx_browser` would have let the icon
 field browse every GFX category (scope creep on a deliberately narrow
 picker) and, in the no-mod-loaded fallback, generated a plain `GFX_`-prefixed
 key instead of `GFX_focus_`, a real behavior change, not just cosmetics,
-since that prefix is what the exported script needs. So the pair was
+since the mod scan knows a picture without a sprite by that prefix. So the pair was
 extracted as-is into a third function, `open_focus_icon_browser`, in the
 same `ui/gfx_browser.py` module, rather than merged. It did inherit the one
 improvement that carries over cleanly: the bounded `LRUCache` +
@@ -331,7 +334,7 @@ pinned-thumbnail image cache the sibling browser already had, in place of
 3. Add the new public name to the owning subpackage's `__all__`.
 4. If the monolith (or another subpackage) needs the name via
    `hoi4cm.core`, add it to `core/__init__.py`'s import list and `__all__`.
-5. Update `hoi4_content_maker.py`'s import block to pull the name from
+5. Update `app.py`'s import block to pull the name from
    `hoi4cm.core` (or the owning subpackage) instead of defining it locally.
 
 ## Deferred, and why

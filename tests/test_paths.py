@@ -3,6 +3,8 @@
 import os
 import sys
 
+import pytest
+
 from hoi4cm.core import paths
 
 
@@ -45,6 +47,17 @@ def test_read_file_with_encoding_returns_text_and_encoding(tmp_path):
     bom = tmp_path / "bom.txt"
     bom.write_bytes("hello".encode("utf-8-sig"))
     assert paths.read_file_with_encoding(str(bom)) == ("hello", "utf-8-sig")
+
+
+def test_read_existing_file_never_returns_a_failed_read(tmp_path):
+    empty = tmp_path / "empty.txt"
+    empty.write_bytes(b"")
+    assert paths.read_existing_file(str(empty), "unused") == ("", "utf-8")
+
+    with pytest.raises(OSError, match="events file could not be read"):
+        paths.read_existing_file(
+            str(tmp_path / "missing.txt"), "events file could not be read"
+        )
 
 
 def test_read_file_with_encoding_distinguishes_missing_and_empty(tmp_path):

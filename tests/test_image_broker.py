@@ -50,6 +50,17 @@ def test_decode_image_falls_back_from_invalid_dds_to_png(tmp_path) -> None:
     assert decoded_image.size == (5, 3)
 
 
+def test_decode_image_finds_the_file_in_another_format_than_its_sprite(
+    tmp_path,
+) -> None:
+    image = pytest.importorskip("PIL.Image")
+    image.new("RGB", (8, 4), "#123456").save(tmp_path / "icon.tga")
+
+    decoded = decode_image(str(tmp_path / "icon.png"), ImageTransform(size=(5, 3)))
+
+    assert cast(Any, decoded).size == (5, 3)
+
+
 def test_inflight_requests_are_deduplicated_by_stamp_and_transform() -> None:
     calls = []
     gate = threading.Event()

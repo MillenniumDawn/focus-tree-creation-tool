@@ -10,10 +10,9 @@ from unittest.mock import Mock, call
 
 from ui_fakes import AppFake
 
-import hoi4_content_maker as app_module
+import hoi4cm.app as app_module
 from hoi4cm.models import Focus
 from hoi4cm.models.document import FocusDocument
-from hoi4cm.ui.focus_list import VirtualFocusList
 from hoi4cm.ui.project_sidebar import ProjectSidebar
 
 
@@ -35,7 +34,6 @@ def _contract_defaults() -> dict[str, object]:
         "_grid_used": 0,
         "_grid_key": None,
         "_grid_item": None,
-        "_redraw_pending": False,
         "_redraw_job": None,
         "_lines_job": None,
         "_rendering_frame": False,
@@ -44,8 +42,6 @@ def _contract_defaults() -> dict[str, object]:
         "_legend_used": 0,
         "_legend_key": None,
         "_legend_stack_key": None,
-        "_cfp_x": None,
-        "_cfp_y": None,
         "_mm_visible": False,
         "_mm_canvas": None,
         "_mm_line_pool": [],
@@ -56,10 +52,7 @@ def _contract_defaults() -> dict[str, object]:
         "_mm_content_key": None,
         "_mm_world_bounds": (0.0, 0.0, 0.0, 0.0),
         "_mm_scale": None,
-        "_mm_min_x": None,
-        "_mm_min_y": None,
-        "_mm_ox": None,
-        "_mm_oy": None,
+        "_mm_origin": (0.0, 0.0),
         "_image_broker": None,
         "_image_poll_job": None,
         "_focus_bounds_cache": (None, None),
@@ -187,17 +180,6 @@ def test_close_canvas_tasks_finishes_after_a_cancel_error():
     broker.close.assert_called_once_with()
 
 
-def test_dialog_list_deselect_clears_materialized_highlight():
-    row = Mock()
-    focus_list = VirtualFocusList.__new__(VirtualFocusList)
-    focus_list._multi_select = False
-    focus_list._selected_key = 1
-    focus_list._materialized = {1: row}
-    focus_list.update_selection(None)
-    assert focus_list._selected_key is None
-    row.apply_selection.assert_called_once_with(False)
-
-
 def test_deselect_render_clears_project_sidebar_highlight():
     focus = Focus(id=1)
     cv = Mock()
@@ -273,15 +255,15 @@ def test_focus_bounds_cache_is_keyed_on_document_identity():
     assert first.revision == second.revision
     fake = AppFake()
 
-    fake.focuses = first
+    fake.workspace.focuses = first
     assert fake._focus_bounds() == (0, 0, 5, 5)
     cached = fake._focus_bounds_cache
     assert fake._focus_bounds() == (0, 0, 5, 5)
     assert fake._focus_bounds_cache is cached  # same document: no recompute
 
-    fake.focuses = second
+    fake.workspace.focuses = second
     assert fake._focus_bounds() == (-20, -10, 40, 30)
-    fake.focuses = FocusDocument()
+    fake.workspace.focuses = FocusDocument()
     fake.focuses.geometry_revision = second.revision
     assert fake._focus_bounds() is None
 

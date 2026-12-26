@@ -2,17 +2,17 @@
 
 import os
 from collections.abc import Callable
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 from typing import Any
 
 import pytest
-from tree_fakes import extra_tree
+from tree_fakes import extra_tree, live_workspace
 
-import hoi4_content_maker as m
+import hoi4cm.app as m
 import hoi4cm.core.logger as logmod
 from hoi4cm.core.app_config import AppConfig
 from hoi4cm.focus_tree.export_plan import execute_export_plans
-from hoi4cm.mod.index import ModIndex
+from hoi4cm.mod.index import ModIndex, ScanSettings
 from hoi4cm.mod.workspace_files import WorkspaceFiles
 from hoi4cm.models import FocusDocument
 from hoi4cm.ui.sprite_images import SpriteImageCache
@@ -77,39 +77,17 @@ class _App:
         self.index = mod_files.index
         self.app_config = AppConfig()
         self.images = SpriteImageCache()
-        self.edit_focus_file = mod_files.focus_target
+        self.workspace = live_workspace(
+            focuses, tree_id="TST_focus_tree", file_path=mod_files.focus_target
+        )
         self.edit_loc_file = mod_files.loc_target
-        self.note_mod_file_written = m.App.note_mod_file_written.__get__(self)
+        self.note_mod_file_written = MethodType(m.App.note_mod_file_written, self)
         self.selected = None
-        self.focuses = {focus.id: focus for focus in focuses}
-        self._tree_id = SimpleNamespace(get=lambda: "TST_focus_tree")
-        self._extra_trees = []
-        self._shared_focuses = []
-        self._joint_focuses = []
         self._tree_badge_table = None
-        # Continuous focus position defaults mirror App.__init__.
-        self._cfp_x = None
-        self._cfp_y = None
-        self._cfp_x_var = SimpleNamespace(get=lambda: "")
-        self._cfp_y_var = SimpleNamespace(get=lambda: "")
 
-
-class _Catalog:
-    def __init__(self, paths):
-        self.paths = paths
-        self.written = []
-
-    def resolve(self, _name):
-        return None
-
-    def query(self, *, under):
-        return [path for path in self.paths if str(path).startswith(under)]
-
-    def path_for(self, path):
-        return str(path)
-
-    def note_written(self, path, *, read_text):
-        self.written.append(path)
+    @property
+    def focuses(self):
+        return self.workspace.focuses
 
 
 _focus_document = FocusDocument()
@@ -122,19 +100,22 @@ def _focus(name, x=0, y=0):
     return focus
 
 
-def _configure_custom_focus_gfx(monkeypatch, mod_files, image=None):
-    mod_files.index.loaded = True
-    mod_files.index.sprites = {}
-    catalog = _Catalog([image] if image is not None else [])
-    mod_files.index.graphics_catalog = catalog
-    return catalog
+def _custom_icon(mod_files):
+    """Add the icon ``custom`` to the mod, without a sprite that declares it."""
+    image = mod_files.root / "gfx" / "interface" / "goals" / "custom.dds"
+    image.parent.mkdir(parents=True)
+    image.write_bytes(b"image")
+
+
+def _scan_graphics(mod_files):
+    mod_files.index.scan(str(mod_files.root), ScanSettings(use_cache=False))
 
 
 def _bind_export_shells(app):
-    app._focus_gfx_export = m.App._focus_gfx_export.__get__(app, _App)
-    app._make_main_export_plan = m.App._make_main_export_plan.__get__(app, _App)
-    app._make_extra_export_plan = m.App._make_extra_export_plan.__get__(app, _App)
-    app._apply_export_results = m.App._apply_export_results.__get__(app, _App)
+    app._focus_gfx_export = MethodType(m.App._focus_gfx_export, app)
+    app._make_main_export_plan = MethodType(m.App._make_main_export_plan, app)
+    app._make_extra_export_plan = MethodType(m.App._make_extra_export_plan, app)
+    app._apply_export_results = MethodType(m.App._apply_export_results, app)
 
     def run_export_plans(plans, on_done, *, title):
         results = execute_export_plans(plans, WorkspaceFiles().write_texts)
@@ -147,12 +128,12 @@ def _bind_export_shells(app):
 
 def _export(app, **kwargs):
     _bind_export_shells(app)
-    return m.App._export.__get__(app, _App)(**kwargs)
+    return MethodType(m.App._export, app)(**kwargs)
 
 
 def _export_extra_tree(app, index, **kwargs):
     _bind_export_shells(app)
-    return m.App._export_extra_tree.__get__(app, _App)(index, **kwargs)
+    return MethodType(m.App._export_extra_tree, app)(index, **kwargs)
 
 
 def _fail_replace(monkeypatch, message="No space left on device"):
@@ -209,7 +190,7 @@ def test_extra_export_reprompts_without_a_mod_root(dialogs, mod_files, monkeypat
     focus = _focus("TST_shared")
     focus.tree_idx = 1
     app = _App([focus], mod_files=mod_files)
-    app._extra_trees = [
+    app.workspace.extra_trees = [
         extra_tree(
             "TST_shared_focuses",
             file_path=str(mod_files.focus),
@@ -261,30 +242,37 @@ def test_default_localisation_filename_is_generic(mod_files, monkeypatch):
 
 
 def test_export_accepts_custom_focus_icon_declaration(dialogs, mod_files, monkeypatch):
-    image = mod_files.root / "gfx" / "interface" / "goals" / "custom.dds"
-    image.parent.mkdir(parents=True)
-    image.write_bytes(b"image")
-    catalog = _configure_custom_focus_gfx(monkeypatch, mod_files, image)
-    monkeypatch.setattr(m.messagebox, "askyesno", lambda *_args, **_kwargs: True)
+    _custom_icon(mod_files)
+    _scan_graphics(mod_files)
+    questions = []
+
+    def accept(_title, question, **_kwargs):
+        questions.append(question)
+        return True
+
+    monkeypatch.setattr(m.messagebox, "askyesno", accept)
 
     focus = _focus("TST_root")
     focus.gfx = "GFX_focus_custom"
-    _export(_App([focus], mod_files=mod_files))
+    vanilla = _focus("TST_child")
+    vanilla.gfx = "GFX_focus_of_the_base_game"
+    _export(_App([focus, vanilla], mod_files=mod_files))
 
     gfx = mod_files.root / "interface" / "TST_focus.gfx"
     assert gfx.exists()
     assert 'name = "GFX_focus_custom"' in gfx.read_text()
     assert 'texturefile = "gfx/interface/goals/custom.dds"' in gfx.read_text()
-    assert str(gfx) in catalog.written
+    assert mod_files.index.graphics_catalog.declares("GFX_focus_custom")
+    (question,) = questions
+    assert "GFX_focus_custom" in question
+    assert "GFX_focus_of_the_base_game" not in question
 
 
 def test_noninteractive_export_does_not_prompt_for_custom_focus_icon(
     dialogs, mod_files, monkeypatch
 ):
-    image = mod_files.root / "gfx" / "interface" / "goals" / "custom.dds"
-    image.parent.mkdir(parents=True)
-    image.write_bytes(b"image")
-    _configure_custom_focus_gfx(monkeypatch, mod_files, image)
+    _custom_icon(mod_files)
+    _scan_graphics(mod_files)
     monkeypatch.setattr(
         m.messagebox,
         "askyesno",
@@ -301,10 +289,8 @@ def test_noninteractive_export_does_not_prompt_for_custom_focus_icon(
 def test_export_declining_custom_focus_icon_declaration_leaves_no_gfx_file(
     dialogs, mod_files, monkeypatch
 ):
-    image = mod_files.root / "gfx" / "interface" / "goals" / "custom.dds"
-    image.parent.mkdir(parents=True)
-    image.write_bytes(b"image")
-    _configure_custom_focus_gfx(monkeypatch, mod_files, image)
+    _custom_icon(mod_files)
+    _scan_graphics(mod_files)
     monkeypatch.setattr(m.messagebox, "askyesno", lambda *_args, **_kwargs: False)
 
     focus = _focus("TST_root")
@@ -314,12 +300,34 @@ def test_export_declining_custom_focus_icon_declaration_leaves_no_gfx_file(
     assert not (mod_files.root / "interface" / "TST_focus.gfx").exists()
 
 
-def test_export_deduplicates_existing_custom_focus_icon(
+def test_export_does_not_prompt_for_an_icon_the_mod_declares(
     dialogs, mod_files, monkeypatch
 ):
-    image = mod_files.root / "gfx" / "interface" / "goals" / "custom.dds"
-    image.parent.mkdir(parents=True)
-    image.write_bytes(b"image")
+    gfx = mod_files.root / "interface" / "flags.gfx"
+    gfx.parent.mkdir(parents=True)
+    gfx.write_text(
+        'spriteTypes = { spriteType = { name = "a_flag" '
+        'texturefile = "gfx/flags/a.dds" } }\n'
+    )
+    _scan_graphics(mod_files)
+    monkeypatch.setattr(
+        m.messagebox,
+        "askyesno",
+        lambda *_args, **_kwargs: pytest.fail("prompted for a declared icon"),
+    )
+
+    focus = _focus("TST_root")
+    focus.gfx = "a_flag"
+    _export(_App([focus], mod_files=mod_files))
+
+    assert not (mod_files.root / "interface" / "TST_focus.gfx").exists()
+
+
+def test_export_deduplicates_an_icon_declared_since_the_scan(
+    dialogs, mod_files, monkeypatch
+):
+    _custom_icon(mod_files)
+    _scan_graphics(mod_files)
     gfx = mod_files.root / "interface" / "TST_focus.gfx"
     gfx.parent.mkdir(parents=True)
     gfx.write_text(
@@ -328,7 +336,6 @@ def test_export_deduplicates_existing_custom_focus_icon(
         'texturefile = "gfx/interface/goals/custom.dds" }\n'
         "}\n"
     )
-    _configure_custom_focus_gfx(monkeypatch, mod_files, image)
     monkeypatch.setattr(m.messagebox, "askyesno", lambda *_args, **_kwargs: True)
 
     focus = _focus("TST_root")
@@ -338,14 +345,18 @@ def test_export_deduplicates_existing_custom_focus_icon(
     assert gfx.read_text().count('name = "GFX_focus_custom"') == 1
 
 
-def test_export_does_not_generate_unresolved_custom_focus_icon(
+def test_export_does_not_ask_about_an_icon_without_a_file(
     dialogs, mod_files, monkeypatch
 ):
-    _configure_custom_focus_gfx(monkeypatch, mod_files)
-    monkeypatch.setattr(m.messagebox, "askyesno", lambda *_args, **_kwargs: True)
+    _scan_graphics(mod_files)
+    monkeypatch.setattr(
+        m.messagebox,
+        "askyesno",
+        lambda *_args, **_kwargs: pytest.fail("there is nothing to declare"),
+    )
 
     focus = _focus("TST_root")
-    focus.gfx = "GFX_focus_missing"
+    focus.gfx = "GFX_focus_of_the_base_game"
     _export(_App([focus], mod_files=mod_files))
 
     assert not (mod_files.root / "interface" / "TST_focus.gfx").exists()
@@ -408,7 +419,7 @@ def test_failed_extra_tree_export_keeps_the_source_file(
     focus = _focus("TST_shared")
     focus.tree_idx = 1
     app = _App([focus], mod_files=mod_files)
-    app._extra_trees = [
+    app.workspace.extra_trees = [
         extra_tree(file_path=str(shared), country_tag="TST", had_wrapper=False)
     ]
     app.index.loaded = False
@@ -425,7 +436,7 @@ def test_failed_extra_tree_export_keeps_the_source_file(
 def test_run_export_plans_uses_document_scope_and_closes_modal(monkeypatch, mod_files):
     app = _App([_focus("TST_root")], mod_files=mod_files)
     _bind_export_shells(app)
-    plan = m.App._make_main_export_plan.__get__(app, _App)(
+    plan = MethodType(m.App._make_main_export_plan, app)(
         list(app.focuses.values()),
         dict(app.focuses),
         {"TST_root": next(iter(app.focuses.values()))},
@@ -452,7 +463,7 @@ def test_run_export_plans_uses_document_scope_and_closes_modal(monkeypatch, mod_
     monkeypatch.setattr(m, "run_bg", run_background)
 
     results = []
-    m.App._run_export_plans.__get__(app, _App)(
+    MethodType(m.App._run_export_plans, app)(
         [plan],
         results.extend,
         title="Export",
@@ -472,7 +483,7 @@ def test_save_all_uses_one_plan_per_loaded_tree(dialogs, mod_files, tmp_path):
     extra = _focus("TST_shared")
     extra.tree_idx = 1
     app = _App([main, extra], mod_files=mod_files)
-    app._extra_trees = [
+    app.workspace.extra_trees = [
         extra_tree(
             "TST_shared_focuses",
             file_path=str(shared),
@@ -482,7 +493,7 @@ def test_save_all_uses_one_plan_per_loaded_tree(dialogs, mod_files, tmp_path):
     ]
     _bind_export_shells(app)
 
-    m.App._save_all_trees.__get__(app, _App)()
+    MethodType(m.App._save_all_trees, app)()
 
     assert "TST_main" in mod_files.focus.read_text(encoding="utf-8")
     assert "TST_shared" in shared.read_text(encoding="utf-8")
@@ -496,7 +507,7 @@ def test_save_all_shares_one_lookup_across_plans(dialogs, mod_files, tmp_path):
     extra = _focus("TST_shared")
     extra.tree_idx = 1
     app = _App([main, extra], mod_files=mod_files)
-    app._extra_trees = [
+    app.workspace.extra_trees = [
         extra_tree(
             "TST_shared_focuses",
             file_path=str(shared),
@@ -514,11 +525,44 @@ def test_save_all_shares_one_lookup_across_plans(dialogs, mod_files, tmp_path):
 
     _bind_export_shells(app)
     app._run_export_plans = run_export_plans
-    m.App._save_all_trees.__get__(app, _App)()
+    MethodType(m.App._save_all_trees, app)()
 
     assert len(captured) == 2
     assert captured[0].focus_lookup is captured[1].focus_lookup
     assert captured[0].focus_name_lookup is captured[1].focus_name_lookup
+
+
+@pytest.mark.parametrize("export", ["main", "extra", "all"])
+def test_an_export_tells_which_files_changed_since_the_last_one(
+    dialogs, mod_files, tmp_path, export
+):
+    shared = tmp_path / "MD_shared_focuses.txt"
+    shared.write_text("shared_focus = { }\n", encoding="utf-8")
+    main, extra = _focus("TST_main"), _focus("TST_shared")
+    extra.tree_idx = 1
+    app = _App([main, extra], mod_files=mod_files)
+    app.workspace.extra_trees = [
+        extra_tree("TST_shared_focuses", file_path=str(shared), had_wrapper=False)
+    ]
+    _bind_export_shells(app)
+    run = {
+        "main": lambda: _export(app),
+        "extra": lambda: _export_extra_tree(app, 1),
+        "all": MethodType(m.App._save_all_trees, app),
+    }[export]
+    changed = shared if export == "extra" else mod_files.focus
+
+    run()
+    text = changed.read_text(encoding="utf-8")
+    assert text.count("cost = 10") == 1
+    changed.write_text(text.replace("cost = 10", "cost = 20"), encoding="utf-8")
+    run()
+
+    first, second = (message for _title, message in dialogs.info)
+    assert "These files have changed" not in first
+    assert "These files have changed" in second
+    assert f"\n  {changed.name}\nImport again" in second
+    assert "cost = 20" in changed.read_text(encoding="utf-8")
 
 
 def _new_tree_app(mod_files):
@@ -540,7 +584,7 @@ def test_export_to_mod_writes_a_new_tree_without_a_file_dialog(
     _export(app, to_mod=True)
 
     assert "TST_root" in mod_files.focus.read_text(encoding="utf-8")
-    assert os.path.samefile(app.edit_focus_file, mod_files.focus)
+    assert os.path.samefile(app.workspace.main_tree.file_path, mod_files.focus)
     assert dialogs.error == []
 
 

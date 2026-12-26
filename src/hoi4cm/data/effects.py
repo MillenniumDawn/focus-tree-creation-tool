@@ -12,6 +12,8 @@ focus / national spirit / dynamic modifier / event wizards:
 
 # ruff: noqa: E501
 
+from typing import Any
+
 # ── MD Building & Resource Cost Reference ────────────────────────
 # Costs in Billions ($). Building slot minimum: $1.00/slot (already factored in below for slotted buildings).
 # Resources: 8 resources = 1 Civilian Factory equivalent = $0.938B per resource unit.
@@ -73,7 +75,7 @@ def md_resource_cost_hint(amount):
 
 
 # fmt: off
-EFFECT_DEFS = {
+EFFECT_DEFS: dict[str, dict[str, Any]] = {
   # ── POLITICAL ─────────────────────────────────────────────────────────────
   "add_political_power":      {"label":"Add Political Power",          "cat":"Political",
     "fields":[("amount","entry","100","Integer. Negative removes PP.")]},
@@ -1850,9 +1852,9 @@ def effects_in_cat(cat):
     """
     global _EFFECTS_BY_CAT
     if _EFFECTS_BY_CAT is None:
-        index = {}
+        index: dict[str, list[tuple[str, str]]] = {}
         for k, v in EFFECT_DEFS.items():
-            index.setdefault(v.get("cat"), []).append((k, v["label"]))
+            index.setdefault(v["cat"], []).append((k, v["label"]))
         _EFFECTS_BY_CAT = index
     return list(_EFFECTS_BY_CAT.get(cat, []))
 

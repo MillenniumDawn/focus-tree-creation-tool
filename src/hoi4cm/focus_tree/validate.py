@@ -12,6 +12,8 @@ from hoi4cm.core.paths import read_file_with_encoding
 from hoi4cm.models import Focus
 from hoi4cm.script.loc_lines import loc_keys
 
+from .codec import typed_scripts, unmatched_line
+
 Severity = Literal["error", "warning", "info"]
 DEFAULT_GFX = "GFX_goal_generic_political_pressure"
 MAX_ISSUES = 300
@@ -115,6 +117,15 @@ def _msg_relative_position_unresolved(name: str, target: str) -> str:
     )
 
 
+def _msg_unmatched_brace(name: str, line: str) -> str:
+    return tr(
+        "validation.issue.unmatched_brace",
+        "[{name}] unmatched brace or quote: {line}",
+        name=name,
+        line=line,
+    )
+
+
 def _msg_empty_effects(name: str) -> str:
     return tr(
         "validation.issue.empty_effects",
@@ -171,7 +182,7 @@ def collect_loc_keys_from_file(path: str | None) -> set[str] | None:
 def validate_document(
     doc: Mapping[int, Focus | _ValidationFocus],
     *,
-    sprites: Mapping[str, str] | None = None,
+    sprites: Collection[str] | None = None,
     loc_keys: set[str] | None = None,
     include_default_icon_warning: bool = True,
     max_issues: int = MAX_ISSUES,
@@ -179,7 +190,7 @@ def validate_document(
     """Validate a focus document.
 
     doc: FocusDocument, ValidationSnapshot, or plain mapping id->Focus.
-    sprites: gfx_name -> path mapping, or None to skip GFX checks.
+    sprites: names of the sprites the mod declares, or None to skip GFX checks.
     loc_keys: set of localisation keys present in the .yml or None to skip.
     max_issues: cap on the returned list; excess issues are dropped and
         replaced with one trailing "issues_truncated" info issue.
@@ -189,7 +200,6 @@ def validate_document(
         return []
 
     id_set = set(doc.keys())
-    # name -> list of ids
     name_to_ids: dict[str, list[int]] = defaultdict(list)
     for fid, focus in doc.items():
         name_to_ids[focus.name].append(fid)
@@ -247,7 +257,6 @@ def validate_document(
     name_to_one_id = {name: ids[0] for name, ids in name_to_ids.items()}
 
     for fid, focus in doc.items():
-        # broken prereqs
         for grp_idx, grp in enumerate(getattr(focus, "prereqs", [])):
             for pid in grp:
                 if pid not in id_set:
@@ -262,7 +271,6 @@ def validate_document(
                             "prereqs",
                         )
                     )
-        # broken mutex
         for mid in getattr(focus, "mutex", []):
             if mid not in id_set:
                 pending.append(
@@ -276,7 +284,6 @@ def validate_document(
                         "mutex",
                     )
                 )
-        # relative_position_id
         rel = getattr(focus, "relative_position_id", None)
         if rel:
             if rel not in name_to_one_id:
@@ -291,7 +298,6 @@ def validate_document(
                         "relative_position_id",
                     )
                 )
-        # empty effects
         if not getattr(focus, "effects", []):
             pending.append(
                 _Pending(
@@ -304,7 +310,6 @@ def validate_document(
                     "effects",
                 )
             )
-        # default/missing icon
         gfx = getattr(focus, "gfx", "")
         if include_default_icon_warning and (not gfx or gfx == DEFAULT_GFX):
             pending.append(
@@ -335,7 +340,6 @@ def validate_document(
                         "gfx",
                     )
                 )
-        # missing loc keys
         if loc_keys is not None:
             if focus.name not in loc_keys:
                 pending.append(
@@ -362,6 +366,21 @@ def validate_document(
                         "desc",
                     )
                 )
+        if isinstance(focus, _ValidationFocus):
+            scripts = focus.scripts
+        else:
+            scripts = typed_scripts(focus)
+        if line := unmatched_line(scripts):
+            pending.append(
+                _Pending(
+                    "error",
+                    "unmatched_brace",
+                    fid,
+                    focus.name,
+                    _msg_unmatched_brace,
+                    (focus.name, line),
+                )
+            )
 
     # prerequisite cycles
     # build adjacency: child -> parents that exist
@@ -397,7 +416,6 @@ def validate_document(
                 continue
             state = visited.get(parent, 0)
             if state == 1:
-                # found cycle
                 idx = stack.index(parent)
                 cycle = tuple(stack[idx:] + [parent])
                 # normalize to sorted tuple for dedup
@@ -466,6 +484,7 @@ class _ValidationFocus(NamedTuple):
     relative_position_id: str | None
     effects: bool
     gfx: str
+    scripts: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -500,6 +519,7 @@ def _detached_focus(focus: Focus) -> _ValidationFocus:
         focus.relative_position_id,
         bool(focus.effects),
         focus.gfx,
+        typed_scripts(focus),
     )
 
 

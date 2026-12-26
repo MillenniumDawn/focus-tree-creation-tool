@@ -59,7 +59,6 @@ def run_recovery_callback_benchmark(argv: list[str] | None = None) -> None:
     sys.path.insert(0, str(args.repo))
     sys.path.insert(0, str(args.repo / "src"))
 
-    import hoi4_content_maker as app_module
     from hoi4cm.editor.project_codec import decode_project, encode_project
     from hoi4cm.focus_tree.batch_load import batch_load_trees
     from hoi4cm.models import (
@@ -70,12 +69,21 @@ def run_recovery_callback_benchmark(argv: list[str] | None = None) -> None:
     )
     from hoi4cm.ui.lifecycle import ApplicationLifecycle
 
+    # Checkouts from before the move into the package keep App in the old file.
+    app_module: Any
+    try:
+        app_module = importlib.import_module("hoi4cm.app")
+    except ModuleNotFoundError as error:
+        if error.name != "hoi4cm.app":
+            raise
+        app_module = importlib.import_module("hoi4_content_maker")
+
     try:
         recovery_ui: Any = importlib.import_module("hoi4cm.ui.recovery")
     except ModuleNotFoundError as error:
         if error.name != "hoi4cm.ui.recovery":
             raise
-        recovery_ui = importlib.import_module("hoi4_content_maker")
+        recovery_ui = app_module
 
     logging.getLogger("HOI4CM").setLevel(logging.WARNING)
     root = tk.Tk()
@@ -96,31 +104,18 @@ def run_recovery_callback_benchmark(argv: list[str] | None = None) -> None:
                 tree_type="shared",
                 file_path=f"tree_{index}.txt",
                 focus_ids={focus.id for focus in row["new_focuses"]},
+                baseline=row["baseline"],
             )
         )
-    workspace = EditorWorkspace(focuses=FocusDocument(focuses))
-
-    def variable(value):
-        return SimpleNamespace(get=lambda: value)
+    workspace = EditorWorkspace(
+        focuses=FocusDocument(focuses),
+        main_tree=TreeDocument(metadata=TreeMetadata(tree_id="benchmark")),
+        extra_trees=trees,
+    )
 
     app = SimpleNamespace(
         workspace=workspace,
         focuses=workspace.focuses,
-        _saved_revision=-1,
-        _saved_fingerprint=None,
-        _tree_id=variable("benchmark"),
-        _tree_extras={},
-        _cfp_x_var=variable(""),
-        _cfp_y_var=variable(""),
-        _cfp_x=None,
-        _cfp_y=None,
-        _shared_focuses=[],
-        _joint_focuses=[],
-        _extra_trees=trees,
-        _canvas_min=[0, 0],
-        _canvas_max=[9, 9],
-        _default_focus_prefix="",
-        edit_focus_file="",
         index=SimpleNamespace(root=None),
         _autosave_job=None,
         _autosave_interval_ms=60000,
@@ -133,8 +128,6 @@ def run_recovery_callback_benchmark(argv: list[str] | None = None) -> None:
         master=None,
     )
     for name in (
-        "_capture_workspace",
-        "_workspace_fingerprint",
         "_is_dirty",
         "_autosave_tick",
         "_schedule_autosave",
@@ -160,7 +153,6 @@ def run_recovery_callback_benchmark(argv: list[str] | None = None) -> None:
         setattr(owner, name, measured)
 
     measure(app, "_is_dirty", "dirty_ms")
-    measure(app, "_capture_workspace", "metadata_capture_ms")
     if recovery_ui is app_module:
         writer_module = importlib.import_module("hoi4cm.editor.autosave_writer")
         measure(writer_module, "serialize_project", "snapshot_encode_ms")
@@ -190,7 +182,7 @@ def run_recovery_callback_benchmark(argv: list[str] | None = None) -> None:
         phases.clear()
         intervals = []
         previous = time.perf_counter()
-        result = {}
+        result: dict[str, Any] = {}
 
         def heartbeat():
             nonlocal previous

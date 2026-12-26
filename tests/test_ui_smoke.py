@@ -57,7 +57,6 @@ def test_all_theme_constants_are_strings():
         "BORDER",
         "BORDER_G",
         "GOLD",
-        "GOLD_DIM",
         "GOLD_LT",
         "GREEN",
         "MUTEX_COL",
@@ -84,7 +83,7 @@ def test_splash_logs_fatal_construction_error():
     The HOI4CM logger has propagate=False so we attach a handler directly,
     same pattern as test_logger.py.
     """
-    import logging  # noqa: PLC0415 — local import keeps test self-contained
+    import logging
 
     import hoi4cm.ui.splash as splash_mod
 

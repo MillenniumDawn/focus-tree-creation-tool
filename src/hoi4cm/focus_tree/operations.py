@@ -1,3 +1,5 @@
+"""Small lookups and checks over a set of focuses."""
+
 from __future__ import annotations
 
 from collections.abc import Iterable

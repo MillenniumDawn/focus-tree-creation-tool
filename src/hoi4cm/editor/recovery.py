@@ -89,8 +89,9 @@ def capture_recovery_snapshot(
     generation: int,
     *,
     eligibility: str | None = None,
+    mod_root: str | None = None,
 ) -> RecoverySnapshot:
-    data = encode_project(workspace)
+    data = encode_project(workspace, mod_root)
     if eligibility is not None:
         data = {
             RECOVERY_KEY: eligibility,

@@ -15,7 +15,7 @@ import sys
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(SCRIPT_DIR)
-SOURCE = os.path.join(ROOT_DIR, "hoi4_content_maker.py")
+SOURCE = os.path.join(ROOT_DIR, "src", "hoi4cm", "__main__.py")
 PILLOW_REQUIREMENT = "Pillow==13.0.0"
 PYINSTALLER_REQUIREMENT = "pyinstaller==6.22.3"
 
@@ -93,11 +93,6 @@ a = Analysis(
     hiddenimports=[
         'hoi4cm', 'hoi4cm.core', 'hoi4cm.core.logger',
         'hoi4cm.core.config', 'hoi4cm.core.paths', 'logging.handlers',
-        # hoi4cm.wizards resolves these through a module-level __getattr__,
-        # so there is no static edge for PyInstaller to follow.
-        'hoi4cm.wizards.national_spirit', 'hoi4cm.wizards.decision',
-        'hoi4cm.wizards.dyn_mod', 'hoi4cm.wizards.additional_income',
-        'hoi4cm.wizards.event', 'hoi4cm.wizards.character',
         'tkinter', 'tkinter.ttk', 'tkinter.messagebox',
         'tkinter.filedialog', 'tkinter.font', 'tkinter.scrolledtext',
         'PIL', 'PIL.Image', 'PIL.ImageTk',

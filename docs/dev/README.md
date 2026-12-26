@@ -13,14 +13,17 @@ workflow updates the matching page in `site/src/content/docs/` in the same PR.
   recipe, what's still deferred and why.
 - **[performance.md](performance.md)**: scale targets, the profiling
   harness, the hot-path ledger, GIL guidance, cache inventory.
-- **[perf-385-recovery.md](perf-385-recovery.md)**: bounded background recovery
-  writes, callback timings, timer intervals, and memory measurements.
-- **[issue-331-autosave.md](issue-331-autosave.md)**: sidebar recovery regression
-  reproduction and verification evidence.
+- Records of single changes, with their measurements. They describe the code as
+  it was then and are not updated:
+  [callbacks](perf-322-callbacks.md), [recovery snapshots](perf-323-recovery.md),
+  [mouse wheel](perf-324-wheel.md), [scene index](perf-325-scene.md),
+  [batch load worker](perf-326-worker.md), [icons](perf-327-icons.md),
+  [background recovery writes](perf-385-recovery.md),
+  [sidebar autosave](issue-331-autosave.md).
 - **[testing.md](testing.md)**: fixture/isolation patterns, the headless
   constraint, manual verification checklist.
 - **[wizards.md](wizards.md)**: the six wizard modules, `_shared.py`
-  caches, the verbatim-extraction convention.
+  caches, the complexity ratchet.
 
 Maintenance rule: any PR that changes architecture, hot paths, or migration
 status updates the matching doc in the same PR.

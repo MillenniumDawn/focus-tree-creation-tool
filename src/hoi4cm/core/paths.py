@@ -57,6 +57,18 @@ def read_file_with_encoding(
         return data.decode("latin-1"), "latin-1"
 
 
+def read_existing_file(path: str, error: str) -> tuple[str, str]:
+    """Read *path* as ``(text, encoding)`` before changing it.
+
+    A missing, unreadable or oversized file raises ``OSError(error)``, so a save
+    never replaces content it could not read.
+    """
+    text, encoding = read_file_with_encoding(path)
+    if text is None or encoding is None:
+        raise OSError(error)
+    return text, encoding
+
+
 def read_file(path: str, max_bytes: int | None = MAX_READ_BYTES) -> str | None:
     """Read *path* as text, trying several encodings.
 

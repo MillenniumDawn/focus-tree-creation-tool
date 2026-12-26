@@ -236,10 +236,6 @@ class TutorialController:
     def active(self) -> bool:
         return self._active
 
-    @property
-    def step_index(self) -> int:
-        return self._step_index
-
     def start(self, *, manual: bool = False) -> bool:
         """Open the tutorial, bypassing the saved preference when manual."""
         disabled = tutorial_is_disabled()

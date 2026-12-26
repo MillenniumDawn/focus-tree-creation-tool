@@ -8,7 +8,7 @@ from pathlib import Path
 from hoi4cm.ui import chrome_style, theme
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCES = [ROOT / "hoi4_content_maker.py", *sorted((ROOT / "src").rglob("*.py"))]
+SOURCES = sorted((ROOT / "src").rglob("*.py"))
 
 
 def _decode(png: bytes) -> tuple[int, int, list[tuple[int, ...]]]:

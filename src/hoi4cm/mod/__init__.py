@@ -29,6 +29,7 @@ from hoi4cm.mod.index import ModIndex, ScanSettings
 from hoi4cm.mod.localisation import (
     LocDefinition,
     LocFinder,
+    find_loc_definitions,
     hydrate_focuses_from_mod,
     lookup_localisation,
     read_import_localisation,
@@ -57,6 +58,7 @@ __all__ = [
     "build_focus_sprite_entries",
     "build_sprite_type",
     "detect_loc_file",
+    "find_loc_definitions",
     "find_loc_files",
     "flat_image_paths",
     "glob_script_paths",

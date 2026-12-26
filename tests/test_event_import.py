@@ -1,7 +1,6 @@
-from types import SimpleNamespace
-
 import pytest
 
+from hoi4cm.focus_tree.loc import parse_loc_values
 from hoi4cm.mod import read_localisation
 from hoi4cm.script.syntax import find_blocks, tokenize
 from hoi4cm.wizards._generators import (
@@ -9,32 +8,7 @@ from hoi4cm.wizards._generators import (
     generate_events_txt,
     render_event_txt,
 )
-from hoi4cm.wizards.event import (
-    EVENT_AUTOSAVE_FIELDS,
-    build_event_import,
-    drop_sample_event,
-)
-
-
-def _event_record():
-    return SimpleNamespace(
-        etype="country_event",
-        eid="",
-        title_text="",
-        desc_text="",
-        title_key="",
-        desc_key="",
-        picture="GFX_report_event_generic_handshake",
-        major=False,
-        fire_once=False,
-        triggered=False,
-        hidden=False,
-        mtth_days="",
-        mtth_months="",
-        trigger_code="",
-        immediate="",
-        options=[],
-    )
+from hoi4cm.wizards.event.records import EventRecord, import_events, read_events
 
 
 def test_event_import_keeps_code_with_its_event_and_option():
@@ -80,7 +54,7 @@ news_event = {
 }
 """
 
-    events = build_event_import(source, _event_record)
+    events = read_events(source, {})
 
     assert len(events) == 2
     first = events[0]
@@ -155,9 +129,8 @@ def _event_source(title, desc, option, eid="ns.1"):
 
 
 def _import_one(source, loc=None):
-    events = build_event_import(source, _event_record, loc=loc)
-    assert len(events) == 1
-    return events[0]
+    (event,) = read_events(source, loc or {})
+    return event
 
 
 def _read_loc(tmp_path, entries, language="english"):
@@ -253,7 +226,7 @@ def test_shared_custom_keys_are_localised_once(tmp_path):
         "shared", "shared", "pick", eid="ns.2"
     )
 
-    events = build_event_import(source, _event_record, loc=loc)
+    events = read_events(source, loc)
 
     written = generate_event_loc_yml(events).splitlines()
     assert written.count(' shared: "Shared"') == 1
@@ -293,6 +266,29 @@ def test_an_edited_option_leaves_the_rest_of_the_event():
         assert line in script
 
 
+@pytest.mark.parametrize("key", ["base", "factor"])
+def test_a_new_ai_chance_keeps_the_ai_modifiers(key):
+    source = FULL_EVENT.replace("factor = 5", f"{key} = 5")
+    event = _import_one(source, {})
+    event.options[0]["ai_chance"] = "9"
+    assert render_event_txt(event) == source.replace(f"{key} = 5", f"{key} = 9")
+
+
+def test_a_new_mean_time_to_happen_keeps_its_modifiers():
+    event = _import_one(FULL_EVENT, {})
+    event.mtth_days = "7"
+    assert render_event_txt(event) == FULL_EVENT.replace("days = 5", "days = 7")
+    event.mtth_months = "2"
+    assert "modifier = { factor = 2 }" in render_event_txt(event)
+
+    source = FULL_EVENT.replace("days = 5 modifier", "modifier")
+    event = _import_one(source, {})
+    event.mtth_days = "7"
+    script = render_event_txt(event)
+    assert "days = 7" in script
+    assert "modifier = { factor = 2 }" in script
+
+
 def test_a_new_event_id_keeps_conditional_text():
     event = _import_one(FULL_EVENT, {})
     event.eid = "new.7"
@@ -302,20 +298,74 @@ def test_a_new_event_id_keeps_conditional_text():
     assert "desc = { text = tst.1.d2 }" in script
 
 
-def test_the_sample_event_goes_away_only_while_untouched():
-    def make_record():
-        make_record.count += 1
-        eid = f"my_namespace.{make_record.count}"
-        fields = dict.fromkeys(EVENT_AUTOSAVE_FIELDS, "")
-        return SimpleNamespace(
-            **{**fields, "eid": eid, "options": [{"name": f"{eid}.a"}]}
-        )
+def test_an_exported_event_reads_back_the_same():
+    event = EventRecord(
+        "tst.9",
+        "news_event",
+        title_text="Title",
+        desc_text="First line\nSecond line",
+        desc_key="custom_desc",
+        picture="GFX_news_event_flag",
+        major=True,
+        fire_once=True,
+        triggered=True,
+        hidden=True,
+        mtth_days="10",
+        mtth_months="2",
+        trigger_code="has_war = yes\n\nNOT = { tag = AAA }",
+        immediate="add_political_power = 10",
+        options=[
+            {
+                "name": "tst.9.a",
+                "text": "Go",
+                "effects": 'log = "x"\nadd_stability = 0.05',
+                "ai_chance": "5",
+            },
+            {"name": "tst.9.b", "text": "Stay", "effects": "", "ai_chance": "1"},
+        ],
+    )
+    script = generate_events_txt([event])
+    read = _import_one(script, parse_loc_values(generate_event_loc_yml([event])))
+    assert read.source["text"] in script
+    read.source = None
+    assert vars(read) == vars(event)
 
-    make_record.count = 0
-    events = [make_record()]
-    drop_sample_event(events, make_record)
-    assert events == []
-    events = [make_record()]
-    events[0].picture = "GFX_mine"
-    drop_sample_event(events, make_record)
-    assert len(events) == 1
+
+@pytest.mark.parametrize(
+    ("titles", "key"),
+    [
+        ("title = plain", "plain"),
+        ("title = { text = conditional trigger = { tag = AAA } }", "conditional"),
+        ("title = { tag = AAA } title = { text = first } title = second", "first"),
+        ("title = { text = { } } title = { text = valid }", "valid"),
+        ("title = { text = { } }", ""),
+        ("", ""),
+    ],
+)
+def test_the_form_shows_the_first_title_with_a_key(titles, key):
+    assert _import_one(f"country_event = {{ id = ns.1 {titles} }}").title_key == key
+
+
+def test_blocks_where_the_form_shows_a_value_are_left_out():
+    event = _import_one(
+        "news_event = { id = { } picture = { } option = { name = { } } }"
+    )
+    assert (event.eid, event.picture) == ("", EventRecord("").picture)
+    assert event.options[0]["name"] == "opt"
+
+
+def test_an_import_reads_the_texts_and_remembers_the_file(tmp_path):
+    texts = {"ns.1.t": '"The Title"', "ns.1.a": '"Choice A"'}
+    _read_loc(tmp_path, texts)
+    path = tmp_path / "events" / "ns.txt"
+    path.parent.mkdir()
+    source = "# note\n" + _event_source("ns.1.t", "ns.1.d", "ns.1.a")
+    path.write_bytes(source.replace("\n", "\r\n").encode("cp1252"))
+
+    (event,) = import_events(str(path), str(tmp_path), "english")
+
+    assert (event.title_text, event.options[0]["text"]) == ("The Title", "Choice A")
+    assert (event.source["file"], event.source["id"]) == (str(path), "ns.1")
+    assert "\r" not in event.source["text"]
+    with pytest.raises(OSError):
+        import_events(str(tmp_path / "gone.txt"), str(tmp_path), "english")

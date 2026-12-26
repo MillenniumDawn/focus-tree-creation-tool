@@ -1,3 +1,9 @@
+"""Thread pool whose threads never keep the app from closing.
+
+The standard ``ThreadPoolExecutor`` waits for running work at exit. These
+threads are daemons, so a long scan is abandoned instead.
+"""
+
 from __future__ import annotations
 
 import queue
@@ -92,7 +98,7 @@ class DaemonThreadPoolExecutor(Executor):
         try:
             result = work()
         # intentional: propagate BaseException to future (incl. KeyboardInterrupt)
-        except BaseException as error:  # noqa: BLE001
+        except BaseException as error:
             future.set_exception(error)
             del future  # the stored traceback pins this frame; avoid a cycle
         else:

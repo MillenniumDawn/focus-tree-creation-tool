@@ -1,5 +1,6 @@
 """Domain models for HOI4 Content Maker."""
 
+from .baseline import Baseline, TreeFiles
 from .document import EditorWorkspace, FocusDocument, TreeDocument, TreeMetadata
 from .focus import Focus
 from .sidebar_form import (
@@ -13,11 +14,13 @@ from .sidebar_form import (
 )
 
 __all__ = [
+    "Baseline",
     "EditorWorkspace",
     "Focus",
     "FocusDocument",
     "FocusSidebarValues",
     "TreeDocument",
+    "TreeFiles",
     "TreeMetadata",
     "apply_sidebar_values",
     "form_focus_id",

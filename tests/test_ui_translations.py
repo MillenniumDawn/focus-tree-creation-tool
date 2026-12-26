@@ -3,9 +3,9 @@
 from types import SimpleNamespace
 
 import pytest
+from tree_fakes import WorkspaceApp, live_workspace
 
 from hoi4cm.core import i18n as i18n_mod
-from hoi4cm.models.document import FocusDocument
 from hoi4cm.ui.editor_chrome import EditorStatus
 from hoi4cm.ui.focus_actions import action_labels
 from hoi4cm.ui.project_index import project_items
@@ -20,14 +20,11 @@ def english():
 
 
 def explorer_labels():
-    app = SimpleNamespace(
+    app = WorkspaceApp(
+        live_workspace(tree_id=""),
         _last_project_path="",
         _navigation_started=True,
         _navigation_source="",
-        workspace=SimpleNamespace(main_tree=SimpleNamespace(file_path="")),
-        focuses=FocusDocument(),
-        _extra_trees=[],
-        _tree_id=SimpleNamespace(get=lambda: ""),
     )
     mod = SimpleNamespace(root="", mod_name="")
     return [item.label for item in project_items(app, mod)]
@@ -36,7 +33,7 @@ def explorer_labels():
 def snapshot():
     return [
         *action_labels().values(),
-        *EditorStatus().labels(None),
+        *EditorStatus().labels((None, [])),
         *explorer_labels(),
     ]
 

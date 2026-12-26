@@ -5,7 +5,6 @@ from __future__ import annotations
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
@@ -16,13 +15,11 @@ from hoi4cm.ui import mod_loading, tasks
 from hoi4cm.ui.lifecycle import ApplicationLifecycle
 from hoi4cm.ui.mod_loading import EDIT_TARGET_PATH_ATTRS, retain_edit_targets
 from hoi4cm.wizards import _saves as saves
+from hoi4cm.wizards.event.records import EventRecord
 
 TARGET_FILES = {
     "edit_ideas_file": "common/ideas/a.txt",
     "edit_events_file": "events/a.txt",
-    "edit_focus_file": "common/national_focus/a.txt",
-    "edit_decisions_file": "common/decisions/a.txt",
-    "edit_decisions_cat_file": "common/decisions/categories/a.txt",
     "edit_loc_file": "localisation/english/a_l_english.yml",
     "edit_scripted_loc_file": "common/scripted_localisation/a.txt",
 }
@@ -46,9 +43,9 @@ def test_every_wizard_target_is_covered():
     assert set(TARGET_FILES) == set(EDIT_TARGET_PATH_ATTRS)
 
 
-def test_different_root_drops_old_paths_and_namespace(tmp_path):
+def test_different_root_drops_old_paths(tmp_path):
     mod_a, mod_b = tmp_path / "a", tmp_path / "b"
-    targets = {**_make_mod(mod_a), "edit_events_ns": "ns_a"}
+    targets = _make_mod(mod_a)
     mod_b.mkdir()
 
     kept = retain_edit_targets(targets, str(mod_a), str(mod_b))
@@ -56,10 +53,10 @@ def test_different_root_drops_old_paths_and_namespace(tmp_path):
     assert kept == {attr: "" for attr in targets}
 
 
-def test_paths_inside_new_root_are_kept_but_namespace_is_cleared(tmp_path):
+def test_paths_inside_new_root_are_kept(tmp_path):
     mod_a, mod_b = tmp_path / "a", tmp_path / "b"
     mod_a.mkdir()
-    targets = {**_make_mod(mod_b), "edit_events_ns": "ns_a"}
+    targets = _make_mod(mod_b)
     outside = _make_mod(tmp_path / "other")
 
     kept = retain_edit_targets(
@@ -68,7 +65,6 @@ def test_paths_inside_new_root_are_kept_but_namespace_is_cleared(tmp_path):
 
     assert kept["edit_loc_file"] == ""
     assert kept["edit_ideas_file"] == targets["edit_ideas_file"]
-    assert kept["edit_events_ns"] == ""
 
 
 def test_sibling_with_shared_prefix_is_outside_the_root(tmp_path):
@@ -83,7 +79,7 @@ def test_sibling_with_shared_prefix_is_outside_the_root(tmp_path):
 
 def test_reloading_the_same_root_keeps_everything(tmp_path):
     mod_a = tmp_path / "a"
-    targets = {**_make_mod(mod_a), "edit_events_ns": "ns_a"}
+    targets = _make_mod(mod_a)
 
     assert retain_edit_targets(targets, str(mod_a), str(mod_a)) == targets
     assert retain_edit_targets(targets, str(mod_a), str(mod_a) + "/.") == targets
@@ -92,11 +88,10 @@ def test_reloading_the_same_root_keeps_everything(tmp_path):
 def test_first_load_drops_paths_outside_the_new_root(tmp_path):
     mod_b = tmp_path / "b"
     mod_b.mkdir()
-    imported = {"edit_focus_file": str(tmp_path / "elsewhere" / "tree.txt")}
+    imported = {"edit_ideas_file": str(tmp_path / "elsewhere" / "ideas.txt")}
 
     assert retain_edit_targets(imported, None, str(mod_b)) == {
-        "edit_focus_file": "",
-        "edit_events_ns": "",
+        "edit_ideas_file": "",
     }
 
 
@@ -119,7 +114,7 @@ def _load(monkeypatch, tmp_path, app, root, *, cancel=False):
     progress = _FakeProgress()
     if cancel:
         progress.cancelled.set()
-    monkeypatch.setattr(mod_loading, "_default_hoi4_mod_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(mod_loading, "default_hoi4_mod_dir", lambda: str(tmp_path))
     monkeypatch.setattr(mod_loading.filedialog, "askdirectory", lambda **_kw: root)
     monkeypatch.setattr(mod_loading, "progress_modal", lambda *_a, **_kw: progress)
     monkeypatch.setattr(
@@ -158,12 +153,14 @@ def _app_in_mod_a(mod_a: Path) -> AppFake:
     app.index.root = str(mod_a)
     for attr, value in _make_mod(mod_a).items():
         setattr(app, attr, value)
-    app.edit_events_ns = "ns_a"
+    tree = mod_a / "common" / "national_focus" / "a.txt"
+    app.workspace.main_tree.file_path = str(tree)
     return app
 
 
 def _targets(app: AppFake) -> dict[str, str]:
-    return {attr: getattr(app, attr) for attr in (*TARGET_FILES, "edit_events_ns")}
+    targets = {attr: getattr(app, attr) for attr in TARGET_FILES}
+    return {**targets, "focus_file": app.workspace.main_tree.file_path}
 
 
 def test_loading_another_mod_clears_targets_so_skip_leaves_them_cleared(
@@ -234,9 +231,8 @@ def test_save_to_mod_after_switching_leaves_the_old_mod_untouched(
         str(mod_b),
         str(mod_b / "events" / "ns.txt"),
         ns="ns",
-        events=[SimpleNamespace(eid="ns.1")],
+        events=[EventRecord("ns.1", title_text="T")],
         render_event=lambda ev: f"country_event = {{ id = {ev.eid} }}",
-        render_yml=lambda: 'l_english:\n ns.1.t: "T"\n',
     )
 
     assert errs == []

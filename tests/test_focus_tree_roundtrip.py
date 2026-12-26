@@ -395,6 +395,21 @@ def test_will_lead_to_war_with_bare_tag_stays_inline():
     assert getattr(_f2[0], "will_lead_to_war_with", "").strip() == "VEN"
 
 
+@pytest.mark.parametrize(
+    ("second", "expected"),
+    [("will_lead_to_war_with = NOR", "NOR"), ("", "tag = GER")],
+)
+def test_will_lead_to_war_with_never_writes_a_python_dict(second, expected):
+    """A repeated block next to a bare tag or another block is one of the two."""
+    block = "will_lead_to_war_with = { tag = GER }"
+    focus = f"focus = {{ id = TST_mixed {block} {second or block} }}"
+
+    focuses, text = _load_and_export(focus, "shared")
+
+    assert focuses[0].will_lead_to_war_with.strip() == expected
+    assert "{'" not in text
+
+
 def test_will_lead_to_war_with_repeated_bare_tags_round_trips():
     """Issue #88: repeated bare tags must not degrade to a Python list repr.
 
@@ -1312,7 +1327,7 @@ def test_comment_between_constant_name_and_equals_stays_with_the_definition():
 def test_symbolic_costs_and_file_definitions_survive_project_and_export(kind):
     source = (
         '# tier note\n@tier = 15\n@label = "text with # { brace"\n@alias = @tier\n'
-        "other = { @nested = 123 }\n"
+        "other = { @nested = 123 }\nother@event = 1\n"
     )
     inner = "id = HOL_first cost = @tier x = 1 y = 2"
     if kind == "joint":
@@ -1336,6 +1351,7 @@ def test_symbolic_costs_and_file_definitions_survive_project_and_export(kind):
     assert result.startswith(header)
     assert result.count("@alias = @tier") == 1
     assert "@nested =" not in result
+    assert "@event =" not in result
     assert "#file_constants" not in result
     assert "cost = @tier" in result
     (reparsed,) = build_focuses(parse_focus_tree(result, "copy.txt"), tree_idx=0)

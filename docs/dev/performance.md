@@ -93,6 +93,8 @@ the regression test also forbids calling the old catalog's flush on adoption.
 
 | Finding | Location | Fix | Status | Measured delta |
 |---|---|---|---|---|
+| Pillow decodes uncompressed DDS files one pixel at a time in Python and holds the GIL, so icons decoded on worker threads still froze the window. 74% of the files under Millennium Dawn's `gfx/interface` and event pictures use that layout | `core/dds.py`, `core/image.py` | A decoder registered for Pillow's `dds_rgb` tiles copies BGRA and BGR data in one call and leaves other layouts to Pillow | fixed | 20.6 ms to 0.12 ms per icon over 300 focus icons, same pixels. Nudging a focus on the Ukrainian tree: longest stall from 503 ms to under 300 ms |
+| A warm mod load spent most of its time rebuilding 64,000 image records from the cache and deriving their sprite names | `mod/graphics_catalog.py` | The three per-image records are named tuples, a cached image is one flat list (cache v4), and paths are joined and made relative without `os.path` | fixed | Whole warm scan of Millennium Dawn, 5 interleaved pairs, best of each: 1,925 ms to 1,198 ms. Same three sprite maps in the same order. Cache file 26.6 MB to 20.4 MB |
 | Checklist dialog for "Load All Trees" built one Tk widget row per file before it could show; on ~790 files that's ~5,500 synchronous widget constructions | `hoi4_content_maker.py` (`_load_all_trees`), formerly the inline row loop | Pooled row list over a scrolling canvas: `ui/checklist.py`'s `VirtualChecklist` reuses the `_PooledList` machinery extracted from `VirtualFocusList` (`ui/focus_list.py`), so the dialog builds only the visible rows (~2 dozen) and recycles them as it scrolls | fixed in phase 9 | not yet measured, needs a display session against the real mod |
 | Batch load ran a full panel refresh + `_redraw()` + `_fit_all()` per file, N times for N trees, all on the Tk thread | `hoi4_content_maker.py:6490` (`_install_extra_tree`), `_do_load` in `_load_all_trees` | `defer_redraw=True` per file; one refresh + redraw + fit-all after the whole batch | fixed in phase 2 | not yet measured, needs a display session against the real mod |
 | Cross-tree `relative_position_id` resolution in `build_focuses` scanned the whole `existing_focuses` list per focus, O(T*F) across a batch load. Import-side twin of the e693a19 export fix | `focus_tree/build.py` (`resolve_abs`) | `existing_by_name` map built once, first-match-wins preserved | fixed in phase 2 | not yet measured, needs a display session against the real mod |
@@ -106,19 +108,21 @@ the regression test also forbids calling the old catalog's flush on adoption.
 | No canvas viewport culling: `_do_redraw` iterates every loaded `Focus` regardless of what's on screen; loading all trees puts ~329k items on the canvas | `ui/canvas.py` (`_do_redraw`, `_draw_focus`, `_draw_lines`) | Viewport rect computed once per redraw (`ui/viewport.py`'s pure `visible_world_rect`/`focus_visible`/`edge_visible`); offscreen focuses never get canvas items (lazy creation). Phase 8 hid an already-drawn focus that panned offscreen with one `itemconfig(state="hidden")` per redraw; current code deletes that focus's bundle in `_reclaim_focus_bundles` instead | fixed in phase 8 | not yet measured, needs a display session against the real mod |
 | A single-focus drag rebuilt every `FocusDocument` index on each snap step (`move()`) and did a full `SceneIndex` rebuild (all edges rasterized) on each throttled line-redraw frame, O(F+E) per drag frame | `models/document.py` (`move`), `ui/scene_index.py` (`rebuild`/`update_focus`), `ui/canvas.py` (`_do_draw_lines_throttled`) | `move()` patches only `occupied_positions`; `SceneIndex.update_focus` patches the moved focus's cell and re-rasterizes only its incident edges; the drag line-redraw calls `update_focus` instead of `ensure`'s full rebuild | fixed | synthetic 2000-focus / 2860-edge tree (Python 3.14): drag-snap step (`move` + scene) median 7.8-8.3ms -> 0.029ms, p95 12-14ms -> 0.05ms, max up to 21ms -> 0.1ms. See the drag-snap note below |
 | Every wizard file write rebuilt the whole graphics state: image/gfx list copies, two full goal/idea `_is_under` passes, a full `_derive_references`, a 64k-entry `_image_stamps` rebuild, a whole-snapshot SQLite store, and a flush of the decoded-image LRU | `mod/graphics_catalog.py` (`note_written`/`note_deleted`), `mod/context.py` (`_apply_graphics_maps`) | `note_written`/`note_deleted` patch `PathReference`-keyed dicts in place, re-derive only the affected sprite-map entries (per-file declaration diffs plus disk-derived claims), defer the SQLite store to the next refresh or shutdown, and evict only the changed names from the decoded-image LRU | fixed in issue #29 | 50k-image synthetic tree (Python 3.14): in-place image overwrite 1609ms -> 0.07ms, new image 1607ms -> 0.06ms, `.gfx` append+write 1324ms -> 0.84ms, image delete 3216ms -> 77ms. A reload after writes now pays the deferred store once (~0.7s) instead of once per write |
-| Every launch imported all five wizards and `_wiz_shared` at monolith import time, pulling in ~12k lines of wizard code whether or not a wizard is ever opened | `hoi4_content_maker.py` (module header), `wizards/__init__.py`, `ui/mod_loading.py:28` | Imports moved into the five `_*_wizard` callbacks and `_close_app_caches`, *and* `wizards/__init__.py` made lazy through a module-level `__getattr__`. Moving the monolith's imports alone did nothing: `ui/mod_loading.py` pulls `_shared` in at module scope, and an eager package `__init__` turned that into all five wizards. `test_startup_does_not_import_wizard_modules` pins it | fixed in issue #34 | not yet measured, needs a display session against the real mod |
+| Every launch imported all five wizards and `_wiz_shared` at monolith import time, pulling in ~12k lines of wizard code whether or not a wizard is ever opened | `hoi4_content_maker.py` (module header), `wizards/__init__.py`, `ui/mod_loading.py:28` | Imports moved into the five `_*_wizard` callbacks and `_close_app_caches`, *and* `wizards/__init__.py` made lazy through a module-level `__getattr__` (gone since #180: the callbacks import the submodules). Moving the monolith's imports alone did nothing: `ui/mod_loading.py` pulls `_shared` in at module scope, and an eager package `__init__` turned that into all five wizards. `test_startup_does_not_import_wizard_modules` pins it | fixed in issue #34 | not yet measured, needs a display session against the real mod |
 | `_scan_files_cached` did one `SELECT` per file against `ScanCache` and one `INSERT OR REPLACE` per miss, so a domain covering the reference mod's ~790 focus files paid ~790 round trips | `mod/context.py` (`_scan_files_cached`), `mod/scan_cache.py` (`get_many`/`put_many`) | `get_many` pulls a domain's rows in one `SELECT` and matches them against the caller's `{path: (mtime, size)}` map; `put_many` writes the misses with one `executemany`. `prune` already holds the table to the current path set, so the whole-domain read stays proportional to the mod | fixed in issue #34 | not yet measured, needs a display session against the real mod |
 | `_populate` tore down and recreated the offsets, prerequisites, mutex and effects sidebar sections on every call, even when the focus's data was unchanged. Saving a focus re-populates, so a save on a focus with a dozen effects rebuilt every card | `hoi4_content_maker.py` (`_refresh_offsets`, `_refresh_prereqs`, `_refresh_mutex`), `ui/effects_panel.py` (`_refresh_effects`) | Each section caches a signature of what it last rendered and returns early on a match, gated on `App.app_config.sidebar_refresh_skip`. `_refresh_effects(force=True)` bypasses it after a mod load, since effect cards carry mod-aware dropdowns | fixed in issue #34 | not yet measured, needs a display session against the real mod |
-| `strip_comments`, `tokenize`, `match_brace`, `find_blocks` and `extract_named_block` were all `while position < len(source)` per-character Python loops, and `find_blocks`/`extract_named_block` additionally tried a regex match at *every* character. `_extract_raw_rewards` then ran eleven independent `re.search` scans of each focus block (one per raw key), most of which found nothing and paid a full scan to say so, and `parse_focus_tree` scanned the whole file three separate times for the same `focus = {` block list | `script/syntax.py`, `focus_tree/parse.py` (`_extract_raw_rewards`, `parse_focus_tree`) | Compiled alternations scanned with `findall`/`finditer`, so the character walk runs in C; the raw keys became one alternation pass per focus block; the focus-block scan is done once in `focus_block_starts` and shared. See the scanner rewrite note below | fixed in issue #28 | synthetic 776-focus / 23.3k-line tree (Python 3.14, interleaved A/B in one process): `strip_comments` 27.3ms -> 8.5ms, `tokenize` 41.1ms -> 23.1ms, whole-file `match_brace` 44.9ms -> 15.0ms, `parse_focus_tree` end to end 208.9ms -> 118.4ms (-43%). At 5,000 focuses / 150k lines the end-to-end delta holds at -40% (1494ms -> 901ms) |
-| A malformed file with deeply nested `focus = {` blocks made both raw-reward extraction and the robust fallback rescan the same suffix once per block, so an 8,000-block input could turn one parse into quadratic work | `focus_tree/parse.py` (`_RawRescanBudget`, `parse_focus_tree`) | Share a 4,096-scan / 8,000,000-character budget across every raw-reward and fallback brace scan. This preserves raw fields for the documented largest real tree (776 focuses / 40,790 lines) while bounding the 8,000 nested-block case. Exhausting the budget rejects the current parse instead of returning a partial model, so no raw fields are silently dropped. Poll an optional event/callback throughout both passes; the batch loader drops a cancelled file instead of returning partial model data | fixed in issue #159 | regression tests use 8,000 nested blocks and forced raw/fallback budget exhaustion to assert bounded scans and parse rejection; no broad timing assertion |
+| `strip_comments`, `tokenize`, `match_brace`, `find_blocks` and `extract_named_block` were all `while position < len(source)` per-character Python loops, and `find_blocks`/`extract_named_block` additionally tried a regex match at *every* character. `_extract_raw_rewards` then ran eleven independent `re.search` scans of each focus block (one per raw key), most of which found nothing and paid a full scan to say so, and `parse_focus_tree` scanned the whole file three separate times for the same `focus = {` block list | `script/syntax.py`, `focus_tree/parse.py` (`_extract_raw_rewards`, `parse_focus_tree`) | Compiled alternations scanned with `findall`/`finditer`, so the character walk runs in C; the raw keys became one alternation pass per focus block; the focus-block scan is done once in `focus_block_starts` and shared. See the scanner rewrite note below. The last row of this table replaced the parts in `focus_tree/parse.py` | fixed in issue #28 | synthetic 776-focus / 23.3k-line tree (Python 3.14, interleaved A/B in one process): `strip_comments` 27.3ms -> 8.5ms, `tokenize` 41.1ms -> 23.1ms, whole-file `match_brace` 44.9ms -> 15.0ms, `parse_focus_tree` end to end 208.9ms -> 118.4ms (-43%). At 5,000 focuses / 150k lines the end-to-end delta holds at -40% (1494ms -> 901ms) |
+| A malformed file with deeply nested `focus = {` blocks made both raw-reward extraction and the robust fallback rescan the same suffix once per block, so an 8,000-block input could turn one parse into quadratic work | `focus_tree/parse.py` (`_RawRescanBudget`, `parse_focus_tree`) | Share a 4,096-scan / 8,000,000-character budget across every raw-reward and fallback brace scan. This preserves raw fields for the documented largest real tree (776 focuses / 40,790 lines) while bounding the 8,000 nested-block case. Exhausting the budget rejects the current parse instead of returning a partial model, so no raw fields are silently dropped. Poll an optional event/callback throughout both passes; the batch loader drops a cancelled file instead of returning partial model data | fixed in issue #159; the reader in the last row of this table has no repeated scans left, so the budget is gone | a test with 8,000 nested blocks, closed or not, asserts that the file is refused; no timing assertion |
 | Validation read and parsed the localisation file on Tk before dispatch; a shallow focus mapping also shared mutable focuses and discarded the position index | `hoi4_content_maker.py` (`_run_validation`), `focus_tree/validate.py` | Capture the localisation path and validator-only detached focus records on Tk; read the file and validate against the snapshot in the worker, retaining collision buckets from the position index | fixed in issue #161 | Python 3.14, 41 interleaved pairs against `origin/main` at `f3a6ce1`, warm 20k-key localisation file, no sprites: pre-dispatch medians at 800 / 8,000 / 20,000 focuses were 9.85 / 10.24 / 11.23ms -> 0.48 / 4.81 / 11.84ms. With no localisation file, 20k focuses cost 1.02ms -> 11.61ms median (p95 1.12ms -> 20.55ms, max 1.16ms -> 22.02ms). With 64k sprites and localisation, 20k-focus median / p95 / max were 12.78 / 13.68 / 15.22ms -> 13.49 / 24.36 / 27.37ms. The detached copy avoids live-data races but can add Tk time, especially without localisation; this is not an unconditional speedup |
 | A plain focus click always ran `_autosave` → `touch()` → full `rebuild_indexes()` (and a revision-driven `SceneIndex` rebuild), then `_build_focus_code` rebuilt a throwaway name→Focus map with `build_focus_name_lookup`, so selecting one focus at Load All Trees scale paid several O(F+E)/O(F) passes even when the form was untouched | `hoi4_content_maker.py` (`_autosave`, `_apply`, `_read_sidebar_values`, `_build_focus_code`), `models/document.py` (`by_name`), `models/sidebar_form.py`, `editor/autosave_writer.py` | `_autosave` snapshots the form via `_read_sidebar_values`, no-ops when `sidebar_values_match_focus` says nothing changed, and only `touch()`es on a real name change (x/y stays on incremental `move()`). Other sidebar edits advance `content_revision` without rebuilding geometry indexes; dirty checks and recovery dedup use that revision while `SceneIndex` remains keyed to geometry. Empty name refuses to write; parse errors go through `_log_error` instead of a bare `except: pass`. Code-tab render takes `focuses.by_name` (O(1) over `first_by_name`) instead of scanning every focus | fixed in issue #25; sidebar-only autosave fix in issue #331 | synthetic 8,000-focus document (Python 3.14): matched-form path calls rebuild 0 times; 1,000 dirty-checks beat one `rebuild_indexes`; 10,000 `by_name.get` beat 10 `build_focus_name_lookup` builds (`tests/test_sidebar_form.py`). Real-mod display session still open |
 | Five leftovers in the render loop still did whole-document work per frame after phase 8's culling: `SceneIndex.ensure` re-derived `signature()` on every SCENE frame, `_grow_canvas_to_focuses` walked every focus, the grid was generated across the whole canvas extent and deleted/recreated per zoom notch, `_draw_lines` re-hid the entire surplus line pool every frame, and `_get_tree_badge` did an O(extra trees) scan per visible focus per frame | `ui/scene_index.py` (`ensure`), `ui/canvas.py` (`_grow_canvas_to_focuses`, `_draw_grid`, `_draw_lines`, `_draw_canvas_legend`, `_draw_minimap_content`), `hoi4_content_maker.py` (`_get_tree_badge`) | `ensure` trusts `FocusDocument.revision` (`signature()` is now the `HOI4CM_SCENE_INDEX_VALIDATE` debug path); canvas growth offers up a revision-cached focus bbox instead of every position; the grid clips to the viewport plus a screen of margin and pools its line items; `_draw_lines` and the minimap pools track a used high-water mark and only hide newly freed slots; badges come from a `ui/tree_badges.py` table rebuilt when `_extra_trees` changes; the legend draws only the rows that fit on screen | fixed in issue #26 | synthetic 5,000-focus / 200-tree / 3,200-edge tree, 1600x900 viewport (Python 3.14): SCENE frame 34.2ms -> 22.1ms, idle VIEW frame 28.6ms -> 22.8ms, `_draw_lines` after a wide zoom-out 15.4ms -> 8.1ms, `_grow_canvas_to_focuses` 1.6ms -> 0.0ms, `_get_tree_badge` x200 0.79ms -> 0.03ms, legend 4.4ms -> 2.2ms. Grid regeneration becomes independent of canvas extent: at +-1000 cells 18.0ms -> 0.5ms. See the render-loop note below |
 | After Load All, seven leftover O(F) walks still ran on common actions: code-tab restore, drag-start occupancy, RMB occupancy, per-tree export lookup copies, the prereq Listbox, universal GFX `query()` with no `under`, and single extra-tree parse on the Tk thread | `hoi4_content_maker.py` (`_apply_focus_code`, `_pick_prereq`, `_load_extra_tree`), `ui/canvas.py` (`_foc_pr`, `_rmb`), `focus_tree/export_plan.py`, `ui/gfx_browser.py`, `mod/graphics_catalog.py` (`directory_paths`) | Code-tab restore calls `_redraw_now` (visible set). Drag start and RMB use `occupied_positions` / `position_free`. Export plans share one lookup mapping. Prereq picker reuses `VirtualFocusList`. GFX folder list comes from catalog directory records. `_load_extra_tree` uses the same `run_bg` shape as `_import_txt` | fixed in issue #118 | not yet measured, needs a display session against the real mod |
 | Visible full focus bundles were probed item-by-item, and unchanged line frames still updated pooled items | `ui/canvas.py` (`_render_frame`, `_draw_focus`, `_draw_lines`) | Validate one sentinel canvas item per frame and skip line redraw work when zoom, offset, scene revision and viewport are unchanged | fixed in issue #157 | Same workload (4,000 focuses, 663 visible, 680 visible edges / 1,360 line items, 1600x900, zoom 0.45, 21 no-op frames): origin/main 9,283 `cv.type` calls/frame, 12.970 ms median; branch 1 call/frame, 1.578 ms median |
 | Coordinate rulers rebuilt roughly 61 canvas objects on every pan motion, and the canvas legend deleted/recreated its visible row per redraw | `ui/canvas.py` (`_draw_coord_labels`, `_draw_canvas_legend`) | Pool ruler rectangle/text/marker items and legend text rows; hide surplus, recover stale ids after `cv.delete("all")`, and key unchanged views/legend rows to skip canvas updates | fixed in issue #163 | Tk on Linux, 1600x900, 100 extra trees; isolated `_pan_mv` (bounds drawing stubbed), 750 motions: median 3.0826ms → 0.0995ms each (20,840 rectangles / 21,590 texts / 1,500 lines created, 750 deletes → zero creates/deletes); 750 unchanged legend renders: 1.8978ms → 0.0132ms each (47,250 text creates / 750 deletes → zero canvas mutations) |
-| Every render-path entry re-probed for canvas-state presence: `_canvas_runtime()` (a `hasattr` chain per frame) ran at the top of `_redraw`, `_do_redraw`, `_redraw_now`, `_render_frame`, `_draw_lines`, `_draw_focus`, `_do_draw_lines_throttled` and `_draw_minimap`, and the grid, line, coordinate-label, legend and minimap pools were re-checked with `hasattr`/`getattr`-default guards on every use | `ui/canvas.py` (`_canvas_runtime` and the pool guards) | Canvas-owned state is declared as the typed `CanvasHost` contract and created exactly once by `_init_canvas_state` (production call: `_bind_canvas`; `AppFake` calls the same initializer), so render paths read attributes directly; genuinely optional handles (`_mm_canvas`, the lazily computed minimap geometry) are typed as optional (`None` until first use) and checked with plain `None` comparisons rather than `hasattr`/`getattr` probing, and Tk-content staleness still goes through the sentinel probe | fixed in issue #167 | interleaved same-workload A/B (10-focus synthetic, Tk on Linux, 30 render/reclaim cycles per run, 3 runs per arm, `scripts/bench_canvas_callbacks.py` workload): median-of-medians 8.32ms → 8.26ms (no-cleanup arm), 8.39ms → 8.39ms (cleanup arm) — parity within run-to-run noise; registered Tcl-callback increase 0 in both arms |
+| Every render-path entry re-probed for canvas-state presence: `_canvas_runtime()` (a `hasattr` chain per frame) ran at the top of `_redraw`, `_do_redraw`, `_redraw_now`, `_render_frame`, `_draw_lines`, `_draw_focus`, `_do_draw_lines_throttled` and `_draw_minimap`, and the grid, line, coordinate-label, legend and minimap pools were re-checked with `hasattr`/`getattr`-default guards on every use | `ui/canvas.py` (`_canvas_runtime` and the pool guards) | Canvas-owned state is typed and created exactly once by `_init_canvas_state` (production call: `_bind_canvas`; `AppFake` calls the same initializer), so render paths read attributes directly; genuinely optional handles (`_mm_canvas`) are typed as optional (`None` until first use) and checked with plain `None` comparisons rather than `hasattr`/`getattr` probing, and Tk-content staleness still goes through the sentinel probe | fixed in issue #167 | interleaved same-workload A/B (10-focus synthetic, Tk on Linux, 30 render/reclaim cycles per run, 3 runs per arm, `scripts/bench_canvas_callbacks.py` workload): median-of-medians 8.32ms → 8.26ms (no-cleanup arm), 8.39ms → 8.39ms (cleanup arm) — parity within run-to-run noise; registered Tcl-callback increase 0 in both arms |
 | `FocusDocument.add`, `extend`, `delete_many`, `link_*`/`unlink_*` and `set_tree(s)` each rebuilt all seven indexes (O(F+E)), and `delete_many` also rewrote every survivor's prereqs and mutex. Add Focus ran `validate_indexes(rebuild=True)` and then `add()`, so three full passes ran before a pixel moved | `models/document.py`, `hoi4_content_maker.py` (`_add_focus`) | These methods patch the indexes in place, as `move()` does. `delete_many` cleans references by reading `reverse_prerequisites`/`reverse_mutex` instead of scanning survivors. `_add_focus` no longer repairs indexes first. `touch()` and `load()` still rebuild in full. See the index maintenance note below | fixed in issue #160 | 20,000 focuses / 19,999 edges (Python 3.14.4, Linux, interleaved A/B in one process, median of 31 runs): `add()` + `delete_many()` round trip 42.2ms -> 0.015ms, Add Focus path (repair + `add()`) 44.9ms -> 0.007ms, `delete_many(clean_references=True)` of one focus with a child 24.5ms -> 0.006ms, `link_prerequisite` 17.9ms -> 0.002ms, `extend` of 100 focuses 23.2ms -> 0.12ms. Unchanged by design: `touch()` 18.4ms -> 18.0ms, `extend` of 20,000 into an empty document 20.5ms -> 20.1ms. Document level only; Tk end to end not measured |
+| Reading every tree took 8 s in a worker thread that competes with Tk for the GIL. A file was tokenized once for the fields and read again for each part that is kept as written: every brace, string and comment of a focus passed through a Python loop up to three times. A budget on those scans refused a file with more than 4,096 focuses and kept blocks | `focus_tree/parse.py`, `script/syntax.py` (`comment_spans`, `mask_spans`, `mask_strings`), `focus_tree/constants.py` | Find each block once in a copy of the text without comments and strings, and tokenize only what is not kept as written. See the focus tree reader note below | fixed | Millennium Dawn, 115 files with 26,408 focuses (Python 3.14, three alternating runs): `batch_load_trees` 7.7 to 8.9 s -> 1.9 to 2.4 s, of which parsing 6.7 to 7.6 s -> 1.2 to 1.5 s. The 12 largest files, best of three in one process: 2,375ms -> 413ms. Synthetic 776-focus tree: 20.5ms -> 7.5ms |
+| **Save to Mod** in the Event Maker and the Decision Maker froze the window for 1.7 to 2.8 s. A save matched every line of every localisation file up to three times, read the events file it had just written, and parsed every decision of the files it updated | `wizards/_texts.py` (`save_texts`), `mod/localisation.py` (`find_loc_definitions`, `LocFinder`), `script/loc_lines.py` (`first_words`, `LOC_VALUE_RE`), `script/merge.py`, `wizards/event/records.py` (`tie_event`), `wizards/decision/records.py` (`DecisionFiles`) | Look for the keys of a save in one pass, and match the lines of a file only when one of them starts with the first word of a key. Take the script of a saved event from the save. Compare decisions with how the wizard rendered them when it read the file, and don't read them again | fixed | Millennium Dawn, Python 3.14. In the app with everything of Ukraine imported, before -> after: events 1.67 to 1.84 s -> 0.26 to 0.36 s, decisions 2.55 to 2.80 s -> 0.20 to 0.38 s. Headless, 54 saves of 18 events files 1,417ms -> 126ms each and 39 saves of 13 decisions files 1,551ms -> 141ms each, with the same 851 files afterwards. Three alternating runs: texts of a spirit or dynamic modifier 586 to 637ms -> 93 to 99ms, texts for an import 1,445 to 1,506ms -> 554 to 561ms, `LocFinder` for the 7,578 keys of Ukraine's tree 1,337 to 1,419ms -> 216 to 232ms and for one missing key 40 to 48ms -> 94 to 98ms, which runs off the Tk thread |
 
 Which focuses `_render_frame` draws depends on the viewport. It asks
 `_visible_rect()` for the world-coordinate view rect plus a card margin. With
@@ -183,18 +187,21 @@ redraw (`_do_draw_lines_throttled`, ~60fps) has to reflect the new position.
 Both used to be O(F+E): `move()` did a full index rebuild, and the redraw did
 a full `SceneIndex.rebuild`. Two changes make the update cost independent of
 the whole tree size: `move()` only x/y touches `occupied_positions`, so it
-patches that one index instead of rebuilding all seven; and
+patches that one index instead of rebuilding all eight; and
 `SceneIndex.update_focus` moves just the dragged focus between cells and
-re-rasterizes only its incident edges. The resulting work is O(1 + focus
-degree), not O(F+E).
+re-rasterizes only its incident edges. `move()` also adjusts the stored
+offsets of the focuses placed relative to the moved one, which it finds in
+`anchored`. The resulting work is O(1 + focus degree), not O(F+E).
 
 ### Index maintenance
 
-`FocusDocument` keeps seven derived indexes (`names`, `first_by_name`,
+`FocusDocument` keeps eight derived indexes (`names`, `first_by_name`,
 `last_by_name`, `tree_membership`, `occupied_positions`,
-`reverse_prerequisites`, `reverse_mutex`). Issue #160 moved `add`, `extend`,
-`delete_many`, `link_*`, `unlink_*` and `set_tree(s)` from a full rebuild to
-in-place patches, so each costs O(the focus and its links), not O(F+E).
+`reverse_prerequisites`, `reverse_mutex`, and `anchored`: for each name, the
+focuses that have it as their `relative_position_id`). Issue #160 moved `add`,
+`extend`, `delete_many`, `link_*`, `unlink_*` and `set_tree(s)` from a full
+rebuild to in-place patches, so each costs O(the focus and its links), not
+O(F+E).
 
 - The patched indexes equal a full build exactly: no empty sets or tuples are
   left behind, `names` tuples keep `_focuses` insertion order, and
@@ -202,8 +209,8 @@ in-place patches, so each costs O(the focus and its links), not O(F+E).
   `tests/test_document.py` checks this after every step of a seeded random
   sequence of mixed operations.
 - `delete_many(clean_references=True)` rewrites only the survivors that
-  `reverse_prerequisites`/`reverse_mutex` name. That needs fresh reverse
-  indexes. The delete actions already read them to choose the undo
+  `reverse_prerequisites`/`reverse_mutex`/`anchored` name. That needs fresh
+  reverse indexes. The delete actions already read them to choose the undo
   snapshot. One difference from the old scan: an empty prerequisite group on
   a survivor that never named a deleted id is no longer dropped as a side
   effect.
@@ -216,9 +223,12 @@ in-place patches, so each costs O(the focus and its links), not O(F+E).
 - Sparse undo and redo reuse the cached focus ID set when a replacement batch
   does not add any IDs. Inserting a focus still invalidates the cache.
 - `validate_indexes(rebuild=True)` is a repair tool, not a step on any hot
-  path. Direct edits to a focus's name, tree, prerequisites or mutex still
-  need `touch()` (position goes through `move()`). Patches tolerate a stale
-  entry without raising, but they do not repair it.
+  path. Direct edits to a focus's name, tree, prerequisites, mutex or
+  `relative_position_id` still need `touch()` (position goes through
+  `move()`). After a rename, `touch()` uses the old indexes to give the new
+  name to the focuses placed relative to it. Call `move()` before the rename:
+  under the new name it would also shift focuses that wait for that name.
+  Patches tolerate a stale entry without raising, but they do not repair it.
 
 ### Render-loop bookkeeping
 
@@ -260,7 +270,7 @@ with the viewport. Five rules now hold on the frame path:
   used to be derived by counting the same-typed trees ahead of it, once per
   visible focus per frame plus once per minimap dot and legend row.
   `ui/tree_badges.py` builds the whole table in one pass;
-  `_get_tree_badge` rebuilds it when `_extra_trees` changes length and every
+  `_get_tree_badge` rebuilds it when the number of extra trees changes and every
   structural mutation site calls `_invalidate_tree_badges()`. The legend
   additionally draws only the rows that fit in the canvas height — with
   hundreds of trees loaded, the rest were laid out above the top edge.
@@ -312,33 +322,48 @@ identifier-boundary guard (`source[name_start - 1].isalnum()`) is now a
 `(?<!\w)` lookbehind, and `_raw_start` reproduces the leading-whitespace
 that the old `\s*`-prefixed match pulled into each block's raw text.
 
-The alternation in `_RAW_KEY_RE` (`focus_tree/parse.py`) is deliberately
-**unanchored**, matching what the per-key `re.search` calls it replaced
-did: `custom_available = {` still registers as `available`. Regex
-alternation backtracks at each start position, so listing `bypass` before
-`bypass_effect` does not shadow the longer key.
-
-Since issue #372, raw-block extraction scans a comment **mask**
-(`script/syntax.py`'s `mask_comments`, the same `_COMMENT_RE` with each
-comment blanked to same-length spaces) instead of the comment-stripped
-text, then slices the aligned comment-bearing source. This keeps imported
-`completion_reward` comments while making commented-out keys unmatchable —
-slicing the raw text directly would let `# completion_reward = { ...`
-register as a real raw key. `match_brace` already skips `#` comments and
-strings, so brace bounds are identical in all three texts; the extra cost
-is one `mask_comments` substitution plus a second `focus_block_starts`
-pass per parse. War-target rendering uses `strip_comments` to recognize
-comment-bearing content and keep it in a block; comment lines must not be
-classified as repeated bare country tags. Comment-only blocks measure their
-indentation from the original lines because their mask has no content.
-
 The rewrite was validated by differential fuzzing against the pre-rewrite
-implementations — 200k randomized inputs across all five scanners, 60k
-across `_extract_raw_rewards`, and 40k whole-file `parse_focus_tree` runs,
-all byte-identical. `tests/fixtures/focus_trees/scanner_edge_cases.txt`
+implementations — 200k randomized inputs across all five scanners and 40k
+whole-file `parse_focus_tree` runs, all byte-identical.
+`tests/fixtures/focus_trees/scanner_edge_cases.txt`
 and its golden are the committed residue of that: the golden was generated
 with the *old* parser, so the fixture test asserts the rewrite changed
 nothing.
+
+### Focus tree reader
+
+Two thirds of a focus tree file are rewards, conditions and other blocks that
+the app keeps as written. `parse_focus_tree` finds where those are and
+tokenizes only the rest. It holds three texts of the same length, so a position
+fits all of them (`_Script` in `focus_tree/parse.py`):
+
+- `raw`, the file as it is. Kept blocks are cut from here, so their comments
+  stay (issue #372).
+- `code`, with spaces for the comments. The tokenizer gets this one.
+- `structure`, with the strings blanked as well. Every brace in it opens or
+  closes a block and no key in it is part of a text, so blocks are found here
+  with `str.find("}")` and `str.count("{")` instead of a look at every token.
+
+What to know before you change it:
+
+- **Put a literal at the start of a pattern.** `re` skips to a literal many
+  times faster than it tries a condition at every character. That is why the
+  patterns look back behind the key, as in `focus(?<!\wfocus)`, and not ahead
+  of it, as in `(?<!\w)focus`.
+- **A `focus` block is not always a focus.** Effects such as
+  `reduce_focus_completion_cost` take a list of them. `_focus_blocks` leaves
+  out everything inside another focus.
+- **A missing brace must stay the problem of its own focus.** A block ends at
+  the latest where the next focus with an ID starts, or the `focus_tree`.
+- **Visit each character a fixed number of times.** Nothing limits the size of
+  a file. A search that starts again for every block or comment has to
+  remember where it was, as `_comment_targets` does.
+- **Comment-only blocks** measure their indentation in `raw`, because nothing of
+  them is left in `code`.
+
+To check a change, compare all fields and all built `Focus` objects of every
+file in Millennium Dawn with the ones the old code returns, and then again after
+random edits to those files. The rewrite gave the same result for all 115 files.
 
 ### Sidebar refresh signatures
 

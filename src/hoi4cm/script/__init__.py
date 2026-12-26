@@ -3,7 +3,7 @@
 import os
 import re
 
-from hoi4cm.core.paths import read_file_with_encoding
+from hoi4cm.core.paths import read_existing_file
 from hoi4cm.mod.workspace_files import WorkspaceFiles
 
 from .effects import render_effect
@@ -176,9 +176,9 @@ def append_scripted_loc(
         if require_existing and not file_exists:
             raise OSError("selected scripted localisation file no longer exists")
         if file_exists:
-            existing, encoding = read_file_with_encoding(sloc_path)
-            if existing is None or encoding is None:
-                raise OSError("scripted localisation file could not be read")
+            existing, encoding = read_existing_file(
+                sloc_path, "scripted localisation file could not be read"
+            )
         new_blocks = []
         for blk in blocks:
             name = blk.get("name", "")
@@ -240,7 +240,7 @@ def merge_defined_text(existing, edited):
     other blocks are appended. Everything else in ``existing`` (other
     definitions, comments, spacing) is kept as it is.
     """
-    spans = {}
+    spans: dict[str, tuple[int, int]] = {}
     for name, start, end in _defined_text_blocks(existing):
         spans.setdefault(name, (start, end))
     replacements = []

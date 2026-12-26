@@ -1,9 +1,6 @@
 """Mod loading + Millennium Dawn detection glue.
 
-Extracted from the monolith as a mixin; the methods keep operating on ``App``
-state via ``self`` (so behaviour is identical). ``_apply_md_visibility`` stays
-in the monolith because it rebinds the module-global ``EFFECT_CATS`` — the
-methods here call it via ``self``.
+A mixin, so the methods work on ``App`` state via ``self``.
 """
 
 import os
@@ -17,16 +14,18 @@ from hoi4cm.core import (
     convert_newlines,
     default_hoi4_mod_dir,
     newline_style,
-    read_file_with_encoding,
+    read_existing_file,
     tr,
 )
 from hoi4cm.core.app_config import AppConfig
 from hoi4cm.core.config import CONFIG_PATH
 from hoi4cm.core.logger import add_error, get_logger
 from hoi4cm.core.paths import separate_line_append
+from hoi4cm.editor import validate_project_file_path
 from hoi4cm.mod import find_loc_files, notifying_workspace_files
 from hoi4cm.mod.discovery import script_paths
 from hoi4cm.mod.index import ModIndex
+from hoi4cm.models import EditorWorkspace
 from hoi4cm.ui import theme
 from hoi4cm.ui.canvas_renderer import FocusCanvasBundle
 from hoi4cm.ui.chrome_style import ThemedScrollbar
@@ -38,9 +37,6 @@ from hoi4cm.ui.tasks import make_progress, progress_modal, run_bg
 from hoi4cm.wizards._shared import WizardImageCaches
 
 log = get_logger("mod_loading")
-
-# Alias used by the moved methods (matches the monolith's alias).
-_default_hoi4_mod_dir = default_hoi4_mod_dir
 
 
 def _basename(path: str) -> str:
@@ -75,9 +71,6 @@ def format_mod_label(base: str, targets: Mapping[str, str]) -> str:
 EDIT_TARGET_PATH_ATTRS = (
     "edit_ideas_file",
     "edit_events_file",
-    "edit_focus_file",
-    "edit_decisions_file",
-    "edit_decisions_cat_file",
     "edit_loc_file",
     "edit_scripted_loc_file",
 )
@@ -97,15 +90,14 @@ def retain_edit_targets(
     """Return the edit targets that stay valid after loading ``new_root``.
 
     Reloading the same root keeps everything. Otherwise a path survives only
-    if it resolves inside the new root, and the event namespace is cleared.
+    if it resolves inside the new root.
     """
     kept = dict(targets)
     if previous_root and os.path.realpath(previous_root) == os.path.realpath(new_root):
         return kept
-    for attr in EDIT_TARGET_PATH_ATTRS:
-        if kept.get(attr) and not _inside(kept[attr], new_root):
+    for attr in kept:
+        if kept[attr] and not _inside(kept[attr], new_root):
             kept[attr] = ""
-    kept["edit_events_ns"] = ""
     return kept
 
 
@@ -126,11 +118,7 @@ class ModLoadingMixin:
     wiz_img_caches: WizardImageCaches
     edit_ideas_file: str
     edit_events_file: str
-    edit_events_ns: str
-    edit_focus_file: str
-    _deferred_focus_destination: str
-    edit_decisions_file: str
-    edit_decisions_cat_file: str
+    workspace: EditorWorkspace
     edit_loc_file: str
     edit_scripted_loc_file: str
 
@@ -156,11 +144,13 @@ class ModLoadingMixin:
 
     def _drop_stale_edit_targets(self, previous_root: str | None, root: str) -> None:
         """Forget wizard write targets that belong to the previously loaded mod."""
-        current = {
-            attr: getattr(self, attr, "")
-            for attr in (*EDIT_TARGET_PATH_ATTRS, "edit_events_ns")
-        }
-        for attr, value in retain_edit_targets(current, previous_root, root).items():
+        current = {attr: getattr(self, attr, "") for attr in EDIT_TARGET_PATH_ATTRS}
+        main_tree = self.workspace.main_tree
+        current["focus_file"] = main_tree.export_path
+        kept = retain_edit_targets(current, previous_root, root)
+        if not kept.pop("focus_file") and main_tree.export_path:
+            main_tree.file_path = ""
+        for attr, value in kept.items():
             setattr(self, attr, value)
 
     def _load_mod_path(self, root):
@@ -175,7 +165,6 @@ class ModLoadingMixin:
                 parent=self,
                 title=tr("dialog.mod_not_found.title", "Mod Not Found"),
             )
-            # Remove stale entry
             if root in self.app_config.recent_mods:
                 self.app_config.recent_mods.remove(root)
                 if not cast(Any, self).save_user_config():
@@ -195,7 +184,7 @@ class ModLoadingMixin:
         lifecycle = self._lifecycle
         if lifecycle is not None and not lifecycle.accepting:
             return
-        _hoi4_mod_dir = _default_hoi4_mod_dir()
+        _hoi4_mod_dir = default_hoi4_mod_dir()
         _custom = self.app_config.custom_mod_path
         _init_dir = (
             _custom
@@ -515,7 +504,7 @@ class ModLoadingMixin:
 
         ideas_path_var = tk.StringVar(value=self.edit_ideas_file)
         events_path_var = tk.StringVar(value=self.edit_events_file)
-        focus_path_var = tk.StringVar(value=self.edit_focus_file)
+        focus_path_var = tk.StringVar(value=self.workspace.main_tree.export_path)
         loc_path_var = tk.StringVar(value=self.edit_loc_file)
         scripted_loc_path_var = tk.StringVar(value=self.edit_scripted_loc_file)
 
@@ -803,32 +792,14 @@ class ModLoadingMixin:
         def _confirm():
             self.edit_ideas_file = ideas_path_var.get().strip()
             self.edit_events_file = events_path_var.get().strip()
-            self.edit_focus_file = focus_path_var.get().strip()
-            self._deferred_focus_destination = ""
+            focus_path = focus_path_var.get().strip()
+            self.workspace.main_tree.file_path = (
+                validate_project_file_path(focus_path, self.index.root) or focus_path
+                if self.index.root
+                else focus_path
+            )
             self.edit_loc_file = loc_path_var.get().strip()
             self.edit_scripted_loc_file = scripted_loc_path_var.get().strip()
-            # Auto-detect namespace from events file
-            self.edit_events_ns = ""
-            if self.edit_events_file and os.path.isfile(self.edit_events_file):
-                try:
-                    raw, encoding = read_file_with_encoding(self.edit_events_file)
-                    if raw is None or encoding is None:
-                        raise OSError("events file could not be read")
-                    m = re.search(r"add_namespace\s*=\s*(\S+)", raw[:4096])
-                    self.edit_events_ns = (
-                        m.group(1).strip()
-                        if m
-                        else os.path.splitext(os.path.basename(self.edit_events_file))[
-                            0
-                        ]
-                    )
-                except (OSError, ValueError, RuntimeError, UnicodeDecodeError) as exc:
-                    log.exception(
-                        "could not read events file %s", self.edit_events_file
-                    )
-                    add_error(
-                        f"Could not read events file {self.edit_events_file}: {exc}"
-                    )
             # Stored base, not a split of the label: "edit:" is translated.
             if hasattr(self, "_mod_lbl"):
                 base = getattr(self, "_mod_label_base", None)
@@ -843,7 +814,7 @@ class ModLoadingMixin:
                         {
                             "ideas": self.edit_ideas_file,
                             "events": self.edit_events_file,
-                            "focus": self.edit_focus_file,
+                            "focus": self.workspace.main_tree.export_path,
                             "loc": self.edit_loc_file,
                             "sloc": self.edit_scripted_loc_file,
                         },
@@ -894,7 +865,8 @@ class ModLoadingMixin:
            to ADDITIONAL_INCOME_REVENUES_TOOLTIP
         Returns (list_of_saved_paths, list_of_errors)
         """
-        saved, errs = [], []
+        saved: list[str] = []
+        errs: list[str] = []
 
         if not self.index.root or not self.index.loaded:
             errs.append("No mod loaded — load your mod first via File → Load Mod.")
@@ -929,10 +901,9 @@ class ModLoadingMixin:
             )
         if os.path.isfile(money_sys):
             try:
-                sys_text, sys_encoding = read_file_with_encoding(money_sys)
-                if sys_text is None or sys_encoding is None:
-                    raise OSError("money system file could not be read")
-                # Check if already present
+                sys_text, sys_encoding = read_existing_file(
+                    money_sys, "money system file could not be read"
+                )
                 if (
                     f"has_idea = {idea_id}" in sys_text
                     and f"{variable_name}" in sys_text
@@ -1001,9 +972,9 @@ class ModLoadingMixin:
             if selected_sloc and not sloc_exists:
                 raise OSError("selected scripted localisation file no longer exists")
             if sloc_exists:
-                existing_sloc, sloc_encoding = read_file_with_encoding(sloc)
-                if existing_sloc is None or sloc_encoding is None:
-                    raise OSError("scripted localisation file could not be read")
+                existing_sloc, sloc_encoding = read_existing_file(
+                    sloc, "scripted localisation file could not be read"
+                )
             summary_name = f"additional_income_summary_{idea_id}"
             if summary_name in existing_sloc:
                 saved.append(
@@ -1039,9 +1010,9 @@ class ModLoadingMixin:
             if selected_yml and not yml_exists:
                 raise OSError("selected localisation file no longer exists")
             if yml_exists:
-                yml_text, yml_encoding = read_file_with_encoding(yml)
-                if yml_text is None or yml_encoding is None:
-                    raise OSError("localisation file could not be read")
+                yml_text, yml_encoding = read_existing_file(
+                    yml, "localisation file could not be read"
+                )
             if summary_token in yml_text:
                 saved.append(
                     f"{yml_name} — '{summary_token}' already present (skipped)"

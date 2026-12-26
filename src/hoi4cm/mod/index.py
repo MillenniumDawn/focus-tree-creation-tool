@@ -469,11 +469,11 @@ class ModIndex:
     def _extract_characters(src):
         characters = ModIndex._parse_text(src).get("characters", {})
         if isinstance(characters, dict):
-            blocks = (characters,)
+            blocks = [characters]
         elif isinstance(characters, list):
             blocks = characters
         else:
-            blocks = ()
+            blocks = []
         return [
             character_id
             for block in blocks

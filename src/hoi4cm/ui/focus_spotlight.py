@@ -60,8 +60,8 @@ def spotlight_layout(
     content_width = max(cw, columns * bw + (columns - 1) * gap)
     middle = (content_width - bw) // 2
     row_top = top + ch + gap
-    positions = [(middle, 0)]
-    positions.extend(
+    slots = [(middle, 0)]
+    slots.extend(
         (
             (content_width - columns * bw - (columns - 1) * gap) // 2
             + (i % columns) * (bw + gap),
@@ -69,14 +69,14 @@ def spotlight_layout(
         )
         for i in range(4)
     )
-    positions[3], positions[4] = positions[4], positions[3]
+    slots[3], slots[4] = slots[4], slots[3]
     bottom = row_top + (4 // columns) * (bh + gap // 2) + gap // 2
-    positions.append((middle, bottom))
+    slots.append((middle, bottom))
     return SpotlightLayout(
         content_width,
         bottom + bh,
         ((content_width - cw) // 2, top, cw, ch),
-        tuple(positions),
+        tuple(slots),
         (bw, bh),
     )
 
@@ -221,7 +221,7 @@ class FocusSpotlight:
         self.surfaces: list[RoundedAction] = []
         self.artwork = None
         self._art_size = None
-        self._layout_key = None
+        self._layout_key: tuple[Any, ...] | None = None
         self._previous_grab = None
         self._owner = ("spotlight", id(self))
         self._configure_binding = app.bind("<Configure>", self._configured, add="+")

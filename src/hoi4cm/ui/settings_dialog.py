@@ -1,4 +1,3 @@
-# ruff: noqa: E501, UP031
 """Settings page: appearance, language, mod detection, GFX paths, logs, etc.
 
 The page covers the canvas area of the main window; the project sidebar stays
@@ -7,6 +6,7 @@ visible. It exists only while the editor's active content is "Settings".
 
 import os
 import tkinter as tk
+from functools import partial
 from tkinter import filedialog, messagebox, ttk
 
 from hoi4cm.core.config import CONFIG_PATH
@@ -300,7 +300,7 @@ def open_settings(app):
         tr("settings.nav.appearance", "Appearance"),
     )
     theme_var = tk.StringVar(master=win, value=theme.current_theme_id())
-    swatches = []  # (frame, preset color)
+    swatches: list[tuple[tk.Frame, str]] = []  # (frame, preset color)
 
     def _apply_theme():
         # Recolored in place, so text typed on this page is kept.
@@ -348,7 +348,8 @@ def open_settings(app):
     _lbl(
         tr(
             "settings.appearance.hint",
-            "  Applies right away. Open trees, the selection and unsaved edits are kept.",
+            "  Applies right away. Open trees, the selection and unsaved edits are"
+            " kept.",
         )
     )
 
@@ -651,7 +652,6 @@ def open_settings(app):
     _path_row(tr("settings.ideas_gfx_path", "Ideas GFX path:"), "path_ideas_gfx")
     _lbl(tr("settings.reload_hint", "  Changes take effect when you reload the mod."))
 
-    # Preset buttons
     pre_row = tk.Frame(frm, bg=theme.BG_PANEL)
     pre_row.pack(fill="x", padx=10, pady=4)
     tk.Label(
@@ -732,7 +732,6 @@ def open_settings(app):
         )
     )
 
-    # Active profile selector
     prof_sel_row = tk.Frame(frm, bg=theme.BG_PANEL)
     prof_sel_row.pack(fill="x", padx=10, pady=4)
     tk.Label(
@@ -769,7 +768,6 @@ def open_settings(app):
     _prof_cb.bind("<<ComboboxSelected>>", _on_prof_select)
     _refresh_prof_list()
 
-    # Profiles list
     profiles_box = tk.Frame(frm, bg=theme.BG_PANEL)
     profiles_box.pack(fill="x", padx=10, pady=2)
 
@@ -824,7 +822,7 @@ def open_settings(app):
                 tk.Button(
                     row,
                     text="✕",
-                    command=lambda p=pname: _delete_profile(p),
+                    command=partial(_delete_profile, pname),
                     bg=theme.BG_CARD,
                     fg=theme.RED,
                     relief="flat",
@@ -856,7 +854,6 @@ def open_settings(app):
 
     _refresh_profiles_box()
 
-    # Add new profile
     _lbl(tr("settings.add_custom_profile", "  Add custom profile:"))
     new_prof_row = tk.Frame(frm, bg=theme.BG_PANEL)
     new_prof_row.pack(fill="x", padx=10, pady=4)
@@ -867,11 +864,14 @@ def open_settings(app):
     np_nw = tk.StringVar(value="794")
     np_nh = tk.StringVar(value="330")
 
-    def _lbl_s(parent, text, w=None):
-        kw = {"bg": theme.BG_PANEL, "fg": theme.TEXT_DIM, "font": (theme.UI_FONT, 8)}
-        if w:
-            kw["width"] = w
-        tk.Label(parent, text=text, **kw).pack(side="left", padx=2)
+    def _lbl_s(parent, text):
+        tk.Label(
+            parent,
+            text=text,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
+            font=(theme.UI_FONT, 8),
+        ).pack(side="left", padx=2)
 
     def _ent_s(parent, var, width=6):
         tk.Entry(
@@ -995,11 +995,7 @@ def open_settings(app):
             tk.Button(
                 row,
                 text="X",
-                command=lambda idx=i: [
-                    app.app_config.custom_gfx_dirs.pop(idx),
-                    _save_config(),
-                    _refresh_extra(),
-                ],
+                command=partial(_remove_extra, i),
                 bg=theme.BG_CARD,
                 fg=theme.RED,
                 relief="flat",
@@ -1007,6 +1003,11 @@ def open_settings(app):
                 cursor="hand2",
                 padx=4,
             ).pack(side="right")
+
+    def _remove_extra(idx):
+        app.app_config.custom_gfx_dirs.pop(idx)
+        _save_config()
+        _refresh_extra()
 
     _refresh_extra()
 
@@ -1087,7 +1088,7 @@ def open_settings(app):
             )
         else:
             for ts, msg in entries:
-                log_txt.insert("end", "[%s]  " % ts, "ts")
+                log_txt.insert("end", f"[{ts}]  ", "ts")
                 lines = msg.splitlines()
                 log_txt.insert("end", lines[0] + "\n", "err")
                 for line in lines[1:]:
@@ -1189,7 +1190,7 @@ def open_settings(app):
         else:
             hdr = tk.Frame(tag_table, bg=theme.BG_DARK)
             hdr.pack(fill="x", pady=(0, 2))
-            for txt, w in [
+            for txt, width in [
                 ("TAG", 6),
                 ("->", 3),
                 (tr("settings.display_name", "Display Name"), 22),
@@ -1201,87 +1202,96 @@ def open_settings(app):
                     bg=theme.BG_DARK,
                     fg=theme.TEXT_DIM,
                     font=(theme.UI_FONT, 8, "bold"),
-                    width=w,
+                    width=width,
                     anchor="w",
                 ).pack(side="left", padx=2)
-            for tag in sorted(tags.keys()):
-                name = tags[tag]
-                row = tk.Frame(
-                    tag_table,
-                    bg=theme.BG_CARD,
-                    highlightthickness=1,
-                    highlightbackground=theme.BORDER_G,
-                )
-                row.pack(fill="x", pady=1)
-                # Editable tag
-                tv = tk.StringVar(value=tag)
-                nv = tk.StringVar(value=name)
-                te = tk.Entry(
-                    row,
-                    textvariable=tv,
-                    bg=theme.BG_CARD,
-                    fg=theme.GOLD,
-                    insertbackground=theme.GOLD,
-                    font=(theme.MONO_FONT, 9, "bold"),
-                    relief="flat",
-                    width=6,
-                    highlightthickness=0,
-                )
-                te.pack(side="left", padx=(4, 2), ipady=2)
-                tk.Label(
-                    row,
-                    text="→",
-                    bg=theme.BG_CARD,
-                    fg=theme.TEXT_DIM,
-                    font=(theme.UI_FONT, 9),
-                ).pack(side="left")
-                ne = tk.Entry(
-                    row,
-                    textvariable=nv,
-                    bg=theme.BG_CARD,
-                    fg=theme.TEXT,
-                    insertbackground=theme.TEXT,
-                    font=(theme.UI_FONT, 9),
-                    relief="flat",
-                    width=24,
-                    highlightthickness=0,
-                )
-                ne.pack(side="left", padx=(2, 4), fill="x", expand=True, ipady=2)
+            for tag in sorted(tags):
+                _draw_tag_row(tag, tags[tag])
 
-                def _save_row(old_tag=tag, tv=tv, nv=nv):
-                    new_tag = tv.get().strip().upper()
-                    new_name = nv.get().strip()
-                    if not new_tag:
-                        return
-                    # Remove old key, add updated
-                    app.app_config.country_tag_names.pop(old_tag, None)
-                    if new_name:
-                        app.app_config.country_tag_names[new_tag] = new_name
-                    _save_config()
+    def _draw_tag_row(tag, name):
+        """Draw one mapping with its two entries, which save when left."""
+        stored_tag = tag
+        row = tk.Frame(
+            tag_table,
+            bg=theme.BG_CARD,
+            highlightthickness=1,
+            highlightbackground=theme.BORDER_G,
+        )
+        row.pack(fill="x", pady=1)
+        tv = tk.StringVar(value=tag)
+        nv = tk.StringVar(value=name)
+        te = tk.Entry(
+            row,
+            textvariable=tv,
+            bg=theme.BG_CARD,
+            fg=theme.GOLD,
+            insertbackground=theme.GOLD,
+            font=(theme.MONO_FONT, 9, "bold"),
+            relief="flat",
+            width=6,
+            highlightthickness=0,
+        )
+        te.pack(side="left", padx=(4, 2), ipady=2)
+        tk.Label(
+            row,
+            text="→",
+            bg=theme.BG_CARD,
+            fg=theme.TEXT_DIM,
+            font=(theme.UI_FONT, 9),
+        ).pack(side="left")
+        ne = tk.Entry(
+            row,
+            textvariable=nv,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            insertbackground=theme.TEXT,
+            font=(theme.UI_FONT, 9),
+            relief="flat",
+            width=24,
+            highlightthickness=0,
+        )
+        ne.pack(side="left", padx=(2, 4), fill="x", expand=True, ipady=2)
 
-                te.bind("<FocusOut>", lambda e, f=_save_row: f())
-                ne.bind("<FocusOut>", lambda e, f=_save_row: f())
-                te.bind("<Return>", lambda e, f=_save_row: f())
-                ne.bind("<Return>", lambda e, f=_save_row: f())
-                tk.Button(
-                    row,
-                    text="✕",
-                    command=lambda t=tag: [
-                        app.app_config.country_tag_names.pop(t, None),
-                        _save_config(),
-                        _refresh_tag_table(),
-                    ],
-                    bg=theme.BG_CARD,
-                    fg=theme.RED,
-                    relief="flat",
-                    font=(theme.UI_FONT, 9),
-                    cursor="hand2",
-                    padx=4,
-                ).pack(side="right")
+        def _save_row(_event):
+            nonlocal stored_tag
+            new_tag = tv.get().strip().upper()
+            new_name = nv.get().strip()
+            names = app.app_config.country_tag_names
+            if not new_tag:
+                return
+            if new_tag != stored_tag and new_tag in names:
+                # Another row has this tag, and its name would be lost.
+                tv.set(stored_tag)
+                return
+            # Remove old key, add updated
+            names.pop(stored_tag, None)
+            stored_tag = new_tag
+            if new_name:
+                names[new_tag] = new_name
+            _save_config()
+
+        def _remove_row():
+            app.app_config.country_tag_names.pop(stored_tag, None)
+            _save_config()
+            _refresh_tag_table()
+
+        for entry in (te, ne):
+            entry.bind("<FocusOut>", _save_row)
+            entry.bind("<Return>", _save_row)
+        tk.Button(
+            row,
+            text="✕",
+            command=_remove_row,
+            bg=theme.BG_CARD,
+            fg=theme.RED,
+            relief="flat",
+            font=(theme.UI_FONT, 9),
+            cursor="hand2",
+            padx=4,
+        ).pack(side="right")
 
     _refresh_tag_table()
 
-    # Add new tag row
     add_tag_row = tk.Frame(frm, bg=theme.BG_PANEL)
     add_tag_row.pack(fill="x", padx=10, pady=4)
     new_tag_v = tk.StringVar()
@@ -1354,7 +1364,6 @@ def open_settings(app):
         cursor="hand2",
     ).pack(side="left", padx=(0, 6))
 
-    # Quick-fill vanilla button
     def _fill_vanilla():
         count = 0
         for t, n in VANILLA_COUNTRY_TAGS.items():
@@ -1485,7 +1494,6 @@ def open_settings(app):
             font=(theme.UI_FONT, 8),
         ).pack(side="left")
 
-    # Live preview
     tok_prev = tk.Frame(
         frm, bg=theme.BG_CARD, highlightthickness=1, highlightbackground=theme.BORDER_G
     )
@@ -1565,7 +1573,7 @@ def open_settings(app):
         tk.Button(
             nav,
             text=nav_label,
-            command=lambda w=section: _jump(w),
+            command=partial(_jump, section),
             anchor="w",
             bg=theme.BG_DARK,
             fg=theme.TEXT_MUTED,
@@ -1584,7 +1592,7 @@ def open_settings(app):
         sc.yview_scroll(-3 if (event.num == 4 or event.delta > 0) else 3, "units")
         return "break"
 
-    scrolling = [sc, frm]
+    scrolling: list[tk.Misc] = [sc, frm]
     while scrolling:
         widget = scrolling.pop()
         scrolling.extend(widget.winfo_children())

@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from hoi4cm.script.syntax import emit_scalar
+from hoi4cm.script.syntax import emit_scalar, unmatched_brace
 
 __all__ = [
     "CharacterScript",
@@ -107,14 +107,10 @@ class _Parser:
         while self.position < len(self.tokens):
             token = self._take()
             if token.is_punctuation("}"):
-                if nested:
-                    return result
-                raise ValueError("Unexpected closing brace")
+                return result
             if token.is_punctuation("{"):
                 raise ValueError("Unexpected opening brace")
             result.entries.append(self._entry(token))
-        if nested:
-            raise ValueError("Unclosed script block")
         return result
 
     def _entry(
@@ -153,6 +149,8 @@ class _Parser:
 
 def parse_character_script(source: str) -> CharacterScript:
     """Parse a file while retaining ordered duplicate assignments."""
+    if line := unmatched_brace(source):
+        raise ValueError(f"This line has an unmatched brace or quote:\n{line}")
     return CharacterScript(_Parser(source).block())
 
 

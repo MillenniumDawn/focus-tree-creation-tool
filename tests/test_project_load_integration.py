@@ -16,7 +16,7 @@ from test_document_interaction_reset import (
 from test_document_reset_undo import _DocumentApp, _seed_history, _workspace
 from test_project_load_progress import ControlledExecutor
 
-import hoi4_content_maker as app_module
+import hoi4cm.app as app_module
 from hoi4cm.editor import recovery as writer
 from hoi4cm.editor.project_codec import encode_project, read_project, write_project
 from hoi4cm.editor.recovery_eligibility import RECOVERY_KEY, RevokedRecoveryError
@@ -62,7 +62,7 @@ def project_case(monkeypatch, tmp_path):
     app._last_project_path = "old.json"
     app.selected = old
     app._lines = [123]
-    app._grid_item = app._grid_key = app._grid_img = object()
+    app._grid_item = app._grid_key = object()
 
     new = Focus(id=3)
     new.name = "NEW_loaded"
@@ -141,25 +141,28 @@ def test_real_file_load_installs_document_and_resets_history(project_case, histo
     assert app.focuses[focus_id].name == "NEW_loaded"
     assert app.focuses.validate_indexes()
     assert app._last_project_path == str(path)
-    assert app._tree_id.value == "NEW_tree"
-    assert app._tree_country_tag == "NEW"
-    assert app._tree_country_name == "Loaded Country"
-    assert app._tree_country_raw == "tag = NEW"
-    assert app._tree_focus_prefix == "NEW_"
-    assert app._tree_extras == {"default": "no"}
-    assert not app._tree_had_wrapper
-    assert (app._cfp_x, app._cfp_y) == (4, None)
-    assert (app._cfp_x_var.value, app._cfp_y_var.value) == ("4", "")
-    assert app._shared_focuses == ["shared_loaded"]
-    assert app._joint_focuses == ["joint_loaded"]
-    assert app._extra_trees[0].metadata.tree_id == "shared_loaded"
-    assert app._extra_trees[0].extras == {"custom": "kept"}
-    assert app._canvas_min == [-2, -3]
-    assert app._canvas_max == [20, 30]
-    assert app._default_focus_prefix == "FILE_"
+    assert app.workspace.main_tree.metadata.tree_id == "NEW_tree"
+    assert app.workspace.main_tree.metadata.country_tag == "NEW"
+    assert app.workspace.main_tree.metadata.country_name == "Loaded Country"
+    assert app.workspace.main_tree.metadata.country_raw == "tag = NEW"
+    assert app.workspace.main_tree.metadata.focus_prefix == "NEW_"
+    assert app.workspace.main_tree.tree_extras == {"default": "no"}
+    assert not app.workspace.main_tree.had_wrapper
+    assert (
+        app.workspace.main_tree.metadata.cfp_x,
+        app.workspace.main_tree.metadata.cfp_y,
+    ) == (4, None)
+    app._tree_fields.show.assert_called_once()
+    assert app.workspace.main_tree.metadata.shared_focuses == ["shared_loaded"]
+    assert app.workspace.main_tree.metadata.joint_focuses == ["joint_loaded"]
+    assert app.workspace.extra_trees[0].metadata.tree_id == "shared_loaded"
+    assert app.workspace.extra_trees[0].extras == {"custom": "kept"}
+    assert app.workspace.canvas_min == (-2, -3)
+    assert app.workspace.canvas_max == (20, 30)
+    assert app.workspace.default_focus_prefix == "FILE_"
     assert app.selected is None
     assert app._lines == []
-    assert (app._grid_item, app._grid_key, app._grid_img) == (None, None, None)
+    assert (app._grid_item, app._grid_key) == (None, None)
     app.cv.delete.assert_called_once_with("all")
     app._mark_clean.assert_called_once()
     assert app._begin_document_generation.call_args_list == [
@@ -204,11 +207,9 @@ def test_project_prefix_applies_before_clean_and_to_new_focus(
     path.write_text(json.dumps(data), encoding="utf-8")
 
     shell = cast(app_module.App, app)
-    app._tree_id.get = lambda: app._tree_id.value
     app._detect_and_apply_tag.side_effect = partial(
         app_module.App._detect_and_apply_tag, shell
     )
-    app._workspace_fingerprint = lambda: app_module.App._workspace_fingerprint(shell)
     app._mark_clean.side_effect = lambda: app_module.App._mark_clean(shell)
     app._select = Mock()
 
@@ -218,7 +219,7 @@ def test_project_prefix_applies_before_clean_and_to_new_focus(
     app.drain()
 
     errors.assert_not_called()
-    assert app._default_focus_prefix == expected
+    assert app.workspace.default_focus_prefix == expected
     assert not app_module.App._is_dirty(shell)
     app_module.App._new_focus_at(shell, 8, 9)
     created = app.focuses[max(app.focuses)]
@@ -350,7 +351,7 @@ def test_manual_recovery_load_requires_an_ordinary_save(project_case, monkeypatc
     assert app._last_project_path is None
     assert app_module.App._is_dirty(cast(app_module.App, app))
     assert "_loaded_from_recovery" not in vars(app.workspace)
-    assert app._default_focus_prefix == "FILE_"
+    assert app.workspace.default_focus_prefix == "FILE_"
     gate.invalidate()
     with pytest.raises(RevokedRecoveryError):
         read_project(path)
@@ -359,7 +360,6 @@ def test_manual_recovery_load_requires_an_ordinary_save(project_case, monkeypatc
         app_module.filedialog, "asksaveasfilename", lambda **_kw: str(manual)
     )
     monkeypatch.setattr(app_module.messagebox, "showinfo", Mock())
-    app._capture_workspace = lambda: app.workspace
     assert app_module.App._save(cast(app_module.App, app))
     assert read_project(manual).focuses[focus_id].id == focus_id
     assert RECOVERY_KEY not in encode_project(app.workspace)

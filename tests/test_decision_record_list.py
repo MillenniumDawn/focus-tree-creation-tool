@@ -1,6 +1,7 @@
 """Which rows the Decision Maker lists, and how tall its preview text is."""
 
-from hoi4cm.wizards.decision import filter_record_list, loc_text_height
+from hoi4cm.wizards.decision.loc_text import loc_text_height
+from hoi4cm.wizards.decision.records import filter_record_list
 
 
 def _named(id_key, record_id, name="", **extra):

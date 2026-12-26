@@ -167,9 +167,9 @@ class FocusActions:
             return
         child.tree_idx = parent.tree_idx
         child.prereqs = [[parent.id]]
-        if app._default_focus_prefix:
-            child.name = f"{app._default_focus_prefix}focus_{child.id}"
-        trees: list[TreeDocument] = app._extra_trees
+        if app.workspace.default_focus_prefix:
+            child.name = f"{app.workspace.default_focus_prefix}focus_{child.id}"
+        trees: list[TreeDocument] = app.workspace.extra_trees
         tree = trees[parent.tree_idx - 1] if 0 < parent.tree_idx <= len(trees) else None
         if tree is not None:
             app._push_undo("add child", touched_ids=(), tree_state=True)

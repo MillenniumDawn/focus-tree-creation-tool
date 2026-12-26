@@ -254,7 +254,7 @@ class Focus:
         self.text = ""  # custom localisation key override
         # conditional position offsets: [{"x": int, "y": int, "trigger": str}, ...]
         self.offsets: list[dict[str, object]] = []
-        self.tree_idx = 0  # 0 = main tree; >0 = index into _extra_trees (1-based)
+        self.tree_idx = 0  # 0 = main tree; >0 = extra tree, 1-based
 
     @property
     def gfx(self) -> str:

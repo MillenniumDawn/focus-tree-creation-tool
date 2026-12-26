@@ -4,9 +4,10 @@ from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import Mock
 
-from tree_fakes import extra_tree
+import pytest
+from tree_fakes import WorkspaceApp, extra_tree, live_workspace
 
-from hoi4cm.models.document import FocusDocument
+from hoi4cm.models import Baseline, TreeFiles
 from hoi4cm.ui.editor_chrome import (
     EditorChrome,
     EditorStatus,
@@ -15,6 +16,7 @@ from hoi4cm.ui.editor_chrome import (
     mark_editor_saved,
     observe_selected_content,
     pending_editor_changes,
+    project_signature,
     validation_completed,
     validation_signature,
 )
@@ -29,29 +31,39 @@ class Value:
 
 
 def app_state():
-    return SimpleNamespace(
-        focuses=FocusDocument(),
-        _tree_id=Value("test_tree"),
-        _cfp_x_var=Value(),
-        _cfp_y_var=Value(),
-        _extra_trees=[],
-        selected=None,
-    )
+    return WorkspaceApp(live_workspace(tree_id="test_tree"), selected=None)
 
 
 def test_save_and_validation_have_independent_boundaries():
     app = app_state()
     mark_editor_saved(app)
-    initial = validation_signature(app)
+    initial = project_signature(app)
     assert app._editor_status.labels(initial) == ("Saved", "Validation: not run")
-    validation_completed(app, initial)
+    validation_completed(app, validation_signature(app))
     mark_editor_changed(app)
-    changed = validation_signature(app)
+    changed = project_signature(app)
     assert app._editor_status.labels(changed) == ("Unsaved", "Validation: outdated")
     mark_editor_saved(app)
     assert app._editor_status.labels(changed) == ("Saved", "Validation: outdated")
-    validation_completed(app, changed)
+    validation_completed(app, validation_signature(app))
     assert app._editor_status.labels(changed) == ("Saved", "Validation: current")
+
+
+@pytest.mark.parametrize("tree_type", ["main", "shared"])
+def test_an_export_is_new_to_the_project_but_not_to_the_validation(tree_type):
+    app = app_state()
+    app.workspace.extra_trees = [extra_tree("shared")]
+    tree = app.workspace.main_tree
+    if tree_type == "shared":
+        tree = app.workspace.extra_trees[0]
+    mark_editor_saved(app)
+    validation_completed(app, validation_signature(app))
+    tree.baseline.replace(Baseline.of("tree.txt", TreeFiles("focus_tree = {}")))
+    assert editor_is_dirty(app)
+    labels = app._editor_status.labels(project_signature(app))
+    assert labels == ("Unsaved", "Validation: current")
+    mark_editor_saved(app)
+    assert not editor_is_dirty(app)
 
 
 def test_late_validation_result_does_not_validate_newer_geometry():
@@ -61,8 +73,7 @@ def test_late_validation_result_does_not_validate_newer_geometry():
     app.focuses.touch()
     validation_completed(app, old)
     assert (
-        app._editor_status.labels(validation_signature(app))[1]
-        == "Validation: outdated"
+        app._editor_status.labels(project_signature(app))[1] == "Validation: outdated"
     )
 
 
@@ -74,22 +85,25 @@ def test_signature_snapshots_metadata_and_ignores_membership_iteration():
     app = app_state()
     tree = extra_tree("shared")
     tree.focus_ids = cast(Any, UnreadableIds())
-    app._extra_trees = [tree]
-    app._shared_focuses = ["shared"]
+    app.workspace.extra_trees = [tree]
+    app.workspace.main_tree.metadata.shared_focuses = ["shared"]
     initial = validation_signature(app)
     tree.metadata.country_raw = "factor = 0"
     assert validation_signature(app) != initial
     initial = validation_signature(app)
-    app._shared_focuses.append("another")
+    app.workspace.main_tree.metadata.shared_focuses.append("another")
     assert validation_signature(app) != initial
     initial = validation_signature(app)
-    app._cfp_x_var.value = "12"
+    app.workspace.main_tree.metadata.cfp_x = 12
     assert validation_signature(app) != initial
 
 
 def test_pending_form_invalidates_saved_and_validated_status():
-    state = EditorStatus(saved=(1,), validated=(1,))
-    assert state.labels((1,), pending=True) == ("Unsaved", "Validation: outdated")
+    signature = ("content", [])
+    state = EditorStatus(saved=signature, validated="content")
+    assert state.labels(signature) == ("Saved", "Validation: current")
+    pending = state.labels(signature, pending=True)
+    assert pending == ("Unsaved", "Validation: outdated")
     app = app_state()
     app.selected = app.focuses.new_focus(0, 0)
     app._fv_name = Value()
@@ -232,16 +246,16 @@ def test_observed_committed_fields_and_nested_effects_invalidate_status():
     mark_editor_saved(app)
     validation_completed(app, validation_signature(app))
     focus.loc_name = "Committed title"
-    signature = validation_signature(app)
+    signature = project_signature(app)
     assert app._editor_status.labels(signature) == ("Unsaved", "Validation: outdated")
     mark_editor_saved(app)
     focus.effects.append({"type": "add_stability", "value": "0.1"})
-    assert app._editor_status.labels(validation_signature(app))[0] == "Unsaved"
+    assert app._editor_status.labels(project_signature(app))[0] == "Unsaved"
     mark_editor_saved(app)
     focus.effects[0]["value"] = "0.2"
-    assert app._editor_status.labels(validation_signature(app))[0] == "Unsaved"
+    assert app._editor_status.labels(project_signature(app))[0] == "Unsaved"
     mark_editor_saved(app)
-    assert app._editor_status.labels(validation_signature(app))[0] == "Saved"
+    assert app._editor_status.labels(project_signature(app))[0] == "Saved"
 
 
 def test_selecting_an_unchanged_focus_does_not_dirty_editor():
@@ -285,7 +299,7 @@ def test_committed_observation_invalidates_recovery_only_for_unrecorded_edits():
 def test_export_target_and_nonselected_edits_dirty_the_project():
     app = app_state()
     mark_editor_saved(app)
-    app.edit_focus_file = "other.txt"
+    app.workspace.main_tree.file_path = "other.txt"
     assert editor_is_dirty(app)
     mark_editor_saved(app)
     app.focuses.mark_content_changed()
@@ -312,9 +326,8 @@ def test_editor_dirty_tracks_pending_committed_and_saved_form():
 
 def test_clearing_a_remembered_offline_destination_marks_the_live_editor_dirty():
     app = app_state()
-    app.edit_focus_file = ""
-    app._deferred_focus_destination = "common/national_focus/offline.txt"
+    app.workspace.main_tree.file_path = "common/national_focus/offline.txt"
     mark_editor_saved(app)
     assert not editor_is_dirty(app)
-    app._deferred_focus_destination = ""
+    app.workspace.main_tree.file_path = ""
     assert editor_is_dirty(app)

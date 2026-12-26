@@ -126,7 +126,8 @@ TAG_cat = {
     extras = capture_decision_extras(inner)
 
     assert len(extras) == 2
-    assert "custom_engine_key = {" in extras[0]
+    assert extras[0].startswith("custom_engine_key = {")
+    assert extras[0].endswith("}")
     assert 'custom_engine_scalar = "value # not a comment"' in extras[1]
     assert render_decision_extras(extras)[0].startswith("\t\tcustom_engine_key")
 
@@ -335,6 +336,14 @@ def test_generate_decision_loc_yml_includes_descriptions():
     assert ' TAG_decision_desc: "Dec desc"' in out
 
 
+def test_generate_decision_loc_yml_leaves_blank_texts_out():
+    cats = [_cat(loc_name=" ", loc_desc="\n")]
+    # Blank lines at the start of a description make room for a picture.
+    decs = [_dec(loc_name="", loc_desc="\n\nText")]
+    out = generate_decision_loc_yml(cats, decs)
+    assert out == 'l_english:\n TAG_decision_desc: "\\n\\nText"\n'
+
+
 def test_generate_decision_loc_yml_escapes_quotes_in_values():
     cats = [_cat(loc_name='My "Cat"', loc_desc='Say "hi".')]
     decs = [_dec(loc_name='My "Decision"', loc_desc='Say "bye".')]
@@ -385,6 +394,12 @@ def test_generate_decision_categories_file_on_map_area():
     assert "\t\tstate = 5" in out
     assert "\t\tname = area" in out
     assert "\t\tzoom = 500" in out
+
+
+def test_blank_fields_of_a_map_area_are_left_out():
+    cats = [_cat(on_map_area=True, map_state="", map_name="area", map_zoom=" ")]
+    out = generate_decision_categories_file(cats, [])
+    assert "\ton_map_area = {\n\t\tname = area\n\t}\n" in out
 
 
 def test_generate_decisions_file_groups_by_cat():

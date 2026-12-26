@@ -1,17 +1,23 @@
+import pytest
+
 from hoi4cm.focus_tree.parse import block_to_str
 from hoi4cm.mod.index import ModIndex
 from hoi4cm.script import dict_to_raw
 from hoi4cm.script.syntax import (
+    comment_spans,
     extract_block,
     extract_named_block,
     find_blocks,
     mask_comments,
+    mask_spans,
+    mask_strings,
     match_brace,
     parse_block,
     parse_script,
     serialize_block,
     strip_comments,
     tokenize,
+    unmatched_brace,
 )
 
 
@@ -30,6 +36,33 @@ def test_mask_comments_blanks_comments_and_preserves_every_offset():
     assert masked.index("c =") == source.index("c =")
     # Keys hidden inside comments cannot match on the mask.
     assert "completion_reward" not in mask_comments("# completion_reward = {\na = 1\n")
+
+
+def test_comment_spans_leave_out_strings():
+    source = 'a = "# b" # c "\n#\nd = "open # e\nf = 1 # g'
+
+    comments = [source[start:end] for start, end in comment_spans(source)]
+
+    assert comments == ['# c "', "#", "# g"]
+
+
+def test_mask_spans_fills_or_removes_parts_of_a_window():
+    source = "0123456789"
+    spans = [(2, 4), (4, 5), (7, 8)]
+
+    assert mask_spans(source, spans) == "01   56 89"
+    assert mask_spans(source, spans, "#", 2, 9) == "###56#8"
+    assert mask_spans(source, spans, "", 1, 9) == "1568"
+    assert mask_spans(source, [], "#", 3, 6) == "345"
+
+
+def test_mask_strings_leaves_only_the_braces_of_blocks():
+    source = 'a = { "x } y" "" b = "open { z\n }'
+
+    masked = mask_strings(source)
+
+    assert masked == "a = { !!!!!!! !! b = !!!!!!!!!!!!"
+    assert len(masked) == len(source)
 
 
 def test_tokenize_ignores_comments_only_outside_quotes():
@@ -150,6 +183,83 @@ def test_match_and_extract_block_ignore_braces_in_strings_and_comments():
 def test_extract_unbalanced_block_preserves_tolerant_remainder():
     assert extract_block("{ value = yes") == (" value = yes", 12)
     assert match_brace("{ value = yes", 0) == 13
+
+
+REWARD = """\
+	completion_reward = {
+		if = {
+			limit = { has_war = no }
+			add_political_power = 100
+		}
+		log = "done"
+	}
+
+	ai_will_do = { base = 1
+		modifier = { factor = 0 } }
+"""
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "",
+        "always = yes",
+        REWARD,
+        REWARD.replace("done", "a } or a { in a text"),
+        REWARD.replace("= 100", '= 100 # one } too many, and a quote"'),
+        "always = yes # no line follows this }",
+        'text = "over two\nlines }"',
+    ],
+)
+def test_matched_braces_are_not_reported(source):
+    assert unmatched_brace(source) == ""
+
+
+@pytest.mark.parametrize(
+    ("written", "typed", "line"),
+    [
+        # a brace is missing
+        ("has_war = no }", "has_war = no", "limit = { has_war = no"),
+        ("limit = {", "limit =", "limit = has_war = no }"),
+        ("if = {", "if =", "if ="),
+        ("\t\t}\n", "", "if = {"),
+        ('"done"\n\t}\n', '"done"\n', "completion_reward = {"),
+        ("factor = 0 } }", "factor = 0 }", "ai_will_do = { base = 1"),
+        # one is too many
+        ("has_war = no }", "has_war = no } }", "limit = { has_war = no } }"),
+        ("limit = {", "limit = { {", "limit = { { has_war = no }"),
+        ("= 100", "= 100 }", "add_political_power = 100 }"),
+        ("= 100", "= 100 {", "add_political_power = 100 {"),
+        ("\t\t}\n", "\t\t}\n\t\t}\n", "add_political_power = 100 } }"),
+        ("factor = 0 } }", "factor = 0 } } }", "modifier = { factor = 0 } } }"),
+        # a quote is missing
+        ('"done"', '"done', 'log = "done'),
+        ('"done"', 'done"', 'log = done"'),
+    ],
+)
+def test_the_line_of_an_unmatched_brace_or_quote_is_found(written, typed, line):
+    assert REWARD.count(written) == 1
+
+    assert unmatched_brace(REWARD.replace(written, typed)) == line
+
+
+@pytest.mark.parametrize(
+    ("source", "line"),
+    [
+        ("{", "{"),
+        ("}", "}"),
+        ('"', '"'),
+        ("a = { b = c\nd = {\ne = f\n}", "a = { b = c"),
+        ("a = b } c = {", "a = b } c = {"),
+        ("\n\n\ta = {\n\n\t\tb = {\n\n\t}\n", "b = {"),
+        ("a = b\n\t}", "a = b }"),
+        ("a = {\n\tb = {", "b = {"),
+        ("a =\n\n\tb = c\n}", "a ="),
+        ("a =\n\tb = c\n# not this }\n}", "a ="),
+    ],
+)
+def test_an_unmatched_brace_is_found_without_a_tidy_layout(source, line):
+    assert unmatched_brace(source) == line
 
 
 def test_parse_script_preserves_duplicate_keys_and_bare_values():

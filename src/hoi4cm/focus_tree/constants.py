@@ -5,7 +5,9 @@ from collections.abc import Iterator
 
 FILE_CONSTANTS_KEY = "#file_constants"
 _NAME = re.compile(r"@[A-Za-z0-9_.:-]+")
-_DECLARATION = re.compile(rf"(?<![^\s{{}}])(?P<name>{_NAME.pattern})\s*=\s*")
+# The "@" comes first, because ``re`` skips to a literal many times faster than it
+# looks behind every character.
+_DECLARATION = re.compile(r"(?P<name>@(?<![^\s{}]@)[A-Za-z0-9_.:-]+)\s*=\s*")
 _LITERAL = re.compile(r'"[^"]*"|[^\s{}="#]+')
 
 

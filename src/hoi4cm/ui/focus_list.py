@@ -1,3 +1,8 @@
+"""Searchable focus list that keeps only the rows on screen as widgets.
+
+``_PooledList`` is the base for any list with rows of equal height.
+"""
+
 from __future__ import annotations
 
 import tkinter as tk
@@ -200,10 +205,6 @@ class _PooledList[T: _PooledRow](tk.Frame, ABC):
         self.bind("<Destroy>", self._destroy, add="+")
 
     @property
-    def filtered_count(self) -> int:
-        return len(self._items)
-
-    @property
     def pool_size(self) -> int:
         return len(self._rows)
 
@@ -324,21 +325,12 @@ class VirtualFocusList(_PooledList[_FocusRow]):
         self._selected_key: Hashable | None = None
         self._selected_keys: set[Hashable] = set()
         self._materialized: dict[Hashable, _FocusRow] = {}
-        self._structure_version = 0
         super().__init__(
             master,
             row_height=row_height,
             overscan_rows=overscan_rows,
             background=background or theme.BG_PANEL,
         )
-
-    @property
-    def materialized_count(self) -> int:
-        return len(self._materialized)
-
-    @property
-    def structure_version(self) -> int:
-        return self._structure_version
 
     @property
     def selected_keys(self) -> tuple[Hashable, ...]:
@@ -360,32 +352,7 @@ class VirtualFocusList(_PooledList[_FocusRow]):
         self._selected_key = selected_key
         if self._multi_select:
             self._selected_keys = set() if selected_key is None else {selected_key}
-        self._structure_version += 1
         self.set_items(filter_focus_items(items, query, placeholder=placeholder))
-
-    def update_selection(self, selected_key: Hashable | None) -> int:
-        if self._multi_select:
-            old = set(self._selected_keys)
-            self._selected_keys = set() if selected_key is None else {selected_key}
-            self._selected_key = selected_key
-            touched = 0
-            for key in old | self._selected_keys:
-                row = self._materialized.get(key)
-                if row is not None:
-                    row.apply_selection(key in self._selected_keys)
-                    touched += 1
-            return touched
-        old_key = self._selected_key
-        if old_key == selected_key:
-            return 0
-        self._selected_key = selected_key
-        touched = 0
-        for key in {old_key, selected_key}:
-            row = self._materialized.get(key)
-            if row is not None:
-                row.apply_selection(key == selected_key)
-                touched += 1
-        return touched
 
     def select_all(self) -> None:
         if not self._multi_select:

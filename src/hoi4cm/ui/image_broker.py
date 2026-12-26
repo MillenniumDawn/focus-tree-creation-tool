@@ -1,3 +1,9 @@
+"""Decodes images on worker threads and hands them to Tk on its own thread.
+
+Requests for the same image share one decode. Results from before a mod reload
+are dropped.
+"""
+
 from __future__ import annotations
 
 import os
@@ -61,10 +67,10 @@ _MISSING = object()
 
 
 def _candidate_paths(path: str) -> tuple[str, ...]:
-    if not path.lower().endswith(".dds"):
-        return (path,)
-    stem = os.path.splitext(path)[0]
-    return (path, *(stem + extension for extension in (".png", ".tga", ".jpg")))
+    """The path, then the same image in the other formats a mod may have it in."""
+    stem, own = os.path.splitext(path)
+    others = (".dds", ".png", ".tga", ".jpg")
+    return (path, *(stem + other for other in others if other != own.lower()))
 
 
 def decode_image(path: str, transform: ImageTransform) -> object:
@@ -287,7 +293,7 @@ class ImageBroker:
             return
         try:
             decoded = future.result()
-        except Exception:  # noqa: BLE001 - any failure must still complete the request
+        except Exception:
             log.exception("image worker failed for %s", key.path)
             decoded = None
         if not self._closed:

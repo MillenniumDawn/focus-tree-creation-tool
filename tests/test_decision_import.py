@@ -9,22 +9,28 @@ from hoi4cm.core.app_config import AppConfig
 from hoi4cm.mod.index import ModIndex
 from hoi4cm.script.syntax import find_blocks, parse_script
 from hoi4cm.wizards._generators import (
+    decision_scripts,
     generate_decision_block,
     generate_decision_categories_file,
     generate_decisions_file,
 )
-from hoi4cm.wizards.decision import (
+from hoi4cm.wizards._texts import TextChanges
+from hoi4cm.wizards.decision.records import (
     DecisionFiles,
     adopt_decision_imports,
     apply_decisions_code,
-    forget_missing_files,
+    apply_record_texts,
     import_category_record,
     import_decision_file_blocks,
     import_decision_record,
+    is_category_path,
     new_category_record,
     new_decision_record,
     push_decision_undo,
     read_decision_imports,
+    repeated_category_ids,
+    scripted_loc_blocks,
+    scripted_loc_keys,
 )
 
 
@@ -146,8 +152,6 @@ def _save_imported_decision(tmp_path, body):
     app = SimpleNamespace(
         index=ModIndex(),
         config=AppConfig(),
-        edit_decisions_file="",
-        edit_decisions_cat_file="",
         edit_loc_file="",
         edit_scripted_loc_file="",
     )
@@ -156,21 +160,26 @@ def _save_imported_decision(tmp_path, body):
     categories_path = (
         root / "common" / "decisions" / "categories" / "TAG_categories.txt"
     )
-    saved, errs = saves.save_decisions(
+    saved, _warnings, errs = saves.save_decisions(
         app.index,
         app.config,
         app,
         str(root),
         ns="TAG",
-        dec_path=str(decisions_path),
-        cat_path=str(categories_path),
-        render_decisions=lambda: generate_decisions_file([category], [decision]),
-        render_categories=lambda: generate_decision_categories_file([category], []),
-        render_yml=lambda: "l_english:\n",
+        records=decision_scripts([category], [decision]),
+        scripts={
+            str(decisions_path): lambda: generate_decisions_file(
+                [category], [decision]
+            ),
+            str(categories_path): lambda: generate_decision_categories_file(
+                [category], []
+            ),
+        },
+        texts=TextChanges(),
         sloc_blocks=[],
     )
     assert not errs
-    assert len(saved) == 2  # no text to add, so no localisation file
+    assert not any("localisation" in line for line in saved)  # no text to add
     return decisions_path.read_text(encoding="utf-8")
 
 
@@ -347,6 +356,21 @@ def test_applying_unchanged_decisions_code_keeps_every_export():
     assert new_cats[0] is not cats[0]
 
 
+def test_decisions_with_the_same_id_keep_their_own_uid_and_chain():
+    cats, decs = _wizard_state()
+    decs[1].update(dec_id=decs[0]["dec_id"], chain="second")
+    code = generate_decisions_file(cats, decs)
+
+    _cats, applied = apply_decisions_code(code, cats, decs)
+    assert [(dec["uid"], dec["chain"]) for dec in applied] == [
+        (dec["uid"], dec["chain"]) for dec in decs
+    ]
+
+    _cats, applied = apply_decisions_code(code, cats, decs[:1])
+    assert applied[0]["uid"] == decs[0]["uid"]
+    assert applied[1]["uid"] not in {dec["uid"] for dec in decs}
+
+
 def test_one_edit_in_decisions_code_changes_only_that_decision():
     cats, decs = _wizard_state()
     code = generate_decisions_file(cats, decs)
@@ -488,7 +512,7 @@ def test_a_file_that_cannot_be_parsed_does_not_stop_the_others(tmp_path, monkeyp
         return parse(raw, *args)
 
     monkeypatch.setattr(
-        "hoi4cm.wizards.decision.import_decision_file_blocks", parse_or_fail
+        "hoi4cm.wizards.decision.records.import_decision_file_blocks", parse_or_fail
     )
     bad, good = tmp_path / "bad.txt", tmp_path / "good.txt"
     bad.write_text("TAG_bad = { TAG_a = { } }", encoding="utf-8")
@@ -496,11 +520,9 @@ def test_a_file_that_cannot_be_parsed_does_not_stop_the_others(tmp_path, monkeyp
     categories, decisions = [], []
 
     results = read_decision_imports([str(bad), str(good)], lambda _path: False, {})
-    count, decision_paths, _category_paths, errors = adopt_decision_imports(
-        results, categories, decisions
-    )
+    count, errors = adopt_decision_imports(results, categories, decisions)
 
-    assert (count, decision_paths) == (1, [str(good)])
+    assert count == 1
     assert [d["dec_id"] for d in decisions] == ["TAG_b"]
     assert [type(error) for error in errors] == [RecursionError]
 
@@ -522,16 +544,7 @@ def test_adopted_imports_merge_category_files_into_existing_categories():
         ("categories/a.txt", True, [merged], [], 0, None),
     ]
 
-    count, decision_paths, category_paths, errors = adopt_decision_imports(
-        results, categories, decisions
-    )
-
-    assert (count, decision_paths, category_paths, errors) == (
-        1,
-        ["a.txt"],
-        ["categories/a.txt"],
-        [error],
-    )
+    assert adopt_decision_imports(results, categories, decisions) == (1, [error])
     assert categories == [existing, added]
     assert existing["icon"] == "GFX_new"
     assert decisions == [decision]
@@ -576,6 +589,19 @@ def _write_mod(tmp_path):
     files = DecisionFiles()
     files.note_imports(results)
     return str(path), str(categories), cats, decs, files
+
+
+def test_imported_blocks_start_at_the_left_margin():
+    inside = "OR = {\n\ttag = TST\n}"
+    block = "{" + f"\n{inside}".replace("\n", "\n\t\t\t") + "\n\t\t}"
+    cats: list = []
+    decs: list = []
+    for is_category, text in (
+        (False, f"TST_cat = {{\n\tTST_dec = {{\n\t\tavailable = {block}\n\t}}\n}}\n"),
+        (True, f"TST_cat = {{\n\t\tallowed = {block}\n}}\n"),
+    ):
+        import_decision_file_blocks(text, is_category, {}, cats, decs)
+    assert decs[0]["available"] == cats[0]["allowed"] == inside
 
 
 def test_nested_modifiers_are_not_the_decisions_own(tmp_path):
@@ -623,6 +649,17 @@ def test_an_edit_changes_only_its_own_line(tmp_path):
     )
 
 
+def test_a_decision_is_edited_again_after_a_save(tmp_path):
+    path, _cat_path, cats, decs, files = _write_mod(tmp_path)
+    sell = next(dec for dec in decs if dec["dec_id"] == "TST_sell")
+    for cost in ("9", "10"):
+        sell["cost"] = cost
+        text = files.render_decisions(path, cats, decs)
+        assert text == FULL_DECISIONS.replace("cost = 5 #", f"cost = {cost} #")
+        with open(path, "w", encoding="utf-8") as file:
+            file.write(text)
+
+
 def test_deleted_and_new_decisions(tmp_path):
     path, _cat_path, cats, decs, files = _write_mod(tmp_path)
     decs[:] = [dec for dec in decs if dec["dec_id"] != "TST_other"]
@@ -631,7 +668,7 @@ def test_deleted_and_new_decisions(tmp_path):
     decs.append(new)
     text = files.render_decisions(path, cats, decs)
     assert "TST_other" not in text
-    assert "\n\tTST_new = {\n" in text
+    assert "\n\n\tTST_new = {\n" in text
     before, _, after = FULL_DECISIONS.partition("\tTST_other = { cost = 1 }\n")
     assert text.startswith(before)
     assert text.endswith(after)
@@ -642,7 +679,8 @@ def test_categories_are_read_from_and_saved_to_the_file_that_defines_them(tmp_pa
     source = (tmp_path / "common/decisions/categories/all.txt").read_text()
     assert [cat["cat_id"] for cat in cats] == ["TST_first", "TST_first"][: len(cats)]
     assert cats[0]["picture"] == "GFX_p"
-    groups = files.category_files(cats, "new.txt")
+    root = str(tmp_path)
+    groups = files.category_files(cats, root, "new.txt")
     assert list(groups) == [cat_path]
     assert files.render_categories(cat_path, groups[cat_path]) == source
     cats[0]["picture"] = "GFX_q"
@@ -650,8 +688,10 @@ def test_categories_are_read_from_and_saved_to_the_file_that_defines_them(tmp_pa
         "GFX_p", "GFX_q"
     )
     added = {**new_category_record(), "cat_id": "TST_new"}
-    assert files.category_files([*cats, added], "new.txt")["new.txt"] == [added]
-    assert files.decision_files(cats, path) == {path: cats}
+    assert files.category_files([*cats, added], root, "new.txt") == {
+        cat_path: [cats[0], added]
+    }
+    assert files.decision_files(cats, root, "new.txt") == {path: cats}
 
 
 def test_deleting_every_category_of_a_file_empties_that_file(tmp_path):
@@ -660,7 +700,7 @@ def test_deleting_every_category_of_a_file_empties_that_file(tmp_path):
     second.write_text("# kept\nB = { B_one = { cost = 1 } }\n", encoding="utf-8")
     files.note_imports(read_decision_imports([str(second)], lambda _path: False, {}))
 
-    groups = files.decision_files(cats, path)
+    groups = files.decision_files(cats, str(tmp_path), "new.txt")
 
     assert groups == {path: cats, str(second): []}
     assert files.render_decisions(path, cats, decs) == FULL_DECISIONS
@@ -680,33 +720,97 @@ def test_an_undone_import_no_longer_holds_its_files(tmp_path):
 
     assert not files.holds_decisions(path, [])
     assert not files.holds_categories(cat_path, [])
-    assert files.category_files([], "new.txt") == {}
+    assert files.category_files([], str(tmp_path), "new.txt") == {}
 
 
-def test_a_file_that_failed_to_import_is_not_written():
+def test_a_file_that_failed_to_import_is_not_written(tmp_path):
     files = DecisionFiles()
     error = OSError("unreadable")
     files.note_imports(
-        [("a.txt", False, [], [], 0, error), ("c.txt", True, [], [], 0, error)]
+        [
+            (str(tmp_path / "a.txt"), False, [], [], 0, error),
+            (str(tmp_path / "c.txt"), True, [], [], 0, error),
+        ]
     )
-    assert files.category_files([], "new.txt") == {}
-    assert files.decision_files([], "new.txt") == {"new.txt": []}
+    assert files.category_files([], str(tmp_path), "new.txt") == {}
+    assert files.decision_files([], str(tmp_path), "new.txt") == {}
 
 
 def test_decisions_from_two_files_go_back_to_their_own(tmp_path):
     path, _cat_path, cats, _decs, files = _write_mod(tmp_path)
-    second = {**new_category_record(), "cat_id": "B", "_decisions_file": "b.txt"}
+    other = str(tmp_path / "b.txt")
+    second = {**new_category_record(), "cat_id": "B", "_decisions_file": other}
     new = {**new_category_record(), "cat_id": "C"}
-    assert files.decision_files([*cats, second, new], path) == {
+    assert files.decision_files([*cats, second, new], str(tmp_path), "new.txt") == {
         path: [*cats, new],
-        "b.txt": [second],
+        other: [second],
     }
 
 
-def test_restored_records_forget_files_of_another_mod(tmp_path):
-    path, cat_path, cats, _decs, _files = _write_mod(tmp_path)
-    forget_missing_files(cats, str(tmp_path))
-    assert (cats[0]["_decisions_file"], cats[0]["_category_file"]) == (path, cat_path)
-    forget_missing_files(cats, str(tmp_path / "other"))
-    assert "_decisions_file" not in cats[0]
-    assert "_category_file" not in cats[0]
+@pytest.mark.parametrize(
+    ("path", "holds_categories"),
+    [
+        ("common/decisions/TAG.txt", False),
+        ("common/decisions/TAG_categories.txt", True),
+        ("common/decisions/Categories/TAG.txt", True),
+        ("categories/decisions/TAG.txt", False),
+    ],
+)
+def test_a_categories_file_is_known_by_its_folder_or_name(path, holds_categories):
+    assert is_category_path(path) is holds_categories
+
+
+def _records(*decision_ids):
+    category = new_category_record()
+    category.update(cat_id="TAG_cat", loc_name="Old", loc_desc="Old text")
+    decisions = [new_decision_record(category["uid"]) for _ in decision_ids]
+    for decision, decision_id in zip(decisions, decision_ids, strict=True):
+        decision.update(dec_id=decision_id, loc_name="Old", loc_desc="Old text")
+    return category, decisions
+
+
+def test_browse_mod_reports_the_loaded_categories_a_file_repeats(tmp_path):
+    category, _ = _records()
+    repeats = tmp_path / "repeats.txt"
+    repeats.write_text("TAG_cat = { TAG_one = { } }", encoding="utf-8")
+    other = tmp_path / "other.txt"
+    other.write_text("TAG_other = { TAG_two = { } }", encoding="utf-8")
+
+    paths = [str(tmp_path / "missing.txt"), str(other)]
+    assert repeated_category_ids(paths, [category]) == []
+    assert repeated_category_ids([*paths, str(repeats)], [category]) == ["TAG_cat"]
+
+
+def test_imported_texts_replace_only_what_they_name():
+    category, (one, two) = _records("TAG_one", "TAG_two")
+    texts = {"TAG_cat": "Category", "TAG_one": "", "TAG_one_desc": "One text"}
+
+    matched = apply_record_texts([category], [one, two], texts, "{id}", "{id}_desc")
+
+    assert matched == 2
+    assert (category["loc_name"], category["loc_desc"]) == ("Category", "Old text")
+    assert (one["loc_name"], one["loc_desc"]) == ("", "One text")
+    assert (two["loc_name"], two["loc_desc"]) == ("Old", "Old text")
+
+
+def test_scripted_localisation_names_a_text_for_every_record():
+    category, (one, blank) = _records("TAG_one", " ")
+    written = scripted_loc_blocks([category], lambda _uid: [one, blank])
+    assert [(b["name"], b["default"]) for b in written] == [
+        ("GET_TAG_cat_name", "TAG_cat"),
+        ("GET_TAG_one_name", "TAG_one"),
+    ]
+
+    source = """
+    defined_text = {
+        name = GET_TAG_one_name
+        text = { localization_key = TAG_one_loc }
+    }
+    defined_text = { name = GET_other text = { localization_key = other } }
+    """
+    keys = scripted_loc_keys(source)
+    assert keys == {"GET_TAG_one_name": "TAG_one_loc", "GET_other": "other"}
+    matched = apply_record_texts(
+        [category], [one], keys, "GET_{id}_name", "GET_{id}_desc"
+    )
+    assert (matched, category["loc_name"], one["loc_name"]) == (1, "Old", "TAG_one_loc")

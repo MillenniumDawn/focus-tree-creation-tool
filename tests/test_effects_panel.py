@@ -18,7 +18,7 @@ from typing import Any, cast
 import pytest
 from ui_fakes import AppFake
 
-import hoi4_content_maker as app_module
+import hoi4cm.app as app_module
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.models import Focus
 from hoi4cm.script.effects import render_effect

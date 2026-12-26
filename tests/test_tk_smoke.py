@@ -25,12 +25,12 @@ import pytest
 from tree_fakes import extra_tree
 from ui_fakes import AppFake
 
-import hoi4_content_maker as main_mod
+import hoi4cm.app as main_mod
 from hoi4cm.core import tr
 from hoi4cm.editor.project_codec import read_project
 from hoi4cm.editor.workspace_autosave import sibling_autosave_path
 from hoi4cm.mod.index import ModIndex, ScanSettings
-from hoi4cm.models import Focus
+from hoi4cm.models import Focus, TreeDocument, TreeMetadata
 from hoi4cm.ui import canvas as main_canvas
 from hoi4cm.ui import settings_dialog, theme, theming
 from hoi4cm.ui.block_list import Block, VirtualBlockList
@@ -47,10 +47,18 @@ from hoi4cm.ui.lifecycle import TkOwner
 from hoi4cm.ui.theme import XGRID, YGRID
 from hoi4cm.ui.thumbnail_grid import ThumbnailItem, VirtualThumbnailGrid
 from hoi4cm.ui.widgets import grab_when_visible
-from hoi4cm.wizards import decision as decision_wizard
-from hoi4cm.wizards import event as event_wizard
 from hoi4cm.wizards._search_list import SearchList
 from hoi4cm.wizards._shared import open_effect_picker, open_trigger_picker
+from hoi4cm.wizards.decision import files as decision_files
+from hoi4cm.wizards.decision import window as decision_window
+from hoi4cm.wizards.decision.images import _bind_cache_release
+from hoi4cm.wizards.decision.records import new_category_record, new_decision_record
+from hoi4cm.wizards.event import files as event_files
+from hoi4cm.wizards.event import window as event_window
+
+ROOT = Path(__file__).resolve().parents[1]
+# CI does not install the package, so a child process needs its path.
+PACKAGE_ENV = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
 
 pytestmark = pytest.mark.tk
 
@@ -162,7 +170,7 @@ def test_project_explorer_search_expansion_selection_and_keyboard(app, monkeypat
     second.name = "EXPLORER_second"
     app._populate(second)
     second.tree_idx = 1
-    app._extra_trees.append(
+    app.workspace.extra_trees.append(
         extra_tree(
             "joint_explorer", "joint", file_path="joint.txt", focus_ids={second.id}
         )
@@ -213,7 +221,7 @@ def test_project_explorer_search_expansion_selection_and_keyboard(app, monkeypat
     assert "No results" in sidebar.message.cget("text")
     app._lp_search_var.set("")
     sidebar.render()
-    app._extra_trees.pop()
+    app.workspace.extra_trees.pop()
     second.tree_idx = 0
     app.focuses.touch()
     sidebar.refresh()
@@ -423,7 +431,7 @@ def test_project_resource_discovery_is_cached_and_reveals_existing_sources(
 
 def test_project_sidebar_at_simulated_200_percent_dpi():
     code = """
-import hoi4_content_maker as main
+import hoi4cm.app as main
 main.App._run_startup_prompts = lambda self: None
 
 def simulate_dpi(app):
@@ -459,6 +467,7 @@ finally:
 """
     result = subprocess.run(
         [sys.executable, "-c", code],
+        env=PACKAGE_ENV,
         capture_output=True,
         text=True,
         timeout=30,
@@ -495,7 +504,7 @@ def test_all_mod_tree_files_are_cached_searchable_and_open_explicitly(
         str(first),
         str(second),
     }
-    before = app._workspace_fingerprint()
+    before = app.workspace.signature()
     imported = []
     monkeypatch.setattr(app, "_import_txt", lambda *, path: imported.append(path))
     app._lp_search_var.set("beta.TXT")
@@ -506,7 +515,7 @@ def test_all_mod_tree_files_are_cached_searchable_and_open_explicitly(
     assert len(scans) == 1
     sidebar.activate()
     assert imported == [str(second)]
-    assert app._workspace_fingerprint() == before
+    assert app.workspace.signature() == before
     app._lp_search_var.set("")
     sidebar.render()
     sidebar.new_tree_button.invoke()
@@ -943,16 +952,29 @@ def test_escape_does_what_the_title_bar_close_does(app, opened):
     assert dialog.winfo_exists()
 
 
-def test_escape_keeps_focus_code_open_while_it_is_edited(app, opened):
-    app._new_focus_at(75, 75)
+def _open_focus_code(app, opened, at: int) -> tuple[Focus, tk.Toplevel, tk.Text]:
+    """Open the script of a new focus."""
+    app._new_focus_at(at, 75)
     app._view_code()
     (window,) = opened()
-    edit = next(
-        widget
-        for widget in _descendants(window)
-        if isinstance(widget, tk.Button)
-        and widget.cget("text") == tr("focus_code.edit_code", "Edit Code")
-    )
+    (text,) = [w for w in _descendants(window) if isinstance(w, tk.Text)]
+    return app.selected, window, text
+
+
+def _edit_code(window, text, old: str, new: str) -> None:
+    """Replace a part of the script in the Focus Code window, and apply that."""
+    edit = _wizard_button(window, tr("focus_code.edit_code", "Edit Code"))
+    edit.invoke()
+    assert edit["text"] == tr("focus_code.apply_changes", "Apply Changes")
+    start = text.search(old, "1.0")
+    assert start, f"{old} is not in {text.get('1.0', 'end')}"
+    text.replace(start, f"{start}+{len(old)}c", new)
+    edit.invoke()
+
+
+def test_escape_keeps_focus_code_open_while_it_is_edited(app, opened):
+    _focus, window, _text = _open_focus_code(app, opened, 75)
+    edit = _wizard_button(window, tr("focus_code.edit_code", "Edit Code"))
     # Tk sends keys to the focused window, which can still be the app itself.
     window.focus_force()
     app.update()
@@ -964,6 +986,92 @@ def test_escape_keeps_focus_code_open_while_it_is_edited(app, opened):
     edit.invoke()  # applies the code and goes back to read-only
     window.event_generate("<Escape>")
     assert not opened()
+
+
+def test_focus_code_edits_reach_the_tree_after_an_undo(app, opened):
+    focus, window, text = _open_focus_code(app, opened, 180)
+    _edit_code(window, text, "cost = 10", "cost = 3")
+    assert focus.cost == 3
+    app._undo()  # puts a new object in the place of the focus
+    _edit_code(window, text, "cost = 10", "cost = 5")
+    assert app.focuses[focus.id].cost == 5
+    assert "cost = 5" in text.get("1.0", "end")
+
+
+def test_focus_code_keeps_what_the_form_changed(app, opened):
+    focus, window, text = _open_focus_code(app, opened, 190)
+    app._fv_cost.set("7")  # the window still shows the old cost
+    _edit_code(window, text, "base = 1", "base = 4")
+    assert (focus.cost, focus.ai_will_do) == (7, 4)
+
+
+@pytest.mark.parametrize("typed", ["", "base = 4"])
+def test_focus_code_keeps_what_the_form_changes_during_an_edit(app, opened, typed):
+    focus, window, text = _open_focus_code(app, opened, 195)
+    edit = _wizard_button(window, tr("focus_code.edit_code", "Edit Code"))
+    edit.invoke()
+    if typed:
+        start = text.search("base = 1", "1.0")
+        text.replace(start, f"{start}+8c", typed)
+    app._fv_cost.set("7")
+    edit.invoke()
+    assert (focus.cost, focus.ai_will_do) == (7, 4 if typed else 1)
+    assert "cost = 7" in text.get("1.0", "end")
+
+
+def test_focus_code_shows_and_colors_the_script_the_focus_has_now(app, opened):
+    app._new_focus_at(200, 75)
+    app._fv_name.set("TAG_first_name")
+    app._view_code()
+    (window,) = opened()
+    (text,) = [w for w in _descendants(window) if isinstance(w, tk.Text)]
+    assert "id = TAG_first_name" in text.get("1.0", "end")
+
+    _edit_code(window, text, "TAG_first_name", "TAG_second_name")
+    assert "TAG_second_name" in window.title()
+    assert text["state"] == "disabled"
+    colored = {
+        tag: text.get(*text.tag_nextrange(tag, "1.0"))
+        for tag in ("key", "number", "name", "comment", "brace")
+    }
+    assert colored == {
+        "key": "focus",
+        "number": "= 200",
+        "name": "= TAG_second_name",
+        "comment": "# add effects here",
+        "brace": "{",
+    }
+
+    _wizard_button(window, tr("focus_code.edit_code", "Edit Code")).invoke()
+    text.delete("1.0", "end")
+    _wizard_button(window, tr("focus_code.discard", "Discard")).invoke()
+    assert "id = TAG_second_name" in text.get("1.0", "end")
+    assert _wizard_button(window, tr("focus_code.edit_code", "Edit Code"))
+
+
+def test_focus_code_says_when_its_focus_is_gone(app, opened, monkeypatch):
+    warned: list[str] = []
+    monkeypatch.setattr(
+        "tkinter.messagebox.showwarning",
+        lambda _title, text, **_kw: warned.append(text),
+    )
+    focus, window, _text = _open_focus_code(app, opened, 210)
+    edit = _wizard_button(window, tr("focus_code.edit_code", "Edit Code"))
+    apply = tr("focus_code.apply_changes", "Apply Changes")
+    app._delete_focus()
+    edit.invoke()
+    assert len(warned) == 1 and edit["text"] != apply
+    app._undo()
+    edit.invoke()
+    assert len(warned) == 1 and edit["text"] == apply
+    app._lifecycle.begin("document")  # as an export does
+    edit.invoke()
+    assert len(warned) == 1 and edit["text"] != apply
+    # Another tree can have a focus with the same ID, also after an undone import.
+    app.focuses.load(list(app.focuses.values()))
+    edit.invoke()
+    assert len(warned) == 2 and edit["text"] != apply
+    assert focus.id in app.focuses
 
 
 def test_search_list_filters_and_picks_the_first_match(app, opened):
@@ -1022,6 +1130,43 @@ def test_settings_page_closes_when_a_wizard_opens(app, opened):
 
     assert not page.winfo_exists()
     assert app._editor_chrome.active_content == "Events"
+
+
+def test_a_renamed_country_tag_replaces_its_old_mapping(app, monkeypatch):
+    names = {"AAA": "First", "ZZZ": "Last"}
+    monkeypatch.setattr(app.app_config, "country_tag_names", names)
+    app._open_settings()
+    app.update()
+    page = app._settings_page
+    tag = next(
+        w for w in theming.walk(page) if isinstance(w, tk.Entry) and w.get() == "AAA"
+    )
+
+    for name in ("BBB", "CCC"):
+        _set_entry(tag, name)
+        _press(app, tag, "<Return>")
+
+    assert names == {"CCC": "First", "ZZZ": "Last"}
+
+    _set_entry(tag, "ZZZ")  # in use for another name
+    _press(app, tag, "<Return>")
+    assert tag.get() == "CCC"
+    assert names == {"CCC": "First", "ZZZ": "Last"}
+
+    row = cast(tk.Misc, tag.master)
+    next(w for w in row.winfo_children() if isinstance(w, tk.Button)).invoke()
+
+    assert names == {"ZZZ": "Last"}
+    app._editor_chrome.navigate("Focus Trees")
+
+
+def test_an_undo_in_a_text_box_does_not_bring_back_the_last_focus(app):
+    app._new_focus_at(64, 60)
+    app._fv_avail.insert("1.0", "has_war = yes")
+    app._new_focus_at(66, 60)
+    for box, value in ((app._fv_avail, ""), (app._fv_ai_raw, "    base = 1")):
+        box.event_generate("<<Undo>>")
+        assert box.get("1.0", "end-1c") == value
 
 
 def test_tree_keys_do_nothing_while_the_settings_page_is_open(app):
@@ -1399,7 +1544,7 @@ def test_decision_cache_release_runs_once_and_not_for_children(app):
     )
     win = tk.Toplevel(app)
     cache = object()
-    decision_wizard._bind_preview_cache_release(win, fake_app, cache)
+    _bind_cache_release(win, fake_app, cache)
     rows = [tk.Frame(win) for _ in range(20)]
     for row in rows:
         tk.Label(row).pack()
@@ -1418,8 +1563,8 @@ def test_decision_cache_release_runs_once_and_not_for_children(app):
 
 
 def _saved_decisions(count: int) -> dict[str, list[dict[str, object]]]:
-    cat = decision_wizard.new_category_record()
-    decs = [decision_wizard.new_decision_record(cat["uid"]) for _ in range(count)]
+    cat = new_category_record()
+    decs = [new_decision_record(cat["uid"]) for _ in range(count)]
     return {"cats": [cat], "decs": decs}
 
 
@@ -1430,8 +1575,8 @@ def _saved_events(count: int) -> list[dict[str, object]]:
 @pytest.mark.parametrize(
     ("module", "command", "sidecar", "saved"),
     [
-        (decision_wizard, "_decision_wizard", "decision.json", _saved_decisions(2000)),
-        (event_wizard, "_event_wizard", "event.json", _saved_events(2000)),
+        (decision_window, "_decision_wizard", "decision.json", _saved_decisions(2000)),
+        (event_window, "_event_wizard", "event.json", _saved_events(2000)),
     ],
     ids=["decisions", "events"],
 )
@@ -1465,20 +1610,340 @@ def test_a_large_import_builds_only_the_rows_on_screen(
 
     settle(lambda: lists()[0].block_count >= 2000)
     check(lists()[0])
-    if module is decision_wizard:
+    if module is decision_window:
         settle(lambda: len(lists()) == 2 and lists()[1].block_count >= 2000)
         check(lists()[1])
         _wizard_button(win, tr("decision.tab.chain_view", "Chain View")).invoke()
         settle(lambda: len(lists()) == 2 and lists()[1].block_count > 2001)
         check(lists()[1])
+        # Coloring this much code must not take minutes.
+        start = time.monotonic()
+        assert _decision_code(app, win).tag_ranges("kw_block")
+        assert time.monotonic() - start < 30
+
+
+def _open_saved_decisions(app, opened, monkeypatch, tmp_path, *changes):
+    """Open the Decision Maker on one saved decision per dict in `changes`."""
+    saved = _saved_decisions(len(changes))
+    for index, (dec, change) in enumerate(zip(saved["decs"], changes, strict=True)):
+        dec.update(dec_id=f"TST_{index}", loc_name=f"Decision {index}", **change)
+    (tmp_path / "decision.json").write_text(json.dumps(saved), encoding="utf-8")
+    monkeypatch.setattr(
+        decision_window, "autosave_path", lambda name: str(tmp_path / name)
+    )
+    monkeypatch.setattr("tkinter.messagebox.askyesno", lambda *a, **kw: True)
+    app._decision_wizard()
+    (win,) = opened()
+    _until(app, lambda: _labels_reading(win, "Decision 0"))
+    return win
+
+
+def _until(app, ready) -> None:
+    deadline = time.monotonic() + 10
+    while not ready():
+        assert time.monotonic() < deadline, "the window never got there"
+        app.update()
+
+
+def _labels_reading(win, text: str) -> list[tk.Widget]:
+    return [
+        w for w in _descendants(win) if isinstance(w, tk.Label) and w["text"] == text
+    ]
+
+
+def _select_decision(app, win, name: str) -> None:
+    _until(app, lambda: _labels_reading(win, name))
+    _labels_reading(win, name)[0].event_generate("<Button-1>")
+    _until(
+        app,
+        lambda: any(
+            isinstance(w, tk.Entry) and w.get() == name for w in _descendants(win)
+        ),
+    )
+
+
+def _decision_preview(win) -> VirtualBlockList:
+    _records, preview = (
+        w for w in _descendants(win) if isinstance(w, VirtualBlockList)
+    )
+    return preview
+
+
+def _decision_code(app, win) -> tk.Text:
+    _wizard_button(win, tr("tab.code", "Code")).invoke()
+    apply_edits = tr("decision.code.apply_edits", "Apply edits")
+    _until(app, lambda: any(b["text"] == apply_edits for b in _buttons(win)))
+    (code,) = [
+        w
+        for w in _descendants(win)
+        if isinstance(w, tk.Text) and "kw_block" in w.tag_names()
+    ]
+    return code
+
+
+def _callback_errors(app, monkeypatch) -> list[object]:
+    errors: list[object] = []
+    monkeypatch.setattr(
+        app, "report_callback_exception", lambda *exc: errors.append(exc)
+    )
+    return errors
+
+
+@pytest.mark.parametrize("targeted", ["none", "country", "state"])
+def test_decision_form_is_complete_and_leaves_other_decisions_alone(
+    app, opened, monkeypatch, tmp_path, targeted
+):
+    errors = _callback_errors(app, monkeypatch)
+    win = _open_saved_decisions(
+        app,
+        opened,
+        monkeypatch,
+        tmp_path,
+        {"cost": "11"},
+        {"cost": "99", "targeted": targeted, "target_array": "allies"},
+    )
+    _select_decision(app, win, "Decision 0")
+    _select_decision(app, win, "Decision 1")
+    ai_warning = "AI will NEVER take this decision by default - ai_will_do is required"
+    assert _labels_reading(win, tr("decision.warning.ai_will_do_required", ai_warning))
+    _select_decision(app, win, "Decision 0")
+
+    code = _decision_code(app, win).get("1.0", "end")
+    assert code.count("TST_0 = {") == code.count("TST_1 = {") == 1
+    assert code.count("cost = 11") == code.count("cost = 99") == 1
+    assert errors == []
+
+
+def test_each_decision_war_warning_has_its_own_tag(app, opened, monkeypatch, tmp_path):
+    errors = _callback_errors(app, monkeypatch)
+    win = _open_saved_decisions(
+        app, opened, monkeypatch, tmp_path, {"war_remove_tag": "GER"}
+    )
+    _select_decision(app, win, "Decision 0")
+    (tag,) = [
+        w for w in _descendants(win) if isinstance(w, tk.Entry) and w.get() == "GER"
+    ]
+    tag.delete(0, "end")
+    tag.insert(0, "FRA")
+    code = _decision_code(app, win).get("1.0", "end")
+    assert "war_with_on_remove = FRA" in code
+    assert "war_with_on_complete" not in code
+
+    (label,) = _labels_reading(win, "war_with_on_remove = TAG")
+    (toggle,) = [
+        w for w in label.master.winfo_children() if isinstance(w, tk.Checkbutton)
+    ]
+    toggle.invoke()
+    _wizard_button(win, "decisions .txt").invoke()
+    assert "war_with_on" not in _decision_code(app, win).get("1.0", "end")
+    assert errors == []
+
+
+def test_imported_texts_reach_the_decision_open_in_the_form(
+    app, opened, monkeypatch, tmp_path
+):
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, {}, {})
+    _select_decision(app, win, "Decision 0")
+    texts = tmp_path / "x_l_english.yml"
+    texts.write_text(
+        'l_english:\n TST_0: "First"\n TST_1: "Second"\n', encoding="utf-8-sig"
+    )
+    monkeypatch.setattr(
+        "tkinter.filedialog.askopenfilenames", lambda **_kw: [str(texts)]
+    )
+    _wizard_button(win, tr("common.import_yml_loc", "Import .yml loc")).invoke()
+    _until(app, lambda: _labels_reading(win, "Second"))
+    assert _labels_reading(win, "First")
+    assert [
+        w for w in _descendants(win) if isinstance(w, tk.Entry) and w.get() == "First"
+    ]
+
+
+def test_a_category_file_fills_in_the_category_open_in_the_form(
+    app, opened, monkeypatch, tmp_path
+):
+    decisions = tmp_path / "TST.txt"
+    decisions.write_text("TST_cat = {\n\tTST_buy = { }\n}\n", encoding="utf-8")
+    categories = tmp_path / "TST_categories.txt"
+    categories.write_text("TST_cat = {\n\tpriority = 7\n}\n", encoding="utf-8")
+    picked: list[str] = []
+    monkeypatch.setattr(
+        decision_files,
+        "run_bg",
+        lambda _widget, work, on_done, _on_error: on_done(work()),
+    )
+    monkeypatch.setattr(
+        decision_window, "autosave_path", lambda name: str(tmp_path / name)
+    )
+    monkeypatch.setattr("tkinter.filedialog.askopenfilenames", lambda **_kw: picked)
+    app._decision_wizard()
+    (win,) = opened()
+    for path in (decisions, categories):
+        picked[:] = [str(path)]
+        _wizard_button(win, tr("common.import_txt", "Import .txt")).invoke()
+        _until(app, lambda: _labels_reading(win, "TST_cat"))
+        _labels_reading(win, "TST_cat")[0].event_generate("<Button-1>")
+        app.update()
+    _decision_code(app, win)
+    _wizard_button(win, "categories .txt").invoke()
+    assert "priority = 7" in _decision_code(app, win).get("1.0", "end")
+
+
+def test_browse_mod_asks_before_it_imports_a_category_twice(
+    app, opened, monkeypatch, tmp_path
+):
+    folder = tmp_path / "common" / "decisions"
+    folder.mkdir(parents=True)
+    for tag in ("AAA", "BBB"):
+        text = f"{tag}_cat = {{\n\t{tag}_buy = {{ }}\n}}\n"
+        (folder / f"{tag}.txt").write_text(text, encoding="utf-8")
+    asked: list[str] = []
+    answers = [False, True]
+
+    def ask(_title, text, **_kw):
+        asked.append(text)
+        return answers.pop(0)
+
+    monkeypatch.setattr("tkinter.messagebox.askyesno", ask)
+    monkeypatch.setattr(app.index, "loaded", True)
+    monkeypatch.setattr(app.index, "root", str(tmp_path))
+    monkeypatch.setattr(
+        decision_window, "autosave_path", lambda name: str(tmp_path / name)
+    )
+    monkeypatch.setattr(
+        decision_files,
+        "run_bg",
+        lambda _widget, work, on_done, _on_error: on_done(work()),
+    )
+    app._decision_wizard()
+    (win,) = opened()
+
+    def pick_first_file() -> tk.Toplevel:
+        _wizard_button(win, tr("common.browse_mod", "Browse Mod")).invoke()
+        (dialog,) = [w for w in _descendants(win) if isinstance(w, tk.Toplevel)]
+        (files,) = [w for w in _descendants(dialog) if isinstance(w, tk.Listbox)]
+        assert files.get(0, "end") == ("  AAA.txt", "  BBB.txt")
+        action = _wizard_button(dialog, tr("common.import_selected", "Import Selected"))
+        action.invoke()  # nothing is selected yet
+        files.selection_set(0)
+        action.invoke()
+        app.update()
+        return dialog
+
+    assert not pick_first_file().winfo_exists()
+    assert len(_labels_reading(win, "AAA_cat")) == 2  # its name and its ID
+    assert asked == []
+
+    dialog = pick_first_file()
+    assert dialog.winfo_exists()
+    assert "AAA_cat" in asked[0] and "AAA_buy" not in asked[0]
+    dialog.destroy()
+    assert not pick_first_file().winfo_exists()
+    assert len(_labels_reading(win, "AAA_cat")) == 4
+
+
+def test_an_edit_shows_in_the_decision_list_and_leaves_the_preview_in_place(
+    app, opened, monkeypatch, tmp_path
+):
+    changes: list[dict[str, str]] = [{} for _ in range(60)]
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, *changes)
+    _select_decision(app, win, "Decision 0")
+    canvas = _decision_preview(win).canvas
+    canvas.yview_moveto(0.5)
+    app.update()
+    before = canvas.yview()
+    assert before[0] > 0
+
+    (name,) = [
+        w
+        for w in _descendants(win)
+        if isinstance(w, tk.Entry) and w.get() == "Decision 0"
+    ]
+    name.insert("end", " renamed")
+    _until(app, lambda: _labels_reading(win, "Decision 0 renamed"))
+    assert canvas.yview() == before
+
+
+def test_a_decision_icon_in_the_preview_opens_it_and_offers_its_key(
+    app, opened, monkeypatch, tmp_path
+):
+    menus: list[tk.Menu] = []
+    monkeypatch.setattr(tk.Menu, "post", lambda menu, _x, _y: menus.append(menu))
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, {}, {"icon": "oil"})
+    (icon,) = [
+        w
+        for w in _descendants(_decision_preview(win))
+        if isinstance(w, tk.Label) and w.bind("<Button-3>")
+    ]
+    icon.event_generate("<Button-3>")
+    (menu,) = menus
+    menu.invoke(0)
+    assert win.clipboard_get() == "GFX_decision_oil"
+
+    icon.event_generate("<Button-1>")
+    app.update()
+    assert [
+        w
+        for w in _descendants(win)
+        if isinstance(w, tk.Entry) and w.get() == "Decision 1"
+    ]
+
+
+def test_an_unticked_option_leaves_no_gap_in_the_decision_form(
+    app, opened, monkeypatch, tmp_path
+):
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, {})
+    _select_decision(app, win, "Decision 0")
+    text = "Turn into a MISSION (adds days_mission_timeout)"
+    (label,) = _labels_reading(win, tr("decision.toggle.mission_mode", text))
+    (toggle,) = [
+        w for w in label.master.winfo_children() if isinstance(w, tk.Checkbutton)
+    ]
+    form = label.master.master
+    app.update()
+    before = form.winfo_reqheight()
+    toggle.invoke()
+    app.update()
+    assert form.winfo_reqheight() > before
+    toggle.invoke()
+    app.update()
+    assert form.winfo_reqheight() == before
+
+
+def test_decision_code_tab_keeps_its_colors_and_layout(
+    app, opened, monkeypatch, tmp_path
+):
+    errors = _callback_errors(app, monkeypatch)
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, {"cost": "11"})
+    code = _decision_code(app, win)
+    app.update()
+    assert code.winfo_height() > code.master.winfo_height() * 0.8
+    for label in ("categories .txt", "decisions .txt"):
+        _wizard_button(win, label).invoke()
+    shown = code.get("1.0", "end")
+    code.event_generate("<<Undo>>")  # must not bring back the other file
+    assert code.get("1.0", "end") == shown
+    assert code.tag_ranges("kw_block")
+
+    text = code.get("1.0", "end-1c").replace("cost = 11", "cost = 22")
+    code.delete("1.0", "end")
+    code.insert("1.0", text)
+    right = code.master
+    before = [str(w) for w in right.pack_slaves()]
+    _wizard_button(win, tr("decision.code.apply_edits", "Apply edits")).invoke()
+    app.update()
+    assert [str(w) for w in right.pack_slaves()] == before
+    assert "cost = 22" in code.get("1.0", "end")
+    assert code.tag_ranges("kw_block")
+    assert errors == []
 
 
 def test_decision_list_forgets_rows_that_scroll_out(app, opened, monkeypatch, tmp_path):
     """Selecting recolors every registered row, so scrolling must not pile up rows
     that no longer exist."""
-    registries: list[decision_wizard.RecordRows] = []
+    registries: list[decision_window.RecordRows] = []
 
-    class Recorded(decision_wizard.RecordRows):
+    class Recorded(decision_window.RecordRows):
         def __init__(self) -> None:
             super().__init__()
             registries.append(self)
@@ -1487,9 +1952,9 @@ def test_decision_list_forgets_rows_that_scroll_out(app, opened, monkeypatch, tm
     monkeypatch.setattr(
         app, "report_callback_exception", lambda *exc: errors.append(exc)
     )
-    monkeypatch.setattr(decision_wizard, "RecordRows", Recorded)
+    monkeypatch.setattr(decision_window, "RecordRows", Recorded)
     monkeypatch.setattr(
-        decision_wizard, "autosave_path", lambda name: str(tmp_path / name)
+        decision_window, "autosave_path", lambda name: str(tmp_path / name)
     )
     monkeypatch.setattr("tkinter.messagebox.askyesno", lambda *a, **kw: True)
     saved = _saved_decisions(300)
@@ -1589,10 +2054,10 @@ def test_decision_wizard_record_shortcuts_stay_inside_the_wizard(
     delete_title = tr("decision.dialog.delete_category.title", "Delete Category")
 
     monkeypatch.setattr(
-        decision_wizard, "autosave_path", lambda name: str(tmp_path / name)
+        decision_window, "autosave_path", lambda name: str(tmp_path / name)
     )
-    real_push = decision_wizard.push_decision_undo
-    real_restore = decision_wizard.restore_decision_state
+    real_push = decision_window.push_decision_undo
+    real_restore = decision_window.restore_decision_state
 
     def counting_push(*args, **kwargs):
         wizard_events.append("snapshot")
@@ -1607,8 +2072,8 @@ def test_decision_wizard_record_shortcuts_stay_inside_the_wizard(
             wizard_events.append("delete")
         return False
 
-    monkeypatch.setattr(decision_wizard, "push_decision_undo", counting_push)
-    monkeypatch.setattr(decision_wizard, "restore_decision_state", counting_restore)
+    monkeypatch.setattr(decision_window, "push_decision_undo", counting_push)
+    monkeypatch.setattr(decision_window, "restore_decision_state", counting_restore)
     monkeypatch.setattr("tkinter.messagebox.askyesno", confirm)
     monkeypatch.setattr(app, "_undo", lambda: editor_events.append("undo"))
     monkeypatch.setattr(app, "_key_delete", lambda: editor_events.append("delete"))
@@ -1837,46 +2302,6 @@ def test_decision_commands_fit_with_long_translations(app, opened, monkeypatch):
                 assert command.winfo_x() + command.winfo_width() <= frame.winfo_width()
 
 
-def test_decision_import_switches_the_save_target_with_the_records(
-    app, opened, monkeypatch, tmp_path
-):
-    """#512: Save works while an import loads, so until a file's records are in,
-    the target must stay the file the wizard's records belong to."""
-    source = tmp_path / "TAG.txt"
-    source.write_text("TAG_cat = {\n\tTAG_first = { }\n}\n", encoding="utf-8")
-    picked, pending, reported = [], [], []
-    monkeypatch.setattr(
-        decision_wizard,
-        "run_bg",
-        lambda _widget, work, on_done, _on_error: pending.append((work, on_done)),
-    )
-    monkeypatch.setattr(
-        decision_wizard, "autosave_path", lambda name: str(tmp_path / name)
-    )
-    monkeypatch.setattr("tkinter.filedialog.askopenfilenames", lambda **_kw: picked)
-    monkeypatch.setattr(
-        decision_wizard, "report_error", lambda msg, *_a, **_kw: reported.append(msg)
-    )
-    monkeypatch.setattr(app, "edit_decisions_file", "previous.txt")
-    app._decision_wizard()
-    (win,) = opened()
-
-    def import_file(path):
-        picked[:] = [str(path)]
-        _wizard_button(win, tr("common.import_txt", "Import .txt")).invoke()
-        assert app.edit_decisions_file == "previous.txt"
-        work, on_done = pending.pop()
-        on_done(work())
-
-    import_file(tmp_path / "missing.txt")
-    assert app.edit_decisions_file == "previous.txt"
-    assert len(reported) == 1
-
-    import_file(source)
-    assert app.edit_decisions_file == str(source)
-    assert len(reported) == 1
-
-
 def test_edit_targets_prompt_opens_with_a_loaded_mod(
     app, opened, tmp_path, monkeypatch
 ):
@@ -1890,6 +2315,29 @@ def test_edit_targets_prompt_opens_with_a_loaded_mod(
     _assert_built(opened())
 
 
+def test_tree_fields_write_to_the_open_project_and_show_a_replaced_one(
+    app, monkeypatch
+):
+    monkeypatch.setattr(app.workspace, "main_tree", TreeDocument())
+    fields = app._tree_fields
+    fields.show()
+
+    fields.tree_id.set("TST_tree")
+    fields.cfp_x.set("120")
+    fields.cfp_x.set("-")  # half typed, so the last number stays
+    metadata = app.workspace.main_tree.metadata
+    assert (metadata.tree_id, metadata.cfp_x, metadata.cfp_y) == ("TST_tree", 120, None)
+    fields.cfp_x.set("")
+    assert metadata.cfp_x is None
+
+    replacement = TreeMetadata(tree_id="NEW_tree", cfp_y=7)
+    monkeypatch.setattr(app.workspace, "main_tree", TreeDocument(metadata=replacement))
+    fields.show()
+    shown = (fields.tree_id.get(), fields.cfp_x.get(), fields.cfp_y.get())
+    assert shown == ("NEW_tree", "", "7")
+    assert replacement == TreeMetadata(tree_id="NEW_tree", cfp_y=7)
+
+
 @pytest.mark.parametrize(("action", "keep"), [("Skip", True), ("Confirm", False)])
 def test_edit_targets_retains_offline_destination_only_on_skip(
     app, opened, tmp_path, monkeypatch, action, keep
@@ -1897,15 +2345,14 @@ def test_edit_targets_retains_offline_destination_only_on_skip(
     relative = "common/national_focus/TST.txt"
     monkeypatch.setattr(app.index, "loaded", True)
     monkeypatch.setattr(app.index, "root", str(tmp_path))
-    monkeypatch.setattr(app, "edit_focus_file", "")
-    monkeypatch.setattr(app, "_deferred_focus_destination", relative)
+    monkeypatch.setattr(app.workspace.main_tree, "file_path", relative)
 
     app._show_post_load_prompt()
     (win,) = opened()
     _wizard_button(win, tr(f"common.{action.lower()}", action)).invoke()
 
-    assert app.edit_focus_file == ""
-    assert app._capture_workspace().main_tree.file_path == (relative if keep else "")
+    assert app.workspace.main_tree.export_path == ""
+    assert app.workspace.main_tree.file_path == (relative if keep else "")
 
 
 @pytest.mark.parametrize("picker", [open_effect_picker, open_trigger_picker])
@@ -1976,32 +2423,48 @@ def test_gfx_placement_editor_edits_one_picture_and_follows_drags(app, opened) -
     code_box = next(w for w in nodes if isinstance(w, tk.Text))
     assert len(entries) == 8
 
+    def shapes(kind: str, option: str) -> list[tuple[list[float], str]]:
+        """Where the shapes of this kind are that have a value for this option."""
+        found = [
+            (canvas.coords(shape), str(canvas.itemcget(shape, option)))
+            for shape in canvas.find_all()
+            if canvas.type(shape) == kind
+        ]
+        return sorted(shape for shape in found if shape[1])
+
+    def outlines() -> list[list[float]]:
+        return [coords for coords, _dash in shapes("rectangle", "dash")]
+
+    def question_marks() -> list[list[float]]:
+        return [coords for coords, text in shapes("text", "text") if text == "?"]
+
     for entry, value in zip(entries[:4], ("100", "60", "80", "50"), strict=True):
         _set_entry(entry, value)
     win.update()
 
     assert (first["x"], first["y"], first["w"], first["h"]) == (100, 60, 80, 50)
-    assert canvas.coords(cast(int, first["border_id"])) == [100.0, 60.0, 180.0, 110.0]
+    assert outlines() == [[100, 60, 180, 110], [200, 40, 260, 100]]
+    # A picture that can't be loaded shows one question mark in its center.
+    assert question_marks() == [[140, 85], [230, 70]]
     code = code_box.get("1.0", "end")
     assert "x=100 y=60" in code
     assert "width=80 height=50" in code
     assert (second["x"], second["y"], second["w"], second["h"]) == (200, 40, 60, 60)
-    assert canvas.coords(cast(int, second["border_id"])) == [200.0, 40.0, 260.0, 100.0]
     assert [e.get() for e in entries[4:]] == ["200", "40", "60", "60"]
 
-    # A drag that snaps to the 20 px grid is reflected in the entries. The
-    # press is off-center because the "?" placeholder at the center takes no drag.
+    # A drag by the question mark takes the whole picture along. It snaps to the
+    # 20 px grid and is reflected in the entries.
     win.update()
-    canvas.event_generate("<Motion>", x=110, y=70, warp=True)
+    canvas.event_generate("<Motion>", x=140, y=85, warp=True)
     win.update()
-    for sequence, x, y in (
-        ("<ButtonPress-1>", 110, 70),
-        ("<B1-Motion>", 143, 97),
-        ("<ButtonRelease-1>", 143, 97),
-    ):
-        canvas.event_generate(sequence, x=x, y=y)
+    canvas.event_generate("<ButtonPress-1>", x=140, y=85)
+    canvas.event_generate("<B1-Motion>", x=173, y=112)
+    assert outlines() == [[133, 87, 213, 137], [200, 40, 260, 100]]
+    assert question_marks() == [[173, 112], [230, 70]]
+    canvas.event_generate("<ButtonRelease-1>", x=173, y=112)
     win.update()
     assert (first["x"], first["y"]) == (140, 80)
+    assert question_marks() == [[180, 105], [230, 70]]
     assert [e.get() for e in entries[:4]] == ["140", "80", "80", "50"]
     assert "x=140 y=80" in code_box.get("1.0", "end")
     assert (second["x"], second["y"]) == (200, 40)
@@ -2178,7 +2641,10 @@ def test_canvas_state_initializes_and_pools_recover(app):
         ):
             assert hasattr(fake, attribute), attribute
         assert fake._mm_visible is False and fake._mm_canvas is None
-        assert fake._cfp_x is None and fake._cfp_y is None
+        assert (
+            fake.workspace.main_tree.metadata.cfp_x is None
+            and fake.workspace.main_tree.metadata.cfp_y is None
+        )
 
         # Immediate first render: schedulers, scene index and pools all live.
         CanvasMixin._redraw_now(
@@ -2271,7 +2737,10 @@ def test_minimap_toggle_and_cfp_are_optional_handles(app):
         assert fake._mm_visible is False
 
         # CFP values are host-owned document state drawn only when set.
-        fake._cfp_x, fake._cfp_y = 96, 260
+        (
+            fake.workspace.main_tree.metadata.cfp_x,
+            fake.workspace.main_tree.metadata.cfp_y,
+        ) = (96, 260)
         fake.zoom = 1.0
         fake._draw_cfp_markers()
         assert cv.find_withtag("cfp_marker")
@@ -2289,7 +2758,7 @@ def test_real_app_recovers_a_populated_canvas_after_external_delete(monkeypatch)
         child.tree_idx = 1
         child.prereqs = [[parent.id]]
         root.focuses.extend([parent, child])
-        root._extra_trees = [
+        root.workspace.extra_trees = [
             extra_tree("EXTRA", focus_ids={child.id}, cfp_x=96, cfp_y=260)
         ]
         root.update_idletasks()
@@ -2384,11 +2853,21 @@ def test_close_tolerates_owner_cancelled_and_destroyed_jobs(monkeypatch):
         gc.collect()
 
 
-def test_entry_point_smoke_check(tmp_path):
-    # The real entry point in a fresh process, as the frozen build runs it.
-    entry = Path(main_mod.__file__).resolve()
+@pytest.mark.parametrize(
+    ("command", "env"),
+    [
+        # The launcher finds the package by itself.
+        ([str(ROOT / "hoi4_content_maker.py")], None),
+        ([str(ROOT / "src" / "hoi4cm" / "__main__.py")], PACKAGE_ENV),
+        (["-m", "hoi4cm"], PACKAGE_ENV),
+    ],
+    ids=["clone", "frozen build", "installed"],
+)
+def test_entry_point_smoke_check(tmp_path, command, env):
+    # Each way to start the application, in a fresh process.
     subprocess.run(
-        [sys.executable, str(entry), "--smoke-test"],
+        [sys.executable, *command, "--smoke-test"],
+        env=env,
         cwd=tmp_path,
         check=True,
         timeout=30,
@@ -2660,6 +3139,56 @@ def test_pending_raw_key_entry_is_flagged_until_it_resolves(app):
     app._refresh_effects()
 
 
+def test_each_sidebar_row_changes_its_own_entry(app):
+    """The controls of a second row change the second entry, never the first."""
+    left, right, focus = Focus(id=903), Focus(id=904), Focus(id=905)
+    focus.effects = [
+        {"type": "add_popularity", "fields": {"ideology": party, "popularity": "1"}}
+        for party in ("democratic", "communism")
+    ]
+    focus.offsets = [{"x": 1, "y": 1, "trigger": ""}, {"x": 2, "y": 2, "trigger": ""}]
+    app.focuses.extend((left, right, focus))
+    for rival in (left, right):
+        app.focuses.link_mutex(focus.id, rival.id)
+    assert app._select(focus)
+
+    card = app._eff_box.winfo_children()[1]
+    menu = next(w for w in _descendants(card) if isinstance(w, tk.OptionMenu))
+    entry = next(w for w in _descendants(card) if isinstance(w, tk.Entry))
+    app.setvar(menu.cget("textvariable"), "fascism")
+    app.setvar(entry.cget("textvariable"), "5")
+
+    assert _effect_fields(focus, 0) == {"ideology": "democratic", "popularity": "1"}
+    assert _effect_fields(focus, 1) == {"ideology": "fascism", "popularity": "5"}
+
+    for box in (app._eff_box, app._mutex_box, app._offset_box):
+        row = box.winfo_children()[1]
+        next(b for b in _buttons(row) if b.cget("text") == "✕").invoke()
+
+    assert _effect_fields(focus)["ideology"] == "democratic"
+    assert len(focus.effects) == 1
+    assert focus.mutex == [left.id]
+    assert [offset["x"] for offset in focus.offsets] == [1]
+
+
+def test_the_sidebar_shows_no_empty_line_at_the_end_of_a_block(app):
+    """An imported block keeps the space before its closing brace."""
+    focus = Focus(id=906)
+    script = "a = yes\nb = yes"
+    padded = f"{script}\n\t\t"
+    focus.available_cond = focus.bypass_cond = focus.cancel_cond = padded
+    focus.offsets = [{"x": 1, "y": 1, "trigger": padded}]
+    focus.effects = [{"type": "_raw_block", "fields": {"raw": padded}}]
+    app.focuses[906] = focus
+    assert app._select(focus)
+
+    shown = [app._fv_avail, app._fv_bypass, app._fv_cancel2]
+    for box in (app._offset_box, app._eff_box):
+        shown += [w for w in _descendants(box) if isinstance(w, tk.Text)]
+
+    assert [text.get("1.0", "end-1c") for text in shown] == [script] * 5
+
+
 def test_raw_list_and_dict_values_are_read_only(app):
     """Dict/list raw values cannot be typed into a flat string on a raw row."""
     focus = Focus(id=902)
@@ -2796,6 +3325,17 @@ def _menu_labels(panel):
     return [item.label for item in panel.items]
 
 
+def _park_pointer(app):
+    """Move the real pointer away from where the menus open.
+
+    Windows reports a pointer at rest under a new window up to 250 ms late, as if
+    it had just moved onto that row.
+    """
+    corner = {"x": app.winfo_width() - 1, "y": app.winfo_height() - 1}
+    app.event_generate("<Motion>", warp=True, **corner)
+    app.update()
+
+
 def test_hovering_another_menu_button_switches_to_it(app):
     menus = app._menu_controller
     menus.buttons["import"].event_generate("<Enter>")
@@ -2816,18 +3356,28 @@ def test_hovering_another_menu_button_switches_to_it(app):
     menus.close()
 
 
+def _move_onto_row(panel, index: int) -> None:
+    """Enter a row like a moving pointer.
+
+    The real pointer may rest on another row. Its events can arrive late and must
+    not count as moves.
+    """
+    panel._resting = None
+    panel.rows[index].frame.event_generate("<Enter>")
+    panel._resting = panel.window.winfo_pointerxy()
+
+
 def test_resting_on_a_submenu_row_opens_it_and_leaving_closes_it(app):
+    _park_pointer(app)
     menus = app._menu_controller
     menus.buttons["file"].invoke()
     app.update()
     panel = menus._panel
-    panel._resting = None  # as if the pointer had moved onto the rows
-    tools = _menu_labels(panel).index(tr("menu.tools", "Tools"))
-    panel.rows[tools].frame.event_generate("<Enter>")
+    _move_onto_row(panel, _menu_labels(panel).index(tr("menu.tools", "Tools")))
     _pump(app, 2, until=lambda: panel.child is not None)
     assert tr("menu.event_maker", "Event Maker") in _menu_labels(panel.child)
 
-    panel.rows[0].frame.event_generate("<Enter>")
+    _move_onto_row(panel, 0)
     _pump(app, 2, until=lambda: panel.child is None)
     assert panel.child is None and menus.is_open
     menus.close()
@@ -3091,8 +3641,9 @@ def rename_dialog(app, opened, monkeypatch, tmp_path):
     app.focuses.add(child)
     monkeypatch.setattr(app.index, "loaded", True)
     monkeypatch.setattr(app.index, "root", str(tmp_path))
-    header = {"initial_show_position": {"focus": "TAG_old"}}
-    monkeypatch.setattr(app, "_tree_extras", header, raising=False)
+    main_tree = app.workspace.main_tree.copy()
+    main_tree.tree_extras = {"initial_show_position": {"focus": "TAG_old"}}
+    monkeypatch.setattr(app.workspace, "main_tree", main_tree)
     assert app._select(old), "an earlier test left a draft that blocks selection"
 
     app._rename_focus_everywhere()
@@ -3118,11 +3669,15 @@ def test_rename_everywhere_renames_the_tree_and_mod_files_and_undoes(
     assert "= TAG_new }" in dialog.event.read_text(encoding="utf-8")
     assert dialog.old.name == "TAG_new"
     assert dialog.child.available_cond == "has_completed_focus = TAG_new"
-    assert app._tree_extras == {"initial_show_position": {"focus": "TAG_new"}}
+    assert app.workspace.main_tree.tree_extras == {
+        "initial_show_position": {"focus": "TAG_new"}
+    }
     app._undo()
     assert app.focuses[dialog.old.id].name == "TAG_old"
     assert "TAG_old" in app.focuses[dialog.child.id].available_cond
-    assert app._tree_extras == {"initial_show_position": {"focus": "TAG_old"}}
+    assert app.workspace.main_tree.tree_extras == {
+        "initial_show_position": {"focus": "TAG_old"}
+    }
 
 
 def test_rename_everywhere_does_not_overwrite_a_file_edited_since_the_search(
@@ -3169,7 +3724,7 @@ def test_decision_category_form_shows_and_keeps_its_scripted_gui(
     app, opened, monkeypatch, tmp_path
 ):
     monkeypatch.setattr(
-        decision_wizard, "autosave_path", lambda name: str(tmp_path / name)
+        decision_window, "autosave_path", lambda name: str(tmp_path / name)
     )
     monkeypatch.setattr("tkinter.messagebox.askyesno", lambda *a, **kw: True)
     saved = _saved_decisions(1)
@@ -3214,3 +3769,258 @@ def test_decision_category_form_shows_and_keeps_its_scripted_gui(
     priority.insert(0, "7")
     app.update()
     assert entry("my_gui") is not None
+
+
+def _open_saved_events(app, opened, monkeypatch, tmp_path, *events):
+    """Open the Event Maker on these saved events."""
+    (tmp_path / "event.json").write_text(json.dumps(events), encoding="utf-8")
+    monkeypatch.setattr(
+        event_window, "autosave_path", lambda name: str(tmp_path / name)
+    )
+    monkeypatch.setattr("tkinter.messagebox.askyesno", lambda *a, **kw: True)
+    app._event_wizard()
+    (win,) = opened()
+    return win
+
+
+def _event_form(win) -> tuple[list[tk.Entry], list[tk.Text]]:
+    """The short and the long fields of the event form, from top to bottom."""
+    left, _right = _wizard_panes(win)
+    form = max(
+        (w for w in _descendants(left) if isinstance(w, tk.Canvas)),
+        key=lambda w: w.winfo_rooty(),
+    )
+    fields = _descendants(form)
+    return (
+        [w for w in fields if isinstance(w, tk.Entry)],
+        [w for w in fields if isinstance(w, tk.Text)],
+    )
+
+
+def _event_option(name: str) -> dict[str, str]:
+    return {"name": name, "text": "", "effects": "", "ai_chance": "1"}
+
+
+def _select_event(app, win, eid: str) -> None:
+    _until(app, lambda: _labels_reading(win, eid))
+    _labels_reading(win, eid)[0].event_generate("<Button-1>")
+    app.update()
+
+
+def test_option_names_follow_their_event_to_a_new_id(
+    app, opened, monkeypatch, tmp_path
+):
+    options = [_event_option(name) for name in ("tst.1.a", "custom", "tst.1.b")]
+    win = _open_saved_events(
+        app, opened, monkeypatch, tmp_path, {"eid": "tst.1", "options": options}
+    )
+    event_id, *_rest = entries = _event_form(win)[0]
+    names = entries[5::3]
+    _set_entry(event_id, "new.7")
+    assert [name.get() for name in names] == ["new.7.a", "custom", "new.7.b"]
+    # A name that is typed in stays what it is.
+    _set_entry(names[0], "mine")
+    _set_entry(event_id, "new.8")
+    assert [name.get() for name in names] == ["mine", "custom", "new.8.b"]
+
+
+def test_deleting_events_goes_on_to_the_next_until_the_form_is_empty(
+    app, opened, monkeypatch, tmp_path
+):
+    events = [{"eid": f"tst.{number}"} for number in (1, 2, 3)]
+    win = _open_saved_events(app, opened, monkeypatch, tmp_path, *events)
+    _select_event(app, win, "tst.2")
+    delete = _wizard_button(win, tr("common.delete", "Delete"))
+    shown = []
+    for _ in events:
+        shown.append(_event_form(win)[0][0].get())
+        delete.invoke()
+    assert shown == ["tst.2", "tst.3", "tst.1"]
+    assert _event_form(win) == ([], [])
+    delete.invoke()  # does nothing without an event
+    _wizard_button(win, tr("event.new", "+ New")).invoke()
+    assert _event_form(win)[0][0].get() == "my_namespace.1"
+
+
+def test_an_undo_in_an_event_form_keeps_the_text_it_opened_with(
+    app, opened, monkeypatch, tmp_path
+):
+    saved = {"eid": "tst.1", "desc_text": "Text"}
+    win = _open_saved_events(app, opened, monkeypatch, tmp_path, saved)
+    description = _event_form(win)[1][0]
+    description.insert("end", " typed")
+    for _ in range(3):
+        description.event_generate("<<Undo>>")
+    assert description.get("1.0", "end-1c") == "Text"
+
+
+def test_opening_an_event_changes_nothing_in_it(app, opened, monkeypatch, tmp_path):
+    text = "First line  \n\n  second line\n"
+    saved = [
+        {
+            "eid": "tst.1",
+            "desc_text": text,
+            "trigger_code": "has_war = yes\n",
+            "options": [{**_event_option("tst.1.a"), "ai_key": "factor"}],
+        },
+        {"eid": "tst.2", "etype": "news_event", "source": {"text": "x"}},
+    ]
+    win = _open_saved_events(app, opened, monkeypatch, tmp_path, *saved)
+    _select_event(app, win, "tst.2")
+    _select_event(app, win, "tst.1")
+    assert _event_form(win)[1][0].get("1.0", "end-1c") == text
+    _wizard_button(win, tr("common.close", "Close")).invoke()
+    after = json.loads((tmp_path / "event.json").read_text(encoding="utf-8"))
+    for old, new in zip(saved, after, strict=True):
+        assert {key: new[key] for key in old} == old
+
+
+def test_the_gfx_picker_follows_the_event(app, opened, monkeypatch, tmp_path):
+    Image = pytest.importorskip("PIL.Image")
+    folder = tmp_path / "gfx" / "event_pictures"
+    folder.mkdir(parents=True)
+    oil, summit = "GFX_report_event_oil", "GFX_report_event_summit"
+    for sprite, name, size in ((oil, "oil", (210, 176)), (summit, "summit", (30, 20))):
+        path = folder / f"{name}.png"
+        Image.new("RGB", size).save(path)
+        monkeypatch.setitem(app.index.decision_sprites, sprite, str(path))
+    monkeypatch.setattr(app.index, "loaded", True)
+    monkeypatch.setattr(app.index, "root", str(tmp_path))
+    win = _open_saved_events(
+        app,
+        opened,
+        monkeypatch,
+        tmp_path,
+        {"eid": "tst.1", "picture": oil},
+        {"eid": "tst.2", "picture": summit},
+    )
+    _wizard_button(win, tr("event.tab.gfx_picker", "  GFX PICKER  ")).invoke()
+    fits = "  ok  210x176 matches vanilla country_event"
+    too_small = "  warn  30x20 expected 210x176 (vanilla)"
+    (grid,) = [w for w in _descendants(win) if isinstance(w, VirtualThumbnailGrid)]
+
+    def marked() -> str:
+        return grid._items[grid._selected_index].key
+
+    assert _labels_reading(win, fits) and marked() == oil
+    _select_event(app, win, "tst.2")
+    assert _labels_reading(win, too_small) and marked() == summit
+    # A click on a picture gives it to the event.
+    grid.select([item.key for item in grid._items].index(oil))
+    _until(app, lambda: _labels_reading(win, fits))
+    assert _event_form(win)[0][2].get() == oil
+    _wizard_button(win, tr("common.select_arrow", "Select ->")).invoke()
+    assert not grid.winfo_ismapped()
+
+
+def test_browse_mod_asks_before_it_imports_an_event_twice(
+    app, opened, monkeypatch, tmp_path
+):
+    folder = tmp_path / "events"
+    folder.mkdir()
+    for name, script in (
+        ("a", "country_event = { id = tst.1 title = first }"),
+        ("b", "news_event = { id = tst.2 immediate = { country_event = tst.1 } }"),
+    ):
+        (folder / f"{name}.txt").write_text(script, encoding="utf-8")
+    asked: list[str] = []
+    monkeypatch.setattr(app.index, "loaded", True)
+    monkeypatch.setattr(app.index, "root", str(tmp_path))
+    monkeypatch.setattr(
+        event_files,
+        "run_bg",
+        lambda _widget, work, on_done, _on_error: on_done(work()),
+    )
+    win = _open_saved_events(app, opened, monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        "tkinter.messagebox.askyesno", lambda _title, text, **_kw: asked.append(text)
+    )
+
+    def pick(row: int) -> None:
+        _wizard_button(win, tr("common.browse_mod", "Browse Mod")).invoke()
+        (dialog,) = [w for w in _descendants(win) if isinstance(w, tk.Toplevel)]
+        (files,) = [w for w in _descendants(dialog) if isinstance(w, tk.Listbox)]
+        assert files.get(0, "end") == ("  a.txt", "  b.txt")
+        files.selection_set(row)
+        _wizard_button(dialog, tr("common.import_file", "Import File")).invoke()
+        app.update()
+
+    pick(0)
+    assert not _labels_reading(win, "my_namespace.1")  # the untouched example
+    pick(1)  # calls tst.1, but does not have it
+    assert asked == []
+    assert _event_form(win)[0][0].get() == "tst.2"
+    pick(0)
+    assert len(asked) == 1 and "tst.1" in asked[0] and "tst.2" not in asked[0]
+    assert len(_labels_reading(win, "tst.1")) == 1
+
+
+def test_an_import_keeps_what_was_typed_while_it_was_read(
+    app, opened, monkeypatch, tmp_path
+):
+    source = tmp_path / "events.txt"
+    source.write_text("country_event = { id = new.1 }", encoding="utf-8")
+    pending, reported = [], []
+    monkeypatch.setattr(
+        event_files, "run_bg", lambda _widget, *jobs: pending.append(jobs)
+    )
+    monkeypatch.setattr(
+        event_files, "report_error", lambda text, *_a, **_kw: reported.append(text)
+    )
+    monkeypatch.setattr("tkinter.filedialog.askopenfilename", lambda **_kw: str(source))
+    win = _open_saved_events(app, opened, monkeypatch, tmp_path)
+    _wizard_button(win, tr("common.import_txt", "Import .txt")).invoke()
+    work, adopt, failed = pending.pop()
+    assert _labels_reading(
+        win, tr("common.status.reading_localisation", "  Reading localisation…")
+    )
+    _event_form(win)[1][0].insert("1.0", "Typed. ")
+    adopt(work())
+    assert _event_form(win)[0][0].get() == "new.1"
+    # The import replaces the example event only while nobody changed it.
+    _select_event(app, win, "my_namespace.1")
+    assert _event_form(win)[1][0].get("1.0", "1.7") == "Typed. "
+    failed(OSError("no such file"))
+    assert reported == ["no such file"]
+
+
+def test_an_export_keeps_what_changed_in_the_tree_file_meanwhile(
+    app, monkeypatch, tmp_path
+):
+    script = tmp_path / "common" / "national_focus" / "05_TST.txt"
+    script.parent.mkdir(parents=True)
+    source = "focus_tree = {\n\tid = TST_tree\n\n\tfocus = { id = TST_a cost = 5 }\n"
+    source += (
+        "\tfocus = {\n\t\tid = TST_b\n\t\tx = 1\n\t\ty = 0\n\t\tcost = 6\n\t}\n}\n"
+    )
+    script.write_text(source, encoding="utf-8")
+    monkeypatch.setattr(app.index, "loaded", True)
+    monkeypatch.setattr(app.index, "root", str(tmp_path))
+    monkeypatch.setattr(app, "_confirm_discard", lambda **_kw: True)
+    shown = []
+    monkeypatch.setattr(
+        "tkinter.messagebox.showinfo", lambda _title, text, **_kw: shown.append(text)
+    )
+
+    def export() -> str:
+        app._export()
+        _run_loop_until(app, lambda: shown)
+        return shown.pop()
+
+    before = [focus.name for focus in app.focuses.values()]
+    app._import_txt(path=str(script))
+    _run_loop_until(app, lambda: app.workspace.main_tree.file_path == str(script))
+    script.write_text(source.replace("cost = 5", "cost = 8"), encoding="utf-8")
+    focus = app.focuses.find_by_name("TST_b")
+    app._push_undo("edit", touched_ids={focus.id})
+    focus.cost = 7
+    app.focuses.mark_content_changed()
+    assert "changed since you opened them" in export()
+    theirs = source.replace("cost = 5", "cost = 8")
+    assert script.read_text(encoding="utf-8") == theirs.replace("cost = 6", "cost = 7")
+
+    app._undo()
+    assert "05_TST.txt" in export()
+    assert script.read_text(encoding="utf-8") == theirs
+    app._undo()
+    assert [focus.name for focus in app.focuses.values()] == before

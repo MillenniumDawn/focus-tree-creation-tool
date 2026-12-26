@@ -8,8 +8,10 @@ mod-specific scripted triggers remain available through the raw text area.
 
 # ruff: noqa: E501
 
+from typing import Any
+
 # fmt: off
-TRIGGER_DEFS = {
+TRIGGER_DEFS: dict[str, dict[str, Any]] = {
     # ── Logic and script ───────────────────────────────────────────────────
     "always": {"label": "Always", "cat": "Logic", "fields": [], "_note": "Always true."},
     "never": {"label": "Never", "cat": "Logic", "fields": [], "_note": "Always false."},
@@ -202,11 +204,9 @@ def triggers_in_cat(cat):
     """Return ``[(key, label), ...]`` for every trigger in *cat*."""
     global _TRIGGERS_BY_CAT
     if _TRIGGERS_BY_CAT is None:
-        index = {}
+        index: dict[str, list[tuple[str, str]]] = {}
         for key, definition in TRIGGER_DEFS.items():
-            index.setdefault(definition.get("cat"), []).append(
-                (key, definition["label"])
-            )
+            index.setdefault(definition["cat"], []).append((key, definition["label"]))
         _TRIGGERS_BY_CAT = index
     return list(_TRIGGERS_BY_CAT.get(cat, []))
 

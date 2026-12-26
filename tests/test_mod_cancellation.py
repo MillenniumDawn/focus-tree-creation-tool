@@ -286,7 +286,7 @@ class _FakeProgress:
 
 
 def _prepare_load(monkeypatch, tmp_path, root):
-    monkeypatch.setattr(mod_loading, "_default_hoi4_mod_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(mod_loading, "default_hoi4_mod_dir", lambda: str(tmp_path))
     monkeypatch.setattr(mod_loading.filedialog, "askdirectory", lambda **_kw: root)
     progress = _FakeProgress()
     monkeypatch.setattr(mod_loading, "progress_modal", lambda *_a, **_kw: progress)

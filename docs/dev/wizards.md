@@ -1,7 +1,7 @@
 # Wizards
 
-`src/hoi4cm/wizards/` holds the modal builder dialogs, each a single
-`open_*_wizard(app)` entry point re-exported from `wizards/__init__.py`.
+`src/hoi4cm/wizards/` holds the modal builder dialogs. Each has one
+`open_*_wizard(app)` function, which its menu command imports when it runs.
 
 | Wizard | Entry point | Purpose |
 | --- | --- | --- |
@@ -20,19 +20,42 @@ trait, and portrait insertion helpers, and saves through
 `notifying_workspace_files`. Its script editor remains available for
 version-specific character fields the UI does not model.
 
-Event dropped from its original 3,445 lines when `_open_effect_picker`
-moved into `_shared.py` as `open_effect_picker` (issue #45) — decision.py
-had no picker of its own (the bug: its button called a name that was never
-defined anywhere), so it now imports the shared one instead of growing a
-second copy.
+## Parts of a wizard
+
+`wizards/decision/` and `wizards/event/` are the pattern for a large wizard: one
+class per part of the window, not one function for all of it.
+
+- `window.py` has `DecisionWizard` or `EventWizard`, with the records, the
+  selection, autosave and the record list. The other parts reach the records
+  through it.
+- `form.py`, `preview.py` and `files.py` each build one part. So do the decision
+  wizard's `code_tab.py` and the event wizard's `pictures.py`, the GFX Picker.
+  `chain_view.py` and `images.py` belong to the decision preview.
+- `records.py` and `decision/loc_text.py` hold the rules without Tk. Most tests
+  are for these.
+
+An edit in the form goes to the record at once. In the decision wizard, any other
+change starts with `wizard.snapshot()`, which saves the form and adds an undo
+step, and ends with `wizard.refresh()`, which shows the records anew. `refresh`
+drops what the form showed, so the old value of a field can't overwrite what an
+import or undo set. The event wizard has no undo. Its `select` saves the form and
+builds it again for another event.
 
 ## Shared layout
 
 Use `WizardLayout` in `_layout.py` for every authoring wizard. Put fields in
 `layout.form` and the live preview in `layout.preview`. The divider resizes
-both panes. Pass a properties heading to put a searchable record list above
-the form, as in Event and Decision. Use `on_text_change` for multiline fields
-so paste and picker insertions also refresh the preview.
+both panes. Pass a properties heading to put a record list above the form, as in
+Event and Decision, and start that list with `record_list_head`, its title and
+search box. Use `on_text_change` for multiline fields so paste and picker
+insertions also refresh the preview.
+
+`FieldRows` in `_fields.py` adds the form's fields. `entry`, `text`, `script`,
+`toggle`, `choice`, `radio`, `options` and `image` each add a row for one key of a
+record, and a `RecordFields` writes every edit to that record. `part` holds the
+rows that depend on another field and builds them again when it changes. `card`
+puts rows in a bordered box. It can take the fields of another record, as for each
+option of an event.
 
 Record lists and previews that show one entry per mod record use
 `VirtualBlockList` from `ui/block_list.py`: the Decision Maker's record list,
@@ -53,9 +76,8 @@ State that used to be plain module-level globals in the monolith's
 Tk-handling block, plus the picker popups shared across wizards:
 
 - `WizardImageCaches`: the image caches one App instance owns (#349 moved
-  the mod state the same way). `event_gfx` and `event_imgsize` serve the
-  event wizard for the App's lifetime; the decision wizard registers each
-  window's preview dict through `register_window_cache` and releases it with
+  the mod state the same way). The decision wizard registers each window's
+  preview dict through `register_window_cache` and releases it with
   `release_window_cache` when the window is destroyed, so closed windows stop
   keeping PhotoImages alive and repeated opens do not grow any retained
   registry. `clear()` invalidates everything on mod reload while keeping
@@ -66,8 +88,8 @@ Tk-handling block, plus the picker popups shared across wizards:
   effect selector, extracted verbatim from the event wizard's own
   `_open_effect_picker` (issue #45) and parameterized so the decision
   wizard can call it too. Renders a snippet into `target_text`; `on_insert`
-  is an optional no-arg callback fired after a successful insert (the event
-  wizard passes its `_schedule_preview`, decision passes nothing).
+  is an optional no-arg callback fired after a successful insert. A form built
+  with `FieldRows` needs none.
 - `open_script_picker(parent, target_text, definitions, categories, *,
   picker_name="Effect", on_insert=None)`: the shared catalogue picker
   behind both `open_effect_picker` and `open_trigger_picker` (#151),
@@ -87,8 +109,9 @@ Tk-handling block, plus the picker popups shared across wizards:
 - `svar_get(var, default)`: safe variable read — coerces to `str` and
   returns `default` when the variable is missing or its read raises.
 - `SearchList(parent, rows, on_pick)` in `_search_list.py`: a search box over
-  a list, for picking from a mod's files. Open every dialog with `setup_dialog`
-  from `ui/dialogs.py`, which centers it and lets `Escape` close it.
+  a list, for picking from a mod's files. `open_search_dialog` puts it in a dialog
+  of its own. Open every dialog with `setup_dialog` from `ui/dialogs.py`, which
+  centers it and lets `Escape` close it.
 - `make_scrolled_listbox(parent, **options)` and
   `pack_action_footer(dlg, action_text, action_command)`: the themed listbox
   and the action-plus-Cancel footer every "browse mod files" dialog uses.
@@ -104,31 +127,10 @@ Pulling these into one module keeps the wizards free of cross-wizard
 coupling (no wizard imports another wizard's globals directly) while
 still giving the App a single invalidation point.
 
-## Verbatim-extraction convention
-
-The five extracted wizard files open with the same header instead of a module
-docstring-first convention:
-
-```python
-# ruff: noqa: E501, F821, UP031, E741, B007, B008, B023, S311
-# This file was extracted from hoi4_content_maker.py. The wizard body
-# retains the original monolith's style (long lines, ambiguous names,
-# percent-format strings, nested helpers referenced before def). Tightening
-# any of this is a separate refactor.
-```
-
-These were lifted out of the monolith as-is (#14) to get them into
-`src/hoi4cm/` without a rewrite blocking the extraction. The `noqa` covers
-the specific lint categories the monolith's style trips (line length,
-possibly-undefined names from forward references, old-style `%`
-formatting, ambiguous single-letter names, loop-variable and mutable-default
-lint, late-binding closures, and non-cryptographic random use) so ruff
-still runs clean on the file without a style pass first.
-
 ## Wizard complexity ratchet
 
 `tests/test_wizard_complexity.py` runs Ruff C901 over only `src/hoi4cm/wizards/`.
-The fixed function-level budgets record the 40 findings at the 10-point
+The fixed function-level budgets record the 17 findings at the 10-point
 threshold (45 when the ratchet was added); lowering a score is allowed, but growth
 past a recorded score or a newly complex function fails. Do not regenerate the
 budget to make a failure green. When an extraction lowers a score, lower its
@@ -166,12 +168,16 @@ because the forms model only part of what a block can hold. The import stores
 the block as written plus what the generator rendered for it unedited
 (`imported_source`). On save, `keep_source` hands both and the new rendering to
 `script/merge.py`, which changes only the statements that differ. A new field
-in a generator needs nothing extra. A record without a source renders in full.
+in a generator needs nothing extra, unless it shows only part of a block, as the
+AI chance of an event option does with `ai_chance`. Name such a block in
+`_EVENT_NESTED_BLOCKS`, or an edit replaces all of it. A record without a source
+renders in full.
 
 The dynamic modifier and national spirit forms hold one record each, so they
 keep that source as a session value. `_loaded.py` builds it on load, applies it
-to the preview and updates the record in the file it came from on save. A
-renamed record is saved as a new one with the same script.
+to the preview and updates the record in the file it came from on save. The save
+hands back the source for the next one (`on_saved`). A renamed record is saved as
+a new one with the same script.
 
 Each generator carries a golden test that asserts the whole rendered block,
 not just that a field appears somewhere in it. Field order is load-bearing
@@ -202,21 +208,68 @@ write callback explicitly. A test supplies a fresh `ModIndex`, `AppConfig`,
 a plain edit-target object, and a `tmp_path` tree.
 `tests/test_wizard_saves.py` pins what
 matters for user data: an existing file keeps its bytes, its encoding (one
-BOM) and its newline style; a new record whose ID or localisation
-key is already in the file is skipped; an unreadable or missing selected file is reported and left alone.
+BOM) and its newline style; a new record whose ID is already in the file is
+skipped; an unreadable or missing selected file is reported and left alone.
 
-`save_events` and `save_decisions` take the wizard's renderers as callables
-and call them where the closure used to, so a failed render is still caught
-by the same handler. A file that would come out unchanged is not written. Events that
-were imported carry the file they came from in their `source` (`tie_events`), so
-`save_events` updates them there and appends only new ones. Edited text of an
-imported record replaces the definition the mod already has
-(`_save_edited_texts`). A
-localisation key goes into the output file only if the mod does not already
-have that text. `DecisionFiles` in `decision.py` maps each imported record to
-the file it came from, so a save updates that file and not a second definition
-elsewhere. New save logic goes here with a test, not back into a closure. The character and additional-income saves are still in their
-dialogs.
+One open brace makes the game misread every record after it. So each save first passes
+its records to `check_records`, and an unmatched brace or quote, or an ID the game can't
+read, refuses the whole save before anything is written. The two "Export .txt" buttons
+call it, too. Give it script only: a quote in a name is fine in a localisation file, but
+counts as unmatched there.
+
+A script file can change while a wizard is open, in a text editor or through Git. So a
+save reads the file again and puts only the user's edits into it:
+`merge_versions(current, loaded, edited)` in `script/merge.py` is a three-way merge of
+one script. `loaded` is the script when the wizard last read or saved it, and `edited`
+is the same script now. When both sides have added a statement with the same key, a
+field of a record is the same one and takes the value of the wizard. Effects and triggers
+are all kept, because a block can have several with one key: `_SCRIPTS` in `merge.py`
+lists the blocks that hold them. An event, a spirit or a modifier keeps `loaded` in its
+source.
+The Decision Maker saves whole files, so `DecisionFiles` in `decision/records.py` keeps
+what was rendered for each file it has read or written. Undo steps and the autosave
+contain it, too:
+
+- An undo step shares the text with the window. The file has an edit that was saved and
+  then undone, so the next save has to take it back.
+- A category of a known file that the window no longer has was deleted by the user, so
+  the save deletes it from the file, except for decisions that others have added to it.
+  An autosave from an older version has no files, and then nothing is deleted.
+- An undo step from before the first save of a new file gets that file, because it is in
+  the mod now (`keep_saved`).
+- New categories go to the file that was read last. Files outside the mod that is loaded
+  don't count, neither for new categories nor for those that came from them.
+
+`tests/test_decision_saving.py` opens the window's class without widgets and changes the
+files between its steps.
+
+`save_decisions` takes a renderer for each file and calls it inside its error handling,
+so a file that can't be rendered is reported and the others are still written. A file
+that would come out unchanged is not written. Events that were imported carry the file
+they came from in their `source` (`tie_event`), so `save_events` updates them there and
+appends only new ones. New save logic goes here with a test, not back into a closure.
+The character and additional-income saves are still in their dialogs.
+
+### Names, descriptions and option texts
+
+`_texts.py` saves them the same way for all four wizards. A record remembers its *known
+texts*: the localisation keys and texts that the mod had when the wizard last read or
+saved it. An event has them in `known_texts`, a spirit or modifier in its source, and
+`DecisionFiles` has those of categories and decisions. `TextChanges.add` compares them
+with the texts now, and `save_texts` writes only what is different:
+
+- An edited text replaces the definition that the game uses. That is the first one, and
+  the files in a `replace` folder come before the others.
+- A new key is added to the selected localisation file, or else to the one named after
+  the record. When the mod has another text for the key, that text stays and the summary
+  lists the key.
+- The known texts can be missing: an autosave of an older version has none, and the user
+  can pick `.yml` files that differ from those in the mod. Then a text counts as edited if
+  no definition in the mod has it.
+- After an error nothing is noted as saved, so the next save writes the same texts.
+
+A save looks for all of its keys in one pass (`find_loc_definitions`). It runs on the Tk
+thread, so don't read every localisation file a second time.
 
 ## Dialog interaction coverage
 

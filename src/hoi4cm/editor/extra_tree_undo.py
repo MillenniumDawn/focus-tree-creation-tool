@@ -4,14 +4,16 @@ main tree's identity/destinations around a document-replacing import."""
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from hoi4cm.models import TreeDocument, TreeMetadata
+
 if TYPE_CHECKING:
     from hoi4cm.core.undo import UndoStack
-    from hoi4cm.models import TreeDocument
+    from hoi4cm.models import EditorWorkspace
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,23 +25,24 @@ class ExtraTreeState:
     joint_focuses: tuple[str, ...]
 
     @classmethod
-    def capture(
-        cls,
-        trees: Sequence[TreeDocument],
-        shared_focuses: Sequence[str],
-        joint_focuses: Sequence[str],
-    ) -> ExtraTreeState:
+    def capture_from(cls, workspace: EditorWorkspace) -> ExtraTreeState:
+        main = workspace.main_tree.metadata
         return cls(
-            tuple(tree.copy() for tree in trees),
-            tuple(shared_focuses),
-            tuple(joint_focuses),
+            tuple(tree.copy() for tree in workspace.extra_trees),
+            tuple(main.shared_focuses),
+            tuple(main.joint_focuses),
         )
+
+    def restore_into(self, workspace: EditorWorkspace) -> None:
+        main = workspace.main_tree.metadata
+        workspace.extra_trees = [tree.copy() for tree in self.trees]
+        main.shared_focuses = list(self.shared_focuses)
+        main.joint_focuses = list(self.joint_focuses)
 
 
 @dataclass(frozen=True, slots=True)
 class DocumentState:
-    """Main-tree identity, export/project destinations, and the extra-tree
-    registry.
+    """Main tree, export/project destinations, and the extra-tree registry.
 
     Captured before a document-replacing action (guarded .txt import) so undo
     and redo restore not only the focuses and loaded extra trees but the
@@ -47,20 +50,8 @@ class DocumentState:
     """
 
     extra_trees: ExtraTreeState
-    tree_id: str
-    country_tag: str
-    country_name: str
-    country_raw: str
-    focus_prefix: str
+    main_tree: TreeDocument
     default_focus_prefix: str
-    cfp_x: int | None
-    cfp_y: int | None
-    cfp_x_text: str
-    cfp_y_text: str
-    had_wrapper: bool
-    tree_extras: dict[str, Any]
-    edit_focus_file: str
-    deferred_focus_destination: str
     edit_loc_file: str
     last_project_path: str | None
     navigation_started: bool
@@ -68,34 +59,12 @@ class DocumentState:
 
     @classmethod
     def capture_from(cls, app: Any) -> DocumentState:
-        """Snapshot the App host's main-tree identity and destinations.
-
-        The identity attrs are created lazily (New Tree dialog, import, or
-        project install), so a fresh App is read with the same defaults as
-        ``App._workspace_fingerprint`` and a first-ever import stays undoable.
-        """
+        """Snapshot the App host's main tree and destinations."""
+        workspace = app.workspace
         return cls(
-            extra_trees=ExtraTreeState.capture(
-                app._extra_trees, app._shared_focuses, app._joint_focuses
-            ),
-            tree_id=(
-                app._tree_id.get() if hasattr(app, "_tree_id") else "TAG_focus_tree"
-            ),
-            country_tag=getattr(app, "_tree_country_tag", ""),
-            country_name=getattr(app, "_tree_country_name", ""),
-            country_raw=getattr(app, "_tree_country_raw", ""),
-            focus_prefix=getattr(app, "_tree_focus_prefix", ""),
-            default_focus_prefix=app._default_focus_prefix,
-            cfp_x=app._cfp_x,
-            cfp_y=app._cfp_y,
-            cfp_x_text=app._cfp_x_var.get() if hasattr(app, "_cfp_x_var") else "",
-            cfp_y_text=app._cfp_y_var.get() if hasattr(app, "_cfp_y_var") else "",
-            had_wrapper=getattr(app, "_tree_had_wrapper", True),
-            tree_extras=dict(getattr(app, "_tree_extras", {})),
-            edit_focus_file=app.edit_focus_file or "",
-            deferred_focus_destination=app.__dict__.get(
-                "_deferred_focus_destination", ""
-            ),
+            extra_trees=ExtraTreeState.capture_from(workspace),
+            main_tree=workspace.main_tree.copy(),
+            default_focus_prefix=workspace.default_focus_prefix,
             edit_loc_file=app.edit_loc_file or "",
             last_project_path=getattr(app, "_last_project_path", None),
             navigation_started=getattr(app, "_navigation_started", False),
@@ -103,22 +72,10 @@ class DocumentState:
         )
 
     def restore_into(self, app: Any) -> None:
-        """Write the identity, CFP values and their UI fields, and destinations
-        back onto the App host (creating fields a fresh App never had)."""
-        app._tree_id.set(self.tree_id)
-        app._tree_country_tag = self.country_tag
-        app._tree_country_name = self.country_name
-        app._tree_country_raw = self.country_raw
-        app._tree_focus_prefix = self.focus_prefix
-        app._default_focus_prefix = self.default_focus_prefix
-        app._cfp_x = self.cfp_x
-        app._cfp_y = self.cfp_y
-        app._cfp_x_var.set(self.cfp_x_text)
-        app._cfp_y_var.set(self.cfp_y_text)
-        app._tree_had_wrapper = self.had_wrapper
-        app._tree_extras = dict(self.tree_extras)
-        app.edit_focus_file = self.edit_focus_file
-        app._deferred_focus_destination = self.deferred_focus_destination
+        """Write the main tree, its entry fields and the destinations back."""
+        app.workspace.main_tree = self.main_tree.copy()
+        app.workspace.default_focus_prefix = self.default_focus_prefix
+        app._tree_fields.show()
         app.edit_loc_file = self.edit_loc_file
         app._last_project_path = self.last_project_path
         app._navigation_started = self.navigation_started
@@ -136,20 +93,15 @@ def fresh_document_state(
     """
     return DocumentState(
         extra_trees=ExtraTreeState((), (), ()),
-        tree_id=tree_id,
-        country_tag=country_tag,
-        country_name=country_name,
-        country_raw="",
-        focus_prefix=focus_prefix,
+        main_tree=TreeDocument(
+            metadata=TreeMetadata(
+                tree_id=tree_id,
+                country_tag=country_tag,
+                country_name=country_name,
+                focus_prefix=focus_prefix,
+            )
+        ),
         default_focus_prefix=focus_prefix,
-        cfp_x=None,
-        cfp_y=None,
-        cfp_x_text="",
-        cfp_y_text="",
-        had_wrapper=True,
-        tree_extras={},
-        edit_focus_file="",
-        deferred_focus_destination="",
         edit_loc_file="",
         last_project_path=None,
         navigation_started=True,
@@ -169,7 +121,7 @@ def recapture_like(template: TreeSnapshot, app: Any) -> TreeSnapshot:
     """
     if isinstance(template, DocumentState):
         return DocumentState.capture_from(app)
-    return app._snapshot_extra_tree_state()
+    return ExtraTreeState.capture_from(app.workspace)
 
 
 class ExtraTreeUndoHistory:

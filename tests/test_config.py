@@ -46,9 +46,10 @@ def test_cfg_save_overwrites_existing_key(tmp_path, monkeypatch):
 
 
 def test_cfg_save_failure_reports_false_without_raising(tmp_path, monkeypatch):
-    # Parent dir does not exist → open() raises; cfg_save must report failure,
+    # The parent is a file, so the write fails; cfg_save must report failure,
     # not crash the caller.
-    bad = tmp_path / "missing_dir" / "cfg.json"
+    (tmp_path / "file").write_text("")
+    bad = tmp_path / "file" / "cfg.json"
     monkeypatch.setattr(config, "CONFIG_PATH", str(bad))
     assert config.cfg_save({"a": 1}) is False
     assert config.cfg_load() == {}
@@ -60,14 +61,31 @@ def test_cfg_save_is_atomic_no_leftover_tmp(tmp_path, monkeypatch):
     config.cfg_save({"a": 1})
     config.cfg_save({"b": 2})
     assert config.cfg_load() == {"a": 1, "b": 2}
-    assert not os.path.exists(str(p) + ".tmp")  # temp file cleaned up
+    assert os.listdir(tmp_path) == ["cfg.json"]  # temp file cleaned up
 
 
 def test_cfg_save_failure_leaves_no_tmp(tmp_path, monkeypatch):
-    bad = tmp_path / "missing_dir" / "cfg.json"
-    monkeypatch.setattr(config, "CONFIG_PATH", str(bad))
-    assert config.cfg_save({"a": 1}) is False
-    assert not os.path.exists(str(bad) + ".tmp")
+    p = tmp_path / "cfg.json"
+    p.write_text('{"a": 1}')
+    monkeypatch.setattr(config, "CONFIG_PATH", str(p))
+
+    def fail(*_args):
+        raise PermissionError("locked by another program")
+
+    monkeypatch.setattr("hoi4cm.mod.workspace_files.os.replace", fail)
+    assert config.cfg_save({"b": 2}) is False
+    assert os.listdir(tmp_path) == ["cfg.json"]
+    assert config.cfg_load() == {"a": 1}
+
+
+def test_cfg_save_ignores_another_process_temp_file(tmp_path, monkeypatch):
+    p = tmp_path / "cfg.json"
+    other = tmp_path / "cfg.json.tmp"
+    other.write_text("half a file")
+    monkeypatch.setattr(config, "CONFIG_PATH", str(p))
+    assert config.cfg_save({"a": 1}) is True
+    assert config.cfg_load() == {"a": 1}
+    assert other.read_text() == "half a file"
 
 
 def test_app_config_save_propagates_failure(monkeypatch):
@@ -82,6 +100,9 @@ def test_cfg_save_sets_owner_only_perms(tmp_path, monkeypatch):
     p = tmp_path / "cfg.json"
     monkeypatch.setattr(config, "CONFIG_PATH", str(p))
     config.cfg_save({"a": 1})
+    assert (os.stat(str(p)).st_mode & 0o077) == 0
+    os.chmod(p, 0o644)
+    config.cfg_save({"b": 2})
     assert (os.stat(str(p)).st_mode & 0o077) == 0
 
 

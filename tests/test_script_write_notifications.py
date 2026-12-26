@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-import hoi4_content_maker as app_module
+import hoi4cm.app as app_module
 from hoi4cm.mod import scan_cache
 from hoi4cm.mod.index import ModIndex, ScanSettings
 from hoi4cm.mod.workspace_files import notifying_workspace_files

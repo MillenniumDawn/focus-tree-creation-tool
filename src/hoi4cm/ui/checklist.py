@@ -1,3 +1,5 @@
+"""The file checklist of the "load several trees" dialog."""
+
 from __future__ import annotations
 
 import re

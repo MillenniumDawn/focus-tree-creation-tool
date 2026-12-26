@@ -1,16 +1,26 @@
-"""Saving edits to events and texts the mod already has."""
+"""Saving edits to events that the mod already has, and to their texts."""
 
 import copy
+import json
 from types import SimpleNamespace
 
 import pytest
 
 from hoi4cm.core.app_config import AppConfig
 from hoi4cm.focus_tree.loc import parse_loc_values
+from hoi4cm.mod import localisation
 from hoi4cm.mod.index import ModIndex
 from hoi4cm.wizards import _saves as saves
 from hoi4cm.wizards._generators import generate_event_loc_yml, render_event_txt
-from hoi4cm.wizards.event import build_event_import, tie_events
+from hoi4cm.wizards.event.records import (
+    EventRecord,
+    import_events,
+    new_option,
+    read_events,
+    restore_events,
+    sample_event,
+    tie_event,
+)
 
 EVENTS = """add_namespace = ukr
 
@@ -40,28 +50,6 @@ country_event = {
 TEXTS = 'l_english:\n ukr.1.t:0 "Old title" # note\n ukr.1.d: "Old text"\n'
 
 
-def _record():
-    return SimpleNamespace(
-        eid="",
-        etype="country_event",
-        title_text="",
-        desc_text="",
-        title_key="",
-        desc_key="",
-        picture="",
-        is_triggered_only=True,
-        hidden=False,
-        major=False,
-        fire_only_once=False,
-        fire_for_sender=False,
-        mtth="",
-        trigger_code="",
-        immediate="",
-        options=[],
-        source=None,
-    )
-
-
 @pytest.fixture
 def mod(tmp_path):
     """A mod with one events file and its texts, imported into the wizard."""
@@ -71,14 +59,12 @@ def mod(tmp_path):
         folder.mkdir(parents=True)
     path.write_bytes(EVENTS.replace("\n", "\r\n").encode())
     texts.write_text(TEXTS, "utf-8-sig")
-    events = build_event_import(EVENTS, _record, loc=parse_loc_values(TEXTS))
-    tie_events(events, str(path))
+    events = import_events(str(path), str(tmp_path), "english")
     return SimpleNamespace(root=tmp_path, path=path, texts=texts, events=events)
 
 
-def _save(mod, events=None):
+def _save(mod, events=None, errors=()):
     events = mod.events if events is None else events
-    written = []
     saved, warnings, errs = saves.save_events(
         ModIndex(),
         AppConfig(),
@@ -90,12 +76,9 @@ def _save(mod, events=None):
         ns="ukr",
         events=events,
         render_event=render_event_txt,
-        render_yml=lambda: generate_event_loc_yml(events),
-        on_saved=lambda ev, path: written.append((ev, path)),
+        on_saved=tie_event,
     )
-    assert not errs
-    for ev, path in written:
-        tie_events([ev], path)
+    assert errs == [*errors]
     return saved, warnings
 
 
@@ -120,9 +103,20 @@ def test_an_edited_event_is_updated_in_its_own_file_again_and_again(mod):
     assert b"\r\n" in mod.path.read_bytes()
 
 
+def test_an_event_defined_twice_stays_tied_to_the_definition_it_came_from(mod):
+    twice = EVENTS + EVENTS[EVENTS.index("country_event") :].replace("GFX_", "GFX_b_")
+    mod.path.write_text(twice, "utf-8")
+    event = read_events(twice, parse_loc_values(TEXTS))[2]
+    tie_event(event, str(mod.path), event.source["text"])
+    for picture in ("GFX_new", "GFX_newer"):
+        event.picture = picture
+        _save(mod, [event])
+        assert _script(mod) == twice.replace("GFX_b_first", picture)
+
+
 def test_an_event_without_options_gets_no_option_text(mod):
     hidden = "country_event = {\n\tid = ukr.5\n\thidden = yes\n}\n"
-    (event,) = build_event_import(hidden, _record)
+    (event,) = read_events(hidden, {})
     assert "ukr.5.a" not in generate_event_loc_yml([event])
 
 
@@ -142,18 +136,60 @@ def test_a_change_made_to_the_file_since_the_import_is_kept(mod):
     assert _script(mod) == changed.replace("GFX_first", "GFX_new")
 
 
+def test_an_ai_chance_and_ai_modifiers_edited_in_two_places_are_both_kept(mod):
+    changed = EVENTS.replace("has_war = yes", "has_war = no")
+    mod.path.write_text(changed, "utf-8")
+    mod.events[0].options[0]["ai_chance"] = "7"
+    _save(mod)
+    assert _script(mod) == changed.replace("{ factor = 1 ", "{ factor = 7 ")
+
+
+def test_an_ai_chance_from_an_older_autosave_stays_a_factor(mod):
+    saved = json.loads(json.dumps([vars(event) for event in mod.events]))
+    source = saved[0]["source"]
+    source["rendered"] = source["rendered"].replace("factor = 1", "base = 1")
+    assert saved[0]["options"][0].pop("ai_key") == "factor"
+    mod.events[:] = restore_events(saved)
+    _save(mod)
+    assert _script(mod) == EVENTS
+
+    mod.events[0].options[0]["ai_chance"] = "7"
+    _save(mod)
+    assert _script(mod) == EVENTS.replace("{ factor = 1 mod", "{ factor = 7 mod")
+
+
+def test_an_option_added_to_the_file_since_the_import_is_kept(mod):
+    option = "\toption = { name = ukr.1.b }\n\toption = {\n\t\tname = ukr.1.a\n"
+    changed = EVENTS.replace("\toption = {\n\t\tname = ukr.1.a\n", option)
+    mod.path.write_text(changed, "utf-8")
+    mod.events[0].options[0]["ai_chance"] = "7"
+    _save(mod)
+    assert _script(mod) == changed.replace("{ factor = 1 ", "{ factor = 7 ")
+
+
 def test_a_new_event_is_updated_once_it_was_saved(mod):
-    new = copy.deepcopy(mod.events[1])
-    new.eid, new.source = "ukr.3", None
+    new = sample_event("ukr.3")
     target = mod.root / "events" / "new.txt"
     _save(mod, [*mod.events, new])
     assert _script(mod) == EVENTS
     assert target.read_text("utf-8").count("id = ukr.3") == 1
 
     new.picture = "GFX_third"
+    new.title_text = "Third title"
     _save(mod, [*mod.events, new])
     assert target.read_text("utf-8").count("id = ukr.3") == 1
     assert "picture = GFX_third" in target.read_text("utf-8")
+    texts = mod.texts.read_text("utf-8-sig")
+    assert ' ukr.3.t: "Third title"\n' in texts
+    assert "My Event Title" not in texts
+
+
+def test_an_event_that_is_added_again_brings_its_texts(mod):
+    mod.path.write_text("add_namespace = ukr\n", encoding="utf-8")
+    mod.texts.write_text('l_english:\n ukr.1.t: "Their title"\n', "utf-8-sig")
+    _save(mod)
+    assert mod.texts.read_text("utf-8-sig").splitlines()[-1] == ' ukr.1.d: "Old text"'
+    assert mod.texts.read_text("utf-8-sig").count("ukr.1.t:") == 1
 
 
 def test_an_event_removed_from_its_file_is_added_as_new(mod):
@@ -170,40 +206,148 @@ def test_edited_text_replaces_the_text_of_the_mod(mod):
     assert _script(mod) == EVENTS
 
 
-def test_edited_text_goes_to_the_replace_folder_when_it_is_there(mod):
-    folder = mod.root / "localisation" / "replace"
-    folder.mkdir()
-    override = folder / "z_l_english.yml"
-    override.write_text('l_english:\n ukr.1.t: "Shown title"\n', "utf-8-sig")
-    # Only a folder called replace counts, not a file with the word in its name.
-    lookalike = mod.root / "localisation" / "a_replaced_l_english.yml"
-    lookalike.write_text('l_english:\n ukr.1.t: "Plain"\n', "utf-8-sig")
-    mod.events[0].title_text = "Mine"
+def test_a_text_others_changed_since_the_import_is_kept(mod):
+    mod.texts.write_text(TEXTS.replace("Old", "Their"), "utf-8-sig")
+    mod.events[0].desc_text = "My text"
     _save(mod)
-    assert '"Mine"' in override.read_text("utf-8-sig")
-    assert mod.texts.read_text("utf-8-sig") == TEXTS
+    expected = TEXTS.replace("Old title", "Their title").replace("Old text", "My text")
+    assert mod.texts.read_text("utf-8-sig") == expected
+
+    # The second save compares with what the first one wrote.
+    changed = expected.replace("My text", "Their text")
+    mod.texts.write_text(changed, "utf-8-sig")
+    _save(mod)
+    assert mod.texts.read_text("utf-8-sig") == changed
+
+
+def test_a_text_is_edited_when_the_events_file_has_another_name(mod):
+    mod.path.rename(mod.path.with_name("renamed.txt"))
+    mod.events[0].title_text = "New title"
+    _saved, warnings = _save(mod)
+    assert not any("ukr.1.t" in warning for warning in warnings)
+    assert mod.texts.read_text("utf-8-sig") == TEXTS.replace("Old title", "New title")
+
+
+def test_a_text_can_be_edited_in_any_event_that_uses_it(mod):
+    mod.path.write_text(EVENTS.replace("ukr.2.a", "ukr.1.a"), "utf-8")
+    mod.texts.write_text(TEXTS + ' ukr.1.a: "OK"\n', "utf-8-sig")
+    mod.events = import_events(str(mod.path), str(mod.root), "english")
+    mod.events[1].options[0]["text"] = "Fine"
+    for _ in range(2):  # the first event still shows the old text
+        _save(mod)
+        assert mod.texts.read_text("utf-8-sig") == TEXTS + ' ukr.1.a: "Fine"\n'
+
+
+def test_a_renamed_option_leaves_the_text_of_its_new_key_alone(mod):
+    mod.events[1].options[0].update(name="ukr.1.t", text="Mine")
+    for _ in range(2):
+        _saved, warnings = _save(mod)
+        assert warnings == [
+            "The mod has other texts for these keys, so yours were not saved: ukr.1.t"
+        ]
+        assert mod.texts.read_text("utf-8-sig") == TEXTS
 
 
 def test_a_new_event_does_not_overwrite_text_the_mod_has(mod):
     new = copy.deepcopy(mod.events[0])
     new.eid, new.source, new.title_text = "ukr.9", None, "Default"
-    _save(mod, [new])
+    new.title_key = "ukr.1.t"
+    _saved, warnings = _save(mod, [new])
+    assert warnings[0].endswith("not saved: ukr.1.t")
     assert '"Old title" # note' in mod.texts.read_text("utf-8-sig")
 
 
-def test_a_loaded_spirit_saves_its_edited_name(tmp_path):
-    texts = tmp_path / "localisation" / "english" / "ideas_l_english.yml"
-    texts.parent.mkdir(parents=True)
-    texts.write_text('l_english:\n UKR_s: "Old"\n UKR_s_desc: "Text"\n', "utf-8-sig")
-    changed = saves._save_edited_texts(
-        saves.notifying_workspace_files(ModIndex(), str(tmp_path), None),
-        str(tmp_path),
-        AppConfig(),
-        [' UKR_s: "New"', ' UKR_s_desc: "Text"', ' UKR_other: "Other"'],
-        {"UKR_s", "UKR_s_desc"},
+def test_the_texts_are_saved_when_the_script_can_not_be(mod):
+    mod.path.write_text(EVENTS + "country_event = {\n", encoding="utf-8")
+    new = EventRecord("ukr.9", title_text="Default", title_key="ukr.1.d")
+    mod.events[0].title_text = "New title"
+    error = "Events file: this line has an unmatched brace or quote:\ncountry_event = {"
+    _saved, warnings = _save(mod, [*mod.events, new], [error])
+    expected = TEXTS.replace("Old title", "New title")
+    assert mod.texts.read_text("utf-8-sig") == expected
+    assert warnings[0].endswith("not saved: ukr.1.d")
+
+
+def test_only_the_first_keys_that_were_left_alone_are_listed(mod):
+    keys = [f"ukr.9.{number}" for number in range(12)]
+    mod.texts.write_text(
+        "l_english:\n" + "".join(f' {key}: "Theirs"\n' for key in keys), "utf-8-sig"
     )
-    assert changed == ([' UKR_other: "Other"'], [(str(texts), 1)])
-    assert texts.read_text("utf-8-sig").splitlines()[1:] == [
-        ' UKR_s: "New"',
-        ' UKR_s_desc: "Text"',
-    ]
+    new = EventRecord("ukr.9", options=[{"name": key, "text": "Mine"} for key in keys])
+    _saved, warnings = _save(mod, [new])
+    assert warnings[0].endswith("ukr.9.8, ukr.9.9 and 2 more")
+
+
+def test_an_option_added_again_gets_a_new_text(mod):
+    event = mod.events[0]
+    for text in ("First", "Second"):
+        event.options.append({**new_option(event), "text": text})
+        _saved, warnings = _save(mod)
+        assert not warnings
+        assert mod.texts.read_text("utf-8-sig").endswith(f' ukr.1.b: "{text}"\n')
+        event.options.pop()
+        _save(mod)
+
+
+def test_a_text_that_could_not_be_written_is_saved_the_next_time(mod, monkeypatch):
+    def fail(*_args, **_kwargs):
+        raise OSError("disk full")
+
+    new = EventRecord("ukr.9", title_text="Default", title_key="ukr.1.d")
+    events = [*mod.events, new]
+    mod.events[0].title_text = "New title"
+    with monkeypatch.context() as patch:
+        patch.setattr(saves, "save_texts", fail)
+        _save(mod, events, errors=["Localisation: disk full"])
+    assert mod.texts.read_text("utf-8-sig") == TEXTS
+
+    _saved, warnings = _save(mod, events)
+
+    expected = TEXTS.replace("Old title", "New title")
+    assert mod.texts.read_text("utf-8-sig") == expected
+    assert warnings[0].endswith("not saved: ukr.1.d")
+
+
+@pytest.mark.parametrize("is_older", [False, True])
+def test_a_restored_event_saves_its_edited_texts(mod, is_older):
+    mod.events[0].title_text = "New title"
+    autosave = json.loads(json.dumps([vars(event) for event in mod.events]))
+    if is_older:
+        for event in autosave:
+            del event["known_texts"]
+    changed = TEXTS.replace("Old text", "Their text")
+    mod.texts.write_text(changed, "utf-8-sig")
+
+    _save(mod, restore_events(autosave))
+
+    # An older version of the app did not keep which texts were edited.
+    expected = TEXTS if is_older else changed
+    assert mod.texts.read_text("utf-8-sig") == expected.replace(
+        "Old title", "New title"
+    )
+
+
+def test_events_bring_their_texts_to_another_mod(mod):
+    other = mod.root.with_name("other")
+    _save(SimpleNamespace(**{**vars(mod), "root": other}))
+    texts = other / "localisation" / "english" / "ukr_l_english.yml"
+    assert texts.read_text("utf-8-sig") == (
+        "l_english:\n\n ##########Events - ukr##########\n"
+        ' ukr.1.t: "Old title"\n ukr.1.d: "Old text"\n'
+    )
+    assert mod.texts.read_text("utf-8-sig") == TEXTS
+
+
+def test_a_save_reads_the_localisation_of_the_mod_once(mod, monkeypatch):
+    other = mod.texts.with_name("other_l_english.yml")
+    other.write_text('l_english:\n other: "Other"\n', "utf-8-sig")
+    reads = []
+    read = localisation.read_file_with_encoding
+    monkeypatch.setattr(
+        localisation,
+        "read_file_with_encoding",
+        lambda path: reads.append(path) or read(path),
+    )
+    mod.events[0].title_text = "New title"
+    _save(mod)
+    assert sorted(reads) == [str(other), str(mod.texts)]

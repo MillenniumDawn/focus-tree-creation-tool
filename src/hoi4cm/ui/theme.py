@@ -186,13 +186,11 @@ ROLES = (
 )
 
 # Older names kept for the call sites that use them. Each follows its role.
-GOLD_DIM = TEXT_DIM
 FC_BORDER = BORDER_G
 FC_SEL_BD = BLUE
 PREREQ_COL = BLUE
 MUTEX_COL = ORANGE
 ALIASES = {
-    "GOLD_DIM": "TEXT_DIM",
     "FC_BORDER": "BORDER_G",
     "FC_SEL_BD": "BLUE",
     "PREREQ_COL": "BLUE",

@@ -79,6 +79,7 @@ from .paths import (
     convert_newlines,
     default_hoi4_mod_dir,
     newline_style,
+    read_existing_file,
     read_file,
     read_file_with_encoding,
 )
@@ -149,6 +150,7 @@ __all__ = [
     "parse_drawio_graph",
     "parse_focus_tree",
     "parse_loc_values",
+    "read_existing_file",
     "read_file",
     "read_file_with_encoding",
     "convert_newlines",

@@ -8,14 +8,15 @@ A standalone Python/Tkinter desktop app for authoring Hearts of Iron IV mod cont
 
 ## The one rule that shapes everything
 
-**New code goes in `src/hoi4cm/`. Do not grow the monolith.**
+**Do not grow `src/hoi4cm/app.py`.**
 
-`hoi4_content_maker.py` is down to ~6.5k lines from its original ~21k. What's left is essentially `class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk)` holding the Tk shells: dialogs, wiring, event bindings, and the one-line delegates into extracted modules. The sidebar form is the last big chunk still in the monolith and is deliberately deferred (see `docs/dev/monolith-migration.md` for the full status table and why). When adding or refactoring, extract into a `src/hoi4cm/` module and pair it with a test — don't add features to the monolith. Edits to the monolith should be confined to bug fixes and the wiring needed to call into newly-extracted modules.
+`app.py` is ~6.4k lines, down from the ~21k of the single file the app started as. What's left is essentially `class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk)` holding the Tk shells: dialogs, wiring, event bindings, and the one-line delegates into extracted modules. The sidebar form is the last big chunk still in it and is deliberately deferred (see `docs/dev/monolith-migration.md`, which calls the file "the monolith", for the full status table and why). When adding or refactoring, put the code in the `src/hoi4cm/` module that owns the subject and pair it with a test. Edits to `app.py` should be confined to bug fixes and the wiring needed to call into those modules.
 
 ## Commands
 
 ```bash
 python hoi4_content_maker.py    # run the app (needs a display + tkinter)
+python -m hoi4cm                # the same, once the package is installed
 
 pip install ".[dev]"            # tests + linters
 pytest                          # headless suite, no display needed
@@ -32,29 +33,30 @@ pre-commit install              # run hooks on every commit
 python build/build.py           # standalone exe (after pip install ".[build]")
 ```
 
-CI runs ruff, black, mypy, pylint and pytest, all on 3.14 (the project's floor).
+CI runs ruff, black, mypy, pylint and pytest, all on 3.14 (the project's floor), and actionlint on the workflows.
 
 A test that builds a Tk root fails unless it lives in `tests/test_tk_smoke.py`. Test logic through a pure function, not a widget.
 
 ## Layout
 
-- **`hoi4_content_maker.py`** — the launch point and (still) most of the app: `App(tk.Tk)`, its Tk-shell methods and one-line delegates into extracted modules, and the deferred sidebar form. Entry point at the bottom calls `show_splash(_launch)`.
+- **`hoi4_content_maker.py`**: a launcher that runs the app from a clone without an install. It puts `src/` on `sys.path` and calls `hoi4cm.app.main`. No code goes here.
+- **`src/hoi4cm/app.py`**: `App(tk.Tk)`, its Tk-shell methods and one-line delegates, the deferred sidebar form, and `main()`. `__main__.py` calls `main()`, and the executables are built from it.
 - **`src/hoi4cm/`** — the extracted package, organized by domain: `core/` (logger, config, paths, undo, i18n, concurrency, safe file/xml helpers, Pillow gating, `desktop.open_external` for every URL or folder the app opens), `models/` (`Focus`, `FocusDocument`, `EditorWorkspace`, sidebar-form snapshots), `focus_tree/` (parse/build/export, codec, operations, drawio, loc, batch load, export plans, pure validation), `ui/` (canvas, splash, menubar, toolbar, settings page, color themes, gfx browser, image pipeline, virtualized lists, error reporting), `wizards/` (the six authoring wizards + shared helpers + `_generators.py` + `_saves.py`), `mod/` (mod context, GFX catalog + writer, scan/workspace caches), `script/` (effects + syntax), `editor/` (project save/load, workspace autosave), `data/` (effect/trigger/modifier tables), `perf/` (profiling harness). New modules land in the owning subpackage, not a catch-all.
 - **`scripts/`** — release tooling the workflows call: `versioning.py` (version arithmetic for both channels, and the table of every file that states the version) and `release_pr.py` (promotes `## Unreleased`). Linted and type-checked like packaged code, and tested under `tests/`. Not shipped in the executable — `build/` is the PyInstaller side.
 - **`docs/dev/`**: developer docs, architecture, migration status, performance, testing, wizards. Start at `docs/dev/README.md`. They carry a maintenance rule: any PR that changes architecture, hot paths, or migration status updates the matching doc in the same PR.
 - **`site/`**: the user guide, an Astro Starlight site with pinned versions and a committed lockfile. `.github/workflows/docs.yml` builds it on PRs and publishes it to GitHub Pages from `main`; Help > Documentation opens it (`DOCS_URL` in `src/hoi4cm/ui/menubar.py`, kept equal to the site's `site` + `base` by `tests/test_menubar.py`). A UI change that moves a menu, shortcut or workflow updates the matching page in `site/src/content/docs/`.
 
-The monolith inserts `src/` onto `sys.path` at startup and imports canonical names straight from the `hoi4cm.core` facade (`from hoi4cm.core import (...)`), which re-exports the public names of every subpackage (data, focus_tree, models, ui, ...). There's no underscore-aliasing layer left. When you extract a new module, add the public name to the owning subpackage's `__all__`, and to `core/__init__.py`'s import list and `__all__` if the monolith or a wizard needs it via the facade. Details in `docs/dev/architecture.md`.
+`app.py` imports canonical names straight from the `hoi4cm.core` facade (`from hoi4cm.core import (...)`), which re-exports the public names of every subpackage (data, focus_tree, models, ui, ...). There's no underscore-aliasing layer left. When you extract a new module, add the public name to the owning subpackage's `__all__`, and to `core/__init__.py`'s import list and `__all__` if `app.py` or a wizard needs it via the facade. Details in `docs/dev/architecture.md`.
 
 ## Conventions
 
-- **Lint scope:** Ruff (`E,F,W,I,UP,B`) and Black (line-length 88) cover all Python except `build/`; mypy and pylint cover `src/hoi4cm/`, `tests/` and `scripts/` only. Packaged code must pass all four; the monolith must pass Ruff and Black. Config lives in `pyproject.toml` (`[tool.ruff]`, `[tool.black]`, `[tool.mypy]`, `[tool.pylint]`); `.pre-commit-config.yaml` wires them into pre-commit. Pylint's `disable` list is deliberate: it drops checks Ruff/Black already cover and false positives on Tk/dataclass/mixin patterns, so it stays a light gate.
+- **Lint scope:** Ruff (`E,F,W,I,UP,B,RUF100`) and Black (line-length 88) cover all Python except `build/`; mypy and pylint cover `src/hoi4cm/`, `tests/` and `scripts/` only. Packaged code, `app.py` included, must pass all four; the root launcher must pass Ruff and Black. Config lives in `pyproject.toml` (`[tool.ruff]`, `[tool.black]`, `[tool.mypy]`, `[tool.pylint]`); `.pre-commit-config.yaml` wires them into pre-commit. Pylint's `disable` list is deliberate: it drops checks Ruff/Black already cover and false positives on Tk/dataclass/mixin patterns, so it stays a light gate. Mypy also checks functions without annotations in packaged code; never exempt a module from that. No file-wide `noqa` in code: it once hid the undefined-name check from all the wizards.
 - **Logging, not print.** `get_logger("name")` for a `HOI4CM.<name>` child. User-facing errors go through `add_error()` so they reach the in-app error log.
 - **Colors come from the live theme.** Read `theme.ROLE` (`from hoi4cm.ui import theme`) when you build or draw. No `#rrggbb` literals outside `ui/theme.py`, no `from hoi4cm.ui.theme import TEXT`, and no theme color in a module constant, class attribute or top-level default argument: each one freezes the color and breaks live theme switching. `tests/test_theme_reads.py` enforces all of it. Game-look previews use the fixed `theme.GAME_*` constants.
 - **Lists of mod records build only the rows on screen.** Never pack one widget per decision, event, focus or file into a scrolling frame. The frame grows with the import, and X11 kills the app when it draws a widget taller than 32,767 px (#570). It also freezes the window while the rows are built and destroyed. Use `VirtualBlockList` (`ui/block_list.py`) for rows of different heights, a `_PooledList` subclass (`ui/focus_list.py`) for equal rows, `VirtualThumbnailGrid` for images, or a `ttk.Treeview`. When you find an old list that breaks this rule, replace it and delete the old row loop. Add a large case to `test_a_large_import_builds_only_the_rows_on_screen`, and try the biggest Millennium Dawn files, several in a row.
-- **Tolerant file reads.** Mod files have mixed encodings — read them via `read_file`, never bare `open(...).read()`.
+- **Tolerant file reads.** Mod files have mixed encodings — read them via `read_file`, never bare `open(...).read()`. To read a file you are about to change, use `read_existing_file`, which raises when the file is unreadable.
 - **Preserve user data on round-trips.** Parse→export of an existing file must not drop fields. Test round-trips when touching the parser or exporters.
-- **Frozen paths.** `~/.hoi4_focus_maker.json` (config) and `~/.hoi4cm/` (logs) are unchanged from the monolith so existing users keep their settings. Don't rename them.
+- **Frozen paths.** `~/.hoi4_focus_maker.json` (config) and `~/.hoi4cm/` (logs) are unchanged since the first release so existing users keep their settings. Don't rename them.
 - New modules ship with a test under `tests/` (see `test_logger.py`/`test_config.py` for the isolation-fixture style) — only packaged code is covered.
 
 ## Releases
@@ -69,7 +71,7 @@ Publishing runs on two channels, neither of them from a developer's machine.
 
 Both the release PR and the release tag are pushed with a GitHub App token (`melon-release-bot`, secrets `RELEASE_PR_APP_ID` / `RELEASE_PR_APP_PRIVATE_KEY`), because a pull request or tag created with `GITHUB_TOKEN` triggers no workflow. Each mint step is guarded and `continue-on-error`, falling back to `github.token` — the PR still opens and the tag still pushes, they just won't trigger CI on themselves.
 
-`ci.yml` runs lint and test on every push and PR. The Win/macOS/Linux build matrix runs only on PRs and `v*` tags, because a push to `main` is built by `pre-release.yml`.
+`ci.yml` runs lint and test on every push and PR. Tags build on Windows, macOS and Linux. PRs build on Linux, plus Windows when packaging inputs change, and never on macOS. A push to `main` builds nothing here, because `pre-release.yml` builds it.
 Executables are never committed. Build deps are hash-pinned in
 `build/requirements.txt`, and the lint/test toolchain including Pillow is
 hash-pinned in `dev-requirements.txt`. Regenerate them with:

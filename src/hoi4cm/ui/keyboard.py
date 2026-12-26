@@ -74,31 +74,7 @@ def nudge_selection(app: KeyboardNudgeHost, dx: int, dy: int) -> None:
         focus_id: (app.focuses[focus_id].x + dx, app.focuses[focus_id].y + dy)
         for focus_id in focus_ids
     }
-    # Export coordinates for a relative-positioned focus are offsets from its
-    # named parent. When the parent moves with it, preserve the child's stored
-    # raw and relative coordinates; FocusDocument.move() otherwise increments
-    # both metadata pairs by the child's canvas movement.
-    name_to_id: dict[str, int] = {}
-    for focus_id in app.focuses.keys():
-        name_to_id.setdefault(app.focuses[focus_id].name, focus_id)
     moving_ids = set(targets)
-    relative_metadata: dict[int, dict[str, int | None]] = {}
-    for focus_id in moving_ids:
-        focus = app.focuses[focus_id]
-        parent_id = name_to_id.get(focus.relative_position_id or "")
-        if parent_id is not None and parent_id in moving_ids:
-            relative_metadata[focus_id] = {
-                attribute: getattr(focus, attribute)
-                for attribute in (
-                    "_raw_gx",
-                    "_raw_gy",
-                    "_rel_dx",
-                    "_rel_dy",
-                    "_build_gx",
-                    "_build_gy",
-                )
-                if hasattr(focus, attribute)
-            }
     for x, y in targets.values():
         blockers = app.focuses.occupied_positions.get((x, y), set()) - moving_ids
         if blockers:
@@ -110,10 +86,6 @@ def nudge_selection(app: KeyboardNudgeHost, dx: int, dy: int) -> None:
     )
     for focus_id, (x, y) in targets.items():
         app.focuses.move(focus_id, x, y, allow_occupied=True)
-    for focus_id, values in relative_metadata.items():
-        focus = app.focuses[focus_id]
-        for attribute, value in values.items():
-            setattr(focus, attribute, value)
     app._redraw()
     if app.selected and app.selected.id in moving_ids:
         app.selected = app.focuses[app.selected.id]

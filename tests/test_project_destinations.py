@@ -3,14 +3,14 @@
 import json
 import shutil
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 from unittest.mock import Mock
 
 import pytest
-from test_document_reset_undo import _DocumentApp, _Var
+from test_document_reset_undo import _DocumentApp
 from tree_fakes import extra_tree
 
-import hoi4_content_maker as app_module
+import hoi4cm.app as app_module
 from hoi4cm.editor.project_codec import (
     decode_project,
     encode_project,
@@ -23,11 +23,6 @@ _MAIN = "common/national_focus/05_TST.txt"
 _EXTRA = "common/national_focus/shared_tst.txt"
 
 
-class _ValueVar(_Var):
-    def get(self):
-        return self.value
-
-
 def _make_mod(root: Path) -> None:
     for relative in (_MAIN, _EXTRA):
         file = root / relative
@@ -37,15 +32,16 @@ def _make_mod(root: Path) -> None:
 
 def _app(mod_root: Path | None) -> _DocumentApp:
     app = _DocumentApp()
-    app._tree_id = _ValueVar("TST_tree")
-    app._cfp_x_var = _ValueVar("")
-    app._cfp_y_var = _ValueVar("")
     app.index.root = None if mod_root is None else str(mod_root)
     return app
 
 
-def _capture(app: _DocumentApp):
-    return app_module.App._capture_workspace(cast(app_module.App, app))
+def _save(app: _DocumentApp, project: Path) -> None:
+    write_project(project, app.workspace, app.index.root)
+
+
+def _encode(app: _DocumentApp) -> dict[str, Any]:
+    return encode_project(app.workspace, app.index.root)
 
 
 def _saved_paths(project: Path) -> tuple[str, str]:
@@ -56,15 +52,15 @@ def _saved_paths(project: Path) -> tuple[str, str]:
     )
 
 
-def test_capture_saves_destinations_relative_and_reopen_resolves_them(tmp_path):
+def test_save_saves_destinations_relative_and_reopen_resolves_them(tmp_path):
     mod = tmp_path / "mod"
     _make_mod(mod)
     saver = _app(mod)
-    saver.edit_focus_file = str(mod / _MAIN)
-    saver._extra_trees = [extra_tree(file_path=str(mod / _EXTRA))]
+    saver.workspace.main_tree.file_path = str(mod / _MAIN)
+    saver.workspace.extra_trees = [extra_tree(file_path=str(mod / _EXTRA))]
     project = tmp_path / "project.json"
 
-    write_project(project, _capture(saver))
+    _save(saver, project)
 
     assert _saved_paths(project) == (_MAIN, _EXTRA)
     assert str(tmp_path) not in project.read_text(encoding="utf-8")
@@ -75,73 +71,77 @@ def test_capture_saves_destinations_relative_and_reopen_resolves_them(tmp_path):
         workspace = read_project(project)
         assert getattr(workspace, "_rejected_file_paths", None) == ()
 
-        opener._install_workspace(workspace)
+        opener._open_workspace(workspace)
 
-        assert opener.edit_focus_file == str((root / _MAIN).resolve())
-        assert vars(opener)["_navigation_source"] == opener.edit_focus_file
-        assert opener._extra_trees[0].file_path == str((root / _EXTRA).resolve())
+        assert opener.workspace.main_tree.file_path == str((root / _MAIN).resolve())
+        assert (
+            vars(opener)["_navigation_source"] == opener.workspace.main_tree.file_path
+        )
+        assert opener.workspace.extra_trees[0].file_path == str(
+            (root / _EXTRA).resolve()
+        )
 
 
-def test_capture_drops_destinations_outside_the_mod(tmp_path):
+def test_save_drops_destinations_outside_the_mod(tmp_path):
     mod = tmp_path / "mod"
     mod.mkdir()
     saver = _app(mod)
-    saver.edit_focus_file = str(tmp_path / "elsewhere" / "main.txt")
-    saver._extra_trees = [
+    saver.workspace.main_tree.file_path = str(tmp_path / "elsewhere" / "main.txt")
+    saver.workspace.extra_trees = [
         extra_tree(file_path=str(tmp_path / "elsewhere" / "extra.txt"))
     ]
     project = tmp_path / "project.json"
 
-    write_project(project, _capture(saver))
+    _save(saver, project)
 
     assert _saved_paths(project) == ("", "")
     assert getattr(read_project(project), "_rejected_file_paths", None) == ()
 
 
-def test_capture_without_a_mod_root_saves_no_absolute_destinations(tmp_path):
+def test_save_without_a_mod_root_saves_no_absolute_destinations(tmp_path):
     saver = _app(None)
-    saver.edit_focus_file = str(tmp_path / "main.txt")
-    saver._extra_trees = [
+    saver.workspace.main_tree.file_path = str(tmp_path / "main.txt")
+    saver.workspace.extra_trees = [
         extra_tree(file_path=str(tmp_path / "extra.txt")),
         extra_tree(file_path=_EXTRA),
     ]
 
-    workspace = _capture(saver)
+    workspace = _encode(saver)["workspace"]
 
-    assert workspace.main_tree.file_path == ""
-    assert [tree.file_path for tree in workspace.extra_trees] == ["", _EXTRA]
+    assert workspace["main_tree"]["file_path"] == ""
+    assert [tree["file_path"] for tree in workspace["extra_trees"]] == ["", _EXTRA]
 
 
 def test_offline_resave_preserves_destinations_until_the_mod_reopens(tmp_path):
     mod = tmp_path / "mod"
     _make_mod(mod)
     saver = _app(mod)
-    saver.edit_focus_file = str(mod / _MAIN)
-    saver._extra_trees = [extra_tree(file_path=str(mod / _EXTRA))]
+    saver.workspace.main_tree.file_path = str(mod / _MAIN)
+    saver.workspace.extra_trees = [extra_tree(file_path=str(mod / _EXTRA))]
     project = tmp_path / "project.json"
-    write_project(project, _capture(saver))
+    _save(saver, project)
     opener = _app(None)
-    opener.edit_focus_file = str(tmp_path / "stale.txt")
+    opener.workspace.main_tree.file_path = str(tmp_path / "stale.txt")
 
-    opener._install_workspace(read_project(project))
+    opener._open_workspace(read_project(project))
 
-    assert opener.edit_focus_file == ""
+    assert opener.workspace.main_tree.export_path == ""
     assert vars(opener)["_navigation_source"] == _MAIN
-    assert opener._extra_trees[0].file_path == _EXTRA
+    assert opener.workspace.extra_trees[0].file_path == _EXTRA
 
     offline_copy = tmp_path / "offline.json"
-    write_project(offline_copy, _capture(opener))
+    _save(opener, offline_copy)
     assert _saved_paths(offline_copy) == (_MAIN, _EXTRA)
     assert str(tmp_path) not in offline_copy.read_text(encoding="utf-8")
 
     restored = _app(mod)
-    restored._install_workspace(read_project(offline_copy))
-    assert restored.edit_focus_file == str((mod / _MAIN).resolve())
-    assert restored._extra_trees[0].file_path == str((mod / _EXTRA).resolve())
+    restored._open_workspace(read_project(offline_copy))
+    assert restored.workspace.main_tree.file_path == str((mod / _MAIN).resolve())
+    assert restored.workspace.extra_trees[0].file_path == str((mod / _EXTRA).resolve())
 
     # Opening a different, destination-less project does not inherit the first.
-    opener._install_workspace(_capture(_app(None)))
-    assert _capture(opener).main_tree.file_path == ""
+    opener._open_workspace(decode_project(_encode(_app(None))))
+    assert opener.workspace.main_tree.file_path == ""
 
 
 @pytest.mark.parametrize("destination", ["", "../outside.txt"])
@@ -151,13 +151,12 @@ def test_explicit_empty_or_rejected_project_never_inherits_a_write_target(
     mod = tmp_path / "mod"
     _make_mod(mod)
     app = _app(mod)
-    app.edit_focus_file = str(mod / _EXTRA)
-    data = encode_project(_capture(_app(None)))
+    app.workspace.main_tree.file_path = str(mod / _EXTRA)
+    data = _encode(_app(None))
     data["workspace"]["main_tree"]["file_path"] = destination
 
-    app._install_workspace(decode_project(data))
-    assert app.edit_focus_file == ""
-    assert _capture(app).main_tree.file_path == ""
+    app._open_workspace(decode_project(data))
+    assert app.workspace.main_tree.file_path == ""
     choose = Mock(return_value="")
     monkeypatch.setattr(app_module.filedialog, "asksaveasfilename", choose)
     focus = Focus(id=1)
@@ -172,6 +171,20 @@ def test_legacy_project_without_destination_field_keeps_the_edit_target(tmp_path
     mod = tmp_path / "mod"
     _make_mod(mod)
     app = _app(mod)
-    app.edit_focus_file = str(mod / _EXTRA)
-    app._install_workspace(decode_project({"tree_name": "legacy", "focuses": []}))
-    assert app.edit_focus_file == str(mod / _EXTRA)
+    app.workspace.main_tree.file_path = str(mod / _EXTRA)
+    app._open_workspace(decode_project({"tree_name": "legacy", "focuses": []}))
+    assert app.workspace.main_tree.file_path == str(mod / _EXTRA)
+
+
+def test_new_tree_does_not_save_script_of_the_tree_before_it():
+    app = _app(None)
+    app.workspace.main_tree.tree_extras = {"reset_on_civilwar": "no"}
+    app.workspace.main_tree.metadata_extras["unknown"] = 1
+
+    app_module.fresh_document_state(
+        tree_id="NEW_focus", country_tag="NEW", country_name="", focus_prefix="NEW_"
+    ).restore_into(app)
+
+    saved = _encode(app)["workspace"]["main_tree"]
+    assert "tree_extras" not in saved
+    assert "unknown" not in saved["metadata"]

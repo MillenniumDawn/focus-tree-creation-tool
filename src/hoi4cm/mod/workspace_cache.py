@@ -1,3 +1,8 @@
+"""SQLite file that keeps the graphics snapshot between runs.
+
+Every failure reads as a cache miss: the mod is scanned again.
+"""
+
 from __future__ import annotations
 
 import contextlib

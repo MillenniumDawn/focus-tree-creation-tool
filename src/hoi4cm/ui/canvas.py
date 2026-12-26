@@ -1,15 +1,13 @@
 """Focus-tree canvas: rendering, pan/zoom, hit-testing and the minimap.
 
-Extracted verbatim from the monolith as a mixin so the methods keep operating
-on ``App`` state (``self.cv``, ``self.focuses``, ``self.offset`` …). ``App``
-inherits :class:`CanvasMixin`, so behaviour is identical — this only moves the
-lines out of ``hoi4_content_maker.py``.
+``App`` inherits :class:`CanvasMixin`, so the methods work on ``App`` state
+(``self.cv``, ``self.focuses``, ``self.offset`` …).
 """
 
 import math
 import tkinter as tk
-from collections.abc import Collection, Hashable
-from typing import TYPE_CHECKING
+from collections.abc import Collection, Hashable, Iterable
+from typing import TYPE_CHECKING, Any
 
 from hoi4cm.core.i18n import tr
 from hoi4cm.models import Focus
@@ -53,6 +51,10 @@ _LINE_POOL_FLOOR = 512
 _LINE_POOL_TRIM_FRAMES = 30
 
 
+# What a part of the canvas was drawn from. An equal key means it is up to date.
+type _DrawKey = tuple[object, ...]
+
+
 def _spotlight_blocks_input(app):
     return getattr(getattr(app, "_focus_actions", None), "blocks_canvas", False) is True
 
@@ -71,10 +73,11 @@ else:
 class CanvasMixin(_CanvasState):
     """Canvas rendering + interaction methods for :class:`App`.
 
-    Attribute state is the ``CanvasHost`` contract in
-    ``app_contracts.py``, created exactly once by
-    :meth:`_init_canvas_state`.
+    :meth:`_init_canvas_state` creates the state of the canvas, exactly once.
+    ``CanvasHost`` in ``app_contracts.py`` lists what the host provides.
     """
+
+    zoom: float  # the host sets it first
 
     _MM_WIDTH = 220
     _MM_HEIGHT = 150
@@ -84,58 +87,60 @@ class CanvasMixin(_CanvasState):
     _MM_DOWNSAMPLE_THRESHOLD = 2000
 
     def _init_canvas_state(self) -> None:
-        """Create all canvas-owned state once (CanvasHost contract)."""
+        """Create all canvas-owned state once."""
         self._multi_sel: set[int] = set()
         self._multisel_mode = False
         self.mutex_src: Focus | None = None
         self.mutex_mode = False
-        self._temp_line = None
-        self._pan_start = None
-        self._drag = {}
-        self._lines = []
+        self._temp_line: int | None = None
+        self._pan_start: tuple[int, int] | None = None
+        self._drag: dict[str, Any] = {}
+        self._lines: list[int] = []
         self._lines_used = 0
         self._lines_excess_frames = 0
-        self._lines_key = None
+        self._lines_key: _DrawKey | None = None
         self._grid_on = True
-        self._grid_pool = []
+        self._grid_pool: list[int] = []
         self._grid_used = 0
-        self._grid_key = None
-        self._grid_item = None
+        self._grid_key: _DrawKey | None = None
+        self._grid_item: int | None = None
         self._redraw_state = DirtyRedrawState()
-        self._redraw_pending = False
-        self._redraw_job = None
-        self._lines_job = None
+        self._redraw_job: str | None = None
+        self._lines_job: str | None = None
         self._scene_index = SceneIndex()
         self._rendering_frame = False
         self._focus_line_stack_dirty = False
         self._focus_bundles: dict[int, FocusCanvasBundle] = {}
-        self._coord_label_pools = {"rectangle": [], "text": [], "line": []}
-        self._coord_label_styles = {"rectangle": [], "text": [], "line": []}
-        self._coord_label_used = {"rectangle": 0, "text": 0, "line": 0}
-        self._coord_label_key = None
-        self._legend_pool = []
+        kinds = ("rectangle", "text", "line")
+        self._coord_label_pools: dict[str, list[int]] = {kind: [] for kind in kinds}
+        self._coord_label_styles: dict[str, list[dict[str, Any]]] = {
+            kind: [] for kind in kinds
+        }
+        self._coord_label_used = dict.fromkeys(kinds, 0)
+        self._coord_label_key: _DrawKey | None = None
+        self._legend_pool: list[int] = []
         self._legend_used = 0
-        self._legend_key = None
-        self._legend_stack_key = None
+        self._legend_key: _DrawKey | None = None
+        self._legend_stack_key: _DrawKey | None = None
         self._mm_visible = False
-        self._mm_canvas = None
-        self._mm_line_pool = []
+        self._mm_canvas: tk.Canvas | None = None  # made when it first shows
+        self._mm_line_pool: list[int] = []
         self._mm_line_used = 0
-        self._mm_dot_pool = []
+        self._mm_dot_pool: list[int] = []
         self._mm_dot_used = 0
-        self._mm_bounds_key = None
-        self._mm_content_key = None
+        self._mm_bounds_key: _DrawKey | None = None
+        self._mm_content_key: _DrawKey | None = None
         # Placeholder bounds; recomputed before first read because
         # ``_mm_bounds_key`` starts at ``None`` (never a valid key).
-        self._mm_world_bounds = (0.0, 0.0, 0.0, 0.0)
-        self._mm_scale = None
-        self._mm_min_x = None
-        self._mm_min_y = None
-        self._mm_ox = None
-        self._mm_oy = None
+        self._mm_world_bounds: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
+        self._mm_scale: float | None = None
+        self._mm_origin = (0.0, 0.0)
         self._image_broker: ImageBroker | None = None
         self._image_poll_job: str | None = None
-        self._focus_bounds_cache = (None, None)
+        self._focus_bounds_cache: tuple[_DrawKey | None, tuple[int, ...] | None] = (
+            None,
+            None,
+        )
         # Sentinel item that survives external ``cv.delete("all")`` sweeps.
         self._canvas_probe = self._create_canvas_probe()
 
@@ -283,9 +288,6 @@ class CanvasMixin(_CanvasState):
             (cy - self.offset[1]) / (YGRID * self.zoom)
         )
 
-    def snap(self, gx, gy):
-        return int(gx), int(gy)
-
     def _clear_interaction_state(self):
         """Drop multi-selection, drag and mutex picking tied to the old document.
 
@@ -299,8 +301,8 @@ class CanvasMixin(_CanvasState):
 
     def _reset_canvas_bounds(self):
         """Shrink the usable canvas back to the minimum CANVAS_MIN_SIZE square."""
-        self._canvas_min = [0, 0]
-        self._canvas_max = [self.CANVAS_MIN_SIZE - 1, self.CANVAS_MIN_SIZE - 1]
+        self.workspace.canvas_min = (0, 0)
+        self.workspace.canvas_max = (self.CANVAS_MIN_SIZE - 1, self.CANVAS_MIN_SIZE - 1)
 
     def _ensure_canvas_contains(self, gx, gy):
         """Grow the canvas by CANVAS_EXPAND_STEP toward (gx, gy) until it fits.
@@ -311,19 +313,22 @@ class CanvasMixin(_CanvasState):
         keeps the room earlier placements created. Returns True if bounds changed.
         """
         step = self.CANVAS_EXPAND_STEP
-        changed = False
-        while gx <= self._canvas_min[0]:
-            self._canvas_min[0] -= step
-            changed = True
-        while gx >= self._canvas_max[0]:
-            self._canvas_max[0] += step
-            changed = True
-        while gy <= self._canvas_min[1]:
-            self._canvas_min[1] -= step
-            changed = True
-        while gy >= self._canvas_max[1]:
-            self._canvas_max[1] += step
-            changed = True
+        min_x, min_y = self.workspace.canvas_min
+        max_x, max_y = self.workspace.canvas_max
+        while gx <= min_x:
+            min_x -= step
+        while gx >= max_x:
+            max_x += step
+        while gy <= min_y:
+            min_y -= step
+        while gy >= max_y:
+            max_y += step
+        changed = (min_x, min_y) != self.workspace.canvas_min or (
+            max_x,
+            max_y,
+        ) != self.workspace.canvas_max
+        self.workspace.canvas_min = (min_x, min_y)
+        self.workspace.canvas_max = (max_x, max_y)
         return changed
 
     def _focus_bounds(self):
@@ -383,8 +388,10 @@ class CanvasMixin(_CanvasState):
         self.cv.delete("canvas_mask")
         W = max(1, self.cv.winfo_width())
         H = max(1, self.cv.winfo_height())
-        x0, y0 = self.w2c(self._canvas_min[0] - 0.5, self._canvas_min[1] - 0.5)
-        x1, y1 = self.w2c(self._canvas_max[0] + 0.5, self._canvas_max[1] + 0.5)
+        min_x, min_y = self.workspace.canvas_min
+        max_x, max_y = self.workspace.canvas_max
+        x0, y0 = self.w2c(min_x - 0.5, min_y - 0.5)
+        x1, y1 = self.w2c(max_x + 0.5, max_y + 0.5)
         outside = theme.BG_DEEP
 
         def _mask(a, b, c, d):
@@ -448,7 +455,7 @@ class CanvasMixin(_CanvasState):
         self,
         channels=RedrawChannel.VIEW | RedrawChannel.SCENE | RedrawChannel.FOCUS_LIST,
         *,
-        reason="legacy",
+        reason="unspecified",
     ):
         """Schedule one frame and merge any additional dirty channels into it."""
         if channels & RedrawChannel.SCENE and self._lines_job is not None:
@@ -459,7 +466,6 @@ class CanvasMixin(_CanvasState):
 
     def _do_redraw(self):
         self._redraw_job = None
-        self._redraw_pending = False
         request = self._redraw_state.consume()
         self._render_frame(request.channels)
 
@@ -539,7 +545,6 @@ class CanvasMixin(_CanvasState):
         if self._lines_job:
             self.cv.after_cancel(self._lines_job)
             self._lines_job = None
-        self._redraw_pending = False
         self._redraw_state.request(channels, reason)
         request = self._redraw_state.consume()
         self._render_frame(request.channels)
@@ -600,8 +605,8 @@ class CanvasMixin(_CanvasState):
         key = (
             on,
             round(z, 4),
-            tuple(self._canvas_min),
-            tuple(self._canvas_max),
+            self.workspace.canvas_min,
+            self.workspace.canvas_max,
             round(self.offset[0], 1),
             round(self.offset[1], 1),
             W,
@@ -616,8 +621,8 @@ class CanvasMixin(_CanvasState):
             self._hide_grid_surplus(0)
             return
 
-        minx, miny = self._canvas_min
-        maxx, maxy = self._canvas_max
+        minx, miny = self.workspace.canvas_min
+        maxx, maxy = self.workspace.canvas_max
         stepy = YGRID * z
         # Cell boundaries sit at each g - 0.5, so boundary g maps to canvas
         # pixel g*step + offset - step/2. Invert that for the viewport edges,
@@ -704,11 +709,7 @@ class CanvasMixin(_CanvasState):
                     self.cv.itemconfig(item, state="normal", **options)
                     style_pool[index] = options
             else:
-                create = {
-                    "rectangle": self.cv.create_rectangle,
-                    "text": self.cv.create_text,
-                    "line": self.cv.create_line,
-                }[kind]
+                create = getattr(self.cv, f"create_{kind}")
                 item = create(*coords, tags="coord_lbl", state="normal", **options)
                 pool.append(item)
                 style_pool.append(options)
@@ -1061,7 +1062,7 @@ class CanvasMixin(_CanvasState):
                 border_col = theme.AMBER
 
         if lod == "compact":
-            state_key = (
+            state_key: _DrawKey = (
                 round(cx, 1),
                 round(cy, 1),
                 round(h, 1),
@@ -1239,8 +1240,6 @@ class CanvasMixin(_CanvasState):
             self._focus_line_stack_dirty = True
         bundle.draw_key = state_key
 
-        # Guard: recreate if item count is stale (14 items:
-        # shadow,mat,box,rv*4,glow,ico,img,lbl_bg,lbl,badge,off_ind)
         (
             shadow,
             mat,
@@ -1679,7 +1678,7 @@ class CanvasMixin(_CanvasState):
         ch = cv.winfo_height()
         x, y = 8, ch - 8
         row_height = 14
-        extra = self._extra_trees
+        extra = self.workspace.extra_trees
         rows: list[tuple[str, str]] = []
         if extra:
             # Rows that fit between the bottom margin and the top of the canvas,
@@ -1797,17 +1796,16 @@ class CanvasMixin(_CanvasState):
                 tags="cfp_marker",
             )
 
-        # Main tree CFP
-        if self._cfp_x is not None and self._cfp_y is not None:
+        main = self.workspace.main_tree.metadata
+        if main.cfp_x is not None and main.cfp_y is not None:
             _draw_box(
-                self._cfp_x / XGRID,
-                self._cfp_y / YGRID,
+                main.cfp_x / XGRID,
+                main.cfp_y / YGRID,
                 theme.CYAN,
                 tr("canvas.cfp_label", "Continuous\nFocus Position"),
             )
 
-        # Extra tree CFPs
-        for idx, et in enumerate(self._extra_trees, start=1):
+        for idx, et in enumerate(self.workspace.extra_trees, start=1):
             cfp_x, cfp_y = et.metadata.cfp_x, et.metadata.cfp_y
             if cfp_x is not None and cfp_y is not None:
                 badge, _ = self._get_tree_badge(idx)
@@ -1836,31 +1834,11 @@ class CanvasMixin(_CanvasState):
     def _toggle_minimap(self):
         """Show or hide the minimap overlay in the bottom-right corner."""
         self._mm_visible = not self._mm_visible
+        mm = self._mm_canvas
         if self._mm_visible:
-            # Create the minimap canvas lazily on first show
-            if self._mm_canvas is None or not self._mm_canvas.winfo_exists():
-                mm = tk.Canvas(
-                    self.cv,
-                    bg=theme.BG_DEEP,
-                    highlightthickness=1,
-                    highlightbackground=theme.BORDER_G,
-                    cursor="crosshair",
-                )
-                self._mm_canvas = mm
-                mm.bind("<ButtonPress-1>", self._mm_click)
-                mm.bind("<B1-Motion>", self._mm_click)
-                # Close button
-                close_lbl = tk.Label(
-                    mm,
-                    text="×",
-                    bg=theme.BG_DEEP,
-                    fg=theme.TEXT_DIM,
-                    font=(theme.UI_FONT, 9, "bold"),
-                    cursor="hand2",
-                )
-                close_lbl.place(relx=1.0, rely=0, anchor="ne", x=-2, y=2)
-                close_lbl.bind("<ButtonPress-1>", lambda e: self._toggle_minimap())
-            self._mm_canvas.place(
+            if mm is None or not mm.winfo_exists():
+                mm = self._mm_canvas = self._create_minimap()
+            mm.place(
                 relx=1.0,
                 rely=1.0,
                 anchor="se",
@@ -1869,14 +1847,35 @@ class CanvasMixin(_CanvasState):
                 width=self._MM_WIDTH,
                 height=self._MM_HEIGHT,
             )
-            tk.Misc.tkraise(self._mm_canvas)
+            tk.Misc.tkraise(mm)
             self._draw_minimap()
-        else:
-            if self._mm_canvas is not None:
-                try:
-                    self._mm_canvas.place_forget()
-                except tk.TclError:
-                    pass
+        elif mm is not None:
+            try:
+                mm.place_forget()
+            except tk.TclError:
+                pass
+
+    def _create_minimap(self) -> tk.Canvas:
+        mm = tk.Canvas(
+            self.cv,
+            bg=theme.BG_DEEP,
+            highlightthickness=1,
+            highlightbackground=theme.BORDER_G,
+            cursor="crosshair",
+        )
+        mm.bind("<ButtonPress-1>", self._mm_click)
+        mm.bind("<B1-Motion>", self._mm_click)
+        close = tk.Label(
+            mm,
+            text="×",
+            bg=theme.BG_DEEP,
+            fg=theme.TEXT_DIM,
+            font=(theme.UI_FONT, 9, "bold"),
+            cursor="hand2",
+        )
+        close.place(relx=1.0, rely=0, anchor="ne", x=-2, y=2)
+        close.bind("<ButtonPress-1>", lambda _event: self._toggle_minimap())
+        return mm
 
     def _draw_minimap_content(self, mm, g2mm, scale):
         downsample = len(self.focuses) > self._MM_DOWNSAMPLE_THRESHOLD
@@ -1914,8 +1913,9 @@ class CanvasMixin(_CanvasState):
         self._mm_line_used = line_idx
 
         dot = max(2, int(scale * 0.45))
+        dot_positions: Iterable[tuple[float, float, int]]
         if downsample:
-            buckets = {}
+            buckets: dict[tuple[int, int], tuple[float, float, int]] = {}
             for f in self.focuses.values():
                 mx, my = g2mm(f.x, f.y)
                 key = (int(mx), int(my))
@@ -2001,20 +2001,24 @@ class CanvasMixin(_CanvasState):
             MM_H = self._MM_HEIGHT
         margin = 10
 
+        main = self.workspace.main_tree.metadata
         cfp_key = (
-            self._cfp_x,
-            self._cfp_y,
-            tuple((et.metadata.cfp_x, et.metadata.cfp_y) for et in self._extra_trees),
+            main.cfp_x,
+            main.cfp_y,
+            tuple(
+                (et.metadata.cfp_x, et.metadata.cfp_y)
+                for et in self.workspace.extra_trees
+            ),
         )
         bounds_key = (self._scene_index.revision, cfp_key)
         if self._mm_bounds_key != bounds_key:
             all_xs: list[float] = [f.x for f in self.focuses.values()]
             all_ys: list[float] = [f.y for f in self.focuses.values()]
-            if self._cfp_x is not None:
-                all_xs.append(self._cfp_x / XGRID)
-            if self._cfp_y is not None:
-                all_ys.append(self._cfp_y / YGRID)
-            for et in self._extra_trees:
+            if main.cfp_x is not None:
+                all_xs.append(main.cfp_x / XGRID)
+            if main.cfp_y is not None:
+                all_ys.append(main.cfp_y / YGRID)
+            for et in self.workspace.extra_trees:
                 if et.metadata.cfp_x is not None:
                     all_xs.append(et.metadata.cfp_x / XGRID)
                 if et.metadata.cfp_y is not None:
@@ -2040,12 +2044,9 @@ class CanvasMixin(_CanvasState):
         ox = margin + (avail_w - w_span * scale) / 2
         oy = margin + (avail_h - h_span * scale) / 2
 
-        # Store scale/origin for click-to-pan
+        # For click-to-pan
         self._mm_scale = scale
-        self._mm_min_x = min_x
-        self._mm_min_y = min_y
-        self._mm_ox = ox
-        self._mm_oy = oy
+        self._mm_origin = (ox, oy)
 
         def g2mm(gx, gy):
             return ox + (gx - min_x) * scale, oy + (gy - min_y) * scale
@@ -2074,15 +2075,14 @@ class CanvasMixin(_CanvasState):
                 tags="mm_overlay",
             )
 
-        if self._cfp_x is not None and self._cfp_y is not None:
-            _mm_cfp(self._cfp_x / XGRID, self._cfp_y / YGRID, theme.CYAN)
-        for idx, et in enumerate(self._extra_trees, start=1):
+        if main.cfp_x is not None and main.cfp_y is not None:
+            _mm_cfp(main.cfp_x / XGRID, main.cfp_y / YGRID, theme.CYAN)
+        for idx, et in enumerate(self.workspace.extra_trees, start=1):
             cfp_x, cfp_y = et.metadata.cfp_x, et.metadata.cfp_y
             if cfp_x is not None and cfp_y is not None:
                 _, col = self._get_tree_badge(idx)
                 _mm_cfp(cfp_x / XGRID, cfp_y / YGRID, col)
 
-        # Draw viewport rectangle
         try:
             cv_w = max(1, self.cv.winfo_width())
             cv_h = max(1, self.cv.winfo_height())
@@ -2106,7 +2106,6 @@ class CanvasMixin(_CanvasState):
         except tk.TclError:
             pass
 
-        # Label
         mm.create_text(
             4,
             MM_H - 4,
@@ -2119,10 +2118,12 @@ class CanvasMixin(_CanvasState):
 
     def _mm_click(self, e):
         """Pan the main canvas to the position clicked on the minimap."""
-        if self._mm_scale is None or not self._mm_scale:
+        if not self._mm_scale:
             return
-        gx = self._mm_min_x + (e.x - self._mm_ox) / self._mm_scale
-        gy = self._mm_min_y + (e.y - self._mm_oy) / self._mm_scale
+        min_x, min_y, _max_x, _max_y = self._mm_world_bounds
+        ox, oy = self._mm_origin
+        gx = min_x + (e.x - ox) / self._mm_scale
+        gy = min_y + (e.y - oy) / self._mm_scale
         cw = self.cv.winfo_width()
         ch = self.cv.winfo_height()
         self.offset[0] = cw / 2 - gx * XGRID * self.zoom

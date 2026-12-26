@@ -14,7 +14,13 @@ from collections.abc import Iterable
 from copy import deepcopy
 from textwrap import dedent
 
-from hoi4cm.models import Focus, FocusDocument, TreeDocument, TreeMetadata
+from hoi4cm.models import (
+    Baseline,
+    Focus,
+    FocusDocument,
+    TreeDocument,
+    TreeMetadata,
+)
 from hoi4cm.models.focus import imported_focus_cost
 from hoi4cm.script import dict_to_raw
 
@@ -214,18 +220,23 @@ def _resolve_positions(
 
 
 def build_tree_document(
-    parsed: ParsedFocusTree, tree_type: str, file_path: str
+    parsed: ParsedFocusTree,
+    tree_type: str,
+    file_path: str,
+    baseline: Baseline | None = None,
 ) -> TreeDocument:
-    """Return the record of a loaded shared or joint tree, before it owns focuses.
+    """Return the record of a loaded tree, before it owns focuses.
 
-    A file whose blocks are all ``joint_focus`` or all ``shared_focus`` decides
-    the type itself; ``tree_type`` is the choice for any other file.
+    A ``main`` tree stays one. For the others, a file whose blocks are all
+    ``joint_focus`` or all ``shared_focus`` decides the type itself;
+    ``tree_type`` is the choice for any other file.
     """
-    keywords = {focus.get(FOCUS_BLOCK_KEY) for focus in parsed.focuses_data}
-    if keywords == {"joint_focus"}:
-        tree_type = "joint"
-    elif keywords == {"shared_focus"}:
-        tree_type = "shared"
+    if tree_type != "main":
+        keywords = {focus.get(FOCUS_BLOCK_KEY) for focus in parsed.focuses_data}
+        if keywords == {"joint_focus"}:
+            tree_type = "joint"
+        elif keywords == {"shared_focus"}:
+            tree_type = "shared"
     return TreeDocument(
         metadata=TreeMetadata(
             tree_id=parsed.tree_id,
@@ -240,6 +251,7 @@ def build_tree_document(
         file_path=file_path,
         had_wrapper=parsed.had_wrapper,
         extras={"tree_extras": parsed.tree_extras},
+        baseline=baseline or Baseline(),
     )
 
 
@@ -360,10 +372,10 @@ def build_focuses(
             (fid_str, "cancel"), block_to_str(rf.get("cancel", {}))
         )
         wltw = rf.get("will_lead_to_war_with", {})
-        if isinstance(wltw, list):
+        if isinstance(wltw, list) and (tags := [v for v in wltw if isinstance(v, str)]):
             # repeated bare keys (vanilla GER_weserubung form) parse into a
             # list; join so the exporter can re-emit one line per tag
-            f.will_lead_to_war_with = "\n".join(str(v) for v in wltw)
+            f.will_lead_to_war_with = "\n".join(tags)
         else:
             f.will_lead_to_war_with = raw_rewards.get(
                 (fid_str, "will_lead_to_war_with"), block_to_str(wltw)
@@ -455,7 +467,7 @@ def build_focuses(
 
     # Pass 2: link prerequisites and mutex (cross-tree lookups included).
     # Existing focuses first, then the new ones, so new focuses win on a name
-    # collision — matching the monolith's insertion-ordered self.focuses.
+    # collision.
     all_name_to_id = context._link_ids()
     for f in new_focuses:
         all_name_to_id[f.name] = f.id
