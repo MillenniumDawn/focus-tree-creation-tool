@@ -31,6 +31,23 @@ the version by hand. See `AGENTS.md`.
 - Nested conditions and effects are indented by their blocks in all wizards. National
   Spirit and Dynamic Modifier used to write them on one level, and script from the
   pickers was indented unevenly. A new spirit is lined up with the others in its file.
+- What you type into the preview of National Spirit or Dynamic Modifier goes into the
+  form and is saved as you typed it, comments and lines without a field included.
+  **Apply Changes** does it, and so do **Save**, **Generate** and **Close**. Before, a
+  dynamic modifier was saved without most of these edits, and a spirit without what you
+  changed in the form after them. When your script has a mistake, your edit stays open
+  and the message names the line.
+- National Spirit and Dynamic Modifier show the conditions and effects of an entry as
+  they are in its file. Before, comments were missing, and repeated lines were moved
+  together.
+- The preview of a dynamic modifier shows what its file gets. **Save** no longer asks
+  for a folder when a mod is loaded.
+- The modifier search in National Spirit finds what you type. Before, it searched for
+  the AI value, and could put the text of the search box into that field.
+- National Spirit reads and writes an AI value of 0, and one that the script calls
+  `base`. A new ideas file no longer starts with the heading of the preview.
+- National Spirit has the `hidden_ideas` slot, and restores a session of a spirit in a
+  slot that isn't in its list.
 - Moved lines and new comments in the effects of an event option are saved. Before,
   **Save to Mod** left them out.
 - Export keeps the layout of a focus when you move lines or change comments in its

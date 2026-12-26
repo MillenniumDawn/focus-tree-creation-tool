@@ -85,24 +85,17 @@ def test_build_dyn_mod_output_emits_enable_block_indented():
     assert "\t\tdate > 1940.1.1" in out
 
 
-def test_build_dyn_mod_output_emits_variable_modifier_lines():
+def test_build_dyn_mod_output_emits_variable_and_constant_modifier_lines():
     out = build_dyn_mod_output(
         mod_id="TAG_x",
         mods_raw="stability_factor = AM_stab\nwar_support_factor = AM_ws",
-    )
-    assert "\t# Variable modifiers \u2014 read daily from variables" in out
-    assert "\tstability_factor = AM_stab" in out
-    assert "\twar_support_factor = AM_ws" in out
-
-
-def test_build_dyn_mod_output_emits_constant_modifier_block():
-    out = build_dyn_mod_output(
-        mod_id="TAG_x",
         const="consumer_goods_factor = 0.05\nproduction_speed_buildings_factor = 0.1",
     )
-    assert "\t# Constant modifiers" in out
-    assert "\tconsumer_goods_factor = 0.05" in out
-    assert "\tproduction_speed_buildings_factor = 0.1" in out
+    assert "\tstability_factor = AM_stab\n\twar_support_factor = AM_ws\n" in out
+    assert (
+        "\tconsumer_goods_factor = 0.05\n\tproduction_speed_buildings_factor = 0.1\n"
+        in out
+    )
 
 
 def test_build_dyn_mod_output_emits_focus_snippet_with_add_to_variable():
@@ -146,9 +139,8 @@ def test_build_dyn_mod_output_default_id_when_blank():
     assert "TAG_my_dynamic_modifier" in out
 
 
-def test_build_dyn_mod_output_empty_mods_omits_variable_section():
+def test_build_dyn_mod_output_empty_mods_omits_the_tooltip_keys():
     out = build_dyn_mod_output(mod_id="TAG_x", mods_raw="")
-    assert "Variable modifiers" not in out
     assert "Tooltip keys for each modifier stat" not in out
 
 
@@ -160,15 +152,13 @@ def test_build_dyn_mod_output_skips_commented_constant_lines():
     assert "skip me" not in out
 
 
-def test_build_dyn_mod_output_golden_definition_block():
-    # The definition block's order (scope, icon, enable, variables, consts)
-    # is what a mod file needs; substring checks can't see it.
+def test_build_dyn_mod_output_shows_the_definition_that_a_save_writes():
     out = build_dyn_mod_output(
         mod_id="TAG_x",
-        icon="GFX_idea_x",
-        enable="has_war = yes",
+        icon=" x ",
+        enable="has_war = yes\n",
         mods_raw="stability_factor = AM_stab = stab_tt",
-        const="consumer_goods_factor = 0.05",
+        const="# fixed\n  consumer_goods_factor = 0.05",
     )
     definition = out.split("\n\n\n", maxsplit=1)[0]
     assert definition == "\n".join(
@@ -183,10 +173,8 @@ def test_build_dyn_mod_output_golden_definition_block():
             "\t\thas_war = yes",
             "\t}",
             "",
-            "\t# Variable modifiers — read daily from variables",
             "\tstability_factor = AM_stab",
             "",
-            "\t# Constant modifiers",
             "\tconsumer_goods_factor = 0.05",
             "}",
         ]

@@ -47,6 +47,7 @@ from hoi4cm.ui.lifecycle import TkOwner
 from hoi4cm.ui.theme import XGRID, YGRID
 from hoi4cm.ui.thumbnail_grid import ThumbnailItem, VirtualThumbnailGrid
 from hoi4cm.ui.widgets import grab_when_visible
+from hoi4cm.wizards import _layout, dyn_mod, national_spirit
 from hoi4cm.wizards._search_list import SearchList
 from hoi4cm.wizards._shared import open_effect_picker, open_trigger_picker
 from hoi4cm.wizards.decision import files as decision_files
@@ -2281,6 +2282,356 @@ def test_wizard_layout_and_output(app, opened, command, tmp_path, monkeypatch):
     close.invoke()
     assert not win.winfo_exists()
     assert not errors
+
+
+_SPIRITS = """ideas = {
+	country = {
+		UKR_spirit = {
+			picture = ukr
+			cost = 5
+			available = { has_war = no } # in peace
+			research_bonus = { infantry = 0.1 }
+			modifier = {
+				stability_factor = 0.05 # small
+			}
+			ai_will_do = { base = 1 }
+		}
+	}
+}
+"""
+_MODIFIERS = """UKR_modifier = {
+	enable = { has_war = no } # in peace
+	remove_trigger = { has_war = yes }
+	stability_factor = UKR_stability
+
+	political_power_gain = 0.05 # small
+}
+"""
+
+
+# What the button to load a record says in the two wizards.
+_BROWSE = ("Browse Existing", "Browse Mod")
+
+
+@pytest.fixture
+def record_file(request, app, monkeypatch, tmp_path) -> Path:
+    """The only file of a loaded mod, with one record for the wizard under test."""
+    folder, script = {
+        "_national_spirit_wizard": ("ideas", _SPIRITS),
+        "_dyn_mod_wizard": ("dynamic_modifiers", _MODIFIERS),
+    }[request.getfixturevalue("command")]
+    path = tmp_path / "mod" / "common" / folder / "UKR.txt"
+    path.parent.mkdir(parents=True)
+    path.write_text(script, encoding="utf-8")
+    monkeypatch.setattr(app.index, "loaded", True)
+    monkeypatch.setattr(app.index, "root", str(tmp_path / "mod"))
+    monkeypatch.setattr(app, "edit_ideas_file", "")
+    for module in (national_spirit, dyn_mod):
+        monkeypatch.setattr(module, "autosave_path", lambda name: str(tmp_path / name))
+    return path
+
+
+def _browse_record(app, win) -> None:
+    """Load the only record of the mod into an open wizard."""
+    (browse,) = [b for b in _buttons(win) if b["text"] in _BROWSE]
+    browse.invoke()
+    (dialog,) = [w for w in _descendants(win) if isinstance(w, tk.Toplevel)]
+    (records,) = [w for w in _descendants(dialog) if isinstance(w, tk.Listbox)]
+    records.selection_set(0)
+    _wizard_button(dialog, tr("common.load_selected", "Load Selected")).invoke()
+    app.update()
+    assert not dialog.winfo_exists()
+
+
+def _open_with_record(app, opened, command) -> tk.Toplevel:
+    getattr(app, command)()
+    (win,) = opened()
+    _browse_record(app, win)
+    return win
+
+
+def _wizard_preview(win) -> tk.Text:
+    _form, right = _wizard_panes(win)
+    (text,) = [w for w in _descendants(right) if isinstance(w, tk.Text)]
+    return text
+
+
+def _type_in_preview(win, old: str, new: str) -> None:
+    """Edit the script in the preview, without applying that."""
+    _wizard_button(win, tr("common.edit", "Edit")).invoke()
+    text = _wizard_preview(win)
+    start = text.search(old, "1.0")
+    assert start, f"{old} is not in {text.get('1.0', 'end')}"
+    text.replace(start, f"{start}+{len(old)}c", new)
+
+
+def _form_values(win) -> str:
+    """Everything that the fields of a wizard hold."""
+    form, _right = _wizard_panes(win)
+    fields = _descendants(form)
+    values = [w.get() for w in fields if isinstance(w, tk.Entry)]
+    values += [w.get("1.0", "end") for w in fields if isinstance(w, tk.Text)]
+    return "\n".join(values)
+
+
+_PREVIEW_WIZARDS = pytest.mark.parametrize(
+    "command", ["_national_spirit_wizard", "_dyn_mod_wizard"]
+)
+
+
+@_PREVIEW_WIZARDS
+def test_an_edit_in_the_preview_reaches_the_form_and_the_file(
+    app, opened, command, record_file
+):
+    loaded = record_file.read_text("utf-8")
+    win = _open_with_record(app, opened, command)
+    preview = _wizard_preview(win)
+    assert "# FILE" in preview.get("1.0", "end")
+
+    _type_in_preview(win, "0.05 # small", "0.25 # large")
+    # Only the script of the record, as it stands in the file.
+    typed = preview.get("1.0", "end-1c")
+    assert typed.replace("0.25 # large", "0.05 # small") in loaded
+    assert typed.count("UKR_") and "ideas = {" not in typed
+    _wizard_button(win, tr("focus_code.apply_changes", "Apply Changes")).invoke()
+
+    shown = preview.get("1.0", "end")
+    assert "# FILE" in shown and "0.25 # large" in shown
+    assert preview["state"] == "disabled"
+    assert "0.25" in _form_values(win) and "0.05" not in _form_values(win)
+    _wizard_button(win, tr("common.save", "Save")).invoke()
+    assert record_file.read_text("utf-8") == loaded.replace(
+        "0.05 # small", "0.25 # large"
+    )
+
+
+@_PREVIEW_WIZARDS
+def test_an_open_edit_is_part_of_what_a_wizard_saves_copies_and_restores(
+    app, opened, command, record_file, monkeypatch
+):
+    loaded = record_file.read_text("utf-8")
+    win = _open_with_record(app, opened, command)
+    _type_in_preview(win, "# small", "# saved")
+    _wizard_button(win, tr("common.save", "Save")).invoke()
+    assert record_file.read_text("utf-8") == loaded.replace("# small", "# saved")
+
+    _type_in_preview(win, "# saved", "# copied")
+    _wizard_button(win, tr("common.generate", "Generate")).invoke()
+    assert "0.05 # copied" in win.clipboard_get()
+
+    _type_in_preview(win, "# copied", "# closed")
+    _wizard_button(win, tr("common.close", "Close")).invoke()
+    assert not win.winfo_exists()
+    sessions = record_file.parents[3]
+    _until(app, lambda: list(sessions.glob("*.json")))
+
+    monkeypatch.setattr("tkinter.messagebox.askyesno", lambda *a, **kw: True)
+    getattr(app, command)()
+    (win,) = opened()
+    _until(app, lambda: "# closed" in _wizard_preview(win).get("1.0", "end"))
+    _wizard_button(win, tr("common.save", "Save")).invoke()
+    assert record_file.read_text("utf-8") == loaded.replace("# small", "# closed")
+
+
+@_PREVIEW_WIZARDS
+def test_a_broken_edit_is_refused_and_stays_open(
+    app, opened, command, record_file, monkeypatch
+):
+    loaded = record_file.read_text("utf-8")
+    shown: list[str] = []
+    monkeypatch.setattr(
+        "tkinter.messagebox.showerror", lambda _title, text, **_kw: shown.append(text)
+    )
+    win = _open_with_record(app, opened, command)
+    _type_in_preview(win, "0.05 # small", "{ 0.05")
+    for label in ("Save", "Generate", "Close"):
+        _wizard_button(win, tr(f"common.{label.lower()}", label)).invoke()
+    assert len(shown) == 3 and all("{ 0.05" in text for text in shown)
+    assert record_file.read_text("utf-8") == loaded
+    assert "{ 0.05" in _wizard_preview(win).get("1.0", "end")
+
+    _wizard_button(win, tr("focus_code.discard", "Discard")).invoke()
+    assert "0.05 # small" in _wizard_preview(win).get("1.0", "end")
+    _wizard_button(win, tr("common.close", "Close")).invoke()
+    assert not win.winfo_exists()
+
+
+@_PREVIEW_WIZARDS
+def test_a_record_with_a_broken_field_is_not_saved_or_edited(
+    app, opened, command, record_file, monkeypatch
+):
+    loaded = record_file.read_text("utf-8")
+    shown: list[str] = []
+    monkeypatch.setattr(
+        "tkinter.messagebox.showerror", lambda _title, text, **_kw: shown.append(text)
+    )
+    win = _open_with_record(app, opened, command)
+    form, _right = _wizard_panes(win)
+    (trigger,) = [
+        w
+        for w in _descendants(form)
+        if isinstance(w, tk.Text) and w.get("1.0", "end-1c") == "has_war = no"
+    ]
+    trigger.insert("end-1c", " }")
+    app.update()
+    _wizard_button(win, tr("common.save", "Save")).invoke()
+    _wizard_button(win, tr("common.edit", "Edit")).invoke()
+    assert len(shown) == 2 and all("has_war = no }" in text for text in shown)
+    assert record_file.read_text("utf-8") == loaded
+    assert _wizard_button(win, tr("common.edit", "Edit"))
+
+
+@_PREVIEW_WIZARDS
+def test_loading_a_record_ends_an_edit_of_the_preview(
+    app, opened, command, record_file
+):
+    win = _open_with_record(app, opened, command)
+    _type_in_preview(win, "# small", "# lost")
+    _browse_record(app, win)
+    shown = _wizard_preview(win).get("1.0", "end")
+    assert "# FILE" in shown and "# small" in shown and "# lost" not in shown
+    assert _wizard_button(win, tr("common.edit", "Edit"))
+
+
+@pytest.mark.parametrize("command", ["_national_spirit_wizard"])
+def test_a_field_can_change_while_the_preview_is_edited(
+    app, opened, command, record_file
+):
+    loaded = record_file.read_text("utf-8")
+    win = _open_with_record(app, opened, command)
+    _type_in_preview(win, "# small", "# typed")
+    form, _right = _wizard_panes(win)
+    entries = [w for w in _descendants(form) if isinstance(w, tk.Entry)]
+    (cost,) = [w for w in entries if w.get() == "5"]
+    _set_entry(cost, "7")
+    assert "cost = 5" in _wizard_preview(win).get("1.0", "end")
+
+    _wizard_button(win, tr("common.save", "Save")).invoke()
+
+    expected = loaded.replace("# small", "# typed").replace("cost = 5", "cost = 7")
+    assert record_file.read_text("utf-8") == expected
+    assert cost.get() == "7"
+
+
+@pytest.mark.parametrize(
+    ("command", "old", "new", "file"),
+    [
+        (
+            "_national_spirit_wizard",
+            "{ factor = 1 }",
+            "{ factor = 2 } # often",
+            "TAG_my_spirit.txt",
+        ),
+        (
+            "_dyn_mod_wizard",
+            "TAG_stability_factor_var",
+            "TAG_other_var # mine",
+            "TAG_my_dynamic_modifier.txt",
+        ),
+    ],
+)
+def test_an_edit_of_a_new_record_is_saved_as_typed(
+    app, opened, command, record_file, old, new, file
+):
+    getattr(app, command)()
+    (win,) = opened()
+    _type_in_preview(win, old, new)
+    _wizard_button(win, tr("common.save", "Save")).invoke()
+    assert new in record_file.with_name(file).read_text("utf-8")
+    if command == "_dyn_mod_wizard":
+        # A script doesn't have the tooltips of the form.
+        assert "TAG_other_var = stability_factor_tt" in _form_values(win)
+
+
+@_PREVIEW_WIZARDS
+def test_a_wizard_whose_preview_fails_logs_that_and_stays_usable(
+    app, opened, command, record_file, monkeypatch
+):
+    errors = _callback_errors(app, monkeypatch)
+    logged: list[str] = []
+    monkeypatch.setattr(_layout, "add_error", logged.append)
+    win = _open_with_record(app, opened, command)
+    before = _wizard_preview(win).get("1.0", "end")
+
+    def fail(*_args):
+        raise RuntimeError("no output")
+
+    module = dyn_mod if command == "_dyn_mod_wizard" else national_spirit
+    form, _right = _wizard_panes(win)
+    record_id = next(w for w in _descendants(form) if isinstance(w, tk.Entry))
+    with monkeypatch.context() as patch:
+        patch.setattr(module, "apply_source", fail)
+        _set_entry(record_id, "UKR_new")
+    assert "Preview build failed: no output" in logged[-1]
+    assert _wizard_preview(win).get("1.0", "end") == before
+
+    _set_entry(record_id, "UKR_newer")
+    assert "UKR_newer = {" in _wizard_preview(win).get("1.0", "end")
+    assert not errors
+
+
+@_PREVIEW_WIZARDS
+def test_a_changed_field_leaves_the_preview_where_it_is(
+    app, opened, command, record_file
+):
+    win = _open_with_record(app, opened, command)
+    form, _right = _wizard_panes(win)
+    trigger = next(w for w in _descendants(form) if isinstance(w, tk.Text))
+    trigger.insert("end", "\n".join(["", *["always = yes"] * 80]))
+    app.update()
+    preview = _wizard_preview(win)
+    preview.yview(20)
+    app.update()
+
+    trigger.insert("1.0", "is_ai = yes\n")
+    app.update()
+
+    assert "is_ai = yes" in preview.get("1.0", "end")
+    assert preview.index("@0,0") == "21.0"
+
+
+@pytest.mark.parametrize("command", ["_national_spirit_wizard"])
+def test_an_edit_takes_the_extra_modifiers_into_the_list(
+    app, opened, command, record_file
+):
+    win = _open_with_record(app, opened, command)
+    form, _right = _wizard_panes(win)
+    boxes = [w for w in _descendants(form) if isinstance(w, tk.Text)]
+    extra = [box for box in boxes if box["wrap"] == "none"][-1]
+    extra.insert("1.0", "UKR_factor = 1")
+    app.update()
+
+    _type_in_preview(win, "0.05 # small", "0.25")
+    _wizard_button(win, tr("focus_code.apply_changes", "Apply Changes")).invoke()
+
+    assert extra.get("1.0", "end-1c") == ""
+    assert _wizard_preview(win).get("1.0", "end").count("UKR_factor = 1") == 1
+
+
+@pytest.mark.parametrize("command", ["_national_spirit_wizard"])
+def test_the_modifier_search_does_not_touch_the_ai_value(
+    app, opened, command, record_file
+):
+    win = _open_with_record(app, opened, command)
+    form, _right = _wizard_panes(win)
+    widgets = list(_descendants(form))
+    add = _wizard_button(win, tr("modifier.add", "+ Add Modifier"))
+    entries = [w for w in widgets if isinstance(w, tk.Entry)]
+    ai = entries[-1]
+    # The search box is the last field before the button.
+    search = [w for w in entries if widgets.index(w) < widgets.index(add)][-1]
+    hint = search.get()
+    _set_entry(ai, "")
+    search.event_generate("<FocusIn>")
+    search.event_generate("<FocusOut>")
+    assert (ai.get(), search.get()) == ("", hint)
+
+    _set_entry(search, "war_support_weekly")
+    add.invoke()
+
+    assert "war_support_weekly = " in _wizard_preview(win).get("1.0", "end")
+    _set_entry(ai, "3")
+    assert "ai_will_do = { base = 3 }" in _wizard_preview(win).get("1.0", "end")
 
 
 def test_decision_commands_fit_with_long_translations(app, opened, monkeypatch):

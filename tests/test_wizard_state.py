@@ -8,7 +8,6 @@ from typing import Any, cast
 
 import pytest
 
-from hoi4cm.script.syntax import parse_script
 from hoi4cm.wizards.decision.records import (
     DECISION_UNDO_LIMIT,
     dedup_decision_state,
@@ -19,20 +18,7 @@ from hoi4cm.wizards.decision.records import (
     snapshot_decision_state,
 )
 from hoi4cm.wizards.decision.window import record_shortcut_applies
-from hoi4cm.wizards.national_spirit import (
-    _ideas_target,
-    _spirit_identity,
-    spirit_autosave_snapshot,
-)
-
-
-def test_spirit_identity_accepts_only_scalar_picture_and_name():
-    assert _spirit_identity({}, "TAG_id") == ("GFX_idea_TAG_id", "TAG_id")
-    fields = parse_script("picture = icon name = key")
-    assert _spirit_identity(fields, "TAG_id") == ("icon", "key")
-    for invalid in ("picture = {}", "name = one name = two"):
-        with pytest.raises(ValueError, match="TAG_id"):
-            _spirit_identity(parse_script(invalid), "TAG_id")
+from hoi4cm.wizards.national_spirit import _ideas_target, spirit_autosave_snapshot
 
 
 def test_without_a_mod_the_selected_ideas_file_tells_its_folder(tmp_path):

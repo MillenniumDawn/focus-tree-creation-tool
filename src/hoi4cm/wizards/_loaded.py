@@ -4,6 +4,9 @@ The Dynamic Modifier and National Spirit forms hold one record each. Loading
 one stores a *source*: the file, the ID, the block as written, what the wizard
 rendered for it unedited, and its name and description. It is kept as JSON text,
 so it fits in a session sidecar next to the other form values.
+
+A block that the user edited in the preview is the ``edit`` of its source, with what the
+wizard rendered for it. A new record has a source without a file then.
 """
 
 from __future__ import annotations
@@ -20,7 +23,7 @@ from hoi4cm.script.syntax import match_brace
 from hoi4cm.wizards._generators import keep_source
 from hoi4cm.wizards._texts import KnownTexts
 
-_NESTED = ("modifier",)
+_NESTED = ("modifier", "ai_will_do")
 # A session of an older version has no "texts" with these.
 _FIELDS = ("file", "id", "text", "rendered")
 
@@ -35,7 +38,8 @@ def find_definition(text: str, block_id: str) -> tuple[int, int] | None:
     return (match.start(1), end + 1) if end < len(text) else None
 
 
-def _definition(text: str, block_id: str) -> str:
+def definition(text: str, block_id: str) -> str:
+    """``block_id = { ... }`` in ``text``, or nothing when it isn't there."""
     span = find_definition(text, block_id)
     return convert_newlines(text[slice(*span)], "\n") if span else ""
 
@@ -56,12 +60,25 @@ def make_source(
     ``output`` is what the wizard renders for the record before any edit, and
     ``texts`` are the ones the mod has for it.
     """
-    text = _definition(file_text or "", block_id)
-    rendered = _definition(output, block_id)
+    text = definition(file_text or "", block_id)
+    rendered = definition(output, block_id)
     if not text or not rendered:
         return ""
     source = {"file": path, "id": block_id, "text": text, "rendered": rendered}
     return json.dumps({**source, "texts": texts})
+
+
+def edited_source(raw: str, script: str, output: str, block_id: str) -> str:
+    """The source ``raw`` of a record after the user has edited it in the preview.
+
+    ``script`` is the edited block, and ``output`` is what the wizard renders for it.
+    """
+    source = read_source(raw)
+    if source is None:
+        new = dict.fromkeys(_FIELDS, "")
+        source = {**new, "id": block_id, "texts": None}
+    edit = {"text": script, "rendered": definition(output, block_id)}
+    return json.dumps({**source, "edit": edit})
 
 
 def read_source(raw: str) -> dict[str, Any] | None:
@@ -72,8 +89,12 @@ def read_source(raw: str) -> dict[str, Any] | None:
         return None
     if not isinstance(source, dict):
         return None
-    valid = all(isinstance(source.get(name), str) for name in _FIELDS)
-    return source if valid else None
+    edit = source.get("edit", source)
+    if not isinstance(edit, dict):
+        return None
+    values = [source.get(name) for name in _FIELDS]
+    values += edit.get("text"), edit.get("rendered")
+    return source if all(isinstance(value, str) for value in values) else None
 
 
 def apply_source(raw: str, output: str, block_id: str) -> str:
@@ -82,7 +103,8 @@ def apply_source(raw: str, output: str, block_id: str) -> str:
     span = find_definition(output, block_id)
     if source is None or span is None:
         return output
-    block = keep_source(source, output[slice(*span)], nested=_NESTED)
+    written = source.get("edit", source)
+    block = keep_source(written, output[slice(*span)], nested=_NESTED)
     return output[: span[0]] + block + output[span[1] :]
 
 
@@ -114,7 +136,7 @@ def known_texts(raw: str, block_id: str, mod_root: str | None) -> KnownTexts | N
     They count when the file of the record is gone, too. It can have a new name.
     """
     source = read_source(raw)
-    if source is None or source["id"] != block_id:
+    if source is None or source["id"] != block_id or not source["file"]:
         return ()
     if not mod_root or not is_in_mod(source["file"], mod_root):
         return ()
@@ -130,7 +152,9 @@ def update_definition(raw: str, file_text: str, block_id: str, block: str) -> st
     span = find_definition(file_text, block_id)
     if source is None or span is None or block == source["text"]:
         return file_text
-    current = file_text[slice(*span)]
-    updated = merge_versions(current, source["text"], block) or block
+    current = convert_newlines(file_text[slice(*span)], "\n")
+    updated = block
+    if current != source["text"]:
+        updated = merge_versions(current, source["text"], block) or block
     updated = convert_newlines(updated, newline_style(file_text))
     return file_text[: span[0]] + updated + file_text[span[1] :]

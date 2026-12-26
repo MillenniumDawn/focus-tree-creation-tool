@@ -640,6 +640,28 @@ def parse_dyn_mod_lines(raw):
     return entries
 
 
+# The line above and below each heading in the output of the next two wizards.
+_RULE = f"# {'=' * 60}"
+
+
+def file_script(output):
+    """The script under the first heading of a wizard's output, which its file gets."""
+    # A comment in the script can look like a heading, but it is indented.
+    return re.split(f"(?m)^{_RULE}\n", output, maxsplit=3)[2].strip()
+
+
+def dyn_mod_fields(state):
+    """The arguments of ``render_dyn_mod_block``, bar the ID, for the form's text."""
+    constants = map(str.strip, state["const"].splitlines())
+    return {
+        "scope": state["scope"].strip(),
+        "icon": state["icon"].strip(),
+        "enable": state["enable"].strip(),
+        "mod_entries": parse_dyn_mod_lines(state["mods_raw"]),
+        "const_lines": [line for line in constants if line and line[0] != "#"],
+    }
+
+
 def render_dyn_mod_block(*, mid, scope, icon, enable, mod_entries, const_lines):
     """Render the ``mid = { ... }`` block a save writes to common/dynamic_modifiers."""
     icon_gfx = (icon if icon.startswith("GFX_") else f"GFX_idea_{icon}") if icon else ""
@@ -672,53 +694,37 @@ def build_dyn_mod_output(
     loc_language="english",
 ):
     """Render the three-file dyn-mod wizard preview (modifier def, focus
-    snippet, localisation) in the original wizard's exact format.
+    snippet, localisation). The definition is the block that a save writes.
     """
     mid = mod_id.strip() or "TAG_my_dynamic_modifier"
-    scope = scope.strip()
-    icon = icon.strip()
-    enable = enable.strip()
-    const = const.strip()
     name = loc_name.strip()
     desc = loc_desc.strip()
     loc_target = LocTarget(loc_language)
-
-    mod_entries = parse_dyn_mod_lines(mods_raw)
+    fields = dyn_mod_fields(
+        {
+            "scope": scope,
+            "icon": icon,
+            "enable": enable,
+            "mods_raw": mods_raw,
+            "const": const,
+        }
+    )
+    mod_entries = fields["mod_entries"]
 
     dm = [
-        "# ============================================================",
+        _RULE,
         f"# FILE: common/dynamic_modifiers/{mid}.txt",
-        "# ============================================================",
+        _RULE,
         "",
-        f"{mid} = {{",
+        render_dyn_mod_block(mid=mid, **fields),
+        "",
     ]
-    if scope != "country":
-        dm.append(f"\tscope = {scope}")
-    if icon:
-        dm.append(f"\ticon = {icon}")
-    if enable:
-        dm += ["\tenable = {", _indent_lines(enable, 2), "\t}"]
-    dm.append("")
-    if mod_entries:
-        dm.append("\t# Variable modifiers — read daily from variables")
-        for modifier, var, _ in mod_entries:
-            dm.append(f"\t{modifier} = {var}")
-    if const:
-        dm.append("")
-        dm.append("\t# Constant modifiers")
-        for line in const.splitlines():
-            line = line.strip()
-            if line and not line.startswith("#"):
-                dm.append(f"\t{line}")
-    dm.append("}")
-    dm.append("")
-
     dm += [
         "",
-        "# ============================================================",
+        _RULE,
         "# FOCUS SNIPPET — modern add_to_variable pattern",
         "# Use this inside completion_reward = { }",
-        "# ============================================================",
+        _RULE,
         "",
         "\t\tcompletion_reward = {",
         "\t\t\t# Show player which dynamic modifier is being changed",
@@ -738,11 +744,11 @@ def build_dyn_mod_output(
 
     dm += [
         "",
-        "# ============================================================",
+        _RULE,
         "# LOCALISATION — paste into "
         f"localisation/{loc_target.dirname()}/{loc_target.filename('TAG')}",
         "# File must be UTF-8-BOM encoded",
-        "# ============================================================",
+        _RULE,
         "",
         loc_line(mid, name),
         loc_line(f"{mid}_desc", desc),
@@ -770,6 +776,7 @@ def build_national_spirit_output(
     loc_name="",
     loc_desc="",
     ai_factor="",
+    ai_key="",
     allowed="",
     available="",
     cancel="",
@@ -785,7 +792,8 @@ def build_national_spirit_output(
 
     The data shape is what the wizard's form widgets build: scalar IDs
     via StringVar, multi-line blocks via Text widgets. Tests build the
-    same dict shape directly.
+    same dict shape directly. ``ai_key`` says how the script gives the AI
+    value: ``factor`` when blank, or ``base``.
     """
     sid = (mod_id or "").strip() or "TAG_my_spirit"
     namekey = (name_key or "").strip() or sid
@@ -803,9 +811,9 @@ def build_national_spirit_output(
         return [f"\t\t\t{name} = {{", _indent_lines(body, 4), "\t\t\t}"]
 
     out = []
-    out.append("# ============================================================")
+    out.append(_RULE)
     out.append(f"# FILE: common/ideas/{sid}.txt")
-    out.append("# ============================================================")
+    out.append(_RULE)
     out.append("")
     out.append("ideas = {")
     out.append(f"\t{slot} = {{")
@@ -861,19 +869,19 @@ def build_national_spirit_output(
                 out.append(f"\t\t\t\t{k} = {v}")
             out.append("\t\t\t}")
 
-    if ai_f and ai_f != "0":
-        out.append(f"\t\t\tai_will_do = {{ factor = {ai_f} }}")
+    if ai_f:
+        out.append(f"\t\t\tai_will_do = {{ {ai_key or 'factor'} = {ai_f} }}")
 
     out.append("\t\t}")
     out.append("\t}")
     out.append("}")
     out.append("")
-    out.append("# ============================================================")
+    out.append(_RULE)
     out.append(
         "# LOCALISATION  "
         f"localisation/{loc_target.dirname()}/{loc_target.filename(sid)}"
     )
-    out.append("# ============================================================")
+    out.append(_RULE)
     out.append("")
     out.append(loc_line(sid, loc_n))
     out.append(loc_line(f"{sid}_desc", loc_d))

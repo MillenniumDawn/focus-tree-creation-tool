@@ -22,10 +22,17 @@ Builds `ideas = { ... }` blocks for country national spirits and advisors.
 - Fields for slot, picture, modifier blocks, and allowed and cancel triggers
 - GFX Browser for the idea picture
 - Generates the ideas script and its localization
+- **Browse Existing** opens a spirit of your mod. **Save** puts your edits into its file
+
+To change the script yourself, select **Edit** above the preview, then **Apply
+Changes**. The form shows your changes, and **Save** writes them as you typed them,
+with comments and lines that have no field. **Discard** drops them.
 
 ## Dynamic Modifier
 
-Builds `dynamic_modifiers = { ... }` entries, with pickers for the modifiers.
+Builds the entries of `common/dynamic_modifiers`, with a snippet for the focus that
+changes them. **Browse Mod** opens one of your mod, and **Edit** above the preview
+works as in the National Spirit Builder.
 
 ## Event Maker
 
