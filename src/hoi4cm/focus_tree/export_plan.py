@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
@@ -166,9 +167,26 @@ def _export_of_source(plan: ExportPlan, source: str) -> str | None:
         return None
 
 
+# What a focus can refer to in another tree.
+_REFERENCE = re.compile(r'\b(?:focus|relative_position_id)\s*=\s*"?([^\s{}="#]+)')
+
+
 def _export_script(plan: ExportPlan, source: str, tree_idx: int) -> str:
     parsed = parse_focus_tree(source, plan.focus_path)
-    focuses = build_focuses(parsed, tree_idx=tree_idx)
+    # As in the import, focuses of the other trees give a position or a prerequisite.
+    own = {focus.id for focus in plan.focuses}
+    others = [
+        focus
+        for name in dict.fromkeys(_REFERENCE.findall(source))
+        if (focus := plan.focus_name_lookup.get(name)) and focus.id not in own
+    ]
+    focuses = build_focuses(
+        parsed,
+        tree_idx=tree_idx,
+        existing_focuses=others,
+        id_floor=max(plan.focus_lookup, default=0),
+        register_focuses=False,
+    )
     info = {
         **plan.tree_info,
         "tree_id": parsed.tree_id,

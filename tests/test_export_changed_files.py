@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -81,11 +82,14 @@ class _OpenTree:
         self.focuses: list[Focus] = []
         self.open(tree_type)
 
-    def open(self, tree_type: str) -> None:
+    def open(self, tree_type: str, others: Sequence[Focus] = ()) -> None:
+        self.others = others
         path = str(self.script)
         raw = read_file(path) or ""
         parsed = parse_focus_tree(raw, path)
-        self.focuses = build_focuses(parsed, tree_idx=int(tree_type != "main"))
+        self.focuses = build_focuses(
+            parsed, tree_idx=int(tree_type != "main"), existing_focuses=others
+        )
         hydrate_focuses_from_mod(str(self.root), self.focuses)
         files = TreeFiles(raw, focus_texts(self.focuses), "english")
         baseline = Baseline.of(path, files)
@@ -110,8 +114,9 @@ class _OpenTree:
 
     def export(self, language: str = "english") -> ExportResult:
         tree_info = {**self.tree.script_info(), "country_tag": "TST"}
-        by_id = {focus.id: focus for focus in self.focuses}
-        by_name = {focus.name: focus for focus in self.focuses}
+        loaded = [*self.others, *self.focuses]
+        by_id = {focus.id: focus for focus in loaded}
+        by_name = {focus.name: focus for focus in loaded}
         if self.tree.tree_type == "main":
             plan = make_main_export_plan(
                 label="Main",
@@ -188,6 +193,45 @@ def test_a_project_opened_before_its_mod_knows_its_file(opened, folder):
     opened.focus("TST_c").cost = 11
     is_known = folder.startswith("common")
     assert ("cost = 6 }" in opened.written()) is is_known
+
+
+def test_an_edited_focus_that_moved_out_of_the_tree_is_not_there_twice(opened):
+    outside = TST_C.replace("focus =", "shared_focus =")
+    text = TREE.replace(TST_C, "") + outside
+    opened.script.write_text(text, encoding="utf-8")
+    opened.focus("TST_c").cost = 11
+    assert "can't be combined" in str(opened.export().error)
+    assert opened.script.read_text(encoding="utf-8") == text
+
+
+def test_a_focus_block_keeps_the_kind_that_others_gave_it(tmp_path):
+    script = "shared_focus = {\n\tid = TST_c\n\tx = 1\n\ty = 1\n\tcost = 5\n}\n"
+    opened = _OpenTree(tmp_path, "shared", script)
+    opened.change("shared_focus", "joint_focus")
+    opened.focus("TST_c").cost = 7
+    expected = script.replace("shared_focus", "joint_focus").replace("= 5", "= 7")
+    assert opened.written() == expected
+
+
+@pytest.mark.parametrize("is_edited", [False, True])
+def test_a_reference_to_another_tree_is_no_edit(tmp_path, is_edited):
+    opened = _OpenTree(tmp_path)
+    other = Focus(id=99, x=7, y=3)
+    other.name = "TST_far"
+    here = "        x = 0 y = 1\n"
+    placed = here + "        relative_position_id = TST_far\n"
+    script = TREE.replace(here, placed).replace("focus = TST_a", "focus = TST_far")
+    opened.script.write_text(script, encoding="utf-8")
+    opened.open("main", others=[other])
+    assert (opened.focus("TST_b").x, opened.focus("TST_b").y) == (7, 4)
+
+    opened.change("x = 0 y = 1", "x = 5 y = 1")
+    if is_edited:
+        opened.focus("TST_b").cost = 9
+    text = opened.script.read_text(encoding="utf-8")
+    assert opened.written() == text.replace(
+        "cost = 5 #", f"cost = {9 if is_edited else 5} #"
+    )
 
 
 def test_the_value_from_here_counts_when_both_changed_it(opened):

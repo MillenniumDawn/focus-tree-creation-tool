@@ -192,10 +192,13 @@ def _merge(
             if focus is not None:
                 text = merge_focus(focus, before.get(number), text)
             focus = convert_newlines(text, newline)
-        assert focus is not None
+        if focus is None:
+            return None
         parts += [outline[position : match.start()], focus]
         position = match.end()
-    return "".join([*parts, outline[position:]])
+    merged = "".join([*parts, outline[position:]])
+    # A focus that others have moved into or out of the tree can be there twice.
+    return None if focus_blocks(merged) is None else merged
 
 
 def merge_focus_file(

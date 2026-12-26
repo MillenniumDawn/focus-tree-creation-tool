@@ -55,6 +55,8 @@ the version by hand. See `AGENTS.md`.
 - An export keeps the layout of the file when you rename a focus, or change the ID, the
   country or the shared focuses of the tree. Before, it wrote that focus or the whole
   file anew.
+- An export leaves a position or prerequisite alone that refers to a focus of another
+  loaded tree. It could take such a line for an edit and undo a change to it.
 - An export no longer overwrites a focus file that can't be read, for example because
   another program has locked it.
 - An option text that two events share can be edited in either of them. The title of a
