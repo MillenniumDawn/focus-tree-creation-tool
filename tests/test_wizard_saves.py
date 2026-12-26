@@ -15,11 +15,9 @@ from hoi4cm.mod import localisation
 from hoi4cm.mod.index import ModIndex, ScanSettings
 from hoi4cm.script.ideas import find_idea_block, iter_idea_blocks
 from hoi4cm.script.syntax import parse_script
-from hoi4cm.wizards._generators import (
-    event_namespaces,
-    generate_event_loc_yml,
-    render_event_txt,
-)
+from hoi4cm.wizards._generators import render_event_txt
+from hoi4cm.wizards._texts import TextChanges
+from hoi4cm.wizards.event.records import EventRecord
 
 BOM = bytes((0xEF, 0xBB, 0xBF))
 SID = "TAG_my_spirit"
@@ -138,8 +136,8 @@ def test_spirit_save_preserves_existing_blocks_and_localisation(tmp_path, mod, n
     assert ideas_path.read_bytes() == ideas_after
     assert loc_path.read_bytes() == loc_after
     assert not saved
-    assert any("already exists" in warning for warning in warnings)
-    assert any("already present" in warning for warning in warnings)
+    assert len(warnings) == 1
+    assert "already exists" in warnings[0]
     assert not errs
 
 
@@ -205,32 +203,18 @@ def test_existing_spirit_id_is_skipped_without_changing_files(tmp_path, mod):
     assert not errs
 
 
-@pytest.mark.parametrize("failed_target", ["ideas", "localisation"])
-def test_spirit_save_reports_directory_failure(
-    tmp_path, mod, monkeypatch, failed_target
-):
-    ideas_before = b"ideas = { country = { } }\n"
-    loc_before = b"l_english:\n"
-    root, ideas_path, loc_path = _spirit_files(tmp_path, mod, ideas_before, loc_before)
-    failed_path = ideas_path if failed_target == "ideas" else loc_path
-    makedirs = os.makedirs
+@pytest.mark.parametrize("folder", ["common/ideas", "localisation/english"])
+def test_spirit_save_reports_a_folder_it_cannot_make(tmp_path, mod, folder):
+    in_the_way = tmp_path / folder
+    in_the_way.parent.mkdir()
+    in_the_way.write_text("a file", encoding="utf-8")
+    ideas_path = tmp_path / "common" / "ideas" / f"{SID}.txt"
 
-    def fail_directory(path, **kwargs):
-        if path == str(failed_path.parent):
-            raise PermissionError("read-only directory")
-        return makedirs(path, **kwargs)
+    saved, _warnings, errs = _save_spirit(mod, tmp_path, ideas_path)
 
-    monkeypatch.setattr(saves.os, "makedirs", fail_directory)
-
-    saved, _warnings, errs = _save_spirit(mod, root, ideas_path)
-
-    assert len(errs) == 1
-    assert "read-only directory" in errs[0]
-    assert len(saved) == 1
-    if failed_target == "ideas":
-        assert ideas_path.read_bytes() == ideas_before
-    else:
-        assert loc_path.read_bytes() == loc_before
+    assert len(saved) == len(errs) == 1
+    assert str(in_the_way) in errs[0]
+    assert in_the_way.read_text(encoding="utf-8") == "a file"
 
 
 def test_spirit_save_reports_a_selected_file_that_is_gone(tmp_path, mod):
@@ -366,6 +350,12 @@ def _event_files(tmp_path, mod, events: bytes, loc: bytes):
 
 
 def _save_event(mod, root, event_path, eid="my_namespace.1"):
+    event = EventRecord(
+        eid,
+        title_text="Title",
+        desc_text="Description",
+        options=[{"name": f"{eid}.a", "text": "OK"}],
+    )
     return saves.save_events(
         mod.index,
         mod.config,
@@ -373,11 +363,8 @@ def _save_event(mod, root, event_path, eid="my_namespace.1"):
         str(root),
         str(event_path),
         ns="my_namespace",
-        events=[SimpleNamespace(eid=eid)],
+        events=[event],
         render_event=lambda ev: f"country_event = {{\n\tid = {ev.eid}\n}}",
-        render_yml=lambda: (
-            f'l_english:\n {eid}.t: "Title"\n {eid}.d: "Description"\n {eid}.a: "OK"\n'
-        ),
     )
 
 
@@ -390,23 +377,12 @@ def test_event_save_uses_custom_scripted_loc_keys(tmp_path, mod):
     sloc_path.write_text("", encoding="utf-8")
     mod.edit_scripted_loc_file = str(sloc_path)
     events = [
-        SimpleNamespace(
-            eid=f"my_namespace.{i}",
-            etype="country_event",
+        EventRecord(
+            f"my_namespace.{i}",
             title_key=title_key,
             desc_key=desc_key,
             title_text="Event title",
             desc_text="Event description",
-            picture="GFX_event",
-            major=False,
-            fire_once=False,
-            triggered=True,
-            hidden=False,
-            trigger_code="",
-            mtth_days="",
-            mtth_months="",
-            immediate="",
-            options=[],
         )
         for i, title_key, desc_key in ((1, "custom_title", "custom desc"), (2, "", ""))
     ]
@@ -421,7 +397,6 @@ def test_event_save_uses_custom_scripted_loc_keys(tmp_path, mod):
             ns="my_namespace",
             events=events,
             render_event=render_event_txt,
-            render_yml=lambda: generate_event_loc_yml(events),
         )
         assert not errors
 
@@ -540,9 +515,8 @@ def test_event_render_failure_is_reported_and_leaves_the_file(tmp_path, mod):
         str(root),
         str(event_path),
         ns="my_namespace",
-        events=[SimpleNamespace(eid="my_namespace.1")],
+        events=[EventRecord("my_namespace.1")],
         render_event=broken,
-        render_yml=lambda: "",
     )
 
     assert event_path.read_bytes() == events
@@ -557,9 +531,8 @@ def _save_batch(mod, root, event_path, eids):
         str(root),
         str(event_path),
         ns="alpha",
-        events=[SimpleNamespace(eid=eid) for eid in eids],
+        events=[EventRecord(eid) for eid in eids],
         render_event=lambda ev: f"country_event = {{\n\tid = {ev.eid}\n}}",
-        render_yml=lambda: "",
     )
 
 
@@ -597,7 +570,7 @@ def test_event_save_declares_every_namespace_once(
     first_event = added.find("country_event")
     assert all(added.find(f"= {n}") < first_event for n in expected_added)
     declared = saves._declared_namespaces(after.decode("utf-8"))
-    assert declared == set(event_namespaces([SimpleNamespace(eid=e) for e in eids]))
+    assert declared == {"alpha", "beta"}
 
 
 @pytest.mark.parametrize("existing_target", [False, True])
@@ -630,11 +603,10 @@ def test_duplicate_ids_in_one_batch_write_nothing(tmp_path, mod, existing_target
         str(event_path),
         ns="my_namespace",
         events=[
-            SimpleNamespace(eid=eid)
+            EventRecord(eid, title_text="Title")
             for eid in ("my_namespace.1", "my_namespace.2", "my_namespace.1")
         ],
         render_event=lambda ev: f"country_event = {{\n\tid = {ev.eid}\n}}",
-        render_yml=lambda: 'l_english:\n my_namespace.1.t: "Title"\n',
     )
 
     assert not saved
@@ -698,10 +670,11 @@ def test_dyn_mod_save_creates_every_file(tmp_path, mod):
     assert "GFX_idea_my_icon" in gfx
     assert [action for _rel, action, _note in results] == [
         "created",
-        "created",
+        "texts",
         "created",
         "created",
     ]
+    assert results[1][0] == f"{_dm_loc_rel(mod)}  (+4 keys)"
 
 
 def test_dyn_mod_save_writes_each_tooltip_once(tmp_path, mod):
@@ -784,21 +757,20 @@ def test_dyn_mod_save_skips_an_unreadable_modifier_file(
     assert rel not in [result[0] for result in results]
 
 
-@pytest.mark.parametrize("keys_exist_elsewhere", [False, True])
+@pytest.mark.parametrize("texts_exist_elsewhere", [False, True])
 def test_dyn_mod_save_skips_an_unreadable_localisation_file(
-    tmp_path, mod, monkeypatch, error_buffer, keys_exist_elsewhere
+    tmp_path, mod, monkeypatch, texts_exist_elsewhere
 ):
-    loc_rel = _dm_loc_rel(mod)
-    target = tmp_path / loc_rel
+    target = tmp_path / _dm_loc_rel(mod)
     target.parent.mkdir(parents=True)
     original = b"l_english:\n existing loc bytes\n"
     target.write_bytes(original)
     _unreadable(monkeypatch, target)
-    if keys_exist_elsewhere:
+    if texts_exist_elsewhere:
         (target.parent / "existing_keys_l_english.yml").write_text(
             "l_english:\n"
-            f' {MID}: "Name"\n'
-            f' {MID}_desc: "Desc"\n'
+            f' {MID}: "My Dynamic Modifier"\n'
+            f' {MID}_desc: "Scaling bonuses."\n'
             ' modifies_dynamic_modifier_tt: "Modifies $MODIFIER$"\n'
             ' stability_factor_tt: "Stability Factor"\n',
             encoding="utf-8-sig",
@@ -807,8 +779,9 @@ def test_dyn_mod_save_skips_an_unreadable_localisation_file(
     results, errors = _save_dyn_mod(mod, tmp_path)
 
     assert target.read_bytes() == original
-    assert errors == [f"Could not read existing file: {loc_rel}"]
-    assert loc_rel not in [result[0] for result in results]
+    failed = ["Localisation: localisation file could not be read"]
+    assert errors == ([] if texts_exist_elsewhere else failed)
+    assert "texts" not in [action for _rel, action, _note in results]
     assert _dm_path(tmp_path).exists()
 
 
@@ -839,17 +812,19 @@ def test_dyn_mod_save_appends_only_missing_localisation_keys(tmp_path, mod):
     results, errors = _save_dyn_mod(mod, tmp_path)
 
     after = target.read_bytes()
-    assert not errors
+    assert errors == [
+        f"The mod has other texts for these keys, so yours were not saved: {MID}"
+    ]
     assert after.startswith(before)
     assert after.count(BOM) == 1
     assert after.count(f" {MID}:".encode()) == 1
     assert f' {MID}_desc: "Scaling bonuses."'.encode() in after
-    assert (loc_rel, "appended 3 new keys", "3 loc keys") in results
+    assert (f"{loc_rel}  (+3 keys)", "texts", "") in results
 
     results, _errors = _save_dyn_mod(mod, tmp_path)
 
     assert target.read_bytes() == after
-    assert (loc_rel, "skipped", "all keys already exist") in results
+    assert "texts" not in [action for _rel, action, _note in results]
 
 
 # ── decisions ────────────────────────────────────────────────────────
@@ -866,7 +841,7 @@ def _save_decisions(mod, root, dec_path, cat_path):
             str(dec_path): lambda: "TAG_category = {\n\tTAG_decision = {\n\t}\n}\n",
             str(cat_path): lambda: "TAG_category = {\n}\n",
         },
-        render_yml=lambda: 'l_english:\n TAG_decision: "Decision"\n',
+        texts=TextChanges(new={"TAG_decision": "Decision"}),
         sloc_blocks=[],
     )
 
@@ -884,7 +859,7 @@ def test_decision_save_keeps_a_selected_files_encoding_and_newlines(tmp_path, mo
     loc_path.write_bytes(loc_before)
     mod.edit_loc_file = str(loc_path)
 
-    saved, errs = _save_decisions(mod, root, dec_path, cat_path)
+    saved, _warnings, errs = _save_decisions(mod, root, dec_path, cat_path)
 
     assert not errs
     assert len(saved) == 3
@@ -899,10 +874,10 @@ def test_decision_save_keeps_a_selected_files_encoding_and_newlines(tmp_path, mo
     assert loc_after.count(BOM) == 1
     assert b' TAG_decision: "Decision"' in loc_after
 
-    saved, errs = _save_decisions(mod, root, dec_path, cat_path)
+    saved, warnings, errs = _save_decisions(mod, root, dec_path, cat_path)
 
+    assert not [*saved, *warnings, *errs]
     assert loc_path.read_bytes() == loc_after
-    assert any("(+0 keys)" in entry for entry in saved)
 
 
 def test_decision_save_creates_new_files(tmp_path, mod):
@@ -910,7 +885,7 @@ def test_decision_save_creates_new_files(tmp_path, mod):
     dec_path = root / "common" / "decisions" / "TAG_decisions.txt"
     cat_path = root / "common" / "decisions" / "categories" / "TAG_categories.txt"
 
-    saved, errs = _save_decisions(mod, root, dec_path, cat_path)
+    saved, _warnings, errs = _save_decisions(mod, root, dec_path, cat_path)
 
     assert not errs
     assert len(saved) == 3
@@ -934,7 +909,7 @@ def test_decision_save_reports_an_unreadable_selected_file(tmp_path, mod, monkey
     dec_path.write_bytes(original)
     _unreadable(monkeypatch, dec_path)
 
-    saved, errs = _save_decisions(mod, root, dec_path, cat_path)
+    saved, _warnings, errs = _save_decisions(mod, root, dec_path, cat_path)
 
     assert dec_path.read_bytes() == original
     assert "imported.txt could not be read" in errs
@@ -971,7 +946,7 @@ def test_localisation_append_separates_lines_and_preserves_format(
         loc_path.parent.mkdir(parents=True)
         loc_path.write_bytes(original)
         mod.edit_loc_file = str(loc_path)
-        _saved, errors = _save_decisions(mod, root, path, cat_path)
+        _saved, _warnings, errors = _save_decisions(mod, root, path, cat_path)
         expected = {"TAG_decision": "Decision"}
     else:
         root, path, loc_path = _event_files(
@@ -1140,40 +1115,3 @@ def test_event_append_after_legacy_encoded_forward_reference(tmp_path, mod):
     assert b"id = my_namespace.1\n" in after[len(original) :]
     assert not warnings
     assert not errs
-
-
-def test_decision_save_adds_no_text_the_mod_already_has(tmp_path, mod):
-    root = tmp_path / "mod"
-    dec_path = root / "common" / "decisions" / "TAG_decisions.txt"
-    elsewhere = root / "localisation" / "english" / "TAG_misc_l_english.yml"
-    elsewhere.parent.mkdir(parents=True)
-    elsewhere.write_text(
-        'l_english:\n TAG_same: "Same"\n TAG_edited: "Old text"\n', "utf-8-sig"
-    )
-    target = (
-        root
-        / "localisation"
-        / mod.config.loc_target.dirname()
-        / mod.config.loc_target.filename("TAG_decisions")
-    )
-
-    def save(*lines):
-        return saves.save_decisions(
-            mod.index,
-            mod.config,
-            mod,
-            str(root),
-            ns="TAG",
-            scripts={str(dec_path): lambda: "TAG_category = {\n}\n"},
-            render_yml=lambda: "l_english:\n" + "\n".join(lines) + "\n",
-            sloc_blocks=[],
-        )
-
-    same, unnamed = ' TAG_same: "Same"', ' TAG_unnamed: "TAG_unnamed"'
-    _saved, errs = save(same, unnamed)
-    assert not errs
-    assert not target.exists()
-
-    _saved, errs = save(same, unnamed, ' TAG_edited: "New text"')
-    assert not errs
-    assert target.read_text("utf-8-sig") == 'l_english:\n TAG_edited: "New text"\n'

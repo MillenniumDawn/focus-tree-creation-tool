@@ -33,7 +33,7 @@ from hoi4cm.ui import (
 )
 from hoi4cm.ui.dialogs import setup_dialog
 from hoi4cm.ui.widgets import grab_when_visible
-from hoi4cm.wizards._generators import build_national_spirit_output
+from hoi4cm.wizards._generators import build_national_spirit_output, name_and_desc
 from hoi4cm.wizards._graphics import browser_folders, collect_image_pairs
 from hoi4cm.wizards._layout import WizardLayout, button, on_text_change, raw_preview
 from hoi4cm.wizards._loaded import apply_source, make_source, source_file
@@ -191,8 +191,8 @@ def _ideas_target(app, sid, loaded_from):
     if loaded_from:
         return app.index.root, loaded_from
     if app.edit_ideas_file:
-        path = app.edit_ideas_file
-        return app.index.root or os.path.dirname(os.path.dirname(path)), path
+        path = app.edit_ideas_file  # <mod root>/common/ideas/<file>
+        return app.index.root or os.path.normpath(f"{path}/../../.."), path
     mod_root = app.index.root or filedialog.askdirectory(
         title=tr(
             "filedialog.spirit_mod_root",
@@ -875,12 +875,6 @@ def open_national_spirit_wizard(app):
         output = _spirit_output(app, _spirit_svars, _spirit_texts, spirit_modifiers)
         return apply_source(v_source.get(), output, v_id.get().strip())
 
-    def _tie_to_file(spirit_id, path):
-        """Remember where the spirit in the form came from, as it is now."""
-        text, _encoding = read_file_with_encoding(path)
-        output = _spirit_output(app, _spirit_svars, _spirit_texts, spirit_modifiers)
-        v_source.set(make_source(path, text, spirit_id, output))
-
     def _refresh_preview(*_):
         """Rebuild preview from form fields (no-op in edit mode or raw override)."""
         if _edit_mode[0]:
@@ -1295,9 +1289,11 @@ def open_national_spirit_wizard(app):
             loc_name=v_loc_name.get().strip(),
             loc_desc=v_loc_desc.get().strip(),
             source=v_source.get(),
+            rendered=_spirit_output(
+                app, _spirit_svars, _spirit_texts, spirit_modifiers
+            ),
+            on_saved=v_source.set,
         )
-        if loaded_from:
-            _tie_to_file(sid, loaded_from)
         msg = format_save_summary(saved, warnings, errs)
         messagebox.showinfo(
             tr("dialog.saved_to_mod.title", "Saved to Mod"), msg, parent=win
@@ -1477,7 +1473,9 @@ def open_national_spirit_wizard(app):
             v_loc_name.set(loc_name)
             v_loc_desc.set(loc_desc)
 
-            _tie_to_file(spirit_id, fp)
+            output = _spirit_output(app, _spirit_svars, _spirit_texts, spirit_modifiers)
+            texts = name_and_desc(spirit_id, loc_name.strip(), loc_desc.strip())
+            v_source.set(make_source(fp, src, spirit_id, output, texts))
 
             # Set edit target file so Save to Mod updates the correct file
             app.edit_ideas_file = fp

@@ -26,17 +26,13 @@ from hoi4cm.ui.dialogs import setup_dialog
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards._generators import (
     build_dyn_mod_output,
+    name_and_desc,
     parse_dyn_mod_lines,
     render_dyn_mod_block,
 )
 from hoi4cm.wizards._graphics import browser_folders, collect_image_pairs
 from hoi4cm.wizards._layout import WizardLayout, button, on_text_change, raw_preview
-from hoi4cm.wizards._loaded import (
-    apply_source,
-    find_definition,
-    make_source,
-    source_file,
-)
+from hoi4cm.wizards._loaded import apply_source, find_definition, make_source
 from hoi4cm.wizards._saves import save_dyn_mod
 from hoi4cm.wizards._search_list import SearchList
 from hoi4cm.wizards._session import (
@@ -703,13 +699,6 @@ def open_dyn_mod_wizard(app):
         output = build_dyn_mod_output(**state, loc_language=app.app_config.loc_language)
         return show_loaded_modifier(output, state, v_source.get())
 
-    def _tie_to_file(modifier_id, path):
-        """Remember where the modifier in the form came from, as it is now."""
-        text, _encoding = read_file_with_encoding(path)
-        fields = dyn_mod_block_fields(collect_dyn_mod_state(_dm_svars, _dm_texts))
-        block = render_dyn_mod_block(mid=modifier_id, **fields)
-        v_source.set(make_source(path, text, modifier_id, block))
-
     def _preview(*_):
         if _dm_edit_mode[0]:
             return
@@ -794,11 +783,9 @@ def open_dyn_mod_wizard(app):
             name=name,
             desc=desc,
             source=v_source.get(),
+            on_saved=v_source.set,
             **fields,
         )
-        loaded_from = source_file(v_source.get(), mid, mod_root)
-        if loaded_from:
-            _tie_to_file(mid, loaded_from)
 
         # ── Summary ───────────────────────────────────────────
         if errors:
@@ -1010,7 +997,10 @@ def open_dyn_mod_wizard(app):
             )
             v_loc_name.set(loc_name)
             v_loc_desc.set(loc_desc)
-            _tie_to_file(modifier_id, fp)
+            fields = dyn_mod_block_fields(collect_dyn_mod_state(_dm_svars, _dm_texts))
+            block = render_dyn_mod_block(mid=modifier_id, **fields)
+            texts = name_and_desc(modifier_id, loc_name.strip(), loc_desc.strip())
+            v_source.set(make_source(fp, src, modifier_id, block, texts))
 
             _preview()
             dlg.destroy()

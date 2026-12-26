@@ -89,6 +89,7 @@
   `_layout.py` builds the scrolling form, preview pane and bottom action bar,
   and `_fields.py` the form's fields, tied to a record. The Decision Maker is a
   package, `decision/`, with one module per part of its window.
+  `_saves.py` writes what the wizards save, and `_texts.py` its localisation.
   `_shared.py` holds cross-wizard state and the effect and trigger pickers.
   `character_codec.py` keeps character-file assignments as ordered
   occurrences so duplicate roles/portraits and unknown fields survive edits.

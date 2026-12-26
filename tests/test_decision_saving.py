@@ -9,15 +9,14 @@ import pytest
 from hoi4cm.core.app_config import AppConfig
 from hoi4cm.mod.index import ModIndex
 from hoi4cm.mod.workspace_files import WorkspaceFiles
-from hoi4cm.wizards._generators import generate_decision_loc_yml
+from hoi4cm.wizards import _saves
 from hoi4cm.wizards.decision import files as decision_files
 from hoi4cm.wizards.decision import window as decision_window
 from hoi4cm.wizards.decision.records import (
     DecisionFiles,
-    is_category_path,
+    apply_decisions_code,
     new_category_record,
     new_decision_record,
-    read_decision_imports,
 )
 
 DECISIONS = """# Economy
@@ -50,6 +49,12 @@ CHANGED_DECISIONS = (
 CHANGED_CATEGORIES = CATEGORIES.replace(
     "economy # small", "economy # small\n\tpriority = 5"
 ).replace("icon = other", "icon = changed")
+TEXTS = """l_english:
+ TST_economy: "Old economy"
+ TST_economy_desc: "Old text"
+ TST_other: "Old other"
+ TST_one:0 "Old one" # note
+"""
 # Another decisions file, for the second category.
 MORE_DECISIONS = "TST_other = {\n\tTST_five = {\n\t\tcost = 5\n\t}\n}\n"
 
@@ -70,6 +75,9 @@ class _Session:
         )
         monkeypatch.setattr(decision_files, "messagebox", dialogs)
         monkeypatch.setattr(decision_window, "messagebox", dialogs)
+        monkeypatch.setattr(
+            decision_files, "run_bg", lambda _win, work, done, _failed: done(work())
+        )
         self.window = self.open()
 
     def _answer(self, title, *_args, **_kw):
@@ -92,9 +100,6 @@ class _Session:
             ),
             win=None,
             form=SimpleNamespace(save=lambda: None, show_selected=lambda: None),
-            code=SimpleNamespace(
-                gen_yml=lambda: generate_decision_loc_yml(window.cats, window.decs)
-            ),
             files=DecisionFiles(),
             cats=[],
             decs=[],
@@ -114,8 +119,7 @@ class _Session:
     def load(self, *paths):
         """Import files together, or else the decisions file."""
         picked = [str(path) for path in paths or [self.decisions]]
-        results = read_decision_imports(picked, is_category_path, {})
-        self.window.file_actions._adopt_imports(results)
+        self.window.file_actions._import(picked)
 
     def write_more(self):
         """Add a second pair of files, for the category TST_other."""
@@ -581,7 +585,7 @@ def test_a_save_to_another_mod_leaves_the_records_in_their_files(session):
 
 @pytest.mark.parametrize("files", [None, 5, {}, {"decisions": {}, "categories": 5}])
 def test_a_damaged_autosave_has_no_files(session, files):
-    restored = DecisionFiles.from_autosave(files)
+    restored = DecisionFiles.from_autosave(files, [])
     assert not restored.holds_decisions(str(session.decisions), [])
     assert not restored.holds_categories(str(session.categories), [])
 
@@ -645,4 +649,181 @@ def test_a_file_with_windows_line_ends_keeps_them(session):
             "no\r\n\r\n", "yes\r\n"
         ),
         categories.replace("# small", "# small\r\n\tpicture = GFX_new"),
+    )
+
+
+@pytest.fixture
+def texts(session):
+    """The localisation file of the mod, whose decisions were imported after it."""
+    path = session.root / "localisation" / "english" / "TST_l_english.yml"
+    path.parent.mkdir(parents=True)
+    path.write_text(TEXTS, "utf-8-sig")
+    session.window = session.open()
+    session.load(session.decisions, session.categories)
+    return path
+
+
+def test_a_save_changes_only_the_texts_that_were_edited(session, texts):
+    texts.write_text(TEXTS.replace("Old", "Their"), "utf-8-sig")
+    session.decision("TST_one")["loc_name"] = "Mine"
+    session.window.cats[0]["loc_desc"] = ""
+    session.save()
+    expected = (
+        TEXTS.replace("Old", "Their")
+        .replace('"Their one"', '"Mine"')
+        .replace('"Their text"', '""')
+    )
+    assert texts.read_text("utf-8-sig") == expected
+    assert "TST_l_english.yml  (2 texts updated)" in session.summaries[0]
+
+    # The second save compares with what the first one wrote.
+    changed = expected.replace("Mine", "Their one")
+    texts.write_text(changed, "utf-8-sig")
+    session.save()
+    assert texts.read_text("utf-8-sig") == changed
+    assert not list(texts.parent.glob("TST_decisions*"))
+
+
+def test_an_undone_text_is_taken_back_by_the_next_save(session, texts):
+    session.window.snapshot()
+    session.decision("TST_one")["loc_name"] = "Mine"
+    session.save()
+    session.window._undo()
+    session.save()
+    assert texts.read_text("utf-8-sig") == TEXTS
+
+
+def test_the_texts_of_new_records_can_be_edited_after_a_save(session, texts):
+    category, decision = session.add()
+    path = texts.with_name("TST_decisions_l_english.yml")
+    for name in ("First", "Second"):
+        category["loc_name"] = decision["loc_name"] = name
+        decision["loc_desc"] = f"{name} text"
+        session.save()
+        assert path.read_text("utf-8-sig") == (
+            f'l_english:\n TST_new: "{name}"\n TST_first: "{name}"\n'
+            f' TST_first_desc: "{name} text"\n'
+        )
+    assert texts.read_text("utf-8-sig") == TEXTS
+
+
+@pytest.mark.parametrize("made_by", ["button", "button of older app", "copy", "code"])
+def test_a_new_record_does_not_change_a_text_the_mod_has(session, texts, made_by):
+    window = session.window
+    if made_by.startswith("button"):
+        session.add()
+        if "older" in made_by:
+            session.restore(is_older=True)
+        decision = session.decision("TST_first")
+    elif made_by == "copy":
+        decision = window._add_copy(window.decs, session.decision("TST_one"), "dec_id")
+    else:
+        code = DECISIONS.replace("TST_two", "TST_three")
+        window.set_records(*apply_decisions_code(code, window.cats, window.decs))
+        decision = session.decision("TST_three")
+    decision.update(dec_id="TST_other", loc_name="Mine")
+    session.save()
+    assert texts.read_text("utf-8-sig") == TEXTS
+    assert "so yours were not saved: TST_other" in session.summaries[0]
+
+
+def test_texts_that_could_not_be_written_are_saved_the_next_time(
+    session, texts, monkeypatch
+):
+    def fail(*_args, **_kwargs):
+        raise OSError("disk full")
+
+    session.decision("TST_one")["loc_name"] = "Mine"
+    with monkeypatch.context() as patch:
+        patch.setattr(_saves, "save_texts", fail)
+        session.save()
+    assert "Localisation: disk full" in session.summaries[0]
+    assert texts.read_text("utf-8-sig") == TEXTS
+    session.save()
+    assert texts.read_text("utf-8-sig") == TEXTS.replace("Old one", "Mine")
+
+
+@pytest.mark.parametrize("is_older", [False, True])
+def test_a_restored_session_saves_its_edited_texts(session, texts, is_older):
+    session.decision("TST_one")["loc_name"] = "Mine"
+    session.restore(is_older=is_older)
+    session.window.snapshot()
+    session.window._undo()
+    changed = TEXTS.replace("Old text", "Their text")
+    texts.write_text(changed, "utf-8-sig")
+    session.save()
+    # An older version of the app did not keep which texts were edited.
+    expected = TEXTS if is_older else changed
+    assert texts.read_text("utf-8-sig") == expected.replace("Old one", "Mine")
+
+
+def test_an_autosave_has_only_the_texts_of_its_records(session, texts):
+    window = session.window
+    (kept,) = [cat for cat in window.cats if cat["cat_id"] == "TST_other"]
+    window.set_records([kept], [])
+    session.restore()
+    saved = session.window.files.to_autosave([kept["uid"], "unknown"])
+    (known,) = saved["texts"].values()
+    assert known == {kept["uid"]: [["TST_other", "Old other"], ["TST_other_desc", ""]]}
+
+
+def test_texts_that_are_read_again_count_as_unedited(session, texts):
+    texts.write_text(TEXTS.replace("Old", "Their"), "utf-8-sig")
+    session.load(session.categories)
+    changed = TEXTS.replace("Old", "Newer")
+    texts.write_text(changed, "utf-8-sig")
+    session.save()
+    assert texts.read_text("utf-8-sig") == changed
+
+
+def test_texts_go_to_another_mod_and_back(session, texts):
+    session.decision("TST_one")["loc_name"] = "Mine"
+    other = session.root.with_name("other")
+    other.mkdir()
+    session.window.app.index.root = str(other)
+    session.save()
+    path = other / texts.relative_to(session.root)
+    path = path.with_name("TST_decisions_l_english.yml")
+    assert '"Mine"' in path.read_text("utf-8-sig")
+    assert '"Old text"' in path.read_text("utf-8-sig")
+    assert texts.read_text("utf-8-sig") == TEXTS
+
+    session.window.app.index.root = str(session.root)
+    session.save()
+    assert texts.read_text("utf-8-sig") == TEXTS.replace("Old one", "Mine")
+
+
+@pytest.mark.parametrize("restored", [False, True])
+def test_texts_picked_with_an_import_are_saved_to_the_mod(session, texts, restored):
+    picked = session.root.with_name("picked.yml")
+    picked.write_text(TEXTS.replace("Old one", "Picked"), "utf-8-sig")
+    session.window = session.open()
+    session.load(session.decisions, picked)
+    if restored:
+        session.restore()
+    session.save()
+    expected = TEXTS.replace("Old one", "Picked")
+    assert texts.read_text("utf-8-sig") == expected
+
+    # From here on, the texts others write are kept.
+    texts.write_text(expected.replace("Picked", "Theirs"), "utf-8-sig")
+    session.save()
+    assert '"Theirs"' in texts.read_text("utf-8-sig")
+
+
+def test_applied_code_keeps_what_the_mod_has(session, texts):
+    window = session.window
+    chains = [dec["chain"] for dec in window.decs]
+    window.decs[1]["chain"] = "arms"
+    uids = [dec["uid"] for dec in window.decs]
+    code = DECISIONS.replace("cost = 10", "cost = 99")
+    window.set_records(*apply_decisions_code(code, window.cats, window.decs))
+    assert [dec["uid"] for dec in window.decs] == uids
+    assert [dec["chain"] for dec in window.decs] == [chains[0], "arms"]
+
+    texts.write_text(TEXTS.replace("Old", "Their"), "utf-8-sig")
+    session.decision("TST_one")["loc_name"] = "Mine"
+    session.save()
+    assert texts.read_text("utf-8-sig") == TEXTS.replace("Old one", "Mine").replace(
+        "Old", "Their"
     )

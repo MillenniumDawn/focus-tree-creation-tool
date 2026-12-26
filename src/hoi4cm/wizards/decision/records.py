@@ -7,9 +7,10 @@ import os
 import re
 import textwrap
 import uuid
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from hoi4cm.core import (
@@ -29,6 +30,7 @@ from hoi4cm.script.syntax import (
 )
 from hoi4cm.wizards import _generators
 from hoi4cm.wizards._loaded import is_in_mod
+from hoi4cm.wizards._texts import Text, TextChanges, saved_texts
 
 # A category or a decision: the values of its form fields, by key.
 type Record = dict[str, Any]
@@ -272,9 +274,8 @@ def _merge_category(categories: Records, record: Record) -> None:
     if existing is None:
         categories.append(record)
         return
-    uid = existing["uid"]
+    record["uid"] = existing["uid"]
     existing.update(record)
-    existing["uid"] = uid
 
 
 def import_decision_file_blocks(
@@ -386,31 +387,46 @@ class DecisionFiles:
         # because an import can read some of them only.
         self._decisions: dict[str, _Rendered] = {}
         self._categories: dict[str, dict[str, _Rendered]] = {}
+        # The texts each mod had for a record, by the mod's folder and the record's uid.
+        self._texts: dict[str, dict[str, list[Text]]] = {}
+        # The records whose texts in the mod aren't known, by uid. An older version of
+        # the app stored them, or their texts came from .yml files the user picked.
+        self._unsure: set[str] = set()
 
     def copy(self) -> DecisionFiles:
         """These files for an undo step.
 
-        The copy shares what was rendered. A file still holds an edit that was saved
-        and then undone, so the next save has to change it back.
+        The copy shares the texts and what was rendered. A file still holds an edit
+        that was saved and then undone, so the next save has to change it back.
         """
         files = DecisionFiles()
         files._decisions = dict(self._decisions)
         files._categories = dict(self._categories)
+        files._texts = self._texts
+        files._unsure = self._unsure
         return files
 
-    def to_autosave(self) -> dict[str, Any]:
-        """The files in the form :meth:`from_autosave` reads."""
+    def to_autosave(self, uids: Collection[str]) -> dict[str, Any]:
+        """The files in the form :meth:`from_autosave` reads.
+
+        ``uids`` are those of the records that the window has.
+        """
         return {
             "decisions": {path: seen.text for path, seen in self._decisions.items()},
             "categories": {
                 path: {cat_id: seen.text for cat_id, seen in blocks.items()}
                 for path, blocks in self._categories.items()
             },
+            "texts": {
+                folder: {uid: known[uid] for uid in uids if uid in known}
+                for folder, known in self._texts.items()
+            },
+            "unsure": [uid for uid in uids if uid in self._unsure],
         }
 
     @classmethod
-    def from_autosave(cls, data: Any) -> DecisionFiles:
-        """The files of an autosave.
+    def from_autosave(cls, data: Any, records: Records) -> DecisionFiles:
+        """The files of an autosave with these ``records``.
 
         An autosave from an older version has none. A save then puts the records into
         the files they came from, but deletes nothing there.
@@ -423,15 +439,30 @@ class DecisionFiles:
                 files._categories[path] = {
                     cat_id: _Rendered(str(text)) for cat_id, text in blocks.items()
                 }
+            for folder, known in data["texts"].items():
+                files._texts[folder] = dict(known)
+            files._unsure.update(data["unsure"])
+            return files
+        files._unsure.update(rec["uid"] for rec in records if rec.get("_source"))
         return files
 
-    def note_imports(self, results: Sequence[ImportResult]) -> None:
-        """Remember the files of :func:`read_decision_imports` ``results``."""
+    def note_imports(
+        self, results: Sequence[ImportResult], texts_from: str | None = None
+    ) -> None:
+        """Remember the files of :func:`read_decision_imports` ``results``.
+
+        ``texts_from`` is the mod that the texts of the records were read from. It is
+        None for texts from other files, which a save compares with those of the mod.
+        """
         # New records go to the file noted last. Of several files picked together,
         # that is the first.
         for path, is_category, cats, decs, _count, error in reversed(results):
             if error is not None:
                 continue
+            if texts_from:
+                self.note_texts_saved(texts_from, cats, decs, ())
+            else:
+                self._unsure.update(record["uid"] for record in (*cats, *decs))
             if is_category:
                 known = self._categories.pop(path, {})
                 self._categories[path] = {**known, **_category_blocks(cats)}
@@ -457,6 +488,28 @@ class DecisionFiles:
             known.setdefault(cat_id, block).text = block.text
         for cat in cats:
             cat.setdefault("_category_file", path)
+
+    def note_texts_saved(
+        self, mod_root: str, cats: Records, decs: Records, kept: Collection[str]
+    ) -> None:
+        """Remember that the mod has the texts of these records now.
+
+        It has other ones for the ``kept`` keys.
+        """
+        known = self._texts.setdefault(str(Path(mod_root).resolve()), {})
+        for record, texts in _generators.decision_texts(cats, decs):
+            uid = record["uid"]
+            known[uid] = saved_texts(texts, known.get(uid), kept)
+            self._unsure.discard(uid)
+
+    def text_changes(self, mod_root: str, cats: Records, decs: Records) -> TextChanges:
+        """The names and descriptions that the mod doesn't have yet."""
+        in_mod = self._texts.get(str(Path(mod_root).resolve()), {})
+        changes = TextChanges()
+        for record, texts in _generators.decision_texts(cats, decs):
+            uid = record["uid"]
+            changes.add(texts, None if uid in self._unsure else in_mod.get(uid, ()))
+        return changes
 
     def holds_decisions(self, path: str, cats: Records) -> bool:
         """Whether the wizard's decisions include those in ``path``."""
@@ -733,7 +786,7 @@ def apply_decisions_code(
     parser. The decisions file holds no category fields, so a category that
     already exists keeps its record (uid, metadata, extras); a new one starts
     from defaults. Categories without decisions are not in the code and are
-    kept. Decisions keep their localisation by ID. Returns
+    kept. Decisions keep their uid, localisation and chain by ID. Returns
     ``(cats, decs)``; raises ``ValueError`` for unusable code.
     """
     tokens = tokenize(raw)
@@ -748,9 +801,11 @@ def apply_decisions_code(
         raise ValueError("no decision blocks found")
     old_by_id = {cat["cat_id"]: cat for cat in old_cats}
     loc = {}
+    replaced: dict[str, Records] = {}
     for dec in old_decs:
         loc[dec["dec_id"]] = dec["loc_name"]
         loc[dec["dec_id"] + "_desc"] = dec["loc_desc"]
+        replaced.setdefault(dec["dec_id"], []).append(dec)
     cats = []
     decs = []
     for cat_name, cat_inner, _ in category_blocks:
@@ -761,9 +816,11 @@ def apply_decisions_code(
             cat.update(cat_id=cat_name, loc_name=cat_name)
         cats.append(cat)
         for dec_name, dec_inner, dec_raw in find_blocks(cat_inner):
-            decs.append(
-                import_decision_record(dec_name, dec_inner, cat["uid"], loc, dec_raw)
-            )
+            dec = import_decision_record(dec_name, dec_inner, cat["uid"], loc, dec_raw)
+            if replaced.get(dec_name):
+                old = replaced[dec_name].pop(0)
+                dec.update(uid=old["uid"], chain=old["chain"])
+            decs.append(dec)
     # The code tab omits empty categories, so the user cannot have removed them.
     in_code = {name for name, _, _ in category_blocks}
     used_uids = {dec["cat_uid"] for dec in old_decs}
@@ -771,13 +828,6 @@ def apply_decisions_code(
         if cat["cat_id"] not in in_code and cat["uid"] not in used_uids:
             cats.insert(index, copy.deepcopy(cat))
     return cats, decs
-
-
-def loaded_text_keys(cats: Records, decs: Records) -> set[str]:
-    """The localisation keys of the records that were imported."""
-    ids = [cat["cat_id"].strip() for cat in cats if cat.get("_source")]
-    ids += [dec["dec_id"].strip() for dec in decs if dec.get("_source")]
-    return {*ids, *(f"{record_id}_desc" for record_id in ids)}
 
 
 # Undo depth for the decision wizard: oldest snapshots are dropped past this.

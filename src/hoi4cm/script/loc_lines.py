@@ -1,5 +1,6 @@
 """The lines of a localisation file, matched one way by everything that reads them."""
 
+import json
 import re
 
 # `KEY:0 "text"` up to the opening quote. HOI4 reads a key with or without
@@ -15,6 +16,11 @@ LOC_VALUE_RE = re.compile(
 )
 # `re` finds a literal such as `\n` much faster than the start of a line.
 _FIRST_WORD_RE = re.compile(r'\n[ \t]*+([^ \t\r\n"#][^ \t\r\n":]*+)')
+
+
+def loc_line(key: str, text: str) -> str:
+    """The line that gives ``key`` its ``text``."""
+    return f" {key}: {json.dumps(text, ensure_ascii=False)}"
 
 
 def loc_key(line: str) -> str | None:
@@ -39,4 +45,11 @@ def first_words(text: str) -> list[str]:
     return _FIRST_WORD_RE.findall("\n" + text)
 
 
-__all__ = ["LOC_KEY", "LOC_VALUE_RE", "first_words", "loc_key", "loc_keys"]
+__all__ = [
+    "LOC_KEY",
+    "LOC_VALUE_RE",
+    "first_words",
+    "loc_key",
+    "loc_keys",
+    "loc_line",
+]

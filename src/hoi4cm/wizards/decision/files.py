@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 from hoi4cm.core import parse_loc_values, read_existing_file, sanitize_component, tr
 from hoi4cm.core.logger import get_logger
 from hoi4cm.mod import WorkspaceFiles, glob_script_paths
+from hoi4cm.mod.localisation import localisation_root
 from hoi4cm.ui import report_error, run_bg, theme
 from hoi4cm.wizards._layout import button
 from hoi4cm.wizards._saves import save_decisions
@@ -20,7 +21,6 @@ from hoi4cm.wizards.decision.records import (
     apply_record_texts,
     import_localisation,
     is_category_path,
-    loaded_text_keys,
     read_decision_imports,
     repeated_category_ids,
     scripted_loc_blocks,
@@ -155,6 +155,8 @@ class DecisionFileActions:
         txt_paths.sort(key=is_category_path)
         mod_root = self.app.index.root
         language = self.app.app_config.loc_language
+        # The texts of .yml files picked here can differ from those in the mod.
+        texts_from = None if yml_paths else localisation_root(mod_root, source_path)
         self.wizard.show_status(
             tr("common.status.reading_localisation", "  Reading localisation…")
         )
@@ -165,12 +167,17 @@ class DecisionFileActions:
                 is_category_path,
                 import_localisation(yml_paths, mod_root, source_path, language),
             ),
-            self._adopt_imports,
+            lambda results: self._adopt_imports(results, texts_from),
             lambda error: self._adopt_imports([(source_path, False, [], [], 0, error)]),
         )
 
-    def _adopt_imports(self, results: list[tuple[Any, ...]]) -> None:
-        """Take the records a background import read into the window."""
+    def _adopt_imports(
+        self, results: list[tuple[Any, ...]], texts_from: str | None = None
+    ) -> None:
+        """Take the records a background import read into the window.
+
+        ``texts_from`` is the mod that their texts were read from.
+        """
         wizard = self.wizard
         wizard.snapshot()
         count, errors = adopt_decision_imports(results, wizard.cats, wizard.decs)
@@ -181,7 +188,7 @@ class DecisionFileActions:
                 parent=self.win,
                 title=tr("dialog.import_error.title", "Import Error"),
             )
-        wizard.files.note_imports(results)
+        wizard.files.note_imports(results, texts_from)
         wizard.refresh()
         wizard.autosave()
         wizard.show_status(
@@ -360,26 +367,28 @@ class DecisionFileActions:
             else:
                 files.note_categories_saved(path, category_files[path])
 
-        saved, errors = save_decisions(
+        saved, warnings, errors = save_decisions(
             app.index,
             app.app_config,
             app,
             mod_root,
             on_saved=note_saved,
             on_written=app.note_mod_file_written,
+            on_texts_saved=partial(
+                files.note_texts_saved, mod_root, wizard.cats, wizard.decs
+            ),
             ns=ns,
             scripts=scripts,
-            render_yml=wizard.code.gen_yml,
+            texts=files.text_changes(mod_root, wizard.cats, wizard.decs),
             sloc_blocks=(
                 scripted_loc_blocks(wizard.cats, wizard.decs_for)
                 if app.edit_scripted_loc_file
                 else []
             ),
-            loaded_keys=loaded_text_keys(wizard.cats, wizard.decs),
         )
         messagebox.showinfo(
             tr("dialog.saved_to_mod.title", "Saved to Mod"),
-            format_save_summary(saved, (), errors),
+            format_save_summary(saved, warnings, errors),
             parent=self.win,
         )
         wizard.show_status(tr("common.status.saved_to_mod", "  ok  Saved to mod"))

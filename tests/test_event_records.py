@@ -46,14 +46,22 @@ def test_a_new_option_gets_the_first_free_name():
     ]
 
 
+def test_a_new_option_leaves_the_key_of_the_description_alone():
+    options = [{"name": f"ns.1.{letter}", "text": ""} for letter in "abc"]
+    event = EventRecord("ns.1", options=options)
+    assert new_option(event)["name"] == "ns.1.e"
+    event.desc_key = "ns_description"
+    assert new_option(event)["name"] == "ns.1.d"
+
+
 def test_option_names_go_on_after_z():
     event = EventRecord("ns.1")
     for _ in range(28):
         event.options.append(new_option(event))
     assert [option["name"] for option in event.options[25:]] == [
-        "ns.1.z",
-        "ns.1.aa",
         "ns.1.ab",
+        "ns.1.ac",
+        "ns.1.ad",
     ]
 
 

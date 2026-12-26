@@ -197,6 +197,10 @@ what you edited in the Decision Maker changes, everything else stays as it is in
 file. New categories go to the file you imported last, or to new files if there is
 none. What you import from outside the mod goes to new files, too.
 
+Display names and descriptions work the same way: only the ones you edited change. When
+your mod already has another text for the ID of a new category or decision, that text
+stays, and the summary lists the ID.
+
 If a `{` or `}` is missing or left over in a decision, its file stays as it was, and
 the summary names it.
 

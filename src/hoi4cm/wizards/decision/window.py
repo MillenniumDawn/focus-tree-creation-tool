@@ -219,8 +219,9 @@ class DecisionWizard:
         self.form.save()
         try:
             state = serialize_decision_state(self.cats, self.decs)
+            uids = [record["uid"] for record in (*self.cats, *self.decs)]
             text = json.dumps(
-                {**state, "files": self.files.to_autosave()},
+                {**state, "files": self.files.to_autosave(uids)},
                 ensure_ascii=False,
                 indent=2,
             )
@@ -247,7 +248,9 @@ class DecisionWizard:
         records = restore_decision_autosave(data)
         if records is None:
             return None
-        return *records, DecisionFiles.from_autosave(data.get("files"))
+        cats, decs = records
+        files = DecisionFiles.from_autosave(data.get("files"), [*cats, *decs])
+        return cats, decs, files
 
     def _offer_autosave(self, saved: tuple[Records, Records, DecisionFiles]) -> None:
         cats, decs, files = saved

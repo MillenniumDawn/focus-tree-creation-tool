@@ -104,11 +104,17 @@ def _files_by_priority(mod_root: str, language: str) -> list[str]:
 
 
 def find_loc_definitions(
-    mod_root: str, keys: Collection[str], *, language: str = "english"
+    mod_root: str, keys: Collection[str], *, language: str = "english", also: str = ""
 ) -> dict[str, list[LocDefinition]]:
-    """Every definition of ``keys`` in the mod. The game uses a key's first one."""
+    """Every definition of ``keys`` in the mod. The game uses a key's first one.
+
+    ``also`` is one more file to look in. It can be outside the mod, or missing.
+    """
+    paths = _files_by_priority(mod_root, language)
+    if also and also not in paths:
+        paths.append(also)
     found: dict[str, list[LocDefinition]] = {}
-    for path, match in _defining_lines(_files_by_priority(mod_root, language), keys):
+    for path, match in _defining_lines(paths, keys):
         definition = LocDefinition(path, _decoded(match["value"]))
         found.setdefault(match["key"], []).append(definition)
     return found

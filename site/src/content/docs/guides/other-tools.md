@@ -33,7 +33,8 @@ script and localization separately.
 
 **Save** updates imported events in the file they came from and changes only
 what you edited, including their localization. New events are added to the end
-of the events file.
+of the events file. When your mod already has another text for the name of a new
+option, that text stays, and the summary lists the name.
 
 - Country events and news events
 - Option builder: add options, each with its own effects. Options named after the

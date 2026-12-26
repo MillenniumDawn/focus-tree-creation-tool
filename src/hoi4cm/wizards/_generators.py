@@ -12,6 +12,7 @@ import re
 import textwrap
 
 from hoi4cm.focus_tree.loc import LocTarget
+from hoi4cm.script.loc_lines import loc_line
 from hoi4cm.script.merge import is_mergeable, merge_block
 from hoi4cm.script.syntax import emit_scalar, match_brace
 
@@ -311,6 +312,19 @@ def generate_events_txt(events):
     return "\n".join(lines)
 
 
+def event_texts(event):
+    """The localisation keys of an event, each with its text, which can be blank."""
+    return [
+        (
+            _event_loc_key(event, field, suffix, event.eid),
+            getattr(event, f"{field}_text"),
+        )
+        for field, suffix in _EVENT_TEXT_FIELDS
+    ] + [
+        (option["name"], option.get("text", option["name"])) for option in event.options
+    ]
+
+
 def generate_event_loc_yml(events, *, loc_language="english"):
     """Render a localisation YML block for a list of event data objects.
 
@@ -322,18 +336,11 @@ def generate_event_loc_yml(events, *, loc_language="english"):
         return ""
     lines = [LocTarget(loc_language).header(), ""]
     written = set()
-
-    def add(key, text):
-        if text.strip() and key not in written:
-            written.add(key)
-            lines.append(f" {key}: {json.dumps(text, ensure_ascii=False)}")
-
-    for ev in events:
-        for field, suffix in _EVENT_TEXT_FIELDS:
-            key = _event_loc_key(ev, field, suffix, ev.eid)
-            add(key, getattr(ev, f"{field}_text"))
-        for opt in ev.options:
-            add(opt["name"], opt.get("text", opt["name"]))
+    for event in events:
+        for key, text in event_texts(event):
+            if text.strip() and key not in written:
+                written.add(key)
+                lines.append(loc_line(key, text))
         lines.append("")
     return "\n".join(lines)
 
@@ -724,8 +731,8 @@ def build_dyn_mod_output(
         "# File must be UTF-8-BOM encoded",
         "# ============================================================",
         "",
-        f" {mid}: {json.dumps(name, ensure_ascii=False)}",
-        f" {mid}_desc: {json.dumps(desc, ensure_ascii=False)}",
+        loc_line(mid, name),
+        loc_line(f"{mid}_desc", desc),
         ' modifies_dynamic_modifier_tt: "Modifies $MODIFIER$"',
         ' adds_dynamic_modifier_tt: "Adds $MODIFIER$ which grants:"  # for activation focuses',  # noqa: E501
     ]
@@ -860,8 +867,8 @@ def build_national_spirit_output(
     )
     out.append("# ============================================================")
     out.append("")
-    out.append(f" {sid}: {json.dumps(loc_n, ensure_ascii=False)}")
-    out.append(f" {sid}_desc: {json.dumps(loc_d, ensure_ascii=False)}")
+    out.append(loc_line(sid, loc_n))
+    out.append(loc_line(f"{sid}_desc", loc_d))
     return "\n".join(out)
 
 
@@ -1010,28 +1017,28 @@ def generate_decisions_file(cats, decs):
     return "\n".join([*header, generate_decisions_script(cats, decs)])
 
 
+def name_and_desc(record_id, name, desc):
+    """The localisation keys of a record, each with its text, which can be blank."""
+    record_id = record_id.strip()
+    return [(record_id, name), (f"{record_id}_desc", desc)] if record_id else []
+
+
+def decision_texts(cats, decs):
+    """Each category and decision with its texts, in the order of a decisions file."""
+    for cat in cats:
+        records = [(cat["cat_id"], cat)]
+        records += [(dec["dec_id"], dec) for dec in _decs_for_uid(decs, cat["uid"])]
+        for record_id, record in records:
+            desc = record.get("loc_desc", "")
+            yield record, name_and_desc(record_id, record["loc_name"], desc)
+
+
 def generate_decision_loc_yml(cats, decs, *, loc_language="english"):
     """Render a localisation YML block for the decision wizard."""
     lines = [LocTarget(loc_language).header()]
-    for cat in cats:
-        cid = _strip_val(cat["cat_id"])
-        if cid:
-            lines.append(f" {cid}: {json.dumps(cat['loc_name'], ensure_ascii=False)}")
-            if _strip_val(cat.get("loc_desc", "")):
-                cat_desc = cat[
-                    "loc_desc"
-                ]  # leading blank lines make room for a picture
-                lines.append(f" {cid}_desc: {json.dumps(cat_desc, ensure_ascii=False)}")
-        for dec in _decs_for_uid(decs, cat["uid"]):
-            did = _strip_val(dec["dec_id"])
-            if did:
-                dec_name = json.dumps(dec["loc_name"], ensure_ascii=False)
-                lines.append(f" {did}: {dec_name}")
-                if _strip_val(dec.get("loc_desc", "")):
-                    dec_desc = dec["loc_desc"]
-                    lines.append(
-                        f" {did}_desc: {json.dumps(dec_desc, ensure_ascii=False)}"
-                    )
+    for _record, texts in decision_texts(cats, decs):
+        # Blank lines at the start of a text make room for a picture.
+        lines += [loc_line(key, text) for key, text in texts if text.strip()]
     return "\n".join(lines) + "\n"
 
 

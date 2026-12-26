@@ -1,9 +1,9 @@
 """Tie a record a wizard loaded from the mod to the block it came from.
 
 The Dynamic Modifier and National Spirit forms hold one record each. Loading
-one stores a *source*: the file, the ID, the block as written and what the
-wizard rendered for it unedited. It is kept as JSON text, so it fits in a
-session sidecar next to the other form values.
+one stores a *source*: the file, the ID, the block as written, what the wizard
+rendered for it unedited, and its name and description. It is kept as JSON text,
+so it fits in a session sidecar next to the other form values.
 """
 
 from __future__ import annotations
@@ -12,14 +12,17 @@ import json
 import os
 import re
 from pathlib import Path
+from typing import Any
 
 from hoi4cm.core import convert_newlines, newline_style
 from hoi4cm.script.merge import merge_versions
 from hoi4cm.script.syntax import match_brace
 from hoi4cm.wizards._generators import keep_source
+from hoi4cm.wizards._texts import KnownTexts
 
 _NESTED = ("modifier",)
-_FIELDS = {"file", "id", "text", "rendered"}
+# A session of an older version has no "texts" with these.
+_FIELDS = ("file", "id", "text", "rendered")
 
 
 def find_definition(text: str, block_id: str) -> tuple[int, int] | None:
@@ -37,29 +40,36 @@ def _definition(text: str, block_id: str) -> str:
     return convert_newlines(text[slice(*span)], "\n") if span else ""
 
 
-def make_source(path: str, file_text: str | None, block_id: str, output: str) -> str:
+def make_source(
+    path: str,
+    file_text: str | None,
+    block_id: str,
+    output: str,
+    texts: KnownTexts | None,
+) -> str:
     """The source for ``block_id`` in ``path``, or "" when it can't be tied.
 
-    ``output`` is what the wizard renders for the record before any edit.
+    ``output`` is what the wizard renders for the record before any edit, and
+    ``texts`` are the ones the mod has for it.
     """
     text = _definition(file_text or "", block_id)
     rendered = _definition(output, block_id)
     if not text or not rendered:
         return ""
-    return json.dumps(
-        {"file": path, "id": block_id, "text": text, "rendered": rendered}
-    )
+    source = {"file": path, "id": block_id, "text": text, "rendered": rendered}
+    return json.dumps({**source, "texts": texts})
 
 
-def read_source(raw: str) -> dict[str, str] | None:
+def read_source(raw: str) -> dict[str, Any] | None:
     """The fields of a stored source, or None when there is none."""
     try:
         source = json.loads(raw) if raw else None
     except ValueError:
         return None
-    if not isinstance(source, dict) or set(source) != _FIELDS:
+    if not isinstance(source, dict):
         return None
-    return source if all(isinstance(v, str) for v in source.values()) else None
+    valid = all(isinstance(source.get(name), str) for name in _FIELDS)
+    return source if valid else None
 
 
 def apply_source(raw: str, output: str, block_id: str) -> str:
@@ -92,6 +102,13 @@ def source_file(raw: str, block_id: str, mod_root: str | None) -> str | None:
     if source is None or source["id"] != block_id:
         return None
     return existing_mod_file(source["file"], mod_root)
+
+
+def known_texts(raw: str, block_id: str, mod_root: str | None) -> KnownTexts | None:
+    """The texts this mod had for a record, as :meth:`TextChanges.add` takes them."""
+    if source_file(raw, block_id, mod_root) is None:
+        return ()
+    return (read_source(raw) or {}).get("texts")
 
 
 def update_definition(raw: str, file_text: str, block_id: str, block: str) -> str:

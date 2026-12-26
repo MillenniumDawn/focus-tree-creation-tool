@@ -274,7 +274,6 @@ class EventFileActions:
             ns=ns,
             events=events,
             render_event=_generators.render_event_txt,
-            render_yml=self._generate_yml,
             on_saved=tie_event,
         )
         messagebox.showinfo(

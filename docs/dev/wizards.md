@@ -175,8 +175,9 @@ renders in full.
 
 The dynamic modifier and national spirit forms hold one record each, so they
 keep that source as a session value. `_loaded.py` builds it on load, applies it
-to the preview and updates the record in the file it came from on save. A
-renamed record is saved as a new one with the same script.
+to the preview and updates the record in the file it came from on save. The save
+hands back the source for the next one (`on_saved`). A renamed record is saved as
+a new one with the same script.
 
 Each generator carries a golden test that asserts the whole rendered block,
 not just that a field appears somewhere in it. Field order is load-bearing
@@ -207,8 +208,8 @@ write callback explicitly. A test supplies a fresh `ModIndex`, `AppConfig`,
 a plain edit-target object, and a `tmp_path` tree.
 `tests/test_wizard_saves.py` pins what
 matters for user data: an existing file keeps its bytes, its encoding (one
-BOM) and its newline style; a new record whose ID or localisation
-key is already in the file is skipped; an unreadable or missing selected file is reported and left alone.
+BOM) and its newline style; a new record whose ID is already in the file is
+skipped; an unreadable or missing selected file is reported and left alone.
 
 A script file can change while a wizard is open, in a text editor or through Git. So a
 save reads the file again and puts only the user's edits into it:
@@ -234,14 +235,30 @@ files between its steps.
 and call them where the closure used to, so a failed render is still caught
 by the same handler. A file that would come out unchanged is not written. Events that
 were imported carry the file they came from in their `source` (`tie_event`), so
-`save_events` updates them there and appends only new ones. Edited text of an
-imported record replaces the definition the mod already has
-(`_save_edited_texts`). A
-localisation key goes into the output file only if the mod does not already
-have that text. A save looks for its keys in the mod once, before it writes
-(`_texts_in_mod`). It runs on the Tk thread, so don't read every localisation file a
-second time. New save logic goes here with a test, not back into a closure. The
-character and additional-income saves are still in their dialogs.
+`save_events` updates them there and appends only new ones. New save logic goes here
+with a test, not back into a closure. The character and additional-income saves are
+still in their dialogs.
+
+### Names, descriptions and option texts
+
+`_texts.py` saves them the same way for all four wizards. A record remembers its *known
+texts*: the localisation keys and texts that the mod had when the wizard last read or
+saved it. An event has them in `known_texts`, a spirit or modifier in its source, and
+`DecisionFiles` has those of categories and decisions. `TextChanges.add` compares them
+with the texts now, and `save_texts` writes only what is different:
+
+- An edited text replaces the definition that the game uses. That is the first one, and
+  the files in a `replace` folder come before the others.
+- A new key is added to the selected localisation file, or else to the one named after
+  the record. When the mod has another text for the key, that text stays and the summary
+  lists the key.
+- The known texts can be missing: an autosave of an older version has none, and the user
+  can pick `.yml` files that differ from those in the mod. Then a text counts as edited if
+  no definition in the mod has it.
+- After an error nothing is noted as saved, so the next save writes the same texts.
+
+A save looks for all of its keys in one pass (`find_loc_definitions`). It runs on the Tk
+thread, so don't read every localisation file a second time.
 
 ## Dialog interaction coverage
 

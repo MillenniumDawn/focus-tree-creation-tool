@@ -1,12 +1,15 @@
 """Editing a dynamic modifier or national spirit loaded from the mod."""
 
+import os
+
 import pytest
 
 from hoi4cm.core.app_config import AppConfig
-from hoi4cm.mod import ModIndex, ScanSettings
+from hoi4cm.mod import ModIndex, ScanSettings, WorkspaceFiles
 from hoi4cm.wizards import _loaded, _saves
 from hoi4cm.wizards._generators import (
     build_national_spirit_output,
+    name_and_desc,
     render_dyn_mod_block,
 )
 
@@ -64,6 +67,18 @@ def _fields(constant="0.10"):
     }
 
 
+def _fail_to_write(monkeypatch, ending):
+    """Raise an error for each file whose path has this ending."""
+    write = WorkspaceFiles.write_text
+
+    def fail(self, target, *args, **kwargs):
+        if str(target).endswith(ending):
+            raise OSError("disk full")
+        write(self, target, *args, **kwargs)
+
+    monkeypatch.setattr(WorkspaceFiles, "write_text", fail)
+
+
 def _save_modifier(root, source, mid="UKR_first", **fields):
     results, errors = _saves.save_dyn_mod(
         ModIndex(),
@@ -71,10 +86,8 @@ def _save_modifier(root, source, mid="UKR_first", **fields):
         _Edits(),
         str(root),
         mid=mid,
-        name="First",
-        desc="",
         source=source,
-        **(fields or _fields()),
+        **{"name": "First", "desc": "", **_fields(), **fields},
     )
     assert not errors
     return results
@@ -85,7 +98,9 @@ def modifier(root):
     path = root / "common" / "dynamic_modifiers" / "99_UKR.txt"
     path.write_text(MODIFIERS, encoding="utf-8")
     block = render_dyn_mod_block(mid="UKR_first", **_fields())
-    return path, _loaded.make_source(str(path), MODIFIERS, "UKR_first", block)
+    return path, _loaded.make_source(
+        str(path), MODIFIERS, "UKR_first", block, name_and_desc("UKR_first", "", "")
+    )
 
 
 def test_a_loaded_modifier_goes_back_to_its_own_file(root, modifier):
@@ -105,7 +120,7 @@ def test_a_line_added_to_a_loaded_modifier_brings_no_heading(root):
     path.write_text(text, encoding="utf-8")
     fields = {**_fields(), "enable": "", "icon": "", "const_lines": []}
     block = render_dyn_mod_block(mid="UKR_first", **fields)
-    source = _loaded.make_source(str(path), text, "UKR_first", block)
+    source = _loaded.make_source(str(path), text, "UKR_first", block, [])
     fields["const_lines"] = ["political_power_gain = 0.1"]
     _save_modifier(root, source, **fields)
     assert path.read_text("utf-8") == text.replace(
@@ -135,18 +150,7 @@ def test_a_modifier_loaded_through_a_link_goes_back_to_its_own_file(root, modifi
 
 def test_a_loaded_modifier_adds_no_blank_text_or_second_icon(root, modifier):
     _path, source = modifier
-    _results, errors = _saves.save_dyn_mod(
-        ModIndex(),
-        AppConfig(),
-        _Edits(),
-        str(root),
-        mid="UKR_first",
-        name="",
-        desc="",
-        source=source,
-        **_fields(),
-    )
-    assert not errors
+    _save_modifier(root, source, name="")
     assert not (root / "interface").exists()
     text = "".join(p.read_text("utf-8-sig") for p in root.rglob("*.yml"))
     assert "UKR_first" not in text
@@ -154,7 +158,7 @@ def test_a_loaded_modifier_adds_no_blank_text_or_second_icon(root, modifier):
 
 def test_a_loaded_modifier_declares_a_new_icon(root, modifier):
     _path, source = modifier
-    _save_modifier(root, source, **{**_fields(), "icon": "GFX_idea_fir"})
+    _save_modifier(root, source, icon="GFX_idea_fir")
     sprites = (root / "interface" / "ideas.gfx").read_text("utf-8")
     assert '"GFX_idea_fir"' in sprites
 
@@ -187,48 +191,184 @@ def test_a_modifier_from_another_mod_is_saved_as_a_new_file(root, modifier, tmp_
     assert (other / "common" / "dynamic_modifiers" / "UKR_first.txt").is_file()
 
 
-def test_a_loaded_spirit_is_updated_in_place(root):
-    path = root / "common" / "ideas" / "Ukraine.txt"
-    path.write_bytes(IDEAS.replace("\n", "\r\n").encode())
+def test_a_loaded_modifier_keeps_the_texts_others_changed(root, modifier):
+    path, _source = modifier
+    texts = root / "localisation" / "english" / "UKR_l_english.yml"
+    texts.parent.mkdir(parents=True)
+    theirs = 'l_english:\n UKR_first: "Their name"\n UKR_first_desc: "Their text"\n'
+    texts.write_text(theirs, "utf-8-sig")
+    block = render_dyn_mod_block(mid="UKR_first", **_fields())
+    known = name_and_desc("UKR_first", "Name", "Text")
+    source = _loaded.make_source(str(path), MODIFIERS, "UKR_first", block, known)
 
-    def output(stability):
-        return build_national_spirit_output(
-            mod_id="UKR_spirit",
-            picture="GFX_idea_ukr",
-            ai_factor="1",
-            modifiers=[
-                {"key": "stability_factor", "value": stability},
-                {"key": "war_support_factor", "value": "0.10"},
-            ],
-        )
+    results = _save_modifier(root, source, name="Name", desc="My text")
 
-    source = _loaded.make_source(str(path), IDEAS, "UKR_spirit", output("0.05"))
+    assert (
+        f"{texts.relative_to(root)}  (1 text updated)",
+        "texts",
+        "",
+    ) in results
+    assert texts.read_text("utf-8-sig") == theirs.replace("Their text", "My text")
 
-    def save(stability):
-        shown = _loaded.apply_source(source, output(stability), "UKR_spirit")
-        assert "research_bonus = { infantry = 0.1 }" in shown
-        saved, warnings, errs = _saves.save_spirit(
+
+def test_a_modifier_that_could_not_be_written_is_saved_the_next_time(
+    root, modifier, monkeypatch
+):
+    path, source = modifier
+    sources = [source]
+
+    def save():
+        return _saves.save_dyn_mod(
             ModIndex(),
             AppConfig(),
             _Edits(),
             str(root),
-            str(path),
-            sid="UKR_spirit",
+            mid="UKR_first",
+            name="First",
+            desc="",
+            source=sources[-1],
+            on_saved=sources.append,
+            **_fields("0.25"),
+        )[1]
+
+    with monkeypatch.context() as patch:
+        _fail_to_write(patch, "99_UKR.txt")
+        assert "disk full" in save()[0]
+    assert path.read_text("utf-8") == MODIFIERS
+
+    assert not save()
+    assert path.read_text("utf-8") == MODIFIERS.replace("0.10", "0.25")
+    assert [p.name for p in path.parent.iterdir()] == ["99_UKR.txt"]
+
+
+def test_a_new_modifier_is_updated_by_its_next_save(root):
+    sources = [""]
+    tooltip = [("stability_factor", "UKR_stability", "UKR_stability_tt")]
+    for name in ("First", "Second"):
+        _save_modifier(
+            root,
+            sources[-1],
+            "UKR_new",
+            name=name,
+            mod_entries=tooltip,
+            on_saved=sources.append,
+        )
+    path = root / "localisation" / "english" / "UKR_new_l_english.yml"
+    assert path.read_text("utf-8-sig") == (
+        'l_english:\n UKR_new: "Second"\n UKR_new_desc: ""\n'
+        ' modifies_dynamic_modifier_tt: "Modifies $MODIFIER$"\n'
+        ' UKR_stability_tt: "Stability Factor"\n'
+    )
+
+
+def _spirit_output(stability="0.05", spirit_id="UKR_spirit"):
+    return build_national_spirit_output(
+        mod_id=spirit_id,
+        picture="GFX_idea_ukr",
+        ai_factor="1",
+        modifiers=[
+            {"key": "stability_factor", "value": stability},
+            {"key": "war_support_factor", "value": "0.10"},
+        ],
+    )
+
+
+class _SpiritForm:
+    """What the National Spirit window keeps between two saves."""
+
+    def __init__(self, root, path, spirit_id="UKR_spirit", source=""):
+        self.root = root
+        self.path = path
+        self.spirit_id = spirit_id
+        self.source = source
+
+    def tie(self, source):
+        self.source = source
+
+    def save(self, stability="0.05", name="", desc=""):
+        output = _spirit_output(stability, self.spirit_id)
+        shown = _loaded.apply_source(self.source, output, self.spirit_id)
+        return _saves.save_spirit(
+            ModIndex(),
+            AppConfig(),
+            _Edits(),
+            str(self.root),
+            str(self.path),
+            sid=self.spirit_id,
             slot="country",
             ideas_block=shown.split("# LOCALISATION")[0],
-            loc_name="",
-            loc_desc="",
-            source=source,
+            loc_name=name,
+            loc_desc=desc,
+            source=self.source,
+            rendered=output,
+            on_saved=self.tie,
         )
-        assert not errs
-        assert warnings == ["Localisation keys already present — skipped."]
-        return any("Ukraine.txt" in entry for entry in saved)
 
-    assert not save("0.05")
+
+def test_a_loaded_spirit_is_updated_in_place(root):
+    path = root / "common" / "ideas" / "Ukraine.txt"
+    path.write_bytes(IDEAS.replace("\n", "\r\n").encode())
+    source = _loaded.make_source(str(path), IDEAS, "UKR_spirit", _spirit_output(), [])
+    form = _SpiritForm(root, path, source=source)
+
+    assert form.save() == ([], [], [])
     assert path.read_bytes() == IDEAS.replace("\n", "\r\n").encode()
-    assert save("0.20")
-    expected = IDEAS.replace("0.05 # small", "0.20 # small").replace("\n", "\r\n")
-    assert path.read_bytes() == expected.encode()
+
+    for stability in ("0.20", "0.30", "0.05"):
+        saved, warnings, errs = form.save(stability)
+        assert [os.path.basename(line) for line in saved] == [
+            "Ukraine.txt  (spirit updated)"
+        ]
+        assert not [*warnings, *errs]
+        expected = IDEAS.replace("0.05 # small", f"{stability} # small")
+        assert path.read_bytes() == expected.replace("\n", "\r\n").encode()
+
+
+@pytest.mark.parametrize("ideas", [None, IDEAS])
+def test_a_new_spirit_is_updated_by_its_next_save(root, ideas):
+    path = root / "common" / "ideas" / "Ukraine.txt"
+    if ideas:
+        path.write_text(ideas, encoding="utf-8")
+    form = _SpiritForm(root, path, "UKR_new")
+    form.save("0.1", "First")
+    first = path.read_text("utf-8")
+    assert first.count("stability_factor = 0.1\n") == 1
+
+    _saved, warnings, errs = form.save("0.2", "Second", "Text")
+
+    assert not [*warnings, *errs]
+    assert path.read_text("utf-8") == first.replace("= 0.1\n", "= 0.2\n")
+    texts = root / "localisation" / "english" / "UKR_new_l_english.yml"
+    assert texts.read_text("utf-8-sig") == (
+        'l_english:\n UKR_new: "Second"\n UKR_new_desc: "Text"\n'
+    )
+
+
+@pytest.mark.parametrize("failing", [".txt", ".yml"])
+def test_a_spirit_that_could_not_be_written_is_saved_the_next_time(
+    root, monkeypatch, failing
+):
+    path = root / "common" / "ideas" / "Ukraine.txt"
+    texts = root / "localisation" / "english" / "UKR_l_english.yml"
+    texts.parent.mkdir(parents=True)
+    path.write_text(IDEAS, encoding="utf-8")
+    texts.write_text('l_english:\n UKR_spirit: "Old name"\n', "utf-8-sig")
+    source = _loaded.make_source(
+        str(path),
+        IDEAS,
+        "UKR_spirit",
+        _spirit_output(),
+        name_and_desc("UKR_spirit", "Old name", ""),
+    )
+    form = _SpiritForm(root, path, source=source)
+
+    with monkeypatch.context() as patch:
+        _fail_to_write(patch, failing)
+        assert "disk full" in form.save("0.2", "New name")[2][0]
+
+    assert form.save("0.2", "New name")[1:] == ([], [])
+    assert path.read_text("utf-8") == IDEAS.replace("0.05", "0.2")
+    assert texts.read_text("utf-8-sig") == 'l_english:\n UKR_spirit: "New name"\n'
 
 
 @pytest.mark.parametrize("raw", ["", "{", "[]", '{"file": "x"}'])
@@ -239,8 +379,8 @@ def test_a_damaged_source_is_ignored(raw, tmp_path):
 
 
 def test_a_missing_or_unclosed_block_gives_no_source():
-    assert _loaded.make_source("x.txt", "A = {", "A", "A = { }") == ""
-    assert _loaded.make_source("x.txt", "# A = { }", "A", "A = { }") == ""
+    assert _loaded.make_source("x.txt", "A = {", "A", "A = { }", []) == ""
+    assert _loaded.make_source("x.txt", "# A = { }", "A", "A = { }", []) == ""
 
 
 def _save_new_modifier(root):

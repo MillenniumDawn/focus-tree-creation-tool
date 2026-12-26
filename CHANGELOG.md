@@ -31,6 +31,21 @@ the version by hand. See `AGENTS.md`.
   national spirits and dynamic modifiers is faster too.
 - Saving a national spirit or a dynamic modifier that you didn't edit no longer
   removes a line break at the end of its name or description.
+- **Save to Mod** in the wizards for events, decisions, national spirits and dynamic
+  modifiers only writes the names, descriptions and option texts that you edited. What
+  others have changed in your mod since you opened it stays. Before, a save put all of
+  these texts back to how they were.
+- An option text that two events share can be edited in either of them. The title of a
+  new decision can be edited again after the first save, and a title you clear is
+  cleared where it stands. Before, these edits were lost or went to a second file.
+- A new event option no longer gets the key of the event's description, which happened
+  to the fourth one. When you give an option the key of another text of your mod, that
+  text is no longer overwritten. The summary of the save lists such keys.
+- Saving a new national spirit again updates it. Before, the second save left your edits
+  out because the spirit was in the file already. The same goes for edits to a spirit or
+  a dynamic modifier when a save has failed: the next one writes them.
+- When no mod is loaded and you add a national spirit to a file you selected, its name
+  goes to the localisation folder of that mod. Before, it went to a new one in `common`.
 - When a file has two events with the same ID, every edit goes into the event you
   opened. The second save used to change the other one.
 - A localisation text without its closing quote no longer hides the text on the

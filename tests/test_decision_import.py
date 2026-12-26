@@ -13,6 +13,7 @@ from hoi4cm.wizards._generators import (
     generate_decision_categories_file,
     generate_decisions_file,
 )
+from hoi4cm.wizards._texts import TextChanges
 from hoi4cm.wizards.decision.records import (
     DecisionFiles,
     adopt_decision_imports,
@@ -158,7 +159,7 @@ def _save_imported_decision(tmp_path, body):
     categories_path = (
         root / "common" / "decisions" / "categories" / "TAG_categories.txt"
     )
-    saved, errs = saves.save_decisions(
+    saved, _warnings, errs = saves.save_decisions(
         app.index,
         app.config,
         app,
@@ -172,7 +173,7 @@ def _save_imported_decision(tmp_path, body):
                 [category], []
             ),
         },
-        render_yml=lambda: "l_english:\n",
+        texts=TextChanges(),
         sloc_blocks=[],
     )
     assert not errs
@@ -351,6 +352,21 @@ def test_applying_unchanged_decisions_code_keeps_every_export():
     assert new_decs[1]["loc_desc"] == "Desc"
     assert new_cats[0]["uid"] == cats[0]["uid"]
     assert new_cats[0] is not cats[0]
+
+
+def test_decisions_with_the_same_id_keep_their_own_uid_and_chain():
+    cats, decs = _wizard_state()
+    decs[1].update(dec_id=decs[0]["dec_id"], chain="second")
+    code = generate_decisions_file(cats, decs)
+
+    _cats, applied = apply_decisions_code(code, cats, decs)
+    assert [(dec["uid"], dec["chain"]) for dec in applied] == [
+        (dec["uid"], dec["chain"]) for dec in decs
+    ]
+
+    _cats, applied = apply_decisions_code(code, cats, decs[:1])
+    assert applied[0]["uid"] == decs[0]["uid"]
+    assert applied[1]["uid"] not in {dec["uid"] for dec in decs}
 
 
 def test_one_edit_in_decisions_code_changes_only_that_decision():

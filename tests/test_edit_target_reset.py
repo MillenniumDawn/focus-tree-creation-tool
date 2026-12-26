@@ -5,7 +5,6 @@ from __future__ import annotations
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
@@ -16,6 +15,7 @@ from hoi4cm.ui import mod_loading, tasks
 from hoi4cm.ui.lifecycle import ApplicationLifecycle
 from hoi4cm.ui.mod_loading import EDIT_TARGET_PATH_ATTRS, retain_edit_targets
 from hoi4cm.wizards import _saves as saves
+from hoi4cm.wizards.event.records import EventRecord
 
 TARGET_FILES = {
     "edit_ideas_file": "common/ideas/a.txt",
@@ -231,9 +231,8 @@ def test_save_to_mod_after_switching_leaves_the_old_mod_untouched(
         str(mod_b),
         str(mod_b / "events" / "ns.txt"),
         ns="ns",
-        events=[SimpleNamespace(eid="ns.1")],
+        events=[EventRecord("ns.1", title_text="T")],
         render_event=lambda ev: f"country_event = {{ id = {ev.eid} }}",
-        render_yml=lambda: 'l_english:\n ns.1.t: "T"\n',
     )
 
     assert errs == []

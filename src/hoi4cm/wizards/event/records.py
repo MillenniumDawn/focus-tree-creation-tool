@@ -15,6 +15,7 @@ from hoi4cm.mod import read_import_localisation
 from hoi4cm.script.events import raw_assignments
 from hoi4cm.script.syntax import parse_block, tokenize
 from hoi4cm.wizards import _generators
+from hoi4cm.wizards._texts import KnownTexts
 
 # An option of an event: its name, text, effects and AI chance.
 type Option = dict[str, str]
@@ -48,6 +49,9 @@ class EventRecord:
     options: list[Option] = field(default_factory=list)
     # The script an imported event was read from, and its file. See `keep_source`.
     source: dict[str, str] | None = None
+    # The texts the mod had for the event when it was last read or saved. None for an
+    # event from an autosave of an older version.
+    known_texts: KnownTexts | None = None
 
     @property
     def is_news(self) -> bool:
@@ -99,8 +103,12 @@ def next_event_id(used: Iterable[str], beside: str = "") -> str:
 
 
 def new_option(event: EventRecord) -> Option:
-    """An option with the first name after the event's ID that is free."""
-    names = {option["name"] for option in event.options}
+    """An option with the first name after the event's ID that is free.
+
+    The name is the localisation key of its text. So `<ID>.d` is taken, too, when it
+    is the key of the event's description.
+    """
+    names = {key for key, _text in _generators.event_texts(event)}
     letters = string.ascii_lowercase
     endings = (
         *letters,
@@ -144,6 +152,7 @@ def import_events(path: str, mod_root: str | None, language: str) -> list[EventR
     loc = read_import_localisation((), mod_root, path, language=language)
     events = read_events(convert_newlines(raw, "\n"), loc)
     for event in events:
+        event.known_texts = _generators.event_texts(event)
         if event.source:
             event.source.update(file=path, id=event.eid)
     return events

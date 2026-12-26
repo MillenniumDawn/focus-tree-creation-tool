@@ -336,6 +336,14 @@ def test_generate_decision_loc_yml_includes_descriptions():
     assert ' TAG_decision_desc: "Dec desc"' in out
 
 
+def test_generate_decision_loc_yml_leaves_blank_texts_out():
+    cats = [_cat(loc_name=" ", loc_desc="\n")]
+    # Blank lines at the start of a description make room for a picture.
+    decs = [_dec(loc_name="", loc_desc="\n\nText")]
+    out = generate_decision_loc_yml(cats, decs)
+    assert out == 'l_english:\n TAG_decision_desc: "\\n\\nText"\n'
+
+
 def test_generate_decision_loc_yml_escapes_quotes_in_values():
     cats = [_cat(loc_name='My "Cat"', loc_desc='Say "hi".')]
     decs = [_dec(loc_name='My "Decision"', loc_desc='Say "bye".')]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
@@ -18,7 +19,11 @@ from hoi4cm.wizards.decision.records import (
     snapshot_decision_state,
 )
 from hoi4cm.wizards.decision.window import record_shortcut_applies
-from hoi4cm.wizards.national_spirit import _spirit_identity, spirit_autosave_snapshot
+from hoi4cm.wizards.national_spirit import (
+    _ideas_target,
+    _spirit_identity,
+    spirit_autosave_snapshot,
+)
 
 
 def test_spirit_identity_accepts_only_scalar_picture_and_name():
@@ -28,6 +33,14 @@ def test_spirit_identity_accepts_only_scalar_picture_and_name():
     for invalid in ("picture = {}", "name = one name = two"):
         with pytest.raises(ValueError, match="TAG_id"):
             _spirit_identity(parse_script(invalid), "TAG_id")
+
+
+def test_without_a_mod_the_selected_ideas_file_tells_its_folder(tmp_path):
+    path = str(tmp_path / "common" / "ideas" / "Ukraine.txt")
+    app = SimpleNamespace(index=SimpleNamespace(root=None), edit_ideas_file=path)
+    assert _ideas_target(app, "UKR_new", None) == (str(tmp_path), path)
+    app.index.root = "loaded_mod"
+    assert _ideas_target(app, "UKR_new", None) == ("loaded_mod", path)
 
 
 def _cat(uid: str, cat_id: str = "TAG_one", **extra: Any) -> dict[str, Any]:
