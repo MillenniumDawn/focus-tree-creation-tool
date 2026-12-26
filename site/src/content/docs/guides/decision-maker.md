@@ -64,7 +64,7 @@ Every trigger and effect field has a button that inserts one from a list.
 | --- | --- | --- |
 | Category ID | `cat_id` | Unique script ID, for example `TAG_my_category` |
 | Display Name | localization | Shown in game. Supports `§Y...§!` color codes |
-| Description | localization | Optional flavor text |
+| Description | localization | Optional flavor text. `Enter` adds a line break |
 | Icon | `icon` | GFX key, for example `GFX_decision_category_generic` |
 | Picture | `picture` | Large background image |
 | Allowed | `allowed` | Trigger block: when the category exists |

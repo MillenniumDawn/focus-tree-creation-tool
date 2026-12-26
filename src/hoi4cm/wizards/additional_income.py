@@ -18,6 +18,7 @@ from hoi4cm.ui import (
 from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards import _generators
+from hoi4cm.wizards._fields import text_field
 from hoi4cm.wizards._layout import WizardLayout, preview_header, script_preview
 from hoi4cm.wizards._shared import (
     notifying_workspace_files,
@@ -328,11 +329,11 @@ def open_additional_income_wizard(app):
         "Free Trade Bonus",
         tr("income.hint.shown_in_game", "shown in-game"),
     )
-    v_spirit_desc = _field(
-        inner,
-        tr("income.field.spirit_description", "Spirit Description"),
-        "Our open trade policies generate additional government revenue.",
+    _lbl(inner, tr("income.field.spirit_description", "Spirit Description"), dim=True)
+    v_spirit_desc = tk.StringVar(
+        value="Our open trade policies generate additional government revenue."
     )
+    text_field(inner, v_spirit_desc).pack(fill="x")
 
     _sep(inner)
     tk.Label(
