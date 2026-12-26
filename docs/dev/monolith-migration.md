@@ -148,7 +148,7 @@ means that file, under either name. What moved, and when:
   Tk thread with a lifecycle scope in #132: `focus_tree/validate.py`), the
   virtualized Loaded Trees panel (#138: `ui/loaded_trees.py`), the trigger
   catalogue and picker (#151: `data/triggers.py` + `open_trigger_picker`
-  in `wizards/_shared.py`), and the sidebar-form snapshot layer (#73,
+  in `wizards/_pickers.py`), and the sidebar-form snapshot layer (#73,
   issue #25: `models/sidebar_form.py`).
 - **#164**: `App.workspace` (`models/document.py`'s `EditorWorkspace`) is the
   only home of the open project. The loose `App` attributes for the main tree,
@@ -286,7 +286,7 @@ monolith wires these controllers to its existing form and command callbacks.
 | Workspace autosave / crash recovery | n/a | `editor/workspace_autosave.py` (`workspace_autosave_path`, `sibling_autosave_path`, `clear_workspace_autosave`), decoded via `editor/project_codec.py` | **done** (#96) |
 | `_validate_tree` + background validation pass (`_schedule_validation`, `_run_validation`, `_apply_validation_result`, `_refresh_validation_dialog`, `_validation_sprites`, `_validation_loc_keys`) | ~1036-1110 + ~6109-6386 (~353) | `focus_tree/validate.py` (`validate_document`, `worst_severity_per_focus`), off the Tk thread via `run_bg` with a lifecycle scope | **done** (#94, #132) |
 | `_refresh_loaded_trees_panel` row loop | ~4688-4716 (~29) | `ui/loaded_trees.py` (`VirtualLoadedTreesList`, `LoadedTreeRowItem`), over `_PooledList` | **done** (#138) |
-| Trigger catalogue + picker | n/a | `data/triggers.py` (`TRIGGER_DEFS`) + `wizards/_shared.py` (`open_trigger_picker`) | **done** (#151) |
+| Trigger catalogue + picker | n/a | `data/triggers.py` (`TRIGGER_DEFS`) + `wizards/_pickers.py` (`open_trigger_picker`) | **done** (#151) |
 
 `_import_txt` was worth calling out: it had been a third, independent copy of
 the tokenizer/parser logic that already existed in `focus_tree/parse.py`.

@@ -19,12 +19,11 @@ WIZARD_COMPLEXITY_BUDGETS = {
     "src/hoi4cm/wizards/_generators.py:render_decision_fields": 53,
     "src/hoi4cm/wizards/_generators.py:build_national_spirit_output": 24,
     "src/hoi4cm/wizards/_saves.py:save_dyn_mod": 19,
-    "src/hoi4cm/wizards/_shared.py:open_script_picker": 34,
     "src/hoi4cm/wizards/additional_income.py:open_additional_income_wizard": 21,
     "src/hoi4cm/wizards/decision/records.py:import_decision_record": 19,
     "src/hoi4cm/wizards/dyn_mod.py:open_dyn_mod_wizard": 40,
     "src/hoi4cm/wizards/dyn_mod.py:_browse_mod_dynmods": 13,
-    "src/hoi4cm/wizards/national_spirit.py:open_national_spirit_wizard": 70,
+    "src/hoi4cm/wizards/national_spirit.py:open_national_spirit_wizard": 52,
     "src/hoi4cm/wizards/national_spirit.py:_browse_existing_spirits": 11,
 }
 
@@ -75,4 +74,4 @@ def test_wizard_c901_has_fixed_function_budgets():
 
 
 def test_complexity_budget_covers_the_existing_wizard_baseline():
-    assert len(WIZARD_COMPLEXITY_BUDGETS) == 10
+    assert len(WIZARD_COMPLEXITY_BUDGETS) == 9

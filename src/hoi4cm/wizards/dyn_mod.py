@@ -37,6 +37,7 @@ from hoi4cm.wizards._loaded import (
     edited_source,
     make_source,
 )
+from hoi4cm.wizards._pickers import open_trigger_picker, picker_button
 from hoi4cm.wizards._readers import (
     keep_tooltips,
     read_edit,
@@ -54,7 +55,6 @@ from hoi4cm.wizards._session import (
     snapshot_session,
 )
 from hoi4cm.wizards._shared import (
-    open_trigger_picker,
     pack_action_footer,
     svar_get,
     text_get,
@@ -422,6 +422,7 @@ def open_dyn_mod_wizard(app):
         " industrial_capacity_factory_tt\npolitical_power_factor ="
         " TAG_political_power_var = political_power_gain_tt",
     )
+    picker_button(frm, v_mods, "variable").pack(anchor="e", padx=12)
 
     sep()
     lbl(
@@ -451,6 +452,7 @@ def open_dyn_mod_wizard(app):
         wrap="none",
     )
     v_const.pack(fill="x", padx=12, pady=2)
+    picker_button(frm, v_const, "modifier").pack(anchor="e", padx=12)
 
     sep()
     lbl(
