@@ -20,7 +20,8 @@ Shows your categories and their decisions in a collapsible tree.
 
 ### Category rows
 
-- **▼ / ▶** expands or collapses the category's decisions.
+- **▼ / ▶** expands or collapses the category's decisions. So does a click on the
+  category that is open in the editor.
 - **GFX icon**, or 📁 if no icon is set or Pillow isn't installed.
 - **Display name** from the `loc_name` field, with loc codes stripped.
 - **ID**: the `cat_id` in small monospace text.
@@ -46,12 +47,14 @@ isolates the parent category.
 
 ### Search bar
 
-Type to filter the tree by category ID, decision ID or display name.
+Type to filter the tree by category ID, decision ID or display name. When you clear
+the search, the tree scrolls to the entry that is open in the editor.
 
 ## The properties editor (lower left)
 
 Click a category or decision in the tree to load it into the editor. The tree and
-the open tab on the right follow your edits as you type.
+the open tab on the right follow your edits as you type, and scroll to an entry that
+you open, add or import.
 
 Every trigger and effect field has a button that inserts one from a list.
 
@@ -132,7 +135,7 @@ the text.
 | `Import .txt` | Import a decisions `.txt` file from your mod |
 | `Import .yml loc` | Import a localization `.yml` for display names |
 | `Import scripted_loc` | Import a scripted localization file |
-| `Undo` | Step back through your changes |
+| `Undo` | Step back through your changes, and to the entry that was open then |
 
 Importing a decisions file also reads the categories it uses from
 `common/decisions/categories/`. When you save, only the parts you edited change
