@@ -84,6 +84,9 @@ the version by hand. See `AGENTS.md`.
   `hoi4_content_maker.py` from a clone still works. Issue #180.
 - Settings are saved safely when two copies of the app are open. Both used the
   same temporary file, so one could store the other's half-written settings.
+- Focus, idea and event icons appear much faster, and the window no longer
+  stutters while they load. Uncompressed `.dds` files, most of Millennium
+  Dawn's icons, now take about 0.1 ms to read instead of 20 ms.
 - Draw.io import keeps accented letters in focus IDs as plain ones, so
   `Élysée` becomes `Elysee` instead of `lyse`. Words on separate lines of a
   shape no longer run together, shapes with the same label get different IDs,
