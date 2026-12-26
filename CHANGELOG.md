@@ -19,6 +19,9 @@ the version by hand. See `AGENTS.md`.
   one file and to remove the icon and conditions of the category.
 - An undo with `Ctrl+Z` in a text field no longer empties it, or brings back the script of
   the focus that was selected before.
+- The selected focus stays where it belongs when its position depends on a tree that you
+  load after its own. Before, the form moved it back, and the next export wrote that into
+  its file.
 - When you undo an import in the Decision Maker, **Save to Mod** no longer writes to
   the file of that import. Decisions from another mod, or from a file outside your
   mod, are saved to new files in the mod that is loaded.

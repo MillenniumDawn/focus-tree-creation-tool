@@ -238,7 +238,7 @@ cancellation check, then reconcile the accepted batch once against its complete
 lookup. Single-tree workers use existing names for lookup but leave live focus
 objects untouched; Tk-thread adoption reconciles the completed document and
 calls `FocusDocument.touch()` so canvas and reverse-link indexes are rebuilt
-together.
+together. It then fills the form again, because the selected focus can have moved.
 
 The selected HOI4 localisation language is persisted as `loc_language` on
 `App.app_config` (`core.app_config.AppConfig`). UI code snapshots that string
