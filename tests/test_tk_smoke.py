@@ -823,7 +823,9 @@ def test_enter_adds_the_effect_from_its_first_field(app, opened):
     assert isinstance(field, tk.Entry)
     field.delete(0, "end")
     field.insert(0, "GER_idea")
-    _press(app, field, "<KP_Enter>")
+    # Windows sends Return for the Enter key of the number pad, too.
+    on_windows = app.tk.call("tk", "windowingsystem") == "win32"
+    _press(app, field, "<Return>" if on_windows else "<KP_Enter>")
 
     assert not form.winfo_exists()
     fields = {"idea": "GER_idea", "days": "180"}
