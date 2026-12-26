@@ -166,7 +166,7 @@ What's left in `app.py` today is essentially the import block, two DPI helpers,
 into:
 
 - **Sidebar** (still deferred, see below): `_build_sidebar`,
-  `_build_sidebar_props`, `_build_sidebar_conditions`, `_build_sidebar_code`,
+  `_build_sidebar_props`, `_build_sidebar_conditions`,
   the `_sb_*`/`_show_form`/`_hide_form`/`_flash_added` field-widget helpers
   (`_sb_scroll` is the sidebar's mousewheel handler), the offset editor
   (`_refresh_offsets`, `_add_offset`,
@@ -191,8 +191,8 @@ into:
   `_rm_prereq`, `_toggle_mutex`, `_end_mutex`, `_make_mutex`,
   `_rm_mutex`, `_refresh_prereqs`, `_refresh_mutex`, `_ref_name` (resolves
   row targets through `self.focuses`).
-- **View-code / Code-tab**: `_refresh_code_tab`, `_apply_focus_code`,
-  `_build_focus_code`. `_view_code` opens the window in `ui/focus_code.py`.
+- **View-code / Code-tab**: `_apply_focus_code`, `_build_focus_code`. The Code tab
+  and the window that `_view_code` opens are in `ui/focus_code.py`.
 - **Validation** (#132): `_validate_tree`, `_refresh_validation_dialog`,
   and the debounced background pass (`_schedule_validation`,
   `_run_validation`, `_apply_validation_result` plus
@@ -271,7 +271,7 @@ monolith wires these controllers to its existing form and command callbacks.
 | `_export` | ~8297-8463 (~167, was ~9003-9443/440) | `focus_tree/export.py` (`export_main_tree`) + `focus_tree/loc.py` (`build_loc_yml`) + `focus_tree/export_plan.py` (shared worker pipeline) | **done** (phases 4 and 11, #27) |
 | `_open_gfx_browser` | was ~2624-3058 (~435) | `ui/gfx_browser.py` (`open_focus_icon_browser`), extracted as-is, not merged, see below | **done** (phase 10) |
 | `_gfx_browse_files` | was ~3059-3267 (~209) | folded into `open_focus_icon_browser`'s `_browse_flat_folder` helper | **done** (phase 10) |
-| Sidebar builders (`_build_sidebar`, `_build_sidebar_props`, `_build_sidebar_conditions`, `_build_sidebar_code`, `_sb_*` helpers) | ~846-1817 (~970) | n/a | deferred |
+| Sidebar builders (`_build_sidebar`, `_build_sidebar_props`, `_build_sidebar_conditions`, `_build_sidebar_code`, `_sb_*` helpers) | ~846-1817 (~970) | the Code tab: `ui/focus_code.py` (`CodeTab`) | deferred |
 | Undo (`_push_undo`/`_undo`/`_redo`) | ~1561-1608 | `core/undo.py` (`UndoStack` with redo stack) plus `editor/extra_tree_undo.py` for loaded-tree registry snapshots | **done** (phase 7; redo + call-site coverage in #48; extra-tree state in #213) |
 | Background threads / executor | n/a | `core/concurrency.py` (`DaemonThreadPoolExecutor`) | **done** (modernization) |
 | Workspace / focus document model | n/a | `models/document.py` (`FocusDocument`, `TreeDocument`, `EditorWorkspace`) | **done** (modernization) |

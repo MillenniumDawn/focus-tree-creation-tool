@@ -45,6 +45,8 @@ from hoi4cm.ui.dialogs import (
     mark_work_window,
     setup_dialog,
 )
+from hoi4cm.ui.editor_chrome import pending_editor_changes
+from hoi4cm.ui.focus_code import CodeTab
 from hoi4cm.ui.gfx_browser import (
     open_focus_icon_browser,
     open_folder_gfx_browser,
@@ -899,10 +901,11 @@ def test_discarding_a_code_draft_leaves_undo_and_dirty_state_alone(app, monkeypa
     editor = app._focus_editor
     editor.open(tab="Code")
     app.update()
-    app._code_edit_btn.invoke()
-    assert app._code_edit_mode[0]
-    app._code_txt.delete("1.0", "end")
-    app._code_txt.insert("1.0", "this is { not a focus block")
+    tab = app._code_tab
+    tab.edit_button.invoke()
+    assert tab.editing
+    tab.text.delete("1.0", "end")
+    tab.text.insert("1.0", "this is { not a focus block")
     undo_count = len(app._undo_stack)
     revision = app.focuses.content_revision
     dirty = app._is_dirty()
@@ -914,8 +917,8 @@ def test_discarding_a_code_draft_leaves_undo_and_dirty_state_alone(app, monkeypa
     assert editor.dismiss()
 
     assert asked, "an unparsable Code draft must be offered for discard"
-    assert not app._code_edit_mode[0], "discard must lock the Code tab again"
-    assert "not a focus block" not in app._code_txt.get("1.0", "end")
+    assert not tab.editing, "discard must lock the Code tab again"
+    assert "not a focus block" not in tab.text.get("1.0", "end")
     assert len(app._undo_stack) == undo_count
     assert app.focuses.content_revision == revision
     assert app._is_dirty() == dirty
@@ -1210,6 +1213,213 @@ def test_focus_code_says_when_its_focus_is_gone(app, opened, monkeypatch):
     edit.invoke()
     assert len(warned) == 2 and edit["text"] != apply
     assert focus.id in app.focuses
+
+
+def _open_code_tab(app, x: int, y: int = 90) -> tuple[Focus, CodeTab]:
+    """Open the form of a new focus at its Code tab."""
+    app._new_focus_at(x, y)
+    app._focus_editor.open(tab="Code")
+    app.update()
+    return app.selected, app._code_tab
+
+
+def _type_over(text: tk.Text, old: str, new: str) -> None:
+    start = text.search(old, "1.0")
+    assert start, f"{old} is not in {text.get('1.0', 'end')}"
+    text.replace(start, f"{start}+{len(old)}c", new)
+
+
+@pytest.mark.parametrize(("when", "row"), [("before Edit", 92), ("before Lock", 94)])
+def test_code_tab_keeps_what_the_canvas_changes(app, when, row):
+    app._new_focus_at(300, row)
+    other = app.selected
+    focus, tab = _open_code_tab(app, 304, row)
+    if when == "before Lock":
+        tab.edit_button.invoke()
+        _type_over(tab.text, "cost = 10", "cost = 3")
+
+    app.cv.focus_force()
+    app._nudge_selection(1, 0)
+    app._make_mutex(focus, other)
+    app._editor_chrome.refresh()  # happens a few times each second
+    if when == "before Edit":
+        assert "x = 305" in tab.text.get("1.0", "end"), "the tab shows it live"
+        app._nudge_selection(1, 0)
+        tab.edit_button.invoke()
+        assert "x = 306" in tab.text.get("1.0", "end"), "also right after the change"
+        app._nudge_selection(-1, 0)
+        _type_over(tab.text, "cost = 10", "cost = 3")
+    tab.edit_button.invoke()
+
+    assert not tab.editing
+    assert (focus.cost, focus.x, focus.mutex) == (3, 305, [other.id])
+    assert f"focus = {other.name}" in tab.text.get("1.0", "end")
+
+
+def test_code_tab_keeps_what_is_typed_on_the_other_tabs(app):
+    focus, tab = _open_code_tab(app, 308)
+    app._switch_tab_fn("Properties")
+    app._fv_cost.set("7")
+    app._switch_tab_fn("Code")
+    assert "cost = 7" in tab.text.get("1.0", "end")
+
+    tab.edit_button.invoke()
+    _type_over(tab.text, "base = 1", "base = 4")
+    app._switch_tab_fn("Properties")
+    app._fv_cost.set("8")
+    app._fv_loc_name.set("Typed during the edit")
+    app._switch_tab_fn("Code")
+    assert tab.editing, "going to another tab doesn't lock it"
+    tab.edit_button.invoke()
+
+    assert (focus.cost, focus.ai_will_do) == (8, 4)
+    assert focus.loc_name == app._fv_loc_name.get() == "Typed during the edit"
+
+
+def test_code_tab_stays_open_until_its_script_can_be_read(app):
+    focus, tab = _open_code_tab(app, 312)
+    steps = len(app._undo_stack)
+    tab.edit_button.invoke()
+    assert not pending_editor_changes(app)
+    tab.edit_button.invoke()
+    assert len(app._undo_stack) == steps, "nothing was typed"
+
+    tab.edit_button.invoke()
+    _type_over(tab.text, "cost = 10", "cost = { ")
+    assert pending_editor_changes(app)
+    tab.edit_button.invoke()
+    assert tab.editing and "cost = {" in tab.text.get("1.0", "end")
+    assert not app._focus_editor.flush()
+    assert focus.cost == 10
+    tab.discard()
+    assert not pending_editor_changes(app)
+
+
+def test_code_tab_keeps_its_place_until_another_focus_is_selected(app):
+    effects = "\n".join(f"add_stability = 0.{number}" for number in range(10, 99))
+    focuses = []
+    for x in (300, 304):
+        focus, tab = _open_code_tab(app, x, 96)
+        code = app._build_focus_code(focus)
+        assert app._apply_focus_code(focus, code.replace("# add effects here", effects))
+        focuses.append(focus)
+    tab.text.yview_moveto(0.5)
+    top = tab.text.index("@0,0")
+    assert top != "1.0"
+
+    app.cv.focus_force()
+    app._nudge_selection(1, 0)
+    tab.follow()
+    assert tab.text.index("@0,0") == top
+    app._select(focuses[0])
+    assert tab.text.index("@0,0") == "1.0"
+
+
+def test_a_new_tree_does_not_get_the_script_that_was_open(app, opened, monkeypatch):
+    focus, tab = _open_code_tab(app, 316)
+    app._add_effect_type("add_political_power")
+    tab.edit_button.invoke()
+    _type_over(tab.text, "cost = 10", "cost = 3")
+    monkeypatch.setattr("tkinter.messagebox.askyesnocancel", lambda *a, **kw: False)
+    app._new_tree_dialog()
+    (dialog,) = opened()
+    entries = [w for w in _descendants(dialog) if isinstance(w, tk.Entry)]
+    entries[0].insert(0, "NEW")
+    _wizard_button(dialog, tr("focus.new_tree.create", "Create Tree")).invoke()
+    assert focus not in app.focuses.values()
+
+    app._new_focus_at(0, 0)
+    assert app._focus_editor.flush()
+
+    assert app.selected.name != focus.name
+    assert (app.selected.cost, app.selected.effects) == (10, [])
+
+
+@pytest.mark.parametrize("how", ["undo", "discard"])
+def test_the_offsets_that_were_typed_go_away_again(app, how):
+    app._new_focus_at(320, 90)
+    app._add_offset()
+    x_var, _y_var, trigger = app._offset_entries[0]
+    x_var.set("3")
+    trigger.insert("1.0", "tag = AAA")
+    if how == "undo":
+        app._undo()  # saves the form first
+    else:
+        app._focus_editor.discard_draft()
+
+    blank = {"x": 0, "y": 0, "trigger": ""}
+    assert app._read_offsets_from_form() == app.selected.offsets == [blank]
+
+
+def _bulk_rename(app, opened, old: str, new: str) -> None:
+    app._bulk_rename_dialog()
+    (dialog,) = opened()
+    entries = [w for w in _descendants(dialog) if isinstance(w, tk.Entry)]
+    for entry, prefix in zip(entries, (old, new), strict=True):
+        entry.delete(0, "end")
+        entry.insert(0, prefix)
+    count = sum(focus.name.startswith(old) for focus in app.focuses.values())
+    label = tr("bulk_rename.apply_count", "Rename {count} IDs", count=count)
+    _wizard_button(dialog, label).invoke()
+
+
+def test_the_form_follows_a_bulk_rename(app, opened):
+    app._new_focus_at(324, 90)
+    focus = app.selected
+    app._fv_name.set("OLDPREFIX_focus")  # typed, but not saved yet
+    app._focus_editor.open()
+    _bulk_rename(app, opened, "OLDPREFIX_", "NEWPREFIX_")
+
+    app._select(app.focuses[focus.id])
+    assert app._focus_editor.flush()
+    assert focus.name == app._fv_name.get() == "NEWPREFIX_focus"
+    assert "NEWPREFIX_focus" in app._focus_editor.heading["text"]
+
+
+def test_the_form_has_what_the_tree_has_after_each_action(app, opened):
+    """Or the next click writes the old values back."""
+    app._new_focus_at(330, 90)
+    parent = app.selected
+    app._new_focus_at(338, 90)
+    rival = app.selected
+    app._new_focus_at(334, 90)
+    focus = app.selected
+    app.focuses.link_prerequisite(focus.id, [parent.id])
+    focus.relative_position_id = parent.name
+    app.focuses.touch()
+    app._populate(focus)
+
+    def rename(other: Focus, name: str) -> None:
+        code = app._build_focus_code(app.focuses[other.id])
+        code = code.replace(f"id = {other.name}", f"id = {name}")
+        assert app._apply_focus_code(app.focuses[other.id], code)
+
+    actions = {
+        "nudge": lambda: app._nudge_selection(1, 0),
+        "link": lambda: app._make_mutex(app.selected, app.focuses[rival.id]),
+        "picture": lambda: app._set_gfx("GFX_other_picture"),
+        "effect": lambda: app._add_effect_type("add_political_power"),
+        "new offset": app._add_offset,
+        "rename the parent": lambda: rename(parent, "RENAMED_parent"),
+        "rename the other branch": lambda: rename(rival, "RENAMED_rival"),
+        "undo": app._undo,
+        "redo": app._redo,
+        "bulk rename": lambda: _bulk_rename(app, opened, "RENAMED_", "AGAIN_"),
+        "undo the bulk rename": app._undo,
+        "remove the link": lambda: app._rm_mutex(0),
+        "remove the parent": lambda: app._rm_prereq(0),
+    }
+    app.cv.focus_force()
+    for action, run in actions.items():
+        run()
+        app._editor_chrome.refresh()  # happens a few times each second
+        assert not pending_editor_changes(app), action
+        code = app._build_focus_code(app.selected)
+        assert app._code_tab.text.get("1.0", "end-1c") == code, action
+        rows = _descendants(app._prereq_box) + _descendants(app._mutex_box)
+        shown = " ".join(row["text"] for row in rows if "text" in row.keys())
+        for linked in (*app.selected.prereqs, app.selected.mutex):
+            assert all(app.focuses[other].name in shown for other in linked), action
 
 
 def test_search_list_filters_and_picks_the_first_match(app, opened):

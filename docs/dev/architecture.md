@@ -142,7 +142,7 @@
   status), `project_sidebar.py` (resizable/collapsible content navigation and
   native project Treeview), `project_index.py` (read-only ownership snapshots,
   ancestor-preserving name/ID/path filtering and resource discovery), `focus_editor.py` (the persistent contextual focus editor and tree
-  settings), `focus_code.py` (the window with the script of one focus),
+  settings), `focus_code.py` (the script of one focus, in a window and in the Code tab),
   `focus_actions.py` (captured-target canvas actions),
   `tutorial.py` (the first-launch teaching controller
   and widget highlights; it drives preview-only dropdowns through
@@ -205,6 +205,14 @@ Invalid drafts remain visible for correction. Escape, the editor's window button
 and quitting the app instead ask whether to discard an invalid draft; save, export,
 undo and selection changes keep refusing. Widget builders and population
 still live in `App`; this changes their host, not their ownership.
+
+A form with old values writes them back on the next flush, so whatever changes the
+selected focus from elsewhere has to call `_populate`. The Code tab (`CodeTab`) and the
+heading follow by themselves: each status refresh calls `FocusEditor.follow`, which
+shows the script again when the content revision has moved. During an edit the script
+stays as typed, and **Lock** merges the edits into what the focus has by then.
+`test_the_form_has_what_the_tree_has_after_each_action` checks this for the usual
+actions; add new ones there.
 
 `EditorChrome` keeps content navigation separate from focus-canvas tools, shows
 the active content/tree, and exposes Save Project, Validate, Export, search,

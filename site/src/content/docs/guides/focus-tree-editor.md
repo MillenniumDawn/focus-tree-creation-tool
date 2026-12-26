@@ -89,10 +89,11 @@ kept verbatim and stay editable as raw HOI4 script.
 - **Conditions**: availability, bypass and cancel triggers, search filters, and
   the flags `available_if_capitulated`, `cancel_if_invalid` and
   `continue_if_invalid`.
-- **Code**: the focus as HOI4 script. Read it, or edit it directly. Use this for
-  any block without its own field, such as `ai_will_do`. **View Focus Code** in
-  the Properties tab opens the same script in a window that can stay open while
-  you work on.
+- **Code**: the focus as HOI4 script. It follows what you do in the form and on the
+  canvas. Press **Edit** to change it directly, and **Lock** to put your changes into
+  the focus. What you change elsewhere in the meantime stays. Use this for any block
+  without its own field, such as `ai_will_do`. **View Focus Code** in the Properties
+  tab opens the same script in a window that can stay open while you work on.
 
 ## Connecting focuses
 

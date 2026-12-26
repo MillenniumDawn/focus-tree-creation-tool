@@ -61,12 +61,12 @@ def flush_pending_editor(
     app._autosave()
     if not sidebar_values_match_focus(focus, values):
         return False
-    if changed and app.focuses.content_revision == revision:
-        app.focuses.mark_content_changed()
-    if not autosave and app._code_edit_mode[0]:
-        app._code_edit_btn.invoke()
-        if app._code_edit_mode[0]:
-            return False
+    if changed:
+        if app.focuses.content_revision == revision:
+            app.focuses.mark_content_changed()
+        app._redraw()  # The canvas has the title and the ID, too.
+    if not autosave and not app._code_tab.lock():
+        return False
     app._update_statusbar()
     return True
 
@@ -127,6 +127,8 @@ class FocusEditor:
         self.heading.pack(side="left", fill="x", expand=True)
         self.tree_panel = tk.Frame(self.window, bg=theme.BG_PANEL)
         self.focus_panel = tk.Frame(self.window, bg=theme.BG_PANEL)
+        # The ID in the heading. Empty while the window has the tree settings.
+        self._name = ""
         self.advanced = False
         self.advanced_panel: tk.Frame | None = None
         self.advanced_button: tk.Button | None = None
@@ -173,28 +175,16 @@ class FocusEditor:
 
     def discard_draft(self) -> None:
         """Reset the form, and an unlocked Code tab, to the committed focus."""
-        app = self.app
-        focus = app.selected
-        if focus is None:
-            return
-        app._populate(focus)
-        if app._code_edit_mode[0]:
-            app._code_txt.delete("1.0", "end")
-            app._code_txt.insert("1.0", app._build_focus_code(focus).strip())
-            app._code_edit_btn.invoke()
+        if self.app.selected is not None:
+            self.app._populate(self.app.selected)
+            self.app._code_tab.discard()
 
     def open(self, *, tab: str = "Properties") -> None:
         if self.app.selected is None:
             return
         self.tree_panel.pack_forget()
         self.focus_panel.pack(fill="both", expand=True)
-        name = self.app.selected.name
-        self.heading.config(
-            text=tr("focus_editor.heading", "Edit Focus: {name}", name=name)
-        )
-        self.window.title(
-            tr("focus_editor.window_title", "Edit Focus — {name}", name=name)
-        )
+        self._show_name(self.app.selected.name)
         if tab in ("Conditions", "Code") and not self.advanced:
             self.toggle_advanced()
         self.app._switch_tab_fn(tab)
@@ -202,10 +192,27 @@ class FocusEditor:
         self.window.lift()
         self.app._tab_btns[tab][0].focus_set()
 
+    def _show_name(self, name: str) -> None:
+        self._name = name
+        self.heading.config(
+            text=tr("focus_editor.heading", "Edit Focus: {name}", name=name)
+        )
+        self.window.title(
+            tr("focus_editor.window_title", "Edit Focus — {name}", name=name)
+        )
+
+    def follow(self) -> None:
+        """Show what a change elsewhere did to the ID and the script of the focus."""
+        focus = self.app.selected
+        if focus is not None and self._name not in ("", focus.name):
+            self._show_name(focus.name)
+        self.app._code_tab.follow()
+
     def open_tree_settings(self) -> None:
         if not self.flush():
             return
         self.focus_panel.pack_forget()
+        self._name = ""
         self.tree_panel.pack(fill="both", expand=True)
         self.heading.config(
             text=tr("focus_editor.tree_heading", "Loaded trees & tree settings")
