@@ -221,7 +221,9 @@ A script file can change while a wizard is open, in a text editor or through Git
 save reads the file again and puts only the user's edits into it:
 `merge_versions(current, loaded, edited)` in `script/merge.py` is a three-way merge of
 one script. `loaded` is the script when the wizard last read or saved it, and `edited`
-is the same script now. When both sides have added a statement with the same key, a
+is the same script now. After a save, `loaded` is what the wizard wrote, not what the
+file has: the form doesn't show what others have added, so the next edit would remove
+it. When both sides have added a statement with the same key, a
 field of a record is the same one and takes the value of the wizard. Effects and triggers
 are all kept, because a block can have several with one key: `_SCRIPTS` in `merge.py`
 lists the blocks that hold them. An event, a spirit or a modifier keeps `loaded` in its

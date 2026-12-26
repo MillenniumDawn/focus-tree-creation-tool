@@ -103,11 +103,14 @@ def test_an_edited_event_is_updated_in_its_own_file_again_and_again(mod):
     assert b"\r\n" in mod.path.read_bytes()
 
 
-def test_an_event_defined_twice_stays_tied_to_the_definition_it_came_from(mod):
+@pytest.mark.parametrize("theirs", ["", "\thidden = yes\n"])
+def test_an_event_defined_twice_stays_tied_to_the_definition_it_came_from(mod, theirs):
     twice = EVENTS + EVENTS[EVENTS.index("country_event") :].replace("GFX_", "GFX_b_")
-    mod.path.write_text(twice, "utf-8")
     event = read_events(twice, parse_loc_values(TEXTS))[2]
     tie_event(event, str(mod.path), event.source["text"])
+    option = "\toption = {\n\t\tname = ukr.1.a\n"
+    twice = f"{theirs}{option}".join(twice.rsplit(option, 1))
+    mod.path.write_text(twice, "utf-8")
     for picture in ("GFX_new", "GFX_newer"):
         event.picture = picture
         _save(mod, [event])
@@ -165,6 +168,26 @@ def test_an_option_added_to_the_file_since_the_import_is_kept(mod):
     mod.events[0].options[0]["ai_chance"] = "7"
     _save(mod)
     assert _script(mod) == changed.replace("{ factor = 1 ", "{ factor = 7 ")
+
+
+@pytest.mark.parametrize("effects", ["", "add_stability = 0.1"])
+def test_later_saves_keep_what_others_added_to_an_event(mod, effects):
+    """The form doesn't show it, whether or not the first save has an edit."""
+    end = "\t}\n}\n\ncountry_event"
+    theirs = "\t}\n\toption = { name = ukr.1.b }\n}\n\ncountry_event"
+    mod.path.write_text(EVENTS.replace(end, theirs), "utf-8")
+    option = mod.events[0].options[0]
+    option["effects"] = effects
+    _save(mod)
+    assert "name = ukr.1.b" in _script(mod)
+
+    option["effects"] = "add_stability = 0.2"
+    _save(mod)
+
+    mine = "\t\tadd_stability = 0.2\n\t\tai_chance = { factor = 1"
+    assert mine in _script(mod)
+    assert "add_stability = 0.1" not in _script(mod)
+    assert theirs in _script(mod)
 
 
 def test_a_new_event_is_updated_once_it_was_saved(mod):

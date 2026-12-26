@@ -320,7 +320,7 @@ def save_spirit(
         wf, config, edits, mod_root, source, texts, saved, warnings, errs
     )
     if file_text is not None:
-        on_saved(make_source(ideas_path, file_text, sid, rendered, texts))
+        on_saved(make_source(ideas_path, ideas_block, sid, rendered, texts))
 
     # ── SCRIPTED LOC ─────────────────────────────────────────────────
     if edits.edit_scripted_loc_file:
@@ -371,8 +371,7 @@ def _edited_event(ev, current, edited):
 def _update_events_in(wf, path, events, scripts):
     """Write edits of ``events`` into ``path``.
 
-    Returns the events the file holds, each with its script there, and how many of
-    them changed.
+    Returns the events the file holds, and how many of them changed.
     """
     text, encoding = read_existing_file(path, "events file could not be read")
     index = EventIndex(text)
@@ -383,7 +382,7 @@ def _update_events_in(wf, path, events, scripts):
             continue
         current = convert_newlines(text[slice(*span)], "\n")
         edited = _edited_event(ev, current, scripts[ev])
-        held.append((ev, current if edited is None else edited))
+        held.append(ev)
         if edited is not None:
             edits.append((*span, convert_newlines(edited, newline_style(text))))
     for start, end, edited in sorted(edits, reverse=True):
@@ -406,9 +405,9 @@ def _update_loaded_events(wf, mod_root, events, scripts, on_saved):
         if count:
             rel = os.path.relpath(path, mod_root)
             saved.append(f"{rel}  ({count} event{'s' if count != 1 else ''} updated)")
-        for ev, script in held:
+        for ev in held:
             done.add(id(ev))
-            on_saved(ev, path, script)
+            on_saved(ev, path, scripts[ev])
     return [ev for ev in events if id(ev) not in done], saved
 
 
@@ -695,7 +694,7 @@ def save_dyn_mod(
     dm_encoding = dm_encoding or "utf-8"
 
     dm_new_block = apply_source(source, dm_rendered, mid)
-    dm_saved = None  # the text of the file, once the modifier is in it
+    dm_is_saved = False
     icon_gfx = (icon if icon.startswith("GFX_") else f"GFX_idea_{icon}") if icon else ""
 
     if dm_state == _READ_FAILED:
@@ -715,7 +714,7 @@ def save_dyn_mod(
 
         if action == "unchanged" or write(dm_rel, dm_final, dm_encoding):
             results.append((dm_rel, action, f"{len(mod_entries)} variable modifiers"))
-            dm_saved = dm_final
+            dm_is_saved = True
 
     # FILE 2 — localisation
     # Strategy: a tooltip gets a text only where the mod has none.
@@ -737,8 +736,8 @@ def save_dyn_mod(
         defaults=tooltips,
     )
     results.extend((line, "texts", "") for line in loc_files)
-    if dm_saved is not None:
-        on_saved(make_source(full(dm_rel), dm_saved, mid, dm_rendered, texts))
+    if dm_is_saved:
+        on_saved(make_source(full(dm_rel), dm_new_block, mid, dm_rendered, texts))
 
     # FILE 3 — focus snippet (always overwrite — it's a helper)
     snip_rel = os.path.join("_focus_snippets", f"{file_name}_focus_snippet.txt")
