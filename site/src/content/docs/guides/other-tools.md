@@ -15,11 +15,17 @@ Drag the divider to resize the panes. The bottom bar stays in view:
 - **Generate** copies the script to the clipboard without writing files.
 - **Close** works like closing the window, including any unsaved changes prompt.
 
+Fields for conditions, effects and modifiers have a button that opens a picker. Search
+for any words, or narrow the list down to a category. Then fill in what the entry needs
+and check its script in the preview. `Enter` takes you from the search to the fields,
+and from there it inserts the script on a new line at the end of the field.
+
 ## National Spirit Builder
 
 Builds `ideas = { ... }` blocks for country national spirits and advisors.
 
-- Fields for slot, picture, modifier blocks, and allowed and cancel triggers
+- Fields for slot, picture, and allowed and cancel triggers
+- A list of all modifiers. The one you add starts with a usual value
 - GFX Browser for the idea picture
 - Generates the ideas script and its localization
 - **Browse Existing** opens a spirit of your mod. **Save** puts your edits into its file
@@ -30,9 +36,10 @@ with comments and lines that have no field. **Discard** drops them.
 
 ## Dynamic Modifier
 
-Builds the entries of `common/dynamic_modifiers`, with a snippet for the focus that
-changes them. **Browse Mod** opens one of your mod, and **Edit** above the preview
-works as in the National Spirit Builder.
+Builds the entries of `common/dynamic_modifiers`, with pickers for the modifiers
+that get their value from a variable and for those with a fixed value, and with a
+snippet for the focus that changes them. **Browse Mod** opens one of your mod, and
+**Edit** above the preview works as in the National Spirit Builder.
 
 ## Event Maker
 

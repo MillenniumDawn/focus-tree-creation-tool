@@ -18,8 +18,9 @@
   `app_config.py` owns persisted preferences and builds immutable scan inputs;
   it uses the mod scan settings and localisation target types. Other core
   submodules outside the facade depend on nothing else in `hoi4cm`.
-- **`data/`**: static tables: `EFFECT_DEFS`/`MODIFIER_DEFS`/`TRIGGER_DEFS` and
-  the MD building/resource cost tables. No logic beyond lookup helpers.
+- **`data/`**: static tables: `EFFECT_DEFS`/`MODIFIER_DEFS`/`TRIGGER_DEFS`. No
+  logic beyond lookup helpers. An effect or trigger names its fields and, where they
+  aren't enough, has the `script` that the game reads (see the top of `effects.py`).
 - **`models/`**: `Focus`, the plain-data class behind every canvas item,
   and `document.py` (`FocusDocument`/`TreeDocument`/`EditorWorkspace`, the
   revision-tracked document the canvas caches key off, see "Revision
@@ -45,7 +46,9 @@
   snapshot helpers (`FocusSidebarValues`, `sidebar_values_match_focus`) the
   select-away autosave dirty check runs through.
 - **`script/`**: low-level HOI4 script marshalling: `dict_to_raw`,
-  `normalize_effect_fields`, `append_scripted_loc`. Pure string/dict work.
+  `append_scripted_loc`. Pure string/dict work. `statements.py` writes an entry of
+  the effect and trigger lists with the values of its fields. Both the pickers and
+  the export of a focus's effects (`effects.py`) use it, so an entry has one form.
   `loc_lines.py` holds the one pattern that finds a localisation key, and
   `first_words`, a quick check for whether a file can define some keys at all.
 - **`focus_tree/`**: the parse/build/export pipeline for focus-tree script
@@ -101,7 +104,8 @@
   and `_fields.py` the form's fields, tied to a record. The Decision Maker is a
   package, `decision/`, with one module per part of its window.
   `_saves.py` writes what the wizards save, and `_texts.py` its localisation.
-  `_shared.py` holds cross-wizard state and the effect and trigger pickers.
+  `_shared.py` holds cross-wizard state. `_pickers.py` is the window that inserts an
+  effect, trigger or modifier into a field, also for the focus editor.
   `character_codec.py` keeps character-file assignments as ordered
   occurrences so duplicate roles/portraits and unknown fields survive edits.
   Each menu callback in `app.py` imports its wizard from the submodule, and
@@ -110,7 +114,8 @@
 - **`ui/`**: Tk-facing code: the three mixins `App` is built from —
   `CanvasMixin` (`canvas.py`), `EffectsMixin` (`effects_panel.py`, the
   sidebar Effects tab, the effect browser popup and the per-effect
-  parameter form), and `ModLoadingMixin` (`mod_loading.py`). Their shared
+  parameter form, whose fields come from `entry_form.py`), and `ModLoadingMixin`
+  (`mod_loading.py`). Their shared
   host-state requirements are recorded as `CanvasHost`, `EffectsHost`, and
   `ModLoadingHost` protocols in `app_contracts.py`, checked against `App`
   without adding runtime inheritance. `CanvasMixin` additionally binds

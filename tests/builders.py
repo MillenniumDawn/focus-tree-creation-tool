@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from hoi4cm.models import Focus
+from hoi4cm.script.statements import write_statement
 
 
 def make_focus(**overrides: Any) -> Focus:
@@ -82,3 +83,11 @@ def default_decision(**overrides: Any) -> dict[str, Any]:
     }
     decision.update(overrides)
     return decision
+
+
+def written_entry(
+    key: str, entry: dict[str, Any], typed: dict[str, str] | None = None
+) -> str:
+    """What the form of an effect or trigger writes: its defaults, and what is typed."""
+    values = {name: default for name, _widget, default, _hint in entry["fields"]}
+    return write_statement(key, entry, values | (typed or {}))

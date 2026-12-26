@@ -27,38 +27,12 @@ ENGLISH_PATH = ROOT / "locales" / "en.json"
 LOCALE_PATHS = sorted((ROOT / "locales").glob("*.json"))
 _PLACEHOLDER_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
-_PICKERS = ("effect", "trigger")
-_SHARED = "src/hoi4cm/wizards/_shared.py"
 _TUTORIAL = "src/hoi4cm/ui/tutorial.py"
 
 # tr() calls whose key is not a string literal. The scan cannot see the keys
 # they build, so each call site is listed here with every key it can produce.
 # A new dynamic call site, or a changed one, fails until it is listed.
 DYNAMIC_KEYS: dict[tuple[str, str], set[str]] = {
-    (_SHARED, "f'{picker_key}_picker.title'"): {
-        f"{picker}_picker.title" for picker in _PICKERS
-    },
-    (_SHARED, "search_key"): {
-        "focus.effects.search_placeholder",
-        "trigger_picker.search_placeholder",
-    },
-    (_SHARED, "none_key"): {
-        "focus.effects.none_found",
-        "trigger_picker.none_found",
-    },
-    (_SHARED, "f'{picker_key}_picker.preview'"): {
-        f"{picker}_picker.preview" for picker in _PICKERS
-    },
-    (
-        _SHARED,
-        "'effect_picker.insert_effect' if picker_key == 'effect' "
-        "else f'{picker_key}_picker.insert_item'",
-    ): {"effect_picker.insert_effect", "trigger_picker.insert_item"},
-    (
-        _SHARED,
-        "'effect_picker.insert_hint' if picker_key == 'effect' "
-        "else f'{picker_key}_picker.insert_hint'",
-    ): {"effect_picker.insert_hint", "trigger_picker.insert_hint"},
     (_TUTORIAL, "step.title_key"): {s.title_key for s in tutorial_mod.TUTORIAL_STEPS},
     (_TUTORIAL, "step.body_key"): {s.body_key for s in tutorial_mod.TUTORIAL_STEPS},
     ("src/hoi4cm/ui/undo_labels.py", "key"): set(UNDO_LABEL_KEYS.values()),

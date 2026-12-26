@@ -10,7 +10,7 @@ from hoi4cm.core import tr
 from hoi4cm.ui import theme
 from hoi4cm.ui.widgets import empty_frame
 from hoi4cm.wizards._layout import badge, on_text_change
-from hoi4cm.wizards._shared import open_effect_picker, open_trigger_picker
+from hoi4cm.wizards._pickers import picker_button
 
 
 class RecordFields:
@@ -172,10 +172,10 @@ class FieldRows:
         key: str,
         *,
         lines: int = 2,
-        picker: Literal["trigger", "effect"] | None = "trigger",
+        picker: Literal["trigger", "effect", "modifier"] = "trigger",
         note: str = "",
     ) -> None:
-        """A box for a block of script, with a button to insert a trigger or effect."""
+        """A box for a block of script, with a button that opens the ``picker``."""
         row = self._row(2)
         header = tk.Frame(row, bg=self.background)
         header.pack(fill="x")
@@ -183,8 +183,7 @@ class FieldRows:
             row, lines, fg=theme.GREEN, font=(theme.MONO_FONT, 9), wrap="none"
         )
         # Packed first, so a long name can't push the button out.
-        if picker:
-            self._picker_button(header, text, picker).pack(side="right")
+        picker_button(header, text, picker).pack(side="right")
         self._name(header, label).pack(side="left")
         if note:
             self._note(header, note, theme.TEAL, theme.CYAN_BG, theme.CYAN_BD)
@@ -423,33 +422,6 @@ class FieldRows:
         ).pack(side="left")
         if note:
             self._note(row, note, theme.ORANGE, theme.ORANGE_BG, theme.ORANGE_BD)
-
-    def _picker_button(
-        self, parent: tk.Frame, text: tk.Text, picker: Literal["trigger", "effect"]
-    ) -> tk.Button:
-        if picker == "effect":
-            label, border = tr("effect_picker.button", "+ Effect Picker"), theme.BLUE_BD
-            open_picker = open_effect_picker
-        else:
-            label, border = (
-                tr("trigger_picker.button", "+ Insert trigger"),
-                theme.CYAN_BD,
-            )
-            open_picker = open_trigger_picker
-        return tk.Button(
-            parent,
-            text=label,
-            command=lambda: open_picker(parent.winfo_toplevel(), text),
-            bg=theme.BG_CARD,
-            fg=theme.BLUE,
-            relief="flat",
-            font=(theme.UI_FONT, 8),
-            cursor="hand2",
-            padx=6,
-            pady=1,
-            highlightthickness=1,
-            highlightbackground=border,
-        )
 
 
 __all__ = ["FieldRows", "RecordFields"]
