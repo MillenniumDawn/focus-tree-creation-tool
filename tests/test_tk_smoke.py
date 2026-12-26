@@ -783,6 +783,31 @@ def test_effects_add_and_remove_through_the_real_app(app, opened):
     assert len(app._undo_stack) == undo_count + 4
 
 
+def test_effect_form_takes_script_of_several_lines(app, opened):
+    app._new_focus_at(120 + len(app.focuses) * 2, 48)
+    focus = app.selected
+    app._open_effect_params("if")
+    (form,) = opened()
+    form.update()
+    limit, effect = (w for w in _descendants(form) if isinstance(w, tk.Text))
+    limit.delete("1.0", "end")
+    limit.focus_force()
+    limit.event_generate("<Return>")
+    form.update()
+    assert form.winfo_exists(), "Enter makes a new line in a script"
+    assert limit.get("1.0", "end-1c") == "\n"
+
+    typed = {"limit": "tag = GER\nhas_war = no", "effect": "add_stability = 0.1"}
+    for box, text in zip((limit, effect), typed.values(), strict=True):
+        box.delete("1.0", "end")
+        box.insert("1.0", text)
+    add = tr("focus.effects.add_this", "＋  Add Effect")
+    next(b for b in _buttons(form) if b.cget("text") == add).invoke()
+
+    assert focus.effects == [{"type": "if", "fields": typed}]
+    app._rm_effect(0)
+
+
 def test_spotlight_background_click_dismisses_without_editing(app):
     x = max((item.x for item in app.focuses.values()), default=0) + 1
     app._new_focus_at(x, 44)
@@ -2706,12 +2731,22 @@ def test_edit_targets_retains_offline_destination_only_on_skip(
     assert app.workspace.main_tree.file_path == (relative if keep else "")
 
 
-@pytest.mark.parametrize("picker", [open_effect_picker, open_trigger_picker])
-def test_script_picker_opens(app, opened, picker):
+@pytest.mark.parametrize(
+    ("picker", "script"),
+    [
+        (open_effect_picker, "\tadd_political_power = 100\n"),
+        (open_trigger_picker, "\talways = yes\n"),
+    ],
+)
+def test_script_picker_inserts_the_entry_it_shows(app, opened, picker, script):
     target = tk.Text(app)
     try:
         picker(app, target)
-        _assert_built(opened())
+        (win,) = opened()
+        win.update()
+        next(b for b in _buttons(win) if "Insert" in b.cget("text")).invoke()
+        assert target.get("1.0", "end-1c") == script
+        assert not win.winfo_exists()
     finally:
         target.destroy()
 
@@ -3520,6 +3555,59 @@ def test_each_sidebar_row_changes_its_own_entry(app):
     assert len(focus.effects) == 1
     assert focus.mutex == [left.id]
     assert [offset["x"] for offset in focus.offsets] == [1]
+
+
+def test_effect_cards_show_what_an_older_project_saved(app):
+    """The list no longer has this choice, and the effect had other fields."""
+    focus = Focus(id=907)
+    saved = {"effect": "two_random_synthetic_refinery", "treasury_change": "-7.50"}
+    focus.effects = [{"type": "md_build_random", "fields": dict(saved)}]
+    app.focuses[907] = focus
+    assert app._select(focus)
+
+    card = app._eff_box.winfo_children()[0]
+    menu = next(w for w in _descendants(card) if isinstance(w, tk.OptionMenu))
+    entry = next(w for w in _descendants(card) if isinstance(w, tk.Entry))
+    assert (menu.cget("text"), entry.get()) == (saved["effect"], "")
+    assert menu["menu"].entrycget(0, "label") == saved["effect"]
+    assert _effect_fields(focus) == saved
+
+    menu["menu"].invoke(1)
+    assert _effect_fields(focus) == saved | {"effect": "one_random_industrial_complex"}
+
+
+def test_every_field_of_an_effect_card_shows_its_hint(app):
+    focus = Focus(id=909)
+    fields = {"limit": "tag = GER", "effect": "add_stability = 0.1"}
+    focus.effects = [{"type": "if", "fields": fields}]
+    app.focuses[909] = focus
+    assert app._select(focus)
+    app._focus_editor.open(tab="Effects")
+    app.update()
+
+    hints = [
+        w
+        for w in _descendants(app._eff_box)
+        if isinstance(w, tk.Label) and w.cget("text") == "?"
+    ]
+    assert [hint.winfo_ismapped() for hint in hints] == [1, 1]
+    app._focus_editor.close()
+
+
+def test_only_an_unlisted_effect_can_get_another_field(app):
+    focus = Focus(id=908)
+    focus.effects = [
+        {"type": "_raw_block", "fields": {"raw": "add_stability = 0.1"}},
+        {"type": "add_stability", "fields": {"value": "0.1"}},
+        {"type": "from_an_older_version", "fields": {"value": "0.1"}},
+    ]
+    app.focuses[908] = focus
+    assert app._select(focus)
+
+    add = tr("focus.effects.add_field", "+ add field")
+    cards = app._eff_box.winfo_children()
+    offered = [add in [b.cget("text") for b in _buttons(card)] for card in cards]
+    assert offered == [False, False, True]
 
 
 def test_the_sidebar_shows_no_empty_line_at_the_end_of_a_block(app):

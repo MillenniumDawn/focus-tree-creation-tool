@@ -120,6 +120,26 @@ The additional gate
 --cov-fail-under=95` keeps the wizard script/loc renderers near-fully
 covered.
 
+## The effect, trigger and modifier lists
+
+`tests/test_script_lists.py` checks every entry of `EFFECT_DEFS` and
+`TRIGGER_DEFS`: the fields fit the `script`, everything you can type or choose
+reaches it, and the game knows its statements. `tests/fixtures/game_names.txt` has
+the names of all effects and triggers for that. They are the `## name` headings of
+`effects_documentation.md` and `triggers_documentation.md`, which the game writes
+and Millennium Dawn keeps in `resources/documentation/`. Take them over again when
+the mod updates those files.
+
+The test doesn't know which fields a statement has, or whether Millennium Dawn still
+has one of its scripted effects. To check that, write the script of the entry into
+a focus, a scripted trigger or an idea in a copy of the mod and run
+[cwtools](https://github.com/MillenniumDawn/cwtools-vscode) with the rules of
+[cwtools-hoi4-config](https://github.com/MillenniumDawn/cwtools-hoi4-config) over it:
+
+```sh
+cwtools validate --game hoi4 --directory <copy of the mod> --rules <rules>/Config
+```
+
 ## UI translations
 
 Every `locales/*.json` file is a language. `hoi4cm.core.i18n.discover_languages()`
