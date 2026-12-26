@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 
 from hoi4cm.core import (
     EFFECT_CATS,
+    MODIFIER_CATS,
     AppConfig,
     BuildContext,
     EmptyDrawioGraphError,
@@ -172,7 +173,7 @@ from hoi4cm.ui.toolbar import build_toolbar_row2
 from hoi4cm.ui.tree_badges import build_tree_badges
 from hoi4cm.ui.tree_fields import TreeFields
 from hoi4cm.ui.undo_labels import undo_label_text
-from hoi4cm.wizards._shared import WizardImageCaches, open_trigger_picker
+from hoi4cm.wizards._shared import WizardImageCaches
 
 
 def _enable_windows_dpi_awareness():
@@ -217,6 +218,9 @@ def _apply_tk_dpi_scaling(root):
 
 
 _AUTOSAVE_INTERVAL_MS = 60000
+
+# The categories that the effect and modifier lists show, and all there are.
+_CATEGORIES = [(shown, tuple(shown)) for shown in (EFFECT_CATS, MODIFIER_CATS)]
 
 
 class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[misc]
@@ -1843,7 +1847,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             tk.Button(
                 row,
                 text=tr("trigger_picker.button", "+ Insert trigger"),
-                command=partial(open_trigger_picker, self, trig_text),
+                command=partial(self._insert_trigger, trig_text),
                 bg=theme.BG_PANEL,
                 fg=theme.BLUE,
                 relief="flat",
@@ -2207,7 +2211,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         tk.Button(
             hdr,
             text=tr("trigger_picker.button", "+ Insert trigger"),
-            command=lambda: open_trigger_picker(self, t),
+            command=lambda: self._insert_trigger(t),
             bg=theme.BG_CARD,
             fg=theme.BLUE,
             relief="flat",
@@ -2219,6 +2223,12 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             highlightbackground=theme.BORDER_G,
         ).pack(side="right", padx=(4, 0))
         return t
+
+    def _insert_trigger(self, box):
+        """Let the user insert a trigger into a field with conditions."""
+        from hoi4cm.wizards._pickers import open_trigger_picker
+
+        open_trigger_picker(self, box)
 
     def _sb_check(self, parent, label, default):
         var = tk.BooleanVar(value=default)
@@ -5638,23 +5648,14 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     # ── EXPORT ──────────────────────────────────────────────────
 
     def _apply_md_visibility(self):
-        """Show/hide MD effect categories based on whether MD is detected."""
-        md_cats = {
-            "MD Economy",
-            "MD Buildings",
-            "MD Politics",
-            "MD Factions",
-            "MD Influence",
-            "MD Modifiers",
-        }
-        base_cats = [c for c in EFFECT_CATS if c not in md_cats]
-        # Mutate the shared list IN PLACE (not rebind) so every module that
-        # imported EFFECT_CATS, such as the effects panel, sees the update.
-        # Rebinding would only change this module's name.
-        if self.index.is_md:
-            EFFECT_CATS[:] = base_cats + sorted(md_cats)
-        else:
-            EFFECT_CATS[:] = base_cats
+        """Offer Millennium Dawn's effects and modifiers only for that mod."""
+        for shown, categories in _CATEGORIES:
+            # In place, so that every module which imported the list sees the change.
+            shown[:] = [
+                category
+                for category in categories
+                if self.index.is_md or not category.startswith("MD ")
+            ]
         sidebar = getattr(self, "_project_sidebar", None)
         if sidebar is not None:
             sidebar.set_income_visible(self.index.is_md)

@@ -1,4 +1,4 @@
-"""Every entry of the effect and trigger lists is script that the game knows."""
+"""Every entry of the effect, trigger and modifier lists is good script."""
 
 import re
 from itertools import pairwise
@@ -14,15 +14,24 @@ from hoi4cm.data import (
     MODIFIER_DEFS,
     TRIGGER_CATS,
     TRIGGER_DEFS,
+    modifier_entries,
 )
 from hoi4cm.script.syntax import mask_strings, tokenize, unmatched_brace
 
 # Every effect and trigger that the game's own documentation has (HOI4 1.20).
 _NAMES_FILE = Path(__file__).parent / "fixtures" / "game_names.txt"
 
-ENTRIES = {"effects": EFFECT_DEFS, "triggers": TRIGGER_DEFS}
+ENTRIES = {
+    "effects": EFFECT_DEFS,
+    "triggers": TRIGGER_DEFS,
+    "modifiers": modifier_entries(),
+}
 # The app takes the categories of Millennium Dawn out of the list for other mods.
-CATEGORIES = {"effects": tuple(EFFECT_CATS), "triggers": tuple(TRIGGER_CATS)}
+CATEGORIES = {
+    "effects": tuple(EFFECT_CATS),
+    "triggers": tuple(TRIGGER_CATS),
+    "modifiers": tuple(MODIFIER_CATS),
+}
 
 
 def _choices(widget):
@@ -104,7 +113,7 @@ def test_whatever_is_typed_or_chosen_reaches_the_script(kind):
     assert lost == []
 
 
-@pytest.mark.parametrize("kind", ENTRIES)
+@pytest.mark.parametrize("kind", ["effects", "triggers"])
 def test_the_game_knows_every_statement(kind):
     text = _NAMES_FILE.read_text(encoding="utf-8")
     documented = set(text.partition(f"{kind}:\n")[2].partition("\n\n")[0].split())

@@ -759,7 +759,7 @@ class DecisionForm:
         rows.script(
             tr("decision.field.modifier", "modifier  (active during timer)"),
             "modifier",
-            picker=None,
+            picker="modifier",
         )
         rows.script(
             tr(

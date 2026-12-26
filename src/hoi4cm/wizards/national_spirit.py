@@ -10,17 +10,16 @@ from hoi4cm.core import (
     MODIFIER_CATS,
     MODIFIER_DEFS,
     autosave_path,
-    modifiers_in_cat,
     read_existing_file,
     read_file_with_encoding,
     sanitize_component,
     tr,
 )
+from hoi4cm.data import modifier_entries
 from hoi4cm.mod import glob_script_paths, lookup_localisation
 from hoi4cm.script.ideas import iter_idea_blocks
 from hoi4cm.script.syntax import parse_script
 from hoi4cm.ui import (
-    ScrollableDropdown,
     open_folder_gfx_browser,
     report_error,
     theme,
@@ -46,9 +45,10 @@ from hoi4cm.wizards._loaded import (
     make_source,
     source_file,
 )
+from hoi4cm.wizards._pickers import open_trigger_picker
 from hoi4cm.wizards._readers import read_edit, read_spirit, record_script
 from hoi4cm.wizards._saves import save_spirit
-from hoi4cm.wizards._search_list import SearchList
+from hoi4cm.wizards._search_list import EntryList, SearchList
 from hoi4cm.wizards._session import (
     SessionSchema,
     apply_session,
@@ -58,7 +58,6 @@ from hoi4cm.wizards._session import (
     snapshot_session,
 )
 from hoi4cm.wizards._shared import (
-    open_trigger_picker,
     pack_action_footer,
     show_save_summary,
     svar_get,
@@ -540,148 +539,15 @@ def open_national_spirit_wizard(app):
     mod_outer = tk.Frame(lfrm, bg=theme.BG_PANEL)
     mod_outer.pack(fill="x", padx=8, pady=4)
 
-    # Search bar. Change it through _sv.set() only.
-    _sv = tk.StringVar()
-    _PH = "Search modifiers..."
-    search_entry = tk.Entry(
+    modifiers = modifier_entries()
+    modifier_list = EntryList(
         mod_outer,
-        textvariable=_sv,
-        bg=theme.BG_CARD,
-        fg=theme.TEXT_DIM,
-        insertbackground=theme.BLUE,
-        font=(theme.UI_FONT, 10),
-        relief="flat",
-        highlightthickness=1,
-        highlightbackground=theme.BORDER_G,
+        modifiers,
+        MODIFIER_CATS,
+        lambda: _add_mod_card(),
+        focus=False,
+        height=8,
     )
-    _sv.set(_PH)
-    search_entry.pack(fill="x", expand=True, ipady=4, padx=2, pady=(0, 2))
-
-    def _ph_in(e):
-        if _sv.get() == _PH:
-            _sv.set("")
-            search_entry.config(fg=theme.TEXT)
-
-    def _ph_out(e):
-        if not _sv.get():
-            _sv.set(_PH)
-            search_entry.config(fg=theme.TEXT_DIM)
-
-    search_entry.bind("<FocusIn>", _ph_in)
-    search_entry.bind("<FocusOut>", _ph_out)
-
-    # Category + dropdown row
-    cd_row = tk.Frame(mod_outer, bg=theme.BG_PANEL)
-    cd_row.pack(fill="x", pady=2)
-    tk.Label(
-        cd_row,
-        text=tr("common.category", "Category:"),
-        bg=theme.BG_PANEL,
-        fg=theme.TEXT_DIM,
-        font=(theme.UI_FONT, 9),
-    ).pack(side="left")
-    _mc = tk.StringVar(value=MODIFIER_CATS[0])
-    cat_om = tk.OptionMenu(
-        cd_row, _mc, *MODIFIER_CATS, command=lambda _: _rebuild_mod_dd()
-    )
-    cat_om.config(
-        bg=theme.BG_CARD,
-        fg=theme.TEXT,
-        activebackground=theme.BORDER_G,
-        font=(theme.UI_FONT, 9),
-        relief="flat",
-        highlightthickness=1,
-        highlightbackground=theme.BORDER_G,
-        width=14,
-        anchor="w",
-    )
-    cat_om["menu"].config(
-        bg=theme.BG_CARD,
-        fg=theme.TEXT,
-        activebackground=theme.BORDER_G,
-        font=(theme.UI_FONT, 9),
-    )
-    cat_om.pack(side="left", padx=4)
-
-    dd_frame = tk.Frame(cd_row, bg=theme.BG_PANEL)
-    dd_frame.pack(side="left", fill="x", expand=True)
-    _mt = tk.StringVar()
-
-    def _rebuild_mod_dd():
-        for w in dd_frame.winfo_children():
-            w.destroy()
-        items = modifiers_in_cat(_mc.get())
-        if not items:
-            return
-        _mt.set(items[0][0])
-        dd = ScrollableDropdown(
-            dd_frame,
-            variable=_mt,
-            items=[(k, "{}  ({})".format(k, v["hint"])) for k, v in items],
-            width=26,
-        )
-        dd.pack(fill="x", expand=True)
-
-    _rebuild_mod_dd()
-
-    def _set_cat_menu(cats, on_select=""):
-        """Repopulate the category OptionMenu with `cats`."""
-        menu = cat_om["menu"]
-        menu.delete(0, "end")
-        for cat in cats:
-            menu.add_radiobutton(label=cat, variable=_mc, value=cat, command=on_select)
-
-    def _filter_mod_dd(*_):
-        raw = _sv.get()
-        query = "" if raw == _PH else raw.lower().strip()
-
-        if not query:
-            # Restore full category list and show category-filtered modifiers
-            _set_cat_menu(MODIFIER_CATS, _rebuild_mod_dd)
-            if _mc.get() not in MODIFIER_CATS:
-                _mc.set(MODIFIER_CATS[0])
-            _rebuild_mod_dd()
-            return
-
-        # Filter all modifiers across all categories
-        matches = [
-            (k, v)
-            for k, v in MODIFIER_DEFS.items()
-            if query in k.lower()
-            or query in v["desc"].lower()
-            or query in v["cat"].lower()
-        ]
-
-        # Update category dropdown to show only categories that have matches
-        matching_cats = sorted(set(v["cat"] for _, v in matches)) if matches else []
-        _set_cat_menu(matching_cats or MODIFIER_CATS)
-        if matching_cats and _mc.get() not in matching_cats:
-            _mc.set(matching_cats[0])
-
-        # A search lists the matches of every category.
-        for w in dd_frame.winfo_children():
-            w.destroy()
-        if not matches:
-            tk.Label(
-                dd_frame,
-                text=tr("modifier.none_found", "No modifiers found"),
-                bg=theme.BG_PANEL,
-                fg=theme.TEXT_DIM,
-                font=(theme.UI_FONT, 9),
-            ).pack(anchor="w")
-            return
-        _mt.set(matches[0][0])
-        dd = ScrollableDropdown(
-            dd_frame,
-            variable=_mt,
-            items=[
-                (k, "[{}]  {}  ({})".format(v["cat"], k, v["hint"])) for k, v in matches
-            ],
-            width=30,
-        )
-        dd.pack(fill="x", expand=True)
-
-    _sv.trace_add("write", _filter_mod_dd)
 
     # + Add Modifier button
     tk.Button(
@@ -801,22 +667,11 @@ def open_national_spirit_wizard(app):
             ).pack(fill="x", pady=(0, 3))
 
     def _add_mod_card():
-        key = _mt.get().strip()
-        if not key:
-            return
-        defn = MODIFIER_DEFS.get(key, {})
-        hint = defn.get("hint", "number")
-        if "bool" in hint:
-            default = "yes"
-        elif "float" in hint:
-            default = "0.05"
-        elif "int" in hint:
-            default = "1"
-        else:
-            default = "0.1"
-        spirit_modifiers.append({"key": key, "value": default})
-        _refresh_mod_cards()
-        preview.refresh()
+        for key in modifier_list.selected():
+            _name, _widget, value, _hint = modifiers[key]["fields"][0]
+            spirit_modifiers.append({"key": key, "value": value})
+            _refresh_mod_cards()
+            preview.refresh()
 
     def _rm_mod(idx):
         spirit_modifiers.pop(idx)
