@@ -36,8 +36,8 @@ _SPIRIT_CODE = (
 
 
 def block_contents(block: str) -> str:
-    """The script inside a block, or nothing for any other value."""
-    return block[1:-1] if block.startswith("{") else ""
+    """The script inside a block, or nothing when its closing brace is missing."""
+    return block[1:-1] if block.startswith("{") and block.endswith("}") else ""
 
 
 def read_statements(block: str) -> list[Statement]:
