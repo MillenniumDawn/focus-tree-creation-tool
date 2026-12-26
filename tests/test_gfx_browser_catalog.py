@@ -17,7 +17,7 @@ from hoi4cm.ui.gfx_browser import (
 class FakeCatalog:
     def __init__(self, paths, sprites=None):
         self._paths = tuple(paths)
-        self._sprites = sprites or {}
+        self.sprites = sprites or {}
         self.queries = []
 
     def query(self, *, under=None):
@@ -32,7 +32,7 @@ class FakeCatalog:
         return self._paths[int(asset.relative_path)]
 
     def sprite_name(self, path, prefix):
-        return self._sprites.get(path, prefix + Path(path).stem)
+        return self.sprites.get(path, prefix + Path(path).stem)
 
 
 def test_catalog_image_paths_uses_in_memory_query(tmp_path):
@@ -79,6 +79,10 @@ def test_pairs_from_paths_offers_the_sprites_of_the_mod(tmp_path):
     assert pairs("") == [("advanced_planes", paths[0]), ("GFX_focus_tank", paths[1])]
     # Both the sprite and the file name find the icon.
     assert pairs("Planes") == pairs("bomber") == [("advanced_planes", paths[0])]
+
+    # The name of the second icon shows another one.
+    catalog.sprites[paths[1]] = None
+    assert pairs("") == [("advanced_planes", paths[0])]
 
 
 def test_pairs_from_paths_preserves_first_stem_after_sorting(tmp_path):

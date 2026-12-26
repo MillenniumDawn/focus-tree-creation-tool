@@ -1182,38 +1182,39 @@ def test_duplicate_name_across_gfx_files_last_file_wins(graphics_tree):
     maps = catalog.refresh(str(graphics_tree), config, read_text=read_file)
     applied = _AppliedMaps(maps.sprites, maps.idea_sprites, maps.decision_sprites)
 
-    def declare(rel, name, texture):
+    def declare(rel, *textures):
         path = graphics_tree / rel
         path.write_text(
-            f'spriteType = {{ name = "{name}" texturefile = "{texture}" }}\n'
+            "".join(
+                'spriteType = { name = "GFX_focus_dup" '
+                f'texturefile = "gfx/interface/goals/{texture}" }}\n'
+                for texture in textures
+            )
         )
         applied.apply(catalog.note_written(str(path), read_text=read_file))
         return path
 
-    first = declare("interface/dup_a.gfx", "GFX_focus_dup", "gfx/interface/goals/a.dds")
-    second = declare(
-        "interface/dup_b.gfx", "GFX_focus_dup", "gfx/interface/goals/b.dds"
-    )
-    assert applied.sprites["GFX_focus_dup"] == str(
-        graphics_tree / "gfx" / "interface" / "goals" / "b.dds"
-    )
+    def shown():
+        """The picture the sprite shows, which is also the one it gets a name for."""
+        path = applied.sprites["GFX_focus_dup"]
+        for texture in ("a.dds", "a2.dds", "b.dds"):
+            other = os.path.join(os.path.dirname(path), texture)
+            name = catalog.sprite_name(other, "")
+            assert (name == "GFX_focus_dup") == (other == path), texture
+        return os.path.basename(path)
+
+    declare("interface/dup_a.gfx", "a.dds")
+    second = declare("interface/dup_b.gfx", "b.dds")
+    assert shown() == "b.dds"
 
     # rewriting the EARLIER file must not displace the later file's declaration
-    first.write_text(
-        'spriteType = { name = "GFX_focus_dup" '
-        'texturefile = "gfx/interface/goals/a2.dds" }\n'
-    )
-    applied.apply(catalog.note_written(str(first), read_text=read_file))
-    assert applied.sprites["GFX_focus_dup"] == str(
-        graphics_tree / "gfx" / "interface" / "goals" / "b.dds"
-    )
+    declare("interface/dup_a.gfx", "a.dds", "a2.dds")
+    assert shown() == "b.dds"
 
-    # deleting the LATER file resurfaces the earlier file's declaration
+    # deleting the LATER file resurfaces the last declaration of the earlier file
     second.unlink()
     applied.apply(catalog.note_deleted(str(second)))
-    assert applied.sprites["GFX_focus_dup"] == str(
-        graphics_tree / "gfx" / "interface" / "goals" / "a2.dds"
-    )
+    assert shown() == "a2.dds"
 
 
 def test_note_written_ignores_untracked_files(graphics_tree):
@@ -1242,8 +1243,9 @@ def test_note_written_before_any_refresh_is_ignored(graphics_tree):
 
 def test_incremental_fuzz_matches_full_refresh(graphics_tree, tmp_path):
     """A seeded random write/delete sequence must never diverge from a fresh
-    full refresh. Names stay unique per file so the full derive's arbitrary
-    scandir order can't flip a last-wins duplicate (pinned separately above)."""
+    full refresh. A name is declared in one file only, sometimes twice, so the full
+    derive's arbitrary scandir order can't flip a last-wins duplicate (pinned
+    separately above)."""
     import random
 
     rng = random.Random(20260802)
@@ -1283,6 +1285,11 @@ def test_incremental_fuzz_matches_full_refresh(graphics_tree, tmp_path):
                     (asset.source_id, asset.relative_path, asset.stamp)
                     for asset in expected
                 ]
+        for asset in fresh.query():
+            path = fresh.path_for(asset)
+            for prefix in ("GFX_focus_", "GFX_fuzz_"):
+                name = catalog.sprite_name(path, prefix)
+                assert name == fresh.sprite_name(path, prefix), path
 
     for _ in range(120):
         roll = rng.random()
@@ -1299,6 +1306,11 @@ def test_incremental_fuzz_matches_full_refresh(graphics_tree, tmp_path):
                 continue
             path = rng.choice(list(images))
             del images[path]
+            os.unlink(path)
+            applied.apply(catalog.note_deleted(path))
+        elif gfx_files and roll < 0.65:  # delete a .gfx file
+            path = rng.choice(list(gfx_files))
+            del gfx_files[path]
             os.unlink(path)
             applied.apply(catalog.note_deleted(path))
         else:  # rewrite or create a .gfx file
@@ -1320,6 +1332,10 @@ def test_incremental_fuzz_matches_full_refresh(graphics_tree, tmp_path):
             ]
             name_counter += len(additions)
             declarations = keep + additions
+            if declarations and rng.random() < 0.3:
+                twice, _texture = rng.choice(declarations)
+                texture = f"gfx/interface/goals/img_{rng.randrange(8)}.dds"
+                declarations.append((twice, texture))
             gfx_files[path] = declarations
             text = "".join(
                 f'spriteType = {{ name = "{name}" texturefile = "{tex}" }}\n'
@@ -1486,7 +1502,7 @@ def _declare(root, *sprites):
     ("declared", "prefix", "expected"),
     [
         ([], "GFX_focus_", "GFX_focus_icon"),
-        (["GFX_focus_icon", "a_name"], "GFX_focus_", "GFX_focus_icon"),
+        (["GFX_focus_icon", "GFX_focus_a"], "GFX_focus_", "GFX_focus_icon"),
         (["icon", "icon_shine"], "GFX_focus_", "icon"),
         (["GFX_icon", "GFX_goal_icon"], "GFX_focus_", "GFX_icon"),
         (["GFX_politics", "GFX_news_event_x"], "GFX_news_event_", "GFX_news_event_x"),
@@ -1522,6 +1538,40 @@ def test_sprite_name_matches_a_texture_path_like_the_game(graphics_tree, texture
 
     path = str(graphics_tree / "gfx/interface/goals/icon.dds")
     assert catalog.sprite_name(path, "GFX_focus_") == "my_icon"
+
+
+def test_sprite_name_is_one_that_shows_the_picture(graphics_tree):
+    goals = graphics_tree / "gfx/interface/goals"
+    (goals / "sub").mkdir()
+    for file in ("logo.dds", "sub/logo.dds", "both.dds", "spare.dds"):
+        (goals / file).write_bytes(file.encode())
+
+    def name(path):
+        return catalog.sprite_name(str(goals / path), "GFX_focus_")
+
+    _declare(
+        graphics_tree,
+        ("GFX_focus_both", "gfx/interface/goals/both.dds"),
+        ("shared", "gfx/interface/goals/both.dds"),
+        ("shared", "gfx/interface/goals/spare.dds"),
+        ("GFX_focus_logo", "gfx/interface/goals/both.dds"),
+        ("GFX_focus_logo", "gfx/interface/goals/sub/logo.dds"),
+    )
+    catalog = GraphicsCatalog()
+    catalog.refresh(str(graphics_tree), _config(), read_text=read_file)
+
+    # The last declaration of a name counts.
+    assert name("spare.dds") == "shared"
+    assert name("sub/logo.dds") == "GFX_focus_logo"
+    assert name("both.dds") == "GFX_focus_both"
+    # Its usual name shows the other logo.
+    assert name("logo.dds") is None
+
+    gfx = _declare(graphics_tree, ("shared", "gfx/interface/goals/both.dds"))
+    catalog.note_written(str(gfx), read_text=read_file)
+    assert name("both.dds") == "shared"
+    assert name("spare.dds") == "GFX_focus_spare"
+    assert name("logo.dds") == name("sub/logo.dds") == "GFX_focus_logo"
 
 
 def test_declares_knows_only_names_from_gfx_files(graphics_tree):
