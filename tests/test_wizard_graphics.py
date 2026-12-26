@@ -71,6 +71,10 @@ def test_collect_image_pairs_offers_the_sprites_of_the_mod(tmp_path):
     # Both the sprite and the file name find the picture.
     assert pairs("talks") == pairs("SUMMIT") == [("GFX_politics_talks", paths[0])]
 
+    # The name of the second picture shows another one.
+    catalog.sprites[paths[1]] = None
+    assert pairs("") == [("GFX_politics_talks", paths[0])]
+
 
 def test_collect_image_pairs_falls_back_to_recursive_folder_scan(tmp_path):
     root = tmp_path / "selected"
