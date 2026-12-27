@@ -35,12 +35,12 @@ def host(**changes):
         focuses=document,
         _read_sidebar_values=lambda: values,
         _autosave=Mock(side_effect=commit),
-        _code_edit_mode=[False],
+        _code_tab=Mock(lock=Mock(return_value=True)),
         _fv_cost=Mock(),
         _fv_x=Mock(),
         _fv_y=Mock(),
         _update_statusbar=Mock(),
-        _code_edit_btn=Mock(),
+        _redraw=Mock(),
         _undo_stack=undo,
         winfo_children=list,
     )
@@ -60,6 +60,7 @@ def test_flush_commits_non_geometry_fields_with_one_undo():
     assert app.focuses.content_revision == revision + 1
     assert app.focuses.geometry_revision == geometry
     assert len(app._undo_stack) == 1
+    app._redraw.assert_called_once_with()
     result = app._undo_stack.undo(app.focuses, Focus.from_dict)
     assert result is not None
     assert app.focuses[app.selected.id].cost != 35
@@ -124,22 +125,21 @@ def test_untouched_flush_does_not_create_undo_or_revision():
     assert flush_pending_editor(app)
     assert len(app._undo_stack) == 0
     assert app.focuses.revision == revision
+    app._redraw.assert_not_called()
 
 
 def test_invalid_code_prevents_leaving_and_preserves_draft():
     app = host()
-    app._code_edit_mode[0] = True
+    app._code_tab.lock.return_value = False
     assert not flush_pending_editor(app)
-    app._code_edit_btn.invoke.assert_called_once()
-    assert app._code_edit_mode[0]
+    app._code_tab.discard.assert_not_called()
 
 
 def test_timer_flush_does_not_lock_code_or_raise_typing_dialog(monkeypatch):
     app = host(desc="timer recovery")
-    app._code_edit_mode[0] = True
     assert flush_pending_editor(app, autosave=True)
     assert app.selected.desc == "timer recovery"
-    app._code_edit_btn.invoke.assert_not_called()
+    app._code_tab.lock.assert_not_called()
     warning = Mock()
     monkeypatch.setattr("hoi4cm.ui.focus_editor.messagebox.showwarning", warning)
     app._fv_cost.get.return_value = "-"
@@ -205,13 +205,9 @@ def test_invalid_draft_asks_and_only_yes_discards(monkeypatch, answer):
 
 def test_discarding_an_unlocked_code_draft_relocks_it_from_the_focus():
     editor, app = draft_editor()
-    app._code_edit_mode[0] = True
-    app._code_txt = Mock()
-    app._build_focus_code = Mock(return_value="focus = { id = keep }\n")
     editor.discard_draft()
     app._populate.assert_called_once_with(app.selected)
-    app._code_txt.insert.assert_called_once_with("1.0", "focus = { id = keep }")
-    app._code_edit_btn.invoke.assert_called_once()
+    app._code_tab.discard.assert_called_once_with()
 
 
 def test_save_and_select_away_still_warn_and_refuse(monkeypatch):

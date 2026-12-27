@@ -135,14 +135,7 @@ def pending_editor_changes(app):
         )
     except ValueError, OverflowError, tk.TclError:
         return True
-    if not sidebar_values_match_focus(focus, values):
-        return True
-    if getattr(app, "_code_edit_mode", [False])[0]:
-        return (
-            app._code_txt.get("1.0", "end").strip()
-            != app._build_focus_code(focus).strip()
-        )
-    return False
+    return not sidebar_values_match_focus(focus, values) or app._code_tab.edited()
 
 
 def update_editor_status(app):
@@ -349,6 +342,7 @@ class EditorChrome:
         )
         app._editor_save_lbl.config(text=saved, fg=theme.TEXT_DIM)
         app._editor_validation_lbl.config(text=validation)
+        app._focus_editor.follow()
 
 
 __all__ = [

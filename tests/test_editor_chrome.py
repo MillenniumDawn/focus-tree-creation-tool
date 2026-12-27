@@ -185,7 +185,7 @@ def selected_form(app):
         value = "base = 1" if field == "ai_raw" else ""
         setattr(app, f"_fv_{field}", SimpleNamespace(get=lambda *_, value=value: value))
     app._read_offsets_from_form = lambda: []
-    app._code_edit_mode = [False]
+    app._code_tab = SimpleNamespace(edited=lambda: False)
     return focus
 
 
@@ -209,11 +209,7 @@ def test_selected_form_and_code_edits_are_detected_without_mutating_document():
     assert pending_editor_changes(app)
     app._fv_loc_name.value = ""
     assert not pending_editor_changes(app)
-    app._code_edit_mode[0] = True
-    app._build_focus_code = lambda _: "focus = { }"
-    app._code_txt = SimpleNamespace(get=lambda *_: "focus = { }\n")
-    assert not pending_editor_changes(app)
-    app._code_txt.get = lambda *_: "invalid draft"
+    app._code_tab.edited = lambda: True
     assert pending_editor_changes(app)
     assert app.focuses.revision == revision
     assert focus.loc_name == ""
