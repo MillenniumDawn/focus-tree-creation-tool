@@ -20,7 +20,7 @@ from hoi4cm.core import (
 )
 from hoi4cm.core.logger import get_logger
 from hoi4cm.mod import read_import_localisation
-from hoi4cm.script.merge import emptied_blocks, merge_versions
+from hoi4cm.script.merge import emptied_blocks, merge_versions, renamed_blocks
 from hoi4cm.script.syntax import (
     emit_scalar,
     extract_named_block,
@@ -636,11 +636,18 @@ class DecisionFiles:
         """What a save writes to the ``path`` categories file."""
         if not (os.path.isfile(path) and self.holds_categories(path, cats)):
             return _generators.generate_decision_categories_file(cats, [])
-        loaded = self._categories.get(path, {})
-        blocks = _category_blocks(cats)
+        loaded, blocks = self._categories.get(path, {}), _category_blocks(cats)
+        gone, added = (
+            {cat_id: some[cat_id].text for cat_id in some if cat_id not in others}
+            for some, others in ((loaded, blocks), (blocks, loaded))
+        )
+        new_ids = {old: new for new, old in renamed_blocks(gone, added).items()}
         # In the same order, the two texts are equal when nothing was edited.
+        order = [new_ids.get(cat_id, cat_id) for cat_id in loaded]
         ordered = [
-            blocks[cat_id] for cat_id in {**loaded, **blocks} if cat_id in blocks
+            blocks[cat_id]
+            for cat_id in dict.fromkeys([*order, *blocks])
+            if cat_id in blocks
         ]
         return _edited_file(
             path,
@@ -830,80 +837,6 @@ def adopt_decision_imports(
             decisions.extend(decs)
         count += imported
     return count, errors
-
-
-def _take_category(
-    cat_id: str, dec_ids: Collection[str], known: Records, decs: Records
-) -> Record:
-    """A copy of the record for a category in the code, or a new one.
-
-    When several files have decisions of one category, there is a ``known`` record for
-    each file, and the code has the category as often. The record is the one that has
-    the decisions in the block. It is taken out of ``known``, unless it is the last.
-    """
-    if not known:
-        return {**new_category_record(), "cat_id": cat_id, "loc_name": cat_id}
-    homes = [dec["cat_uid"] for dec in decs if dec["dec_id"] in dec_ids]
-    found = max(known, key=lambda cat: homes.count(cat["uid"]))
-    if len(known) > 1:
-        known.remove(found)
-    return copy.deepcopy(found)
-
-
-def apply_decisions_code(
-    raw: str, old_cats: Records, old_decs: Records
-) -> tuple[Records, Records]:
-    """Re-import edited decisions-file code against the current wizard records.
-
-    Decisions go through :func:`import_decision_record`, the file importer's
-    parser. The decisions file holds no category fields, so a category that
-    already exists keeps its record (uid, metadata, extras); a new one starts
-    from defaults. Categories without decisions are not in the code and are
-    kept. Decisions keep their uid, localisation and chain by ID. Returns
-    ``(cats, decs)``; raises ``ValueError`` for unusable code.
-    """
-    if line := unmatched_brace(raw):
-        raise ValueError(f"This line has an unmatched brace or quote:\n{line}")
-    category_blocks = [
-        block
-        for block in find_blocks(raw)
-        if block[0] not in ("add_namespace", "namespace")
-    ]
-    if not category_blocks:
-        raise ValueError("no decision blocks found")
-    old_by_id: dict[str, Records] = {}
-    for cat in old_cats:
-        old_by_id.setdefault(cat["cat_id"], []).append(cat)
-    loc = {}
-    replaced: dict[str, Records] = {}
-    for dec in old_decs:
-        loc[dec["dec_id"]] = dec["loc_name"]
-        loc[dec["dec_id"] + "_desc"] = dec["loc_desc"]
-        replaced.setdefault(dec["dec_id"], []).append(dec)
-    cats = []
-    decs = []
-    for cat_name, cat_inner, _ in category_blocks:
-        blocks = find_blocks(cat_inner)
-        names = {block[0] for block in blocks}
-        cat = _take_category(cat_name, names, old_by_id.get(cat_name, []), old_decs)
-        cats.append(cat)
-        for dec_name, dec_inner, dec_raw in blocks:
-            dec = import_decision_record(dec_name, dec_inner, cat["uid"], loc, dec_raw)
-            if replaced.get(dec_name):
-                old = replaced[dec_name].pop(0)
-                dec.update(uid=old["uid"], chain=old["chain"])
-            decs.append(dec)
-    # The code tab omits empty categories, so the user cannot have removed them. Of a
-    # category that is still there, no record goes: one of them has its icon and texts.
-    in_code = {cat["uid"] for cat in cats}
-    kept_ids = {cat["cat_id"] for cat in cats}
-    used_uids = {dec["cat_uid"] for dec in old_decs}
-    for index, cat in enumerate(old_cats):
-        if cat["uid"] not in in_code and (
-            cat["uid"] not in used_uids or cat["cat_id"] in kept_ids
-        ):
-            cats.insert(index, copy.deepcopy(cat))
-    return cats, decs
 
 
 # Undo depth for the decision wizard: oldest snapshots are dropped past this.

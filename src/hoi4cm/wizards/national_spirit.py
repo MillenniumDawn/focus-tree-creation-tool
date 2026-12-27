@@ -36,6 +36,8 @@ from hoi4cm.wizards._layout import (
     WizardLayout,
     button,
     on_text_change,
+    preview_header,
+    script_preview,
 )
 from hoi4cm.wizards._loaded import (
     apply_source,
@@ -249,7 +251,11 @@ def open_national_spirit_wizard(app):
 
     lfrm = layout.form
     preview = EditablePreview(
-        layout.preview, output=_output, script=_spirit_script, take=_take_edit
+        preview_header(layout.preview),
+        script_preview(layout.preview),
+        output=_output,
+        script=_spirit_script,
+        take=_take_edit,
     )
 
     # ── UI helpers ────────────────────────────────────────────────────

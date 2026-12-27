@@ -121,9 +121,21 @@ this view and are not written to the mod.
 
 ### Code
 
-The raw Paradox script the editor will write. Edit it here and click **Apply
-Edits** to sync it back. The parser re-imports every category and decision from
-the text.
+The files the editor will write. They follow the form and the list.
+
+To change the decisions yourself, select **Edit**, then **Apply Changes**, or
+**Discard** to drop your edits. You can go on working in the form and the list
+meanwhile, and applying keeps both. **Save**, **Export .txt**, **Generate**,
+**Close** and another tab or file apply your edits, too. When your script has a
+mistake, the message names the line and your edit stays open.
+
+A decision or category keeps its name, description and icon when you change its ID
+here, also when you replace a prefix in the whole text. Comments inside a decision
+stay, and those between decisions don't.
+
+You can edit `scripted_loc .txt` the same way. Your edits go straight into the
+scripted localization file from **File > Set Edit Targets**, or to the clipboard
+when none is set, so the editor asks before it leaves them.
 
 ## Toolbar and bottom bar
 

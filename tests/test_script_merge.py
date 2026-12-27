@@ -160,6 +160,14 @@ def test_a_file_does_not_start_with_the_space_after_a_removed_block():
     assert merge_statements("\n" + written, written, "b = { }\n") == "\n\nb = { }\n"
 
 
+@pytest.mark.parametrize("above", ["", "# first\n"])
+def test_a_first_block_that_moves_down_starts_a_new_line(above):
+    first, others = "a = { x = 1 }", "b = { y = 2 }\n\nc = { z = 3 }"
+    written, moved = f"{first}\n\n{others}", f"{others}\n\n{first}"
+    merged = merge_versions(above + written, written, moved)
+    assert merged == f"{others}\n\n{above}{first}"
+
+
 def test_repeated_keys_change_one_at_a_time():
     written = "option = { a = 1 x = y }\noption = { a = 2 }\noption = { a = 3 }"
     old = "option = { a = 1 }\noption = { a = 2 }\noption = { a = 3 }"

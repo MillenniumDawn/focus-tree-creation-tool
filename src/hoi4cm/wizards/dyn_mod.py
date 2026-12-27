@@ -32,6 +32,8 @@ from hoi4cm.wizards._layout import (
     WizardLayout,
     button,
     on_text_change,
+    preview_header,
+    script_preview,
 )
 from hoi4cm.wizards._loaded import (
     apply_source,
@@ -207,7 +209,11 @@ def open_dyn_mod_wizard(app):
 
     frm = layout.form
     preview = EditablePreview(
-        layout.preview, output=_output, script=_modifier_script, take=_take_edit
+        preview_header(layout.preview),
+        script_preview(layout.preview),
+        output=_output,
+        script=_modifier_script,
+        take=_take_edit,
     )
 
     def lbl(text, fg=theme.TEXT_DIM, bold=False):

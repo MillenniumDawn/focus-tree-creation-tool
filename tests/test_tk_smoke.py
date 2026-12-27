@@ -19,6 +19,7 @@ import time
 import tkinter as tk
 from functools import partial
 from pathlib import Path
+from tkinter import ttk
 from types import SimpleNamespace
 from typing import cast
 
@@ -1982,7 +1983,7 @@ def _open_saved_decisions(app, opened, monkeypatch, tmp_path, *changes):
     )
     monkeypatch.setattr("tkinter.messagebox.askyesno", lambda *a, **kw: True)
     app._decision_wizard()
-    (win,) = opened()
+    win = opened()[-1]
     _until(app, lambda: _labels_reading(win, "Decision 0"))
     return win
 
@@ -2054,13 +2055,12 @@ def _decision_preview(win) -> VirtualBlockList:
 
 def _decision_code(app, win) -> tk.Text:
     _wizard_button(win, tr("tab.code", "Code")).invoke()
-    apply_edits = tr("decision.code.apply_edits", "Apply edits")
-    _until(app, lambda: any(b["text"] == apply_edits for b in _buttons(win)))
     (code,) = [
         w
         for w in _descendants(win)
         if isinstance(w, tk.Text) and "kw_block" in w.tag_names()
     ]
+    _until(app, code.winfo_ismapped)
     return code
 
 
@@ -2379,25 +2379,230 @@ def test_decision_code_tab_keeps_its_colors_and_layout(
     win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, {"cost": "11"})
     code = _decision_code(app, win)
     app.update()
-    assert code.winfo_height() > code.master.winfo_height() * 0.8
-    for label in ("categories .txt", "decisions .txt"):
+    assert code.winfo_height() > win.winfo_height() * 0.6
+    edit = _wizard_button(win, tr("common.edit", "Edit"))
+    for label, state in (("categories .txt", "disabled"), ("decisions .txt", "normal")):
         _wizard_button(win, label).invoke()
-    shown = code.get("1.0", "end")
-    code.event_generate("<<Undo>>")  # must not bring back the other file
-    assert code.get("1.0", "end") == shown
-    assert code.tag_ranges("kw_block")
-
-    text = code.get("1.0", "end-1c").replace("cost = 11", "cost = 22")
-    code.delete("1.0", "end")
-    code.insert("1.0", text)
-    right = code.master
-    before = [str(w) for w in right.pack_slaves()]
-    _wizard_button(win, tr("decision.code.apply_edits", "Apply edits")).invoke()
+        assert (edit["state"], code["state"]) == (state, "disabled")
     app.update()
-    assert [str(w) for w in right.pack_slaves()] == before
+    shown = code.get("1.0", "end-1c")
+    size = tr(
+        "decision.code.line_count",
+        "{lines} lines · {chars} chars",
+        lines=shown.count("\n") + 1,
+        chars=len(shown),
+    )
+    assert _labels_reading(win, size)
+    edit.invoke()
+    code.event_generate("<<Undo>>")  # must not bring back the other file
+    app.update()
+    assert code.get("1.0", "end-1c") == shown
+    assert code.tag_ranges("kw_block")
+    assert not _labels_reading(win, size)  # makes room for the buttons
+    _wizard_button(win, tr("focus_code.apply_changes", "Apply Changes")).invoke()
+    app.update()
+    assert _labels_reading(win, size)
+    _wizard_button(win, tr("common.undo", "Undo")).invoke()
+    nothing = tr("common.status.nothing_to_undo", "  !  Nothing to undo")
+    assert _labels_reading(win, nothing)
+
+    right = code.master
+    before = [str(w) for w in right.grid_slaves()]
+    _type_in_preview(win, "cost = 11", "cost = 22", code)
+    _wizard_button(win, tr("focus_code.apply_changes", "Apply Changes")).invoke()
+    _until(app, lambda: _labels_reading(_record_list(win), "22PP"))
+    assert [str(w) for w in right.grid_slaves()] == before
     assert "cost = 22" in code.get("1.0", "end")
     assert code.tag_ranges("kw_block")
+    _wizard_button(win, tr("decision.tab.preview", "Preview")).invoke()
+    app.update()
+    assert not code.winfo_ismapped()
+    assert _decision_preview(win).winfo_height() > win.winfo_height() * 0.6
     assert errors == []
+
+
+def test_decision_code_colors_the_lines_on_the_screen(
+    app, opened, monkeypatch, tmp_path
+):
+    changes = [{"cost": "11"} for _ in range(300)]
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, *changes)
+    code = _decision_code(app, win)
+    app.update()
+    middle, last = (
+        code.search("11", code.search(f"TST_{number}", "1.0")) for number in (150, 299)
+    )
+    assert "kw_number" in code.tag_names(code.search("11", "1.0"))
+    assert not code.tag_names(last)
+    code.see(last)
+    app.update()
+    assert "kw_number" in code.tag_names(last) and not code.tag_names(middle)
+    (bar,) = [
+        w for w in code.master.grid_slaves(column=1) if isinstance(w, ttk.Scrollbar)
+    ]
+    assert bar.get() == code.yview()
+
+    _wizard_button(win, tr("common.edit", "Edit")).invoke()  # stays at this line
+    app.update()
+    code.replace(last, f"{last}+2c", "no")
+    app.update()
+    assert "kw_value" in code.tag_names(last)
+    _wizard_button(win, tr("focus_code.discard", "Discard")).invoke()
+    assert code.yview()[0] > 0.5
+    _wizard_button(win, "localisation .yml").invoke()
+    assert code.yview()[0] == 0
+
+
+def test_an_edit_of_decision_code_is_applied_when_it_is_left_or_used(
+    app, opened, monkeypatch, tmp_path
+):
+    errors = _callback_errors(app, monkeypatch)
+    exported, mod = tmp_path / "out.txt", tmp_path / "mod"
+    mod.mkdir()
+    monkeypatch.setattr(app.index, "loaded", True)
+    monkeypatch.setattr(app.index, "root", str(mod))
+    monkeypatch.setattr(
+        "tkinter.filedialog.asksaveasfilename", lambda **_kw: str(exported)
+    )
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, {"cost": "10"})
+
+    def saved_in_mod() -> str:
+        return "".join(path.read_text("utf-8-sig") for path in mod.rglob("*.txt"))
+
+    for cost, (label, result) in enumerate(
+        (
+            (tr("decision.tab.preview", "Preview"), None),
+            ("localisation .yml", None),
+            (tr("common.generate", "Generate"), win.clipboard_get),
+            (tr("common.export_txt", "Export .txt"), exported.read_text),
+            (tr("common.save", "Save"), saved_in_mod),
+            (tr("common.close", "Close"), None),
+        ),
+        11,
+    ):
+        code = _decision_code(app, win)
+        _wizard_button(win, "decisions .txt").invoke()
+        _type_in_preview(win, f"cost = {cost - 1}", f"cost = {cost}", code)
+        _wizard_button(win, label).invoke()
+        session = json.loads((tmp_path / "decision.json").read_text("utf-8"))
+        assert session["decs"][0]["cost"] == str(cost), label
+        assert result is None or f"cost = {cost}" in result(), label
+    assert not win.winfo_exists()
+    assert errors == []
+
+
+def test_an_edit_of_decision_code_keeps_what_changes_meanwhile(
+    app, opened, monkeypatch, tmp_path
+):
+    errors = _callback_errors(app, monkeypatch)
+    win = _open_saved_decisions(
+        app, opened, monkeypatch, tmp_path, {"cost": "11"}, {"cost": "12"}
+    )
+    code = _decision_code(app, win)
+    # A new ID, too, which must not cost the decision its name.
+    _type_in_preview(win, "TST_0 = {", "TST_first = { # typed", code)
+    _select_decision(app, win, "Decision 1")
+    (cost,) = [
+        w for w in _descendants(win) if isinstance(w, tk.Entry) and w.get() == "12"
+    ]
+    _set_entry(cost, "13")
+    _wizard_button(win, tr("decision.new_decision", "+ New Decision")).invoke()
+    app.update()
+    assert "# typed" in code.get("1.0", "end") and "13" not in code.get("1.0", "end")
+
+    _wizard_button(win, tr("focus_code.apply_changes", "Apply Changes")).invoke()
+    shown = code.get("1.0", "end")
+    assert "TST_first = {" in shown and "cost = 13" in shown
+    assert "TST_0 = {" not in shown
+    session = json.loads((tmp_path / "decision.json").read_text("utf-8"))
+    names = [dec["loc_name"] for dec in session["decs"]]
+    assert names[:2] == ["Decision 0", "Decision 1"] and len(names) == 3
+    _select_decision(app, win, "Decision 0")
+    assert _record_id(win) == "TST_first"
+    _wizard_button(win, tr("common.undo", "Undo")).invoke()
+    shown = code.get("1.0", "end")
+    assert "TST_0 = {" in shown and shown.count("ai_will_do = {") == 3
+    assert errors == []
+
+
+def test_decision_code_with_a_mistake_stays_open(app, opened, monkeypatch, tmp_path):
+    shown: list[str] = []
+    monkeypatch.setattr(
+        "tkinter.messagebox.showerror", lambda _title, text, **_kw: shown.append(text)
+    )
+    monkeypatch.setattr(
+        "tkinter.filedialog.asksaveasfilename", lambda **_kw: pytest.fail("exported")
+    )
+    monkeypatch.setattr(app.index, "loaded", True)
+    monkeypatch.setattr(app.index, "root", str(tmp_path / "mod"))
+    other = tk.Toplevel(app)
+    mark_work_window(other)
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, {"cost": "11"})
+    code = _decision_code(app, win)
+    _type_in_preview(win, "cost = 11", "cost = { 22", code)
+    for label in (
+        tr("decision.tab.preview", "Preview"),
+        "localisation .yml",
+        tr("common.generate", "Generate"),
+        tr("common.export_txt", "Export .txt"),
+        tr("common.copy_yml", "Copy .yml"),
+        tr("common.save", "Save"),
+        tr("common.close", "Close"),
+    ):
+        _wizard_button(win, label).invoke()
+        assert shown.pop() and not shown, label
+        assert "cost = { 22" in code.get("1.0", "end") and code.winfo_ismapped()
+    assert not (tmp_path / "mod").exists()
+    # The app can't close either, and the other windows are still there.
+    assert not close_work_windows(app)
+    assert shown.pop() and win.winfo_exists() and other.winfo_exists()
+
+    _wizard_button(win, tr("focus_code.discard", "Discard")).invoke()
+    assert "cost = 11" in code.get("1.0", "end")
+    _wizard_button(win, tr("common.close", "Close")).invoke()
+    assert not win.winfo_exists() and shown == []
+
+
+def test_edited_scripted_loc_goes_into_its_file_only_if_the_user_agrees(
+    app, opened, monkeypatch, tmp_path
+):
+    target = tmp_path / "scripted.txt"
+    target.write_text("# kept\n", encoding="utf-8")
+    monkeypatch.setattr(app, "edit_scripted_loc_file", str(target))
+    answers = [None, False, True, True]
+    monkeypatch.setattr(
+        "tkinter.messagebox.askyesnocancel", lambda *a, **kw: answers.pop(0)
+    )
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, {})
+    code = _decision_code(app, win)
+    other_file = _wizard_button(win, "decisions .txt")
+
+    def edit() -> None:
+        _wizard_button(win, "scripted_loc .txt").invoke()
+        _wizard_button(win, tr("common.edit", "Edit")).invoke()
+
+    edit()
+    other_file.invoke()  # nothing to ask about
+    edit()
+    code.replace("1.0", "end", "defined_text = { name = TST_typed }")
+    _wizard_button(win, tr("common.generate", "Generate")).invoke()
+    assert "TST_0 = {" in win.clipboard_get()
+    other_file.invoke()  # cancel
+    assert "TST_typed" in code.get("1.0", "end")
+    other_file.invoke()  # no
+    assert "TST_typed" not in code.get("1.0", "end")
+    assert target.read_text("utf-8") == "# kept\n"
+    edit()
+    code.replace("1.0", "end", "defined_text = { name = TST_typed }")
+    target.unlink()
+    target.mkdir()  # can't be written
+    other_file.invoke()  # yes
+    assert "TST_typed" in code.get("1.0", "end")
+    target.rmdir()
+    target.write_text("# kept\n", encoding="utf-8")
+    _wizard_button(win, tr("common.close", "Close")).invoke()  # yes
+    assert not win.winfo_exists() and answers == []
+    text = target.read_text("utf-8")
+    assert text.startswith("# kept\n") and "TST_typed" in text
 
 
 def test_decision_list_forgets_rows_that_scroll_out(app, opened, monkeypatch, tmp_path):
@@ -2932,16 +3137,16 @@ def test_the_app_stays_open_with_a_wizard_that_the_user_keeps(
     monkeypatch.setattr(
         "tkinter.messagebox.askyesnocancel", lambda *a, **_: questions.append(a[0])
     )
-    app._decision_wizard()
-    (decisions,) = opened()
+    app._event_wizard()
+    (events,) = opened()
     app._character_wizard()
-    win = next(other for other in opened() if other is not decisions)
+    win = next(other for other in opened() if other is not events)
     (script,) = [w for w in _descendants(win) if isinstance(w, tk.Text)]
     script.insert("end", "# mine")
     app._on_app_close()  # and Cancel
     assert questions == [tr("wizard.character.title", "Character Editor")]
     assert win.winfo_exists() and app._lifecycle.accepting
-    assert decisions.winfo_exists()
+    assert events.winfo_exists()
 
     monkeypatch.setattr("tkinter.messagebox.askyesnocancel", lambda *a, **_: False)
     assert close_work_windows(app)
@@ -3177,10 +3382,10 @@ def _wizard_preview(win) -> tk.Text:
     return text
 
 
-def _type_in_preview(win, old: str, new: str) -> None:
+def _type_in_preview(win, old: str, new: str, preview: tk.Text | None = None) -> None:
     """Edit the script in the preview, without applying that."""
     _wizard_button(win, tr("common.edit", "Edit")).invoke()
-    text = _wizard_preview(win)
+    text = preview or _wizard_preview(win)
     start = text.search(old, "1.0")
     assert start, f"{old} is not in {text.get('1.0', 'end')}"
     text.replace(start, f"{start}+{len(old)}c", new)

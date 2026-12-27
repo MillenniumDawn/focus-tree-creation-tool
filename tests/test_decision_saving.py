@@ -16,9 +16,9 @@ from hoi4cm.wizards._generators import generate_decisions_file
 from hoi4cm.wizards._session import Autosave
 from hoi4cm.wizards.decision import files as decision_files
 from hoi4cm.wizards.decision import window as decision_window
+from hoi4cm.wizards.decision.edited_code import apply_decisions_code
 from hoi4cm.wizards.decision.records import (
     DecisionFiles,
-    apply_decisions_code,
     dedup_decision_state,
     new_category_record,
     new_decision_record,
@@ -105,6 +105,7 @@ class _Session:
             ),
             win=None,
             form=SimpleNamespace(save=lambda: None, show_selected=lambda: None),
+            code=SimpleNamespace(apply=lambda: True),
             files=DecisionFiles(),
             cats=[],
             decs=[],
@@ -281,6 +282,15 @@ def test_a_renamed_category_keeps_its_comments_and_what_others_added(session):
         CHANGED_DECISIONS.replace("TST_economy", "TST_money"),
         CHANGED_CATEGORIES.replace("TST_economy", "TST_money"),
     )
+
+
+def test_a_renamed_category_stays_in_its_place(session):
+    categories = CATEGORIES + "\nTST_last = { icon = last }\n"
+    session.write(categories=categories)
+    session.window = session.open()
+    session.load(session.decisions, session.categories)
+    session.window.cats[0]["cat_id"] = "TST_money"
+    assert session.save()[1] == categories.replace("TST_economy", "TST_money")
 
 
 @pytest.mark.parametrize("first_is_deleted", [False, True])

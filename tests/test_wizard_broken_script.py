@@ -275,6 +275,7 @@ def test_broken_script_is_not_exported(tmp_path, monkeypatch, is_broken):
         cats=[category],
         decs=[decision],
         code=SimpleNamespace(
+            apply=lambda: True,
             gen_decisions_file=partial(generate_decisions_file, *records),
             gen_categories_file=partial(generate_decision_categories_file, *records),
         ),

@@ -62,7 +62,6 @@ class DecisionPreview:
         self._tab_buttons: dict[str, tk.Button] = {}
         self._build_tabs(wizard.layout.preview)
         self.body = tk.Frame(wizard.layout.preview, bg=theme.BG_DARK)
-        self.body.pack(fill="both", expand=True)
         self._open_tab("preview")
 
     def _build_tabs(self, parent: tk.Frame) -> None:
@@ -111,6 +110,9 @@ class DecisionPreview:
         ).pack(side="right", padx=10)
 
     def _open_tab(self, tab: str) -> None:
+        code = self.wizard.code
+        if not code.leave():
+            return
         self._tab = tab
         for name, button in self._tab_buttons.items():
             button.config(
@@ -118,9 +120,11 @@ class DecisionPreview:
                 bg=theme.BG_DARK if name == tab else theme.BG_PANEL,
             )
         empty_frame(self.body)
-        if tab == "code":
-            self.wizard.code.build(self.body)
-        else:
+        self.body.pack_forget()
+        code.frame.pack_forget()
+        shown = code.frame if tab == "code" else self.body
+        shown.pack(fill="both", expand=True)
+        if tab != "code":
             self._rows = VirtualBlockList(self.body, padx=10)
             self._rows.pack(fill="both", expand=True)
         self.rebuild()

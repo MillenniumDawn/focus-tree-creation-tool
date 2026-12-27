@@ -31,8 +31,8 @@ class per part of the window, not one function for all of it.
 - `form.py`, `preview.py` and `files.py` each build one part. So do the decision
   wizard's `code_tab.py` and the event wizard's `pictures.py`, the GFX Picker.
   `chain_view.py` and `images.py` belong to the decision preview.
-- `records.py` and `decision/loc_text.py` hold the rules without Tk. Most tests
-  are for these.
+- `records.py`, `decision/edited_code.py` and `decision/loc_text.py` hold the rules
+  without Tk. Most tests are for these.
 
 An edit in the form goes to the record at once. In the decision wizard, any other
 change starts with `wizard.snapshot()`, which saves the form and adds an undo
@@ -63,6 +63,16 @@ script of the record there, and **Apply Changes**, Save, Generate and Close each
 the edit into the form. When the script is broken, the edit stays open, and `apply`
 returns False. The output is what the form writes, so don't keep a text that the user
 typed next to it.
+
+The Decision Maker's Code tab is an `EditablePreview` of a whole file. The user can go on
+working in the form and the list during an edit, so `_take_decisions` merges the edit with
+what has changed since it began. Call `code.leave()` before something replaces the text,
+and `code.apply()` before you use the records, for example to save or export them. Both
+return False when the edit has to stay open. `apply_decisions_code` in `edited_code.py`
+reads the text back. It finds the old record of each decision and category, because the
+text has no names, chains or category fields. A decision with a new ID is the one that is
+gone from the same place, if more than half of its script is still there, or if the same
+part of the ID has changed in other decisions as well.
 
 Record lists and previews that show one entry per mod record use
 `VirtualBlockList` from `ui/block_list.py`: the Decision Maker's record list,
