@@ -140,8 +140,8 @@ class DecisionWizard:
         self.show_edits = Debouncer(self.win, 80, self._show_records)
 
         self.form = DecisionForm(self)
-        self.preview = DecisionPreview(self)
         self.code = DecisionCodeTab(self)
+        self.preview = DecisionPreview(self)
         self.file_actions = DecisionFileActions(self)
 
         self._build_header()
@@ -152,7 +152,8 @@ class DecisionWizard:
             save=self.file_actions.save_to_mod,
             save_hint=tr("common.save_to_mod", "Save to Mod"),
             generate=self.code.gen_script,
-            close=self._autosave.close,
+            close=self._close,
+            may_stay=True,
         )
         self.refresh()
         # Read now, because an import here soon replaces the file with its own autosave.
@@ -237,6 +238,10 @@ class DecisionWizard:
         restore_decision_state(self.cats, self.decs, records)
         self.refresh()
         self.show_status(tr("common.status.undo_applied", "  undo applied"))
+
+    def _close(self) -> None:
+        if self.code.leave():
+            self._autosave.close()
 
     def autosave(self) -> None:
         """Save the session now, not only in the next minute."""

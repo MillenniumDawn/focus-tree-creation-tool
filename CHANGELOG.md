@@ -22,9 +22,22 @@ the version by hand. See `AGENTS.md`.
   works for a session that you restore from the autosave.
 - What others add to an event, national spirit or dynamic modifier in its file while you
   have it open stays there, however often you save.
-- **Apply edits** in the Decision Maker's Code tab leaves decisions in their files when
-  several files have decisions of one category. The next save used to move them all to
-  one file and to remove the icon and conditions of the category.
+- What you type in the Decision Maker's Code tab is no longer lost. Click **Edit**, then
+  **Apply Changes** or **Discard**. **Save**, **Export .txt**, **Generate**, **Close** and
+  another tab or file apply your edits, too. Before, all of them dropped the edits, and so
+  did every change in the form or the list. Now you can go on working there, and both
+  stay. When your script has a mistake, your edit stays open and the message names the
+  line.
+- A decision or category keeps its name, description, chain and icon when you change its
+  ID in the Code tab. This also works when you replace a prefix in the whole text.
+- When you change the ID of a category, a save leaves it in its place in the categories
+  file. It used to move to the end.
+- Typing in the form of the Decision Maker with the Code tab open no longer stutters.
+  With all decisions of Ukraine in Millennium Dawn, each pause took 0.4 seconds, and now
+  it takes 0.1.
+- An edit in the Decision Maker's Code tab leaves decisions in their files when several
+  files have decisions of one category. The next save used to move them all to one file
+  and to remove the icon and conditions of the category.
 - An undo with `Ctrl+Z` in a text field no longer empties it, or brings back the script of
   the focus that was selected before.
 - The selected focus stays where it belongs when its position depends on a tree that you

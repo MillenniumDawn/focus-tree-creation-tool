@@ -3,22 +3,25 @@
 import os
 import re
 import tkinter as tk
-from bisect import bisect_right
-from collections.abc import Callable
 from functools import partial
+from tkinter import messagebox
 from typing import TYPE_CHECKING
 
 from hoi4cm.core import convert_newlines, newline_style, read_existing_file, tr
 from hoi4cm.mod import WorkspaceFiles
 from hoi4cm.script import merge_defined_text
-from hoi4cm.ui import report_error, report_write_failure, theme
-from hoi4cm.ui.chrome_style import ThemedScrollbar
-from hoi4cm.ui.widgets import Debouncer, Tooltip
+from hoi4cm.script.merge import merge_versions
+from hoi4cm.ui import report_write_failure, theme
+from hoi4cm.ui.widgets import Tooltip
 from hoi4cm.wizards import _generators
-from hoi4cm.wizards.decision.records import (
-    apply_decisions_code,
-    dedup_decision_state,
+from hoi4cm.wizards._layout import (
+    EditablePreview,
+    button,
+    on_text_change,
+    script_preview,
 )
+from hoi4cm.wizards.decision.edited_code import apply_decisions_code
+from hoi4cm.wizards.decision.records import dedup_decision_state
 
 if TYPE_CHECKING:
     from hoi4cm.wizards.decision.window import DecisionWizard
@@ -28,6 +31,8 @@ CATEGORIES = "categories .txt"
 LOCALISATION = "localisation .yml"
 SCRIPTED_LOC = "scripted_loc .txt"
 
+# How many lines above and below the screen have their colors, too.
+_MARGIN = 40
 # Text tag, theme color and what it colors. Where two match, the later one wins.
 _SYNTAX = (
     (
@@ -73,214 +78,166 @@ class DecisionCodeTab:
             SCRIPTED_LOC: self._gen_scripted_loc,
         }
         self._open = DECISIONS
-        # Made by ``build``, each time the tab opens.
-        self.text: tk.Text
-        self._file_buttons: dict[str, tk.Button]
-        self._wrap_button: tk.Button
-        self._size_label: tk.Label
-
-    def build(self, body: tk.Frame) -> None:
-        """Add the tab's widgets to ``body``."""
-        self._build_file_row(body)
-        self._build_buttons(body)
-        self._build_text(body)
+        # The preview shows it while the tab is open.
+        self.frame = tk.Frame(wizard.layout.preview, bg=theme.BG_DARK)
+        self._file_buttons = self._build_file_row()
+        row = tk.Frame(self.frame, bg=theme.BG_DARK)
+        row.pack(fill="x", pady=3)
+        edit_buttons = tk.Frame(row, bg=theme.BG_DARK)
+        edit_buttons.pack(side="left", padx=3)
+        copy = tr("common.copy_to_clipboard", "Copy to Clipboard")
+        button(row, copy, self._copy, side="right")
+        self._wrap_button = button(
+            row, tr("common.wrap", "Wrap"), self._toggle_wrap, side="right"
+        )
+        self._size_label = tk.Label(
+            row, bg=theme.BG_DARK, fg=theme.TEXT_DIM, font=(theme.UI_FONT, 8)
+        )
+        self._size_label.pack(side="right", padx=8)
+        self._text = script_preview(self.frame, on_scroll=self._color_lines)
+        self._text.config(fg=theme.TEXT_MUTED)
+        for tag, color, _pattern in _SYNTAX:
+            self._text.tag_config(tag, foreground=getattr(theme, color))
+        on_text_change(self._text, self._text_changed)
+        self._editor = EditablePreview(
+            edit_buttons,
+            self._text,
+            output=self._code,
+            script=self._code,
+            take=self._take,
+        )
+        Tooltip(
+            self._editor.edit_button,
+            tr(
+                "decision.code.edit_hint",
+                "You can edit decisions .txt and scripted_loc .txt here.\n"
+                "The other two follow the form.",
+            ),
+        )
         self._mark_open_file()
 
-    def refresh(self) -> None:
-        """Generate the open file anew, and stay at the same line."""
-        top = self.text.yview()[0]
-        self._show_file()
-        self.text.yview_moveto(top)
-
-    def _build_file_row(self, body: tk.Frame) -> None:
-        row = tk.Frame(body, bg=theme.BG_PANEL)
+    def _build_file_row(self) -> dict[str, tk.Button]:
+        row = tk.Frame(self.frame, bg=theme.BG_PANEL)
         row.pack(fill="x")
-        self._file_buttons = {}
+        buttons = {}
         for name in self._files:
-            button = tk.Button(
+            buttons[name] = tk.Button(
                 row,
                 text=name,
                 command=partial(self._open_file, name),
                 bg=theme.BG_PANEL,
-                fg=theme.TEXT_DIM,
                 relief="flat",
                 font=(theme.UI_FONT, 9),
                 cursor="hand2",
                 padx=12,
                 pady=5,
             )
-            button.pack(side="left")
-            self._file_buttons[name] = button
+            buttons[name].pack(side="left")
+        return buttons
 
-    def _build_buttons(self, body: tk.Frame) -> None:
-        row = tk.Frame(body, bg=theme.BG_DARK)
-        row.pack(fill="x")
-        apply_button = tk.Button(
-            row,
-            text=tr("decision.code.apply_edits", "Apply edits"),
-            command=self._apply_edits,
-            bg=theme.BG_CARD,
-            fg=theme.GREEN,
-            relief="flat",
-            font=(theme.UI_FONT, 9, "bold"),
-            cursor="hand2",
-            padx=10,
-            pady=3,
-            highlightthickness=1,
-            highlightbackground=theme.GREEN,
-        )
-        apply_button.pack(side="left", padx=6, pady=3)
-        Tooltip(
-            apply_button,
-            tr(
-                "decision.code.edit_hint",
-                "Edit code directly then click Apply to save changes",
-            ),
-        )
-        copy = tr("common.copy_to_clipboard", "Copy to Clipboard")
-        self._plain_button(row, copy, self._copy).pack(side="right", padx=6, pady=3)
-        self._wrap_button = self._plain_button(
-            row, tr("common.wrap", "Wrap"), self._toggle_wrap
-        )
-        self._wrap_button.pack(side="right", padx=2, pady=3)
-        self._size_label = tk.Label(
-            row,
-            bg=theme.BG_DARK,
-            fg=theme.TEXT_DIM,
-            font=(theme.UI_FONT, 8),
-            anchor="e",
-        )
-        self._size_label.pack(side="right", padx=8)
+    def refresh(self) -> None:
+        """Generate the open file anew, and stay at the same line.
 
-    @staticmethod
-    def _plain_button(
-        row: tk.Frame, text: str, command: Callable[[], None]
-    ) -> tk.Button:
-        return tk.Button(
-            row,
-            text=text,
-            command=command,
-            bg=theme.BG_CARD,
-            fg=theme.TEXT_DIM,
-            relief="flat",
-            font=(theme.UI_FONT, 9),
-            cursor="hand2",
-            padx=10,
-            pady=3,
-        )
+        An edit stays, too. Applying it keeps what has changed since it began.
+        """
+        self._editor.refresh()
 
-    def _build_text(self, body: tk.Frame) -> None:
-        text = self.text = tk.Text(
-            body,
-            bg=theme.BG_DEEP,
-            fg=theme.TEXT_MUTED,
-            insertbackground=theme.BLUE,
-            font=(theme.MONO_FONT, 9),
-            relief="flat",
-            wrap="none",
-            undo=True,
-            highlightthickness=0,
-        )
-        vertical = ThemedScrollbar(body, command=text.yview)
-        horizontal = ThemedScrollbar(body, orient="horizontal", command=text.xview)
-        text.config(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
-        vertical.pack(side="right", fill="y")
-        horizontal.pack(side="bottom", fill="x")
-        text.pack(fill="both", expand=True)
-        for tag, color, _pattern in _SYNTAX:
-            text.tag_config(tag, foreground=getattr(theme, color))
-        highlight_later = Debouncer(text, 400, self._highlight)
-        text.bind("<KeyRelease>", highlight_later)
-        text.bind("<KeyRelease>", lambda _event: self._show_size(), add="+")
+    def apply(self) -> bool:
+        """Put edited decisions into the records. False while the code has a mistake."""
+        return self._open != DECISIONS or self._editor.apply()
+
+    def leave(self) -> bool:
+        """Finish an edit before its text goes away. False when the user stays at it."""
+        if self._open == SCRIPTED_LOC and self._editor.edited():
+            # Applying this one changes a file of the mod, so the user has to decide.
+            apply = messagebox.askyesnocancel(
+                SCRIPTED_LOC,
+                tr(
+                    "focus_code.apply_before_closing",
+                    "Your changes to this code are not applied yet.\n\n"
+                    "Apply them before closing?",
+                ),
+                parent=self.win,
+            )
+            if apply is None:
+                return False
+            if not apply:
+                self._editor.stop_editing()
+        return self._editor.apply()
 
     def _open_file(self, name: str) -> None:
-        self._open = name
-        self._mark_open_file()
-        self._show_file()
+        if self.leave():
+            self._open = name
+            self._mark_open_file()
+            self.refresh()
+            self._text.yview_moveto(0)
 
     def _mark_open_file(self) -> None:
-        for name, button in self._file_buttons.items():
-            button.config(fg=theme.TEXT if name == self._open else theme.TEXT_DIM)
+        for name, file_button in self._file_buttons.items():
+            file_button.config(fg=theme.TEXT if name == self._open else theme.TEXT_DIM)
+        can_edit = self._open in (DECISIONS, SCRIPTED_LOC)
+        self._editor.edit_button.config(state="normal" if can_edit else "disabled")
 
-    def _show_file(self) -> None:
-        self.text.delete("1.0", "end")
-        self.text.insert("1.0", self._files[self._open]())
-        self.text.edit_reset()  # so that an undo doesn't bring older code back
-        self._highlight()
-        self._show_size()
+    def _code(self) -> str:
+        """The open file for the records as they are now."""
+        return self._files[self._open]()
 
-    def _highlight(self) -> None:
-        text = self.text.get("1.0", "end")
-        line_starts = [0, *(match.end() for match in re.finditer("\n", text))]
-
-        def index(offset: int) -> str:
-            # Tk counts from the start for "1.0 + n chars", too slow for a long file.
-            line = bisect_right(line_starts, offset)
-            return f"{line}.{offset - line_starts[line - 1]}"
-
-        for tag, _color, pattern in _SYNTAX:
-            self.text.tag_remove(tag, "1.0", "end")
-            ends = [
-                index(end) for match in pattern.finditer(text) for end in match.span()
-            ]
-            if ends:
-                self.text.tag_add(tag, *ends)
-
-    def _show_size(self) -> None:
-        text = self.text.get("1.0", "end-1c")
-        self._size_label.config(
-            text=tr(
-                "decision.code.line_count",
-                "{lines} lines · {chars} chars",
-                lines=text.count("\n") + 1,
-                chars=len(text),
-            )
+    def _text_changed(self) -> None:
+        text = self._text.get("1.0", "end-1c")
+        size = tr(
+            "decision.code.line_count",
+            "{lines} lines · {chars} chars",
+            lines=text.count("\n") + 1,
+            chars=len(text),
         )
+        # The buttons of an edit take its place.
+        self._size_label.config(text="" if self._editor.editing else size)
+        self._color_lines()
+
+    def _color_lines(self) -> None:
+        """Color the lines on the screen, and some around them for the next scroll.
+
+        A big file has 40,000 lines, too many to color them all after each change.
+        """
+        text = self._text
+        first = max(1, int(text.index("@0,0").partition(".")[0]) - _MARGIN)
+        start = f"{first}.0"
+        end = text.index(f"@0,{text.winfo_height()} + {_MARGIN} lines lineend")
+        lines = text.get(start, end).split("\n")
+        for tag, _color, pattern in _SYNTAX:
+            text.tag_remove(tag, start, end)
+            for number, line in enumerate(lines, first):
+                for match in pattern.finditer(line):
+                    text.tag_add(
+                        tag, f"{number}.{match.start()}", f"{number}.{match.end()}"
+                    )
 
     def _toggle_wrap(self) -> None:
-        wrapped = self.text.cget("wrap") == "word"
-        self.text.config(wrap="none" if wrapped else "word")
+        wrapped = self._text.cget("wrap") == "word"
+        self._text.config(wrap="none" if wrapped else "word")
         self._wrap_button.config(
             text=tr("common.wrap", "Wrap") if wrapped else tr("common.unwrap", "Unwrap")
         )
 
     def _copy(self) -> None:
         self.win.clipboard_clear()
-        self.win.clipboard_append(self.text.get("1.0", "end-1c"))
+        self.win.clipboard_append(self._text.get("1.0", "end-1c"))
         self.wizard.show_status(tr("common.status.copied", "  ok  Copied"))
 
-    def _apply_edits(self) -> None:
-        """Take the edited code over, for the two files that can be read back."""
-        code = self.text.get("1.0", "end-1c").strip()
-        if not code:
-            self.wizard.show_status(
-                tr("decision.status.nothing_to_apply", "  x  Nothing to apply")
-            )
-        elif self._open == DECISIONS:
-            self._apply_decisions(code)
-        elif self._open == SCRIPTED_LOC:
-            self._save_scripted_loc(code)
-        else:
-            self.wizard.show_status(
-                tr(
-                    "decision.status.only_code_tabs_apply",
-                    "  !  Only 'decisions .txt' and 'scripted_loc .txt' edits can"
-                    " be applied",
-                )
-            )
+    def _take(self, shown: str, typed: str) -> bool:
+        """Take an edit over, for the two files that can be read back."""
+        if self._open == SCRIPTED_LOC:
+            return self._save_scripted_loc(typed)
+        self._take_decisions(shown, typed)
+        return True
 
-    def _apply_decisions(self, code: str) -> None:
+    def _take_decisions(self, shown: str, typed: str) -> None:
+        """Put the edits that made ``typed`` out of ``shown`` into the records."""
         wizard = self.wizard
-        try:
-            cats, decs = apply_decisions_code(code, wizard.cats, wizard.decs)
-        except Exception as error:
-            report_error(
-                tr("decision.error.parse", "Parse error: {error}", error=error),
-                error,
-                parent=self.win,
-                title=tr("dialog.parse_error.title", "Parse Error"),
-            )
-            return
+        now = self.gen_decisions_file()
+        if now != shown:  # by the form or the record list, since the edit began
+            typed = merge_versions(now, shown, typed) or typed
+        cats, decs = apply_decisions_code(typed, wizard.cats, wizard.decs)
         wizard.snapshot()
         # The same category twice in the code is one category.
         wizard.set_records(*dedup_decision_state(cats, decs))
@@ -296,8 +253,11 @@ class DecisionCodeTab:
             )
         )
 
-    def _save_scripted_loc(self, code: str) -> None:
-        """Merge the code into the scripted loc file of Edit Targets, or copy it."""
+    def _save_scripted_loc(self, code: str) -> bool:
+        """Merge the code into the scripted loc file of Edit Targets, or copy it.
+
+        False when the file can't be written.
+        """
         path = self.app.edit_scripted_loc_file
         if not path:
             self.win.clipboard_clear()
@@ -308,7 +268,7 @@ class DecisionCodeTab:
                     "  ok  Copied (no scripted loc file set in Edit Targets)",
                 )
             )
-            return
+            return True
         try:
             existing, encoding = read_existing_file(
                 path, "selected scripted loc file could not be read"
@@ -327,7 +287,7 @@ class DecisionCodeTab:
                 error,
                 title=tr("dialog.save_error.title", "Save Error"),
             )
-            return
+            return False
         self.wizard.show_status(
             tr(
                 "decision.status.scripted_loc_saved",
@@ -335,6 +295,7 @@ class DecisionCodeTab:
                 file=os.path.basename(path),
             )
         )
+        return True
 
     def _gen_scripted_loc(self) -> str:
         return _generators.generate_decision_scripted_loc(
@@ -352,7 +313,9 @@ class DecisionCodeTab:
         )
 
     def gen_script(self) -> str:
-        """Both script files, for the Generate button."""
+        """Both script files, for Generate. Empty while the code has a mistake."""
+        if not self.apply():
+            return ""
         return self.gen_categories_file() + "\n" + self.gen_decisions_file()
 
     def gen_yml(self) -> str:

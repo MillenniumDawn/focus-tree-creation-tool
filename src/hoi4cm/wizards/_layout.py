@@ -314,8 +314,16 @@ def record_list_head(
     return query
 
 
-def script_preview(parent: tk.Frame, *, editable: bool = False) -> tk.Text:
-    """A script viewport with both scrollbars, including for long unwrapped lines."""
+def script_preview(
+    parent: tk.Frame,
+    *,
+    editable: bool = False,
+    on_scroll: Callable[[], object] | None = None,
+) -> tk.Text:
+    """A script viewport with both scrollbars, including for long unwrapped lines.
+
+    ``on_scroll`` is called whenever it shows other lines.
+    """
     frame = tk.Frame(parent, bg=theme.BG_DARK)
     frame.pack(fill="both", expand=True, padx=8, pady=(0, 8))
     text = tk.Text(
@@ -333,7 +341,13 @@ def script_preview(parent: tk.Frame, *, editable: bool = False) -> tk.Text:
     )
     vertical = ThemedScrollbar(frame, command=text.yview)
     horizontal = ThemedScrollbar(frame, orient="horizontal", command=text.xview)
-    text.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
+
+    def scrolled(first: float, last: float) -> None:
+        vertical.set(first, last)
+        if on_scroll:
+            on_scroll()
+
+    text.configure(yscrollcommand=scrolled, xscrollcommand=horizontal.set)
     text.grid(row=0, column=0, sticky="nsew")
     vertical.grid(row=0, column=1, sticky="ns")
     horizontal.grid(row=1, column=0, sticky="ew")
@@ -356,28 +370,30 @@ def preview_header(parent: tk.Frame) -> tk.Frame:
 
 
 class EditablePreview:
-    """The live output of a wizard. The user can edit the script of the record in it.
+    """The live output of a wizard in ``text``, which the user can edit.
 
     ``output`` gives all of it, and ``script`` only what the user can edit. ``take``
     gets that script before and after an edit, and puts the edit into the form. The
-    last two raise ValueError for broken script.
+    last two raise ValueError for broken script, and a ``take`` that returns False has
+    told the user itself why the edit stays open. The buttons are in ``header``.
     """
 
     def __init__(
         self,
-        parent: tk.Frame,
+        header: tk.Frame,
+        text: tk.Text,
         *,
         output: Callable[[], str],
         script: Callable[[], str],
-        take: Callable[[str, str], None],
+        take: Callable[[str, str], bool | None],
     ) -> None:
+        self.text = text
         self._output = output
         self._script = script
         self._take = take
-        self._editing = False
+        self.editing = False
         self._shown = ""  # the script before the edit
-        header = preview_header(parent)
-        self._edit_button = button(header, "", self._edit_or_apply, side="right")
+        self.edit_button = button(header, "", self._edit_or_apply, side="right")
         self._discard_button = button(
             header, tr("focus_code.discard", "Discard"), self.stop_editing, side="right"
         )
@@ -385,13 +401,12 @@ class EditablePreview:
             header, bg=theme.BG_DARK, font=(theme.UI_FONT, 8, "italic")
         )
         self._mode.pack(side="right", padx=4)
-        self.text = script_preview(parent)
         self._set_editing(False)
 
     def _set_editing(self, editing: bool) -> None:
-        self._editing = editing
+        self.editing = editing
         if editing:
-            self._edit_button.config(
+            self.edit_button.config(
                 text=tr("focus_code.apply_changes", "Apply Changes"),
                 bg=theme.GREEN_BG,
                 fg=theme.GREEN_LIGHT,
@@ -405,7 +420,7 @@ class EditablePreview:
                 highlightbackground=theme.GREEN_LIGHT,
             )
         else:
-            self._edit_button.config(
+            self.edit_button.config(
                 text=tr("common.edit", "Edit"), bg=theme.BG_CARD, fg=theme.TEXT
             )
             self._discard_button.pack_forget()
@@ -419,7 +434,7 @@ class EditablePreview:
 
     def refresh(self, *_event: object) -> None:
         """Show the output for the form as it is now, unless it is being edited."""
-        if self._editing:
+        if self.editing:
             return
         try:
             output = self._output()
@@ -432,7 +447,7 @@ class EditablePreview:
         self.text.config(state="disabled")
 
     def _edit_or_apply(self) -> None:
-        if self._editing:
+        if self.editing:
             self.apply()
             return
         try:
@@ -445,18 +460,22 @@ class EditablePreview:
         self.text.edit_reset()
         self.text.focus_set()
 
+    def edited(self) -> bool:
+        """Whether there are edits that the form doesn't have yet."""
+        return self.editing and self.text.get("1.0", "end-1c") != self._shown
+
     def apply(self) -> bool:
         """Put an edit into the form. False when it can't be read and is still open."""
-        if not self._editing:
-            return True
-        typed = self.text.get("1.0", "end-1c")
-        if typed != self._shown:
+        if self.edited():
             try:
-                self._take(self._shown, typed)
+                taken = self._take(self._shown, self.text.get("1.0", "end-1c"))
             except ValueError as exc:
                 self._report(exc)
+                taken = False
+            if taken is False:
                 return False
-        self.stop_editing()
+        if self.editing:
+            self.stop_editing()
         return True
 
     def _report(self, exc: ValueError) -> None:

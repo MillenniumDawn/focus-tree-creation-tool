@@ -294,6 +294,8 @@ class DecisionFileActions:
     # Export and save
 
     def _export_txt(self) -> None:
+        if not self.wizard.code.apply():
+            return
         path = filedialog.asksaveasfilename(
             parent=self.win,
             title=tr("filedialog.export_decisions", "Export decisions .txt"),
@@ -329,6 +331,8 @@ class DecisionFileActions:
         self.wizard.show_status(tr("decision.status.exported", "  ✓  Exported"))
 
     def _copy_yml(self) -> None:
+        if not self.wizard.code.apply():
+            return
         self.win.clipboard_clear()
         self.win.clipboard_append(self.wizard.code.gen_yml())
         self.wizard.show_status(
@@ -339,6 +343,8 @@ class DecisionFileActions:
         """Write the records to the files they came from, or to new ones."""
         app, wizard, files = self.app, self.wizard, self.wizard.files
         wizard.form.save()
+        if not wizard.code.apply():
+            return
         if not wizard.cats:
             messagebox.showwarning(
                 tr("decision.dialog.empty.title", "Empty"),

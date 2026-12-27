@@ -433,6 +433,9 @@ class _Merge:
             if changed:
                 self._replace(current, before, statement)
             if statement in moved:
+                if current is self.written[0]:
+                    # The first one in a file can have no line break before it.
+                    current.gap = "\n\n" + current.gap
                 self.written.remove(current)
                 self._pending[statement] = current
             else:
