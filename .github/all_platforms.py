@@ -524,7 +524,7 @@ def drag_card(app, focus, dx, dy):
     """Drag a card with the mouse by dx, dy cells."""
     app._editor_chrome.zoom(1 / app.zoom)
     app._center_on_focus(focus.id)
-    app.update()
+    yield 700
     start, end = app.w2c(focus.x, focus.y), app.w2c(focus.x + dx, focus.y + dy)
     app.cv.event_generate("<Motion>", x=start[0], y=start[1])
     app.cv.event_generate("<ButtonPress-1>", x=start[0], y=start[1])
@@ -558,7 +558,7 @@ def check_701(app, mod):
         app._center_on_focus(china.id)
         yield 1500
         shot("701_france")
-    drag_card(app, china, 1, 0)
+    yield from drag_card(app, china, 1, 0)
     yield 700
     if SHOTS:
         shot("701_dragged")
@@ -637,6 +637,56 @@ def check_701b(app, mod):
     yield 1200
     print("   written:", changed_lines(app, mod, KOREA))
     assert mod.changes() == {KOREA: (1, 1)}, mod.changes()
+
+
+NETHERLANDS, BENELUX = FOCUS + "05_netherlands.txt", FOCUS + "03_benelux_shared.txt"
+
+
+def check_720(app, mod):
+    """An offset for the country isn't added to a place in the file."""
+    yield from load(app, mod)
+    yield from import_tree(app, mod, NETHERLANDS)
+    chosen["path"] = mod.path(BENELUX)
+    app._load_extra_tree("joint")
+    yield 1200
+
+    def union():
+        return next(f for f in owned(app, 1) if f.name == "BNL_benelux_union_treaty")
+
+    print("   on the canvas:", (union().x, union().y))
+    assert (union().x, union().y) == (130, 0)
+    app._select(union())
+    tab = app._code_tab
+    tab.open()
+    tab.follow()
+    shown = tab.text.get("1.0", "end")
+    print("   Code tab:", [line.strip() for line in shown.splitlines() if " x =" in line.replace("\t", " ")])
+    tab.edit_button.invoke()
+    tab.text.delete("1.0", "end")
+    tab.text.insert("1.0", shown.replace("cost = 10", "cost = 9"))
+    tab.edit_button.invoke()
+    app.update()
+    assert (union().cost, union().x, union().y) == (9, 130, 0)
+    app._export_extra_tree(1)
+    yield 1500
+    print("   written:", changed_lines(app, mod, BENELUX), mod.changes())
+    code_ok = mod.changes().get(BENELUX) == (1, 1)
+    app._undo()
+    app._export_extra_tree(1)
+    yield 1500
+    print("   after Undo:", mod.changes())
+
+    app._select(union())
+    app._duplicate_focus()
+    yield 700
+    app._export_extra_tree(1)
+    yield 1500
+    text = Path(mod.path(BENELUX)).read_text(encoding="utf-8-sig")
+    block = text.partition("id = BNL_benelux_union_treaty_copy")[2][:400]
+    place = [line.strip() for line in block.splitlines() if line.strip()[:3] in ("x =", "y =", "off")]
+    print("   the copy:", place)
+    assert code_ok, "the edit of the cost has changed the position"
+    assert place[0] == "x = 61", "the copy has the offset twice"
 
 
 def check_pictures(app, mod):
