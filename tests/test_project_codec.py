@@ -15,7 +15,7 @@ from hoi4cm.editor.project_codec import (
     validate_project_file_path,
     write_project,
 )
-from hoi4cm.focus_tree.build import build_focuses
+from hoi4cm.focus_tree.build import build_focuses, build_tree_document
 from hoi4cm.focus_tree.export import export_main_tree
 from hoi4cm.focus_tree.parse import parse_focus_tree
 from hoi4cm.models import (
@@ -318,6 +318,22 @@ def test_effects_of_an_older_project_are_upgraded(version):
         data["workspace"]["focuses"] = [saved]
     [focus] = decode_project(data).focuses.values()
     assert focus.effects == [{"type": "set_state_owner_to", "fields": {"tag": "GER"}}]
+
+
+@pytest.mark.parametrize("version", ["legacy", "current"])
+def test_a_tree_of_an_older_project_lost_its_decimals_until_it_is_imported(version):
+    data = {"tree_name": "TST", "focuses": []}
+    if version == "current":
+        data = encode_project(EditorWorkspace())
+        assert data["workspace"]["main_tree"].pop("decimals") is True
+    workspace = decode_project(data)
+    parsed = parse_focus_tree("shared_focus = { id = A x = 1 y = 1.5 }", "tst.txt")
+    workspace.extra_trees.append(build_tree_document(parsed, "shared", "tst.txt"))
+    for _ in range(2):
+        [imported] = workspace.extra_trees
+        assert workspace.main_tree.decimals_lost and not imported.decimals_lost
+        workspace = decode_project(encode_project(workspace))
+    assert workspace.main_tree.extras == {}
 
 
 def test_a_project_of_a_pre_release_remembers_one_file():

@@ -10,7 +10,7 @@ from collections.abc import Collection, Hashable, Iterable
 from typing import TYPE_CHECKING, Any
 
 from hoi4cm.core.i18n import tr
-from hoi4cm.models import Focus
+from hoi4cm.models import Focus, grid_number
 from hoi4cm.ui import theme
 from hoi4cm.ui.app_contracts import CanvasHost
 from hoi4cm.ui.canvas_renderer import FocusCanvasBundle
@@ -274,7 +274,7 @@ class CanvasMixin(_CanvasState):
             image_broker.close()
 
     def w2c(self, gx, gy):
-        """HOI4 grid integer coords -> canvas pixel coords.
+        """HOI4 grid coords -> canvas pixel coords.
         xGridSize=96, yGridSize=130 (from hoi4modutilities contentbuilder.ts)
         """
         return (
@@ -1593,8 +1593,9 @@ class CanvasMixin(_CanvasState):
         if not d["moved"]:
             return None
         f = self.focuses[fid]
-        ngx = round(d["sx"] + dx / (XGRID * self.zoom))
-        ngy = round(d["sy"] + dy / (YGRID * self.zoom))
+        # By whole cells, so a focus between two of them keeps its decimals.
+        ngx = grid_number(d["sx"] + round(dx / (XGRID * self.zoom)))
+        ngy = grid_number(d["sy"] + round(dy / (YGRID * self.zoom)))
         if (ngx, ngy) == d["last_snap"]:
             return None
         if (ngx, ngy) in d.get("occupied", ()):

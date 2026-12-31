@@ -8,7 +8,7 @@ from copy import deepcopy
 from operator import attrgetter
 from typing import Any, Literal
 
-from hoi4cm.models import Focus
+from hoi4cm.models import Focus, grid_number
 from hoi4cm.models.document import offset_in_file
 from hoi4cm.script.effects import render_effect
 from hoi4cm.script.syntax import (
@@ -30,6 +30,7 @@ from .parse import (
 __all__ = [
     "apply_focus_code",
     "place_focus_comments",
+    "render_coordinates",
     "render_focus_block",
     "render_focus_body",
     "script_extras",
@@ -115,12 +116,13 @@ def _emit_block(out: list[str], key: str, text: str, indent: str) -> None:
     out.append(f"{indent}}}")
 
 
-def _render_coordinates(
+def render_coordinates(
     focus: Focus,
     name_lookup: Mapping[str, Focus],
     *,
     policy: CoordinatePolicy,
-) -> tuple[int, int, str | None]:
+) -> tuple[float, float, str | None]:
+    """The x and y that an export writes, and the focus that they are relative to."""
     if policy == "raw":
         x = getattr(focus, "_raw_gx", focus.x)
         y = getattr(focus, "_raw_gy", focus.y)
@@ -140,7 +142,7 @@ def _render_coordinates(
             dx, dy = x - parent.x, y - parent.y
     else:
         dx, dy = x - parent.x, y - parent.y
-    return dx, dy, relative_id
+    return grid_number(dx), grid_number(dy), relative_id
 
 
 # The script that a user types into a focus, apart from its effects, position offsets
@@ -258,7 +260,7 @@ def render_focus_body(
     if text:
         out.append(f"{indent}text = {emit_scalar(text)}")
 
-    x, y, relative_id = _render_coordinates(
+    x, y, relative_id = render_coordinates(
         focus, focus_name_lookup, policy=coordinate_policy
     )
     out.extend((f"{indent}x = {x}", f"{indent}y = {y}"))
@@ -543,11 +545,11 @@ def _preserve_raw_coordinates(
     rel_id = candidate.relative_position_id
     candidate_parent = focus_by_name.get(rel_id) if rel_id else None
     if candidate_parent is None:
-        candidate._raw_gx = candidate.x - offset_x
-        candidate._raw_gy = candidate.y - offset_y
+        candidate._raw_gx = grid_number(candidate.x - offset_x)
+        candidate._raw_gy = grid_number(candidate.y - offset_y)
         return
 
-    candidate._rel_dx = candidate.x - candidate_parent.x - offset_x
-    candidate._rel_dy = candidate.y - candidate_parent.y - offset_y
+    candidate._rel_dx = grid_number(candidate.x - candidate_parent.x - offset_x)
+    candidate._rel_dy = grid_number(candidate.y - candidate_parent.y - offset_y)
     candidate._raw_gx = candidate._rel_dx
     candidate._raw_gy = candidate._rel_dy

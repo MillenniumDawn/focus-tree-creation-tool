@@ -200,6 +200,16 @@ def test_symbolic_sidebar_cost_is_clean_until_changed_to_a_number():
     assert focus.cost == "@tree_duration"
 
 
+def test_a_position_between_two_cells_is_no_edit():
+    app = app_state()
+    focus = selected_form(app)
+    focus.x, focus.y = -4.5, 1.5
+    app._fv_x.value, app._fv_y.value = "-4.5", "1.5"
+    assert not pending_editor_changes(app)
+    app._fv_y.value = "2.5"
+    assert pending_editor_changes(app)
+
+
 def test_selected_form_and_code_edits_are_detected_without_mutating_document():
     app = app_state()
     focus = selected_form(app)

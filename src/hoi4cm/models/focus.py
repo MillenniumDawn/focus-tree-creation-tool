@@ -22,10 +22,30 @@ def _as_int(value: object, default: int = 0) -> int:
             return default
 
 
-def _as_optional_int(value: object) -> int | None:
-    if value is None:
-        return None
-    return _as_int(value)
+def grid_number(value: int | float | str) -> float:
+    """One coordinate of a focus, such as 3, or 1.5 for a place between two cells.
+
+    Rounded, because a sum of decimals isn't exact: 12.6 - 10 is 2.5999999999999996.
+    """
+    if isinstance(value, int):
+        return value
+    number = round(float(value), 4)
+    if not math.isfinite(number):
+        raise ValueError("a coordinate must be finite")
+    return int(number) if number.is_integer() else number
+
+
+def _as_grid_number(value: object) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return 0
+    try:
+        return grid_number(value)
+    except ValueError:
+        return 0
+
+
+def _as_optional_grid_number(value: object) -> float | None:
+    return None if value is None else _as_grid_number(value)
 
 
 FocusCost = int | float | str
@@ -176,8 +196,8 @@ _FIELD_COERCERS: dict[str, Callable[[object], object]] = {
     "gfx": lambda value: (
         value if isinstance(value, (dict, list)) else _as_string(value)
     ),
-    "x": _as_int,
-    "y": _as_int,
+    "x": _as_grid_number,
+    "y": _as_grid_number,
     "cost": imported_focus_cost,
     "desc": _as_string,
     "effects": _as_effects,
@@ -201,16 +221,16 @@ _FIELD_COERCERS: dict[str, Callable[[object], object]] = {
     "text": _as_string,
     "offsets": _as_offsets,
     "tree_idx": _as_int,
-    "_raw_gx": _as_optional_int,
-    "_raw_gy": _as_optional_int,
-    "_rel_dx": _as_optional_int,
-    "_rel_dy": _as_optional_int,
+    "_raw_gx": _as_optional_grid_number,
+    "_raw_gy": _as_optional_grid_number,
+    "_rel_dx": _as_optional_grid_number,
+    "_rel_dy": _as_optional_grid_number,
     "_joint_extra": _as_string,
     "_script_extras": _as_dict,
     "_unresolved_prereqs": _as_name_groups,
     "_unresolved_mutex": _as_names,
-    "_build_gx": _as_optional_int,
-    "_build_gy": _as_optional_int,
+    "_build_gx": _as_optional_grid_number,
+    "_build_gy": _as_optional_grid_number,
     "_relative_pending": _as_bool,
 }
 
@@ -222,16 +242,16 @@ class Focus:
     # original coordinates across edits. Declared here (no default) so mypy
     # knows they exist while `hasattr` still reports them absent on fresh
     # focuses.
-    _raw_gx: int | None
-    _raw_gy: int | None
-    _rel_dx: int | None
-    _rel_dy: int | None
+    _raw_gx: float | None
+    _raw_gy: float | None
+    _rel_dx: float | None
+    _rel_dy: float | None
     _joint_extra: str
     _script_extras: dict[str, object] | None
     _unresolved_prereqs: list[list[str]]
     _unresolved_mutex: list[str]
-    _build_gx: int | None
-    _build_gy: int | None
+    _build_gx: float | None
+    _build_gy: float | None
     _relative_pending: bool
 
     def __init__(self, *, id: int, x=0, y=0):  # pylint: disable=redefined-builtin

@@ -21,7 +21,7 @@ from hoi4cm.focus_tree.parse import parse_focus_tree
 from hoi4cm.models import Focus, FocusSidebarValues
 from hoi4cm.ui.theme import XGRID, YGRID
 
-type Places = dict[str, tuple[int, int, str | None]]
+type Places = dict[str, tuple[float, float, str | None]]
 
 _FOCUSES = """
 	focus = {
@@ -87,8 +87,8 @@ def _exported(app: AppFake, tree_idx: int) -> Places:
     } == {focus.name: (focus.x, focus.y) for focus in app.focuses.values()}
     return {
         block["id"]: (
-            int(block["x"]),
-            int(block["y"]),
+            float(block["x"]),
+            float(block["y"]),
             block.get("relative_position_id"),
         )
         for block in parsed.focuses_data
@@ -230,7 +230,7 @@ def test_a_deleted_focus_leaves_its_offsets_to_what_is_placed_relative_to_it(
     top, middle, low = (focus.offsets for focus in app.focuses.values())
     place = _focus(app, "TST_low").x, _focus(app, "TST_low").y
 
-    def written() -> tuple[int | None, int | None, list[dict[str, object]]]:
+    def written() -> tuple[float | None, float | None, list[dict[str, object]]]:
         info = {"tree_id": "T", "type": "shared", "had_wrapper": False}
         text = export_focus_tree(
             [*app.focuses.values()], info, focus_lookup=app.focuses
@@ -342,6 +342,22 @@ def test_a_main_focus_stays_in_place_when_a_shared_one_is_deleted(
         assert left.count("original_tag = TST") == len(deleted)
 
 
+def test_the_place_of_a_main_focus_includes_the_offset_of_an_anchor_with_decimals():
+    offset = "\t\toffset = { x = 3 y = 0 trigger = { original_tag = TST } }\n"
+    shared = _SHARED_FILE.replace("\t\tx = 5\n", f"{offset}\t\tx = 7.2\n")
+    app = _load(1, shared, "TST")
+    main = (
+        "focus_tree = { focus = { id = A x = 1 y = 1 relative_position_id = TST_top } }"
+    )
+    parsed = parse_focus_tree(main, "main.txt")
+    [focus] = build_focuses(parsed, 0, existing_focuses=app.focuses.values())
+    app.focuses.extend([focus])
+    app.workspace.main_tree.metadata.country_tag = "TST"
+    _delete("TST_top")(app)
+    # With the offset, the game would move it once more.
+    assert (focus.x, focus.y, focus.offsets) == (11.2, 2, [])
+
+
 _RENAMED: Places = {
     "TST_top": (5, 1, None),
     "TST_new": (1, 1, "TST_top"),
@@ -436,3 +452,79 @@ def test_what_is_placed_relative_to_a_changed_focus_stays_in_place(
     assert _exported(app, tree_idx) == _AS_LOADED
     app_module.App._redo(_as_app(app))
     assert _exported(app, tree_idx) == exported
+
+
+@pytest.mark.parametrize("tree_idx", [0, 1], ids=["main", "shared"])
+@pytest.mark.parametrize(
+    ("edit", "changed"),
+    [
+        (
+            _drag("TST_middle", 10, 2),
+            {"TST_middle": (11, 3.5), "TST_low": (2.6, -1)},
+        ),
+        (
+            _drag("TST_top", -10, 0),
+            {"TST_top": (2.6, 1), "TST_middle": (11, 1.5)},
+        ),
+        (_nudge("TST_low"), {"TST_low": (13.6, 1)}),
+        (
+            _nudge("TST_top", "TST_middle"),
+            {"TST_top": (13.6, 1), "TST_low": (11.6, 1)},
+        ),
+        (
+            _apply("TST_middle", x=14, y=4.25),
+            {"TST_middle": (1.4, 3.25), "TST_low": (12.2, -0.75)},
+        ),
+        (
+            _edit_code("TST_middle", ("y = 1.5", "y = 0.5")),
+            {"TST_middle": (1, 0.5), "TST_low": (12.6, 2)},
+        ),
+        (_delete("TST_middle"), {"TST_middle": None, "TST_low": (13.6, 2.5)}),
+    ],
+    ids=["drag", "drag-anchor", "nudge", "nudge-both", "apply", "code", "delete"],
+)
+def test_a_focus_between_two_cells_keeps_its_decimals(tree_idx, edit, changed):
+    text = _SHARED_FILE if tree_idx else _MAIN_FILE
+    for whole, between in (
+        ("x = 1\n\t\ty = 1\n", "x = 1\n\t\ty = 1.5\n"),
+        ("x = 2\n", "x = 12.6\n"),
+        ("x = 5\n", "x = 12.6\n"),
+    ):
+        assert text.count(whole) == 1
+        text = text.replace(whole, between)
+    app = _load(tree_idx, text)
+
+    def written() -> dict[str, tuple[float, float]]:
+        return {name: place[:2] for name, place in _exported(app, tree_idx).items()}
+
+    loaded = {"TST_top": (12.6, 1), "TST_middle": (1, 1.5), "TST_low": (12.6, 1)}
+    assert written() == loaded
+    edit(app)
+    edited = {name: place for name, place in {**loaded, **changed}.items() if place}
+    assert written() == edited
+    app_module.App._undo(_as_app(app))
+    assert written() == loaded
+    app_module.App._redo(_as_app(app))
+    assert written() == edited
+
+
+@pytest.mark.parametrize("anchor", ["TST_top", None])
+def test_an_edit_keeps_the_decimals_of_a_focus_with_an_offset(anchor: str | None):
+    """Its place on the canvas includes the offset, and the file must not get it."""
+    text = _SHARED_FILE.replace("x = 5", "x = 1").replace(
+        "x = 1\n\t\ty = 1\n\t\trelative",
+        "x = 2.6\n\t\ty = 2.6\n"
+        "\t\toffset = { x = 10 y = 10 trigger = {original_tag = TST} }\n"
+        "\t\trelative",
+    )
+    if not anchor:
+        text = text.replace("\t\trelative_position_id = TST_top\n", "")
+    app = _load(1, text, "TST")
+    middle = _focus(app, "TST_middle")
+    place = (13.6, 13.6) if anchor else (12.6, 12.6)
+    assert (middle.x, middle.y) == place
+    _edit_code("TST_middle", ("cost = 10", "cost = 5"))(app)
+    assert (middle.cost, middle.x, middle.y) == (5, *place)
+    assert (middle._raw_gx, middle._raw_gy) == (2.6, 2.6)
+    if anchor:
+        assert (middle._rel_dx, middle._rel_dy) == (2.6, 2.6)

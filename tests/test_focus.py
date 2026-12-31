@@ -2,7 +2,7 @@
 
 import pytest
 
-from hoi4cm.models import Focus, FocusDocument
+from hoi4cm.models import Focus, FocusDocument, grid_number
 
 
 def test_new_focus_has_explicit_id_and_defaults():
@@ -94,6 +94,39 @@ def test_from_dict_coerces_known_field_types():
     assert f.cancel_if_invalid is False
     assert f.mutex == [4, 5]
     assert "unknown" not in f.to_dict()
+
+
+@pytest.mark.parametrize(
+    ("value", "number"),
+    [
+        (3, "3"),
+        ("-4", "-4"),
+        ("1.5", "1.5"),
+        ("-4.50", "-4.5"),
+        ("2.0", "2"),
+        (12.6 - 10, "2.6"),
+        (0.1 + 0.2 - 0.3, "0"),
+    ],
+)
+def test_a_coordinate_is_written_as_short_as_it_can_be(value, number):
+    assert str(grid_number(value)) == number
+
+
+@pytest.mark.parametrize("value", ["", "1,5", "@col", "nan", "inf", "1e999"])
+def test_what_is_no_coordinate_is_refused(value):
+    with pytest.raises(ValueError):
+        grid_number(value)
+
+
+def test_a_saved_position_between_two_cells_is_kept():
+    kinds = ("_raw_g{}", "_rel_d{}", "_build_g{}")
+    places = {kind.format(axis): 1.5 for kind in ("{}", *kinds) for axis in "xy"}
+    for saved in (places, {**places, **{kind.format("x"): None for kind in kinds}}):
+        focus = Focus.from_dict({"id": 1, **saved})
+        assert {name: getattr(focus, name) for name in saved} == saved
+    assert Focus.from_dict(focus.to_dict()).y == 1.5
+    broken = Focus.from_dict({"id": 1, "x": True, "y": "far"})
+    assert (broken.x, broken.y) == (0, 0)
 
 
 def test_to_dict_excludes_dynamic_private_attrs():
