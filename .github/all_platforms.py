@@ -1,0 +1,550 @@
+"""Temporary: run the fixes of the open pull requests in the real app on a mod.
+
+    python .github/all_platforms.py MOD_FOLDER ORIGINAL_FOLDER [name ...]
+
+Each check runs in its own process, on a fresh copy of the files it can write.
+ORIGINAL_FOLDER holds the same files and is only read. Prints one line per check
+and ends with exit code 1 if one fails.
+"""
+
+from __future__ import annotations
+
+import filecmp
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import tkinter as tk
+import tkinter.filedialog as filedialog
+import tkinter.messagebox as messagebox
+import traceback
+from pathlib import Path
+
+ROOT = Path(os.environ.get("APP_ROOT") or Path(__file__).resolve().parents[1])
+SHOTS = os.environ.get("SHOTS", "")
+FOCUS = "common/national_focus/"
+FRANCE, UKRAINE = FOCUS + "05_france.txt", FOCUS + "05_ukraine.txt"
+SHARED, SHARED2 = FOCUS + "02_EU_POTEF_shared.txt", FOCUS + "01_EU_USoE_shared.txt"
+WRITTEN = ("common/national_focus", "common/characters", "localisation/english")
+
+asked: list[tuple[str, str]] = []
+answers = {"askyesno": True, "askokcancel": True, "askyesnocancel": False}
+chosen = {"path": ""}
+
+
+class Mod:
+    """The mod folder and an untouched copy of the files that a check can write."""
+
+    def __init__(self, root: str, original: str) -> None:
+        self.root, self.original = Path(root), Path(original)
+
+    def path(self, rel: str) -> str:
+        return str(self.root / rel)
+
+    def _changed(self) -> list[str]:
+        out = []
+        for folder in WRITTEN:
+            names = set()
+            for base in (self.root, self.original):
+                for path in (base / folder).rglob("*"):
+                    if path.is_file():
+                        names.add(path.relative_to(base).as_posix())
+            for name in sorted(names):
+                ours, theirs = self.root / name, self.original / name
+                if not (ours.exists() and theirs.exists()):
+                    out.append(name)
+                elif not filecmp.cmp(ours, theirs, shallow=True):
+                    out.append(name)
+        return out
+
+    def changes(self) -> dict[str, tuple[int, int]]:
+        """Lines added and removed per file, line ends included."""
+        found = {}
+        for name in self._changed():
+            ours, theirs = self.root / name, self.original / name
+            if not theirs.exists():
+                found[name] = (len(ours.read_bytes().splitlines()), 0)
+                continue
+            text = subprocess.run(
+                ["git", "-c", "core.autocrlf=false", "diff", "--no-index"]
+                + ["--numstat", str(theirs), str(ours)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=False,
+            ).stdout
+            if text.strip():
+                added, removed, *_ = text.split()
+                found[name] = (int(added), int(removed))
+        return found
+
+    def reset(self) -> None:
+        for name in self._changed():
+            ours, theirs = self.root / name, self.original / name
+            if theirs.exists():
+                shutil.copy2(theirs, ours)
+            else:
+                ours.unlink()
+
+
+def walk(widget):
+    yield widget
+    for child in widget.winfo_children():
+        yield from walk(child)
+
+
+def windows(app):
+    return [w for w in walk(app) if isinstance(w, tk.Toplevel) and w.winfo_viewable()]
+
+
+def button(widget, text):
+    found = [
+        w
+        for w in walk(widget)
+        if isinstance(w, tk.Button) and w.cget("text").strip().startswith(text)
+    ]
+    assert found, f"no button {text!r}"
+    return found[0]
+
+
+def press(app, widget, *keys):
+    """Send real key events to *widget*, which has to get the keyboard first."""
+    for key in keys:
+        widget.focus_force()
+        app.update()
+        widget.event_generate(key)
+        app.update()
+
+
+def click(app, widget, x, y, times=1):
+    for number in range(times):
+        for event in ("<ButtonPress-1>", "<ButtonRelease-1>"):
+            widget.event_generate(event, x=x, y=y, time=1000 + 60 * number)
+    app.update()
+
+
+def load(app, mod):
+    chosen["path"] = str(mod.root)
+    app._load_mod()
+    yield 1500
+    for window in windows(app):
+        window.destroy()
+    yield 200
+
+
+def import_tree(app, mod, rel):
+    app._import_txt(path=mod.path(rel))
+    yield 900
+
+
+def load_shared(app, mod, rel):
+    chosen["path"] = mod.path(rel)
+    app._load_extra_tree("shared")
+    yield 1200
+
+
+def set_cost(app, focus, value):
+    app._select(focus)
+    app._fv_cost.set(value)
+    app._apply()
+
+
+def owned(app, tree_idx):
+    return [f for f in app.focuses.values() if f.tree_idx == tree_idx]
+
+
+def tree_files(app):
+    trees = [app.workspace.main_tree, *app.workspace.extra_trees]
+    return [os.path.basename(tree.export_path) for tree in trees]
+
+
+# --- the checks ---------------------------------------------------------------
+
+
+def check_roundtrip(app, mod):
+    """Import and export a tree: no change without an edit, one line with one."""
+    yield from load(app, mod)
+    names = [FRANCE, UKRAINE, FOCUS + "05_russia.txt"]
+    for rel in names:
+        if not os.path.exists(mod.path(rel)):
+            print("   no", rel)
+            continue
+        yield from import_tree(app, mod, rel)
+        app._export(to_mod=True)
+        yield 1200
+        assert mod.changes() == {}, (rel, mod.changes())
+        focus = list(app.focuses.values())[20]
+        set_cost(app, focus, "3" if focus.cost != 3 else "4")
+        app._export(to_mod=True)
+        yield 1200
+        assert mod.changes() == {rel: (1, 1)}, (rel, mod.changes())
+        mod.reset()
+
+
+def check_652(app, mod):
+    """Save a project with an edit in the main tree and one in a shared tree."""
+    project = os.path.join(tempfile.mkdtemp(), "france.json")
+    yield from load(app, mod)
+    yield from import_tree(app, mod, FRANCE)
+    yield from load_shared(app, mod, SHARED)
+    set_cost(app, owned(app, 0)[20], "3")
+    set_cost(app, owned(app, 1)[3], "4")
+    chosen["path"] = project
+    app._save_as()
+    yield 700
+    return project
+
+
+def check_652b(app, mod):
+    """That project, opened before its mod, exports to its own files."""
+    project = os.environ["PROJECT"]
+    chosen["path"] = project
+    app._load()
+    yield 900
+    yield from load(app, mod)
+    names = [os.path.basename(FRANCE), os.path.basename(SHARED)]
+    assert tree_files(app) == names, tree_files(app)
+    app._export(to_mod=True)
+    yield 1500
+    changes = mod.changes()
+    assert changes.get(FRANCE) == (1, 1), changes
+    assert not [n for n in changes if "05_FRA" in n or n == SHARED], changes
+
+
+def check_653(app, mod):
+    """A duplicate stays in the shared tree of its original."""
+    yield from load(app, mod)
+    yield from import_tree(app, mod, UKRAINE)
+    yield from load_shared(app, mod, SHARED)
+    yield from load_shared(app, mod, SHARED2)
+    before = len(owned(app, 1))
+    app._select(next(f for f in app.focuses.values() if f.name == "POTEF102"))
+    app._duplicate_focus()
+    yield 700
+    (copy,) = [f for f in app.focuses.values() if "_copy" in f.name]
+    assert copy.tree_idx == 1 and len(owned(app, 1)) == before + 1
+    rows = [i.summary for i in app._loaded_trees_inner._items]
+    assert str(before + 1) in rows[0], rows
+    app._export_extra_tree(1)
+    yield 1500
+    changes = mod.changes()
+    assert changes.get(SHARED, (0, 1))[0] > 5 and SHARED2 not in changes, changes
+    text = Path(mod.path(SHARED)).read_text(encoding="utf-8-sig")
+    assert copy.name in text
+    mod.reset()
+    app._unload_extra_tree(1)
+    yield 700
+    app._export_extra_tree(1)
+    yield 1500
+    assert mod.changes() == {}, mod.changes()
+
+
+def check_654(app, mod):
+    """Undo takes back what is typed in Tree Settings, not the import."""
+    yield from load(app, mod)
+    yield from import_tree(app, mod, FRANCE)
+    count = len(app.focuses)
+    app._focus_editor.open_tree_settings()
+    yield 500
+    entries = [w for w in walk(app._focus_editor.tree_panel) if isinstance(w, tk.Entry)]
+    field, fields = entries[1], app._tree_fields
+    old = fields.cfp_x.get()
+    app.clipboard_clear()
+    app.clipboard_append("CLIPBOARD")
+    press(app, field, "<End>", *"777")
+    yield 800
+    assert fields.cfp_x.get() == old + "777", fields.cfp_x.get()
+    undo, redo = "<Control-z>", "<Control-y>"
+    press(app, field, undo)
+    yield 400
+    assert (fields.cfp_x.get(), len(app.focuses)) == (old, count)
+    press(app, field, redo)
+    yield 400
+    assert (fields.cfp_x.get(), len(app.focuses)) == (old + "777", count)
+    if sys.platform == "darwin":
+        press(app, field, "<Command-z>")
+        yield 400
+        assert (fields.cfp_x.get(), len(app.focuses)) == (old, count)
+    else:
+        app._undo()
+        yield 400
+        assert (fields.cfp_x.get(), len(app.focuses)) == (old, count)
+    app._export(to_mod=True)
+    yield 1200
+    assert mod.changes() == {}, mod.changes()
+
+
+def check_655(app, mod):
+    """One click in Set Edit Targets chooses nothing, and an export asks."""
+    yield from load(app, mod)
+    yield from import_tree(app, mod, UKRAINE)
+    set_cost(app, list(app.focuses.values())[3], "9")
+
+    def targets():
+        app._show_post_load_prompt()
+        app.update()
+        window = next(w for w in windows(app) if w.title() == "Set Edit Targets")
+        files = next(
+            w
+            for w in walk(window)
+            if isinstance(w, tk.Listbox)
+            and any("05_france" in w.get(i) for i in range(w.size()))
+        )
+        row = next(i for i in range(files.size()) if "05_france" in files.get(i))
+        files.see(row)
+        app.update()
+        x, y, _w, _h = files.bbox(row)
+        return window, files, x + 20, y + 6
+
+    for times, file, expected in (
+        (1, "05_ukraine.txt", {UKRAINE: (1, 1)}),
+        (2, "05_france.txt", {}),
+    ):
+        window, files, x, y = targets()
+        yield 500
+        click(app, files, x, y, times)
+        yield 300
+        if SHOTS:
+            shot(f"655_{times}_clicks")
+        button(window, "Confirm").invoke()
+        yield 500
+        asked.clear()
+        answers["askyesno"] = False
+        app._export(to_mod=True)
+        yield 1500
+        assert tree_files(app)[0] == file, tree_files(app)
+        assert mod.changes() == expected, (times, mod.changes(), asked)
+        assert bool([a for a in asked if a[0] == "askyesno"]) == (times == 2), asked
+        mod.reset()
+    answers["askyesno"] = True
+
+
+def check_656(app, mod):
+    """Undo in the Character Editor stops at the file that is open."""
+    yield from load(app, mod)
+    app._character_wizard()
+    yield 600
+    window = windows(app)[-1]
+    script = next(w for w in walk(window) if isinstance(w, tk.Text))
+    for name in ("UKR.txt", "FRA.txt"):
+        chosen["path"] = mod.path("common/characters/" + name)
+        button(window, "Open file").invoke()
+        yield 600
+    before = script.get("1.0", "end-1c")
+    press(app, script, *["<Control-z>"] * 3)
+    yield 300
+    assert script.get("1.0", "end-1c") == before
+    button(window, "Save").invoke()
+    yield 900
+    assert mod.changes() == {}, mod.changes()
+
+
+def check_pictures(app, mod):
+    """The tree shows its icons, and a picture of the window for a look."""
+    yield from load(app, mod)
+    yield from import_tree(app, mod, FRANCE)
+    focus = next(f for f in app.focuses.values() if f.name == "FRA_PS")
+    app._select(focus)
+    app._editor_chrome.zoom(8)
+    app._center_on_focus(focus.id)
+    yield 3000
+    images = [i for i in app.cv.find_all() if app.cv.type(i) == "image"]
+    print("   pictures on the canvas:", len(images))
+    if SHOTS:
+        shot("france")
+    assert len(images) > 5
+
+
+CHECKS = {
+    name.removeprefix("check_"): function
+    for name, function in list(globals().items())
+    if name.startswith("check_")
+}
+
+
+# --- running them -------------------------------------------------------------
+
+
+def shot(name):
+    """Save a picture of the screen; a system that refuses it isn't a failure."""
+    path = os.path.join(SHOTS, f"{sys.platform}_{name}.png")
+    os.makedirs(SHOTS, exist_ok=True)
+    try:
+        if sys.platform == "darwin":
+            subprocess.run(["screencapture", "-x", path], check=False, timeout=20)
+        elif sys.platform == "win32":
+            from PIL import ImageGrab
+
+            ImageGrab.grab().save(path)
+        else:
+            subprocess.run(["import", "-window", "root", path], check=False, timeout=20)
+    except Exception as error:  # pylint: disable=broad-exception-caught
+        print("   no picture:", error)
+
+
+def run_one(name: str, mod: Mod) -> None:
+    sys.path[:0] = [str(ROOT), str(ROOT / "src")]
+    sys.meta_path[:] = [f for f in sys.meta_path if "editable" not in repr(f).lower()]
+    import hoi4cm.ui.tasks as tasks
+
+    running, lock = [0], threading.Lock()
+    original = tasks.get_executor
+
+    class Counting:
+        """Counts the background jobs, so that a check can wait for them."""
+
+        def __init__(self, inner):
+            self._inner = inner
+
+        def submit(self, function, *args, **kwargs):
+            with lock:
+                running[0] += 1
+            future = self._inner.submit(function, *args, **kwargs)
+
+            def done(_future):
+                with lock:
+                    running[0] -= 1
+
+            future.add_done_callback(done)
+            return future
+
+        def __getattr__(self, attribute):
+            return getattr(self._inner, attribute)
+
+    tasks.get_executor = lambda owner=None: Counting(original(owner))
+
+    def answer(kind):
+        def ask(title="", message="", **_kwargs):
+            asked.append((kind, f"{title}: {message}"[:300]))
+            return answers.get(kind, "ok")
+
+        return ask
+
+    for kind in ("showinfo", "showwarning", "showerror", *answers):
+        setattr(messagebox, kind, answer(kind))
+    for kind in ("askopenfilename", "asksaveasfilename", "askdirectory"):
+        setattr(filedialog, kind, lambda **_kwargs: chosen["path"])
+
+    import hoi4cm.app as module
+
+    module.App._run_startup_prompts = lambda self: None
+    app = module.App()
+    app.geometry("1280x800+0+0")
+    app.update()
+    steps = CHECKS[name](app, mod)
+
+    def finish(code):
+        sys.stdout.flush()
+        os._exit(code)
+
+    def advance():
+        try:
+            settle = next(steps)
+        except StopIteration as stop:
+            if stop.value:
+                print("RESULT", stop.value)
+            finish(0)
+        except BaseException:  # pylint: disable=broad-exception-caught
+            traceback.print_exc(file=sys.stdout)
+            print("asked:", asked[-4:])
+            if SHOTS:
+                shot(f"failed_{name}")
+            finish(1)
+        else:
+            wait(settle / 1000, time.monotonic())
+
+    def wait(settle, quiet_since):
+        now = time.monotonic()
+        if running[0] > 0:
+            quiet_since = now
+        if now - quiet_since >= settle:
+            app.after(1, advance)
+        else:
+            app.after(20, lambda: wait(settle, quiet_since))
+
+    app.after(500, advance)
+    app.mainloop()
+
+
+def smoke(program: str) -> int:
+    """The same call as in the workflows, with the result in the log."""
+    result = subprocess.run([program, "--smoke-test"], timeout=90, check=False)
+    print("smoke test:", program, "exit code", result.returncode)
+    return result.returncode
+
+
+def start(program: str) -> int:
+    """Start the download like a user, see that it stays open, close it again."""
+    home = tempfile.mkdtemp()
+    env = dict(os.environ, HOME=home, USERPROFILE=home)
+    on_windows = sys.platform == "win32"
+    process = subprocess.Popen([program], env=env, start_new_session=not on_windows)
+    time.sleep(20)
+    shot("download")
+    code = process.poll()
+    print("after 20 s:", "still open" if code is None else f"closed with {code}")
+    if code is None and on_windows:
+        kill = ["taskkill", "/T", "/F", "/PID", str(process.pid)]
+        subprocess.run(kill, check=False)
+    elif code is None:
+        os.killpg(process.pid, signal.SIGTERM)
+    return 0 if code is None else 1
+
+
+def main() -> int:
+    if sys.argv[1] in ("--smoke", "--start"):
+        action = smoke if sys.argv[1] == "--smoke" else start
+        return action(os.path.abspath(sys.argv[2]))
+    mod = Mod(sys.argv[1], sys.argv[2])
+    if "--one" in sys.argv:
+        run_one(sys.argv[-1], mod)
+        return 0
+    failed = []
+    env = dict(os.environ)
+    for name in sys.argv[3:] or list(CHECKS):
+        mod.reset()
+        home = tempfile.mkdtemp()
+        Path(home, ".hoi4_focus_maker.json").write_text("{}", encoding="utf-8")
+        env.update(HOME=home, USERPROFILE=home, PYTHONUTF8="1")
+        started = time.monotonic()
+        try:
+            result = subprocess.run(
+                [sys.executable, __file__, *sys.argv[1:3], "--one", name],
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                timeout=150,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+            )
+            code, text = result.returncode, result.stdout
+        except subprocess.TimeoutExpired as late:
+            code, text = "timeout", (late.stdout or b"").decode("utf-8", "replace")
+        lines = [line for line in text.splitlines() if "[DEBUG]" not in line]
+        env["PROJECT"] = next(
+            (x.removeprefix("RESULT ") for x in lines if x.startswith("RESULT ")),
+            env.get("PROJECT", ""),
+        )
+        seconds = time.monotonic() - started
+        title = (CHECKS[name].__doc__ or name).splitlines()[0]
+        result = "ok    " if code == 0 else "FAILED"
+        print(f"{result} {name}: {title}  {seconds:.0f} s")
+        notes = [line for line in lines if line.startswith("   pictures")]
+        for line in lines if code else notes:
+            print("      ", line[:400])
+        sys.stdout.flush()
+        if code:
+            failed.append(name)
+    mod.reset()
+    print(f"{sys.platform}: {len(failed)} failed {failed}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

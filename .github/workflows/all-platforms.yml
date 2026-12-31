@@ -1,0 +1,124 @@
+# Temporary, never merged: runs the open pull requests together on every system
+# that the app ships for, in the tests, in the real app and as a download.
+name: All platforms
+
+on:
+  push:
+    branches: [chore/test-on-all-platforms]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: all-platforms
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: "1"
+  # Millennium-Dawn, the same commit as in the local tests.
+  MOD_COMMIT: c165d23d0d66edb3781317aa9b00436aaf0a7c8e
+
+jobs:
+  run:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact_name: HOI4ContentMaker.exe
+          - os: macos-latest
+            artifact_name: HOI4ContentMaker-mac
+          - os: ubuntu-24.04
+            artifact_name: HOI4ContentMaker-linux
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      ARTIFACT: ${{ matrix.artifact_name }}
+      SHOTS: ${{ github.workspace }}/shots
+      DISPLAY_RUN: ${{ startsWith(matrix.os, 'ubuntu') && 'xvfb-run -a' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Install tkinter (Linux)
+        if: runner.os == 'Linux'
+        run: >
+          sudo apt-get update &&
+          sudo apt-get install -y python3-tk xvfb xauth imagemagick
+      - name: Install dev dependencies
+        run: pip install --require-hashes -r dev-requirements.txt
+
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        run: python -m pytest -q
+      - name: Window tests
+        if: ${{ !cancelled() }}
+        run: $DISPLAY_RUN python -m pytest -q -m tk
+
+      - name: Fetch Millennium Dawn
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir "$RUNNER_TEMP/md" && cd "$RUNNER_TEMP/md"
+          git init -q
+          git remote add origin https://github.com/MillenniumDawn/Millennium-Dawn.git
+          git sparse-checkout set common events interface localisation/english \
+            gfx/interface/goals
+          git fetch -q --depth 1 --filter=blob:none origin "$MOD_COMMIT"
+          git checkout -q FETCH_HEAD
+          git config --get core.autocrlf || true
+          mkdir -p "$RUNNER_TEMP/original/common" "$RUNNER_TEMP/original/localisation"
+          cp -Rp common/national_focus common/characters "$RUNNER_TEMP/original/common"
+          cp -Rp localisation/english "$RUNNER_TEMP/original/localisation"
+      - name: The fixes in the app, on Millennium Dawn
+        if: ${{ !cancelled() }}
+        run: >
+          $DISPLAY_RUN python .github/all_platforms.py
+          "$RUNNER_TEMP/md" "$RUNNER_TEMP/original"
+      - name: The same on main, where they are expected to fail
+        if: ${{ !cancelled() }}
+        run: |
+          git fetch -q --depth 1 origin main
+          git worktree add -q "$RUNNER_TEMP/main" FETCH_HEAD
+          SHOTS="" APP_ROOT="$RUNNER_TEMP/main" $DISPLAY_RUN \
+            python .github/all_platforms.py "$RUNNER_TEMP/md" \
+            "$RUNNER_TEMP/original" | grep "^ok\|^FAILED\|failed" || true
+
+      - name: Build the download
+        if: ${{ !cancelled() }}
+        run: |
+          pip install --require-hashes -r build/requirements.txt
+          python build/build.py
+          chmod +x "$ARTIFACT"
+      - name: Smoke-test the download
+        if: ${{ !cancelled() }}
+        run: $DISPLAY_RUN python .github/all_platforms.py --smoke "$ARTIFACT"
+      - name: Start the download and take a picture
+        if: ${{ !cancelled() }}
+        run: $DISPLAY_RUN python .github/all_platforms.py --start "$ARTIFACT"
+      - name: Does it need the hidden import here? Build and test it without
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir "$RUNNER_TEMP/without"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/without"
+          cd "$RUNNER_TEMP/without"
+          grep -v "PIL._tkinter_finder" build/build.py > build.txt
+          mv build.txt build/build.py
+          python build/build.py > /dev/null 2>&1
+          chmod +x "$ARTIFACT"
+          $DISPLAY_RUN python "$GITHUB_WORKSPACE/.github/all_platforms.py" \
+            --smoke "$ARTIFACT" || echo "It doesn't work without it."
+      - name: Upload the download and the pictures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: all-${{ matrix.artifact_name }}
+          path: |
+            ${{ matrix.artifact_name }}
+            shots
