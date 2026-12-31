@@ -747,6 +747,124 @@ def check_660(app, mod):
     assert mod.changes() in ({cartels: (1, 1)}, {}), (text, mod.changes())
 
 
+def script_and_texts(mod):
+    """Each file of the mod that can name a focus, by its path."""
+    for folder in ("common", "events", "history", "localisation"):
+        for path in sorted((mod.root / folder).rglob("*")):
+            if path.suffix in (".txt", ".yml"):
+                yield path.relative_to(mod.root).as_posix(), path
+
+
+def check_661(app, mod):
+    """Bulk Rename changes the IDs in the script of the tree, then in all other files."""
+    yield from load(app, mod)
+    yield from import_tree(app, mod, UKRAINE)
+    ids = {focus.name for focus in app.focuses.values()}
+    named = re.compile(rb"\bUKR_\w+")
+    before = {}
+    for rel, path in script_and_texts(mod):
+        data = path.read_bytes()
+        assert b"UKN_" not in data, rel
+        if ids.intersection(x.decode() for x in named.findall(data)):
+            before[rel] = data
+    print(f"   files that name one of the {len(ids)} focuses: {len(before)}")
+    try:
+        yield from _check_661(app, mod, ids, before)
+    finally:
+        for rel, data in before.items():
+            Path(mod.path(rel)).write_bytes(data)
+
+
+def _check_661(app, mod, ids, before):
+    app._bulk_rename_dialog()
+    yield 400
+    window = windows(app)[-1]
+    fields = [w for w in walk(window) if isinstance(w, tk.Entry)]
+    for field, prefix in zip(fields, ("UKR_", "UKN_"), strict=True):
+        put(field, prefix)
+    button(window, f"Rename {len(ids)} IDs").invoke()
+    yield 800
+    assert all(focus.name.startswith("UKN_") for focus in app.focuses.values())
+    window = windows(app)[-1]
+    texts = [w["text"] for w in walk(window) if isinstance(w, tk.Label)]
+    print("   " + next(text for text in texts if "old ID" in text))
+    if SHOTS:
+        shot("661_list")
+    button(window, "Rename").invoke()
+    yield 800
+    assert not window.winfo_exists()
+    app._export(to_mod=True)
+    yield 1500
+
+    left, script = set(), ""
+    for rel, old in before.items():
+        text = Path(mod.path(rel)).read_bytes().decode("utf-8-sig")
+        back = text.replace("UKN_", "UKR_").splitlines()
+        lines = old.decode("utf-8-sig").splitlines()
+        if rel.endswith(".yml"):  # A text that something else uses, too, is copied.
+            back = [x for i, x in enumerate(back) if not i or x != back[i - 1]]
+            lines = [x for i, x in enumerate(lines) if not i or x != lines[i - 1]]
+        else:
+            script += text
+            left |= ids.intersection(re.findall(r"(?<![.:@$-])\bUKR_\w+", text))
+        for number, (new, was) in enumerate(zip(back, lines, strict=False)):
+            assert new == was, (rel, number, lines[number - 3 : number + 5], new)
+        assert back == lines, rel
+    print(f"   also the ID of something else: {sorted(left)}")
+    assert 5 < len(left) < 20
+    keys = r"(?:has_completed_focus|complete_national_focus|focus|unlock_national_focus)"
+    found = re.findall(rf"\b{keys} = \"?(UKR_\w+)", script)
+    assert not ids.intersection(found), found
+    assert not ids.intersection(re.findall(r"Focus (UKR_\w+)", script))
+    assert "has_completed_focus = UKN_ukraine_elections" in script
+
+    app._undo()
+    yield 300
+    names = {focus.name for focus in app.focuses.values()}
+    assert names == ids, names ^ ids
+
+
+def check_661b(app, mod):
+    """A new ID in the form is in the script of the tree, and the window offers more."""
+    yield from load(app, mod)
+    yield from import_tree(app, mod, UKRAINE)
+    focus = named_focus(app, "UKR_ukraine_elections")
+    others = [f.name for f in app.focuses.values() if focus.name in str(vars(f))]
+    app._select(focus)
+    app._focus_editor.open()
+    app._fv_name.set("UKR_new_elections")
+    yield 800
+    if SHOTS:
+        shot("661_form")
+    text = " ".join(w["text"] for w in shown_labels(app._focus_editor.window))
+    assert "Other files of the mod can still have the ID UKR_ukraine_elections" in text
+    assert app._focus_editor.close()
+    yield 300
+    left = [f.name for f in app.focuses.values() if "UKR_ukraine_elections" in str(vars(f))]
+    print(f"   focuses that named it: {len(others)}, that still do: {len(left)}")
+    assert len(others) > 3 and not left
+    app._select(named_focus(app, "UKR_lyvochkin"))
+    app._duplicate_focus()
+    yield 300
+    code = app._build_focus_code(app.selected)
+    assert 'Focus UKR_lyvochkin_copy"' in code, code
+    app._undo()
+    app._undo()
+    yield 300
+    assert [f.name for f in app.focuses.values() if "UKR_new_elections" in str(vars(f))] == []
+    app._export(to_mod=True)
+    yield 1200
+    assert mod.changes() == {}, mod.changes()
+
+
+def named_focus(app, name):
+    return next(f for f in app.focuses.values() if f.name == name)
+
+
+def shown_labels(window):
+    return [w for w in walk(window) if isinstance(w, tk.Label) and w.winfo_viewable()]
+
+
 def check_699(app, mod):
     """A new icon of a modifier goes to the file with the mod's idea icons."""
     yield from load(app, mod)
