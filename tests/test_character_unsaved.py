@@ -27,6 +27,9 @@ class _Editor:
     def insert(self, _index: str, text: str) -> None:
         self.text = text
 
+    def edit_reset(self) -> None:
+        pass
+
     def mark_set(self, *_args: str) -> None:
         pass
 
