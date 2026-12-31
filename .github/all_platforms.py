@@ -555,6 +555,139 @@ def check_658(app, mod):
     window.destroy()
 
 
+def save(window):
+    """Press Save, and return what the window answers."""
+    asked.clear()
+    button(window, "Save").invoke()
+    yield 1500
+    return asked[-1] if asked else ("", "")
+
+
+def put(entry, value):
+    entry.focus_force()
+    entry.delete(0, "end")
+    entry.insert(0, value)
+    entry.update()
+
+
+def check_659(app, mod):
+    """The Decision Maker saves no decision or category that the mod has already."""
+    yield from load(app, mod)
+    app._decision_wizard()
+    yield 700
+    window = windows(app)[-1]
+    ukraine = "common/decisions/Ukraine.txt"
+    chosen["path"] = mod.path(ukraine)
+    read = button(window, "Import .txt")
+    read.invoke()
+    yield 2500
+
+    # The same file once more: No leaves the list alone, Yes stops the save.
+    for answer in (False, True):
+        answers["askyesno"] = answer
+        asked.clear()
+        read.invoke()
+        yield 3000
+        [question] = [text for kind, text in asked if kind == "askyesno"]
+        assert "(828)" in question and len(question) < 700, question
+        kind, text = yield from save(window)
+        assert mod.changes() == {}, mod.changes()
+        assert (kind == "showerror") == answer, (kind, text)
+    assert "and 818 more" in text and "Ukraine.txt" in text, text
+    if SHOTS:
+        shot("659_twice")
+    button(window, "Undo").invoke()
+    yield 500
+    kind, text = yield from save(window)
+    assert kind != "showerror" and mod.changes() == {}, (text, mod.changes())
+
+    # A renamed decision takes the ID of the next one.
+    old, taken = "UKR_territorial_defense_17", "UKR_territorial_defense_18"
+    yield from pick_decision(app, window, old, "Create")
+    entry = named_field(window, "Decision ID")
+    assert entry.get() == old, entry.get()
+    put(entry, taken)
+    kind, text = yield from save(window)
+    assert kind == "showerror" and f"Ukraine.txt: {taken}" in text, text
+    assert mod.changes() == {}, mod.changes()
+    put(entry, "UKR_territorial_defense_99")
+    kind, text = yield from save(window)
+    assert kind != "showerror", text
+    assert mod.changes()[ukraine] == (1, 1), mod.changes()
+    window.destroy()
+    mod.reset()
+
+
+def check_659b(app, mod):
+    """Nor does it save a new one, and the category is left out."""
+    yield from load(app, mod)
+    app._decision_wizard()
+    yield 700
+    window = windows(app)[-1]
+    button(window, "+ New Category").invoke()
+    yield 300
+    put(named_field(window, "Category ID"), "UKR_fedrada_category")
+    button(window, "+ New Decision").invoke()
+    yield 300
+    put(named_field(window, "Decision ID"), "UKR_get_50_buggies")
+    kind, text = yield from save(window)
+    assert kind == "showerror" and "Ukraine.txt: UKR_get_50_buggies" in text, text
+    assert mod.changes() == {}, mod.changes()
+    put(named_field(window, "Decision ID"), "UKR_test_new_decision")
+    kind, text = yield from save(window)
+    place = "99_UKR_decision_categories.txt: UKR_fedrada_category"
+    assert kind != "showerror" and place in text, (kind, text)
+    scripts = [name for name in mod.changes() if name.startswith("common")]
+    assert len(scripts) == 1 and "/categories/" not in scripts[0], mod.changes()
+    with open(mod.path(scripts[0]), encoding="utf-8") as file:
+        script = file.read()
+    assert "UKR_fedrada_category = {" in script, script
+    assert "UKR_test_new_decision = {" in script, script
+
+
+def _check_taken(app, mod, command, label, taken, place):
+    """A new record with an ID that the mod has is refused, one with another is not."""
+    yield from load(app, mod)
+    getattr(app, command)()
+    yield 700
+    window = windows(app)[-1]
+    put(named_field(window, label), taken)
+    yield 300
+    kind, text = yield from save(window)
+    assert kind == "showerror" and place in text and taken in text, (kind, text)
+    assert mod.changes() == {}, mod.changes()
+    print("  ", text.replace("\n", " ")[:300])
+    put(named_field(window, label), taken + "9")
+    yield 300
+    kind, text = yield from save(window)
+    assert kind != "showerror" and mod.changes(), (kind, text)
+    print("  ", mod.changes())
+
+
+def check_659_spirit(app, mod):
+    """The National Spirit Builder doesn't define a spirit a second time."""
+    taken = "UKR_kmdb_materiel_manufacturer"
+    place = "01_defense_companies_ideas.txt"
+    yield from _check_taken(
+        app, mod, "_national_spirit_wizard", "Idea ID:", taken, place
+    )
+
+
+def check_659_modifier(app, mod):
+    """Dynamic Modifier doesn't define a modifier a second time."""
+    taken, place = "UKR_liberals_modifier", "99_UKR_dynamic_modifiers.txt"
+    label = "MODIFIER ID  (must match add_dynamic_modifier = { modifier = ... })"
+    yield from _check_taken(app, mod, "_dyn_mod_wizard", label, taken, place)
+
+
+def check_659_event(app, mod):
+    """The Event Maker doesn't define an event a second time."""
+    label = "Event ID  (namespace.number)"
+    yield from _check_taken(
+        app, mod, "_event_wizard", label, "ukraine_maidan.1", "Ukraine.txt"
+    )
+
+
 def check_699(app, mod):
     """A new icon of a modifier goes to the file with the mod's idea icons."""
     yield from load(app, mod)
