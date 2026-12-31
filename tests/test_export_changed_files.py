@@ -338,6 +338,40 @@ def test_a_focus_renamed_alike_on_both_sides_is_there_once(opened):
     assert result.changed_elsewhere == ()
 
 
+@pytest.mark.parametrize(
+    "typed", ["FILTER_A  FILTER_B", "FILTER_A,FILTER_B", "{ FILTER_A FILTER_B }"]
+)
+def test_search_filters_change_one_line_however_they_are_typed(tmp_path, typed):
+    old, new = "search_filters = { FILTER_A }", "search_filters = { FILTER_A FILTER_B }"
+    script = TREE.replace("cost = 10\n", f"cost = 10\n        {old}\n")
+    opened = _OpenTree(tmp_path, script=script)
+    opened.focus("TST_c").search_filters = typed
+    assert opened.written() == script.replace(old, new)
+    # The next export has nothing to do.
+    opened.focus("TST_c").search_filters = "FILTER_A FILTER_B"
+    assert opened.written() == script.replace(old, new)
+
+
+def test_a_focus_with_two_lines_of_search_filters_can_be_edited(tmp_path):
+    lines = "        search_filters = { A }\n        search_filters = { B }\n"
+    script = TREE.replace("cost = 10\n", f"cost = 10\n{lines}")
+    opened = _OpenTree(tmp_path, script=script)
+    opened.focus("TST_c").x = 5
+    assert opened.written() == script.replace("x = 2", "x = 5")
+    opened.focus("TST_c").search_filters += " C"
+    assert opened.written() == script.replace("x = 2", "x = 5").replace(
+        lines, "        search_filters = { A B C }\n"
+    )
+
+
+def test_a_focus_with_a_repeated_field_can_be_edited(tmp_path):
+    script = TREE.replace("cost = 10\n", "cost = 10\n        cost = 7\n")
+    opened = _OpenTree(tmp_path, script=script)
+    assert opened.focus("TST_c").cost == 10
+    opened.focus("TST_c").cost = 12
+    assert opened.written() == script.replace("cost = 10", "cost = 12")
+
+
 def test_a_copy_with_the_new_name_of_a_focus_does_not_replace_it(opened):
     # They renamed TST_c, and a copy of it has that name here.
     opened.change("id = TST_c", "id = TST_new")

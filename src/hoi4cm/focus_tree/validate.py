@@ -12,7 +12,8 @@ from hoi4cm.core.paths import read_file_with_encoding
 from hoi4cm.models import Focus
 from hoi4cm.script.loc_lines import loc_keys
 
-from .codec import typed_scripts, unmatched_line
+from .codec import script_extras, typed_scripts, unmatched_line
+from .parse import REPEATED_KEY
 
 Severity = Literal["error", "warning", "info"]
 DEFAULT_GFX = "GFX_goal_generic_political_pressure"
@@ -123,6 +124,15 @@ def _msg_unmatched_brace(name: str, line: str) -> str:
         "[{name}] unmatched brace or quote: {line}",
         name=name,
         line=line,
+    )
+
+
+def _msg_repeated_field(name: str, field: str) -> str:
+    return tr(
+        "validation.issue.repeated_field",
+        "[{name}] has {field} more than once, the tool uses the first one",
+        name=name,
+        field=field,
     )
 
 
@@ -367,9 +377,20 @@ def validate_document(
                     )
                 )
         if isinstance(focus, _ValidationFocus):
-            scripts = focus.scripts
+            scripts, repeated = focus.scripts, focus.repeated
         else:
-            scripts = typed_scripts(focus)
+            scripts, repeated = typed_scripts(focus), _repeated_fields(focus)
+        for field in repeated:
+            pending.append(
+                _Pending(
+                    "warning",
+                    "repeated_field",
+                    fid,
+                    focus.name,
+                    _msg_repeated_field,
+                    (focus.name, field),
+                )
+            )
         if line := unmatched_line(scripts):
             pending.append(
                 _Pending(
@@ -485,6 +506,7 @@ class _ValidationFocus(NamedTuple):
     effects: bool
     gfx: str
     scripts: tuple[str, ...]
+    repeated: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -504,6 +526,10 @@ class ValidationSnapshot(Mapping[int, _ValidationFocus]):
         return len(self.focuses)
 
 
+def _repeated_fields(focus: Focus) -> tuple[str, ...]:
+    return tuple(script_extras(focus).get(REPEATED_KEY, ()))
+
+
 def _detached_focus(focus: Focus) -> _ValidationFocus:
     prereqs: tuple[tuple[int, ...], ...] = ()
     if focus.prereqs:
@@ -520,6 +546,7 @@ def _detached_focus(focus: Focus) -> _ValidationFocus:
         bool(focus.effects),
         focus.gfx,
         typed_scripts(focus),
+        _repeated_fields(focus),
     )
 
 
