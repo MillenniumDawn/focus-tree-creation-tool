@@ -600,6 +600,9 @@ def scrolls_everywhere(app, window, name, scroll):
             if inside and app.winfo_containing(x, y) is widget:
                 kinds.setdefault(widget.winfo_class(), (widget, x, y))
         for kind, (widget, x, y) in kinds.items():
+            # A list makes and destroys its rows while it scrolls.
+            if not widget.winfo_exists():
+                continue
             if kind in OWN and (
                 not hasattr(widget, "yview") or widget.yview() != (0, 1)
             ):
@@ -715,15 +718,21 @@ if SYSTEM.touchpad:
         """The side buttons of a mouse don't zoom the tree."""
         yield from tree(app, mod)
         x, y = middle(app.cv)
-        before, seen = app.zoom, []
+        app.zoom = 1.0
+        app._redraw_now()
+        seen, zooms = [], []
         app.bind_all("<Button>", lambda event: seen.append(event.num), add="+")
         yield from wait(SYSTEM.move(x, y))
         for forward in (False, True):
             for down in (True, False):
                 SYSTEM.side_button(down, x, y, forward)
                 yield 150
-            print(f"   buttons {seen}, zoom {before:.3f} {app.zoom:.3f}")
-        equal((seen, app.zoom), ([4, 5], before))
+            zooms.append(round(app.zoom, 3))
+        print(f"   side buttons: {seen}, zoom: {zooms}")
+        if MAC and not seen:
+            print("   note: the system didn't pass them on")
+            return
+        equal((seen, zooms), ([4, 5], [1.0, 1.0]))
 
 
 base.CHECKS.clear()

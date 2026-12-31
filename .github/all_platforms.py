@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import filecmp
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -364,6 +365,76 @@ def check_699(app, mod):
         assert changes == {"interface/MD_ideas.gfx": (4, 0)}, changes
 
 
+def check_700(app, mod):
+    """Search filters change one line, whatever is between them."""
+    yield from load(app, mod)
+    russia = FOCUS + "05_russia.txt"
+    yield from import_tree(app, mod, russia)
+    one = "search_filters = { FOCUS_FILTER_POLITICAL }"
+    with open(mod.path(russia), encoding="utf-8-sig") as file:
+        name = re.findall(r"\tid = (\S+)", file.read().split(one)[0])[-1]
+    focus = next(f for f in app.focuses.values() if f.name == name)
+    for typed in (
+        "FOCUS_FILTER_POLITICAL  FOCUS_FILTER_STABILITY",
+        "FOCUS_FILTER_POLITICAL,\tFOCUS_FILTER_STABILITY",
+        '"FOCUS_FILTER_POLITICAL" "FOCUS_FILTER_STABILITY"',
+        "{ FOCUS_FILTER_POLITICAL FOCUS_FILTER_STABILITY }",
+        "search_filters = { FOCUS_FILTER_POLITICAL FOCUS_FILTER_STABILITY }",
+    ):
+        app._select(focus)
+        app._fv_search.set(typed)
+        app._apply()
+        app._export(to_mod=True)
+        yield 1200
+        found = mod.changes()
+        print(f"   {typed!r}: {found}")
+        assert found == {russia: (1, 1)}, (typed, found)
+        line = "search_filters = { FOCUS_FILTER_POLITICAL FOCUS_FILTER_STABILITY }"
+        with open(mod.path(russia), encoding="utf-8-sig") as file:
+            assert line in file.read().split(f"id = {name}\n")[1][:900]
+
+
+def check_703(app, mod):
+    """Focus Code joins two lines of filters and names a field that is there twice."""
+    yield from load(app, mod)
+    yield from import_tree(app, mod, UKRAINE)
+    focus = next(
+        f
+        for f in app.focuses.values()
+        if f.name == "UKR_invest_in_ministry_of_infrastructure"
+    )
+    app._select(focus)
+    before = dict(vars(focus))
+
+    def apply(added):
+        app._view_code()
+        app.update()
+        window = next(w for w in windows(app) if "Focus Code" in w.title())
+        button(window, "Edit Code").invoke()
+        app.update()
+        text = next(w for w in walk(window) if isinstance(w, tk.Text))
+        end = text.search("}", "end", backwards=True)
+        text.insert(end, f"\t\t{added}\n")
+        asked.clear()
+        button(window, "Apply Changes").invoke()
+        app.update()
+        return window
+
+    window = apply("cost = 3")
+    yield 400
+    print("  ", asked, app.error_text() if hasattr(app, "error_text") else "")
+    assert vars(focus) == before, "the focus changed"
+    window.destroy()
+    yield 200
+    window = apply("search_filters = { FOCUS_FILTER_POLITICAL }")
+    yield 400
+    assert focus.search_filters == "FOCUS_FILTER_INDUSTRY FOCUS_FILTER_POLITICAL"
+    window.destroy()
+    app._export(to_mod=True)
+    yield 1200
+    assert mod.changes() == {UKRAINE: (1, 1)}, mod.changes()
+
+
 def check_pictures(app, mod):
     """The tree shows its icons, and a picture of the window for a look."""
     yield from load(app, mod)
@@ -441,6 +512,8 @@ def run_one(name: str, mod: Mod) -> None:
     def answer(kind):
         def ask(title="", message="", **_kwargs):
             asked.append((kind, f"{title}: {message}"[:300]))
+            if title == "Generate focus icon declarations?":
+                return False
             return answers.get(kind, "ok")
 
         return ask
