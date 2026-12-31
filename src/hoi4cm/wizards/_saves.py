@@ -169,6 +169,7 @@ def _save_name_and_desc(
     edits,
     mod_root,
     source,
+    record_id,
     texts,
     saved,
     warnings,
@@ -180,7 +181,6 @@ def _save_name_and_desc(
 
     Returns the texts for its new source.
     """
-    record_id = texts[0][0]
     known = known_texts(source, record_id, mod_root)
     changes = TextChanges(defaults=defaults or {})
     changes.add(texts, known)
@@ -228,13 +228,12 @@ def _add_to_slot(existing, slot, sid, ideas_block):
     return existing[:position] + added + existing[position:]
 
 
-def _spirit_scripted_loc(sid, loc_desc):
-    """The defined_text blocks that name a spirit and its description."""
-    keys = {f"GET_{sid}_name": sid, f"GET_{sid}_desc": loc_desc and f"{sid}_desc"}
+def _spirit_scripted_loc(sid, texts):
+    """The defined_text blocks that name a spirit and its description, if any."""
+    (name_key, _name), (desc_key, desc) = texts
+    keys = {f"GET_{sid}_name": name_key, f"GET_{sid}_desc": desc and desc_key}
     return [
-        {"name": name, "texts": [], "default": key}
-        for name, key in keys.items()
-        if sid and key
+        {"name": name, "texts": [], "default": key} for name, key in keys.items() if key
     ]
 
 
@@ -250,6 +249,7 @@ def save_spirit(
     rendered,
     loc_name,
     loc_desc,
+    name_key="",
     source="",
     on_saved=lambda source: None,
     on_written=None,
@@ -257,6 +257,7 @@ def save_spirit(
     """Add one national spirit to the ideas and localisation files.
 
     ``rendered`` is the ``ideas = { ... }`` that the wizard writes for the form alone.
+    The game reads the name from ``name_key``, or from the ID when that is blank.
     A spirit with a :mod:`_loaded` ``source`` is updated in its own file instead.
     ``on_saved`` gets the source of a spirit that was saved, for the next save.
     Returns ``(saved, warnings, errs)`` for ``format_save_summary``.
@@ -314,18 +315,18 @@ def save_spirit(
     except (OSError, ValueError, RuntimeError, UnicodeDecodeError) as exc:
         errs.append("Ideas: " + str(exc))
 
-    texts = name_and_desc(sid, loc_name, loc_desc)
-    texts = _save_name_and_desc(
-        wf, config, edits, mod_root, source, texts, saved, warnings, errs
+    texts = name_and_desc(name_key or sid, loc_name, loc_desc)
+    known = _save_name_and_desc(
+        wf, config, edits, mod_root, source, sid, texts, saved, warnings, errs
     )
     if file_text is not None:
-        on_saved(make_source(ideas_path, ideas_block, sid, rendered, texts))
+        on_saved(make_source(ideas_path, ideas_block, sid, rendered, known))
 
     # ── SCRIPTED LOC ─────────────────────────────────────────────────
     if edits.edit_scripted_loc_file:
         append_scripted_loc(
             edits.edit_scripted_loc_file,
-            _spirit_scripted_loc(sid, loc_desc),
+            _spirit_scripted_loc(sid, texts),
             saved,
             errs,
             mod_root,
@@ -766,6 +767,7 @@ def save_dyn_mod(
         edits,
         mod_root,
         source,
+        mid,
         name_and_desc(mid, name, desc),
         loc_files,
         errors,

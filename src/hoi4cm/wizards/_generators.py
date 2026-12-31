@@ -776,6 +776,7 @@ def build_national_spirit_output(
     mod_id,
     name_key="",
     picture="",
+    id_lines="",
     slot="country",
     cost="",
     removal_cost="",
@@ -799,7 +800,9 @@ def build_national_spirit_output(
     The data shape is what the wizard's form widgets build: scalar IDs
     via StringVar, multi-line blocks via Text widgets. Tests build the
     same dict shape directly. ``ai_key`` says how the script gives the AI
-    value: ``factor`` when blank, or ``base``.
+    value: ``factor`` when blank, or ``base``. ``id_lines`` names the lines
+    that the script has even when they give the spirit's own ID, which the
+    game takes without them: ``name``, ``picture`` (when blank) or ``none``.
     """
     sid = (mod_id or "").strip() or "TAG_my_spirit"
     namekey = (name_key or "").strip() or sid
@@ -824,9 +827,11 @@ def build_national_spirit_output(
     out.append("ideas = {")
     out.append(f"\t{slot} = {{")
     out.append(f"\t\t{sid} = {{")
-    if namekey != sid:
-        out.append(f"\t\t\tname = {namekey}")
-    out.append(f"\t\t\tpicture = {pic}")
+    out += [
+        f"\t\t\t{line} = {value}"
+        for line, value in (("name", namekey), ("picture", pic))
+        if value != sid or line in (id_lines or "picture")
+    ]
     if slot == "country":
         out.append("\t\t\tallowed_civil_war = { always = yes }")
     if cost:
@@ -889,8 +894,7 @@ def build_national_spirit_output(
     )
     out.append(_RULE)
     out.append("")
-    out.append(loc_line(sid, loc_n))
-    out.append(loc_line(f"{sid}_desc", loc_d))
+    out += [loc_line(*text) for text in name_and_desc(namekey, loc_n, loc_d)]
     return "\n".join(out)
 
 
