@@ -300,6 +300,11 @@ the version by hand. See `AGENTS.md`.
 - The two war warnings of a decision each have their own tag field.
   `war_with_on_remove` had none, and a tag typed for it went into
   `war_with_on_complete`. Clearing a warning also clears its tag.
+- A decision with several icons, each for a condition, shows their script in the form of
+  the Decision Maker. Before, its **Icon** field was empty, and picking an icon removed
+  all of them from the file. **Use one image instead** does that if you want it. The list
+  and the preview show one of these icons, where they had none. The same goes for the
+  icon and picture of a category.
 - **Apply edits** in the Decision Maker's Code tab no longer adds a copy of the
   preview below the code, and switching between the files there keeps the syntax
   colors. The code now fills the tab, and its scrollbar scrolls it.
