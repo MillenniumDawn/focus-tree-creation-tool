@@ -6,8 +6,11 @@ sidebar:
 ---
 
 **Help > Keyboard Shortcuts** (`Ctrl+/`) lists these in the app, and each menu
-item shows its shortcut. On macOS, use `Cmd` in place of `Ctrl`. Shortcuts work
-with Caps Lock on.
+item shows its shortcut. On macOS, use `Cmd` in place of `Ctrl`, also for a click.
+Shortcuts work with Caps Lock on, and in the window where you edit a focus.
+
+In a text field, `Ctrl+A` selects the text, and `Ctrl+D` and `Del` don't touch the
+tree.
 
 ## Project
 
@@ -30,7 +33,7 @@ with Caps Lock on.
 | `Ctrl+D` | Duplicate the selected focus |
 | `Ctrl+A` | Select every focus |
 | `Ctrl+F` | Search focuses in the sidebar |
-| `Del` | Delete the selection |
+| `Del`, on a Mac also `delete` | Delete the selection |
 | Arrow keys | Move the selection one cell, if the target cells are free |
 | `Shift+F10` or `Menu` | Open the Spotlight for the selected focus |
 | `Esc` | Close the Spotlight, editor or menu, cancel Mutex, or clear a multi-selection |

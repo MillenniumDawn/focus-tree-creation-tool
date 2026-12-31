@@ -10,6 +10,7 @@ from typing import Any
 from hoi4cm.core import autosave_path, tr
 from hoi4cm.ui import theme
 from hoi4cm.ui.block_list import Block, VirtualBlockList
+from hoi4cm.ui.shortcuts import sequences
 from hoi4cm.ui.widgets import Debouncer
 from hoi4cm.wizards._layout import (
     WizardLayout,
@@ -300,15 +301,14 @@ class DecisionWizard:
         )
         button(header, tr("common.undo", "Undo"), self._undo)
         # Bound on the window, not app-wide, so the keys stay inside this wizard and
-        # go away with it. Text fields keep their native Delete, Undo and Ctrl+D.
+        # go away with it. In a text field they belong to the text.
         for key, action in (
-            ("<Control-z>", self._undo),
-            ("<Control-Z>", self._undo),
-            ("<Delete>", self.delete_selected),
-            ("<Control-d>", self.duplicate_selected),
-            ("<Control-D>", self.duplicate_selected),
+            ("Ctrl+Z", self._undo),
+            ("Del", self.delete_selected),
+            ("Ctrl+D", self.duplicate_selected),
         ):
-            self.win.bind(key, _record_key_handler(action))
+            for sequence in sequences(key):
+                self.win.bind(sequence, _record_key_handler(action))
 
     def _build_record_list(self) -> None:
         parent = self.layout.records
