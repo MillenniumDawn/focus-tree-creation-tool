@@ -5,9 +5,13 @@ import pytest
 from test_focus_tree_parse import AI_RAW_BODY, AI_RAW_TREE
 
 from hoi4cm.focus_tree.build import build_focuses
-from hoi4cm.focus_tree.codec import apply_focus_code, render_focus_block
+from hoi4cm.focus_tree.codec import (
+    apply_focus_code,
+    render_focus_block,
+    script_extras,
+)
 from hoi4cm.focus_tree.operations import build_focus_name_lookup
-from hoi4cm.focus_tree.parse import parse_focus_tree
+from hoi4cm.focus_tree.parse import REPEATED_KEY, parse_focus_tree
 from hoi4cm.models import Focus
 
 
@@ -138,6 +142,154 @@ def test_code_apply_refuses_an_unmatched_brace(written, typed, line):
 
     assert str(error.value).splitlines()[-1] == line
     assert focus.__dict__ == before
+
+
+def _imported(fields: str) -> Focus:
+    source = f"focus_tree = {{ focus = {{ {fields} }} }}"
+    [focus] = build_focuses(parse_focus_tree(source, "/tmp/imported.txt"), 0)
+    return focus
+
+
+def _code(focus: Focus) -> str:
+    return render_focus_block(focus, focus_lookup={}, focus_name_lookup={})
+
+
+_once = pytest.mark.parametrize(
+    ("field", "first", "second"),
+    [
+        ("id", "TST_a", "TST_b"),
+        ("text", "TST_text", "TST_other"),
+        ("x", "3", "4"),
+        ("y", "3", "4"),
+        ("relative_position_id", "TST_c", "TST_d"),
+        ("cost", "5", "7"),
+        ("cancel_if_invalid", "no", "yes"),
+        ("continue_if_invalid", "yes", "no"),
+        ("available_if_capitulated", "yes", "no"),
+        ("allow_branch", "{ tag = GER }", "{ tag = FRA }"),
+        ("available", "{ tag = GER }", "{ tag = FRA }"),
+        ("bypass", "{ tag = GER }", "{ tag = FRA }"),
+        ("cancel", "{ tag = GER }", "{ tag = FRA }"),
+        ("complete_tooltip", "{ add_stability = 1 }", "{ add_stability = 2 }"),
+        ("completion_reward", "{ add_stability = 1 }", "{ add_stability = 2 }"),
+        ("select_effect", "{ add_stability = 1 }", "{ add_stability = 2 }"),
+        ("bypass_effect", "{ add_stability = 1 }", "{ add_stability = 2 }"),
+        ("ai_will_do", "{ base = 3 }", "{ base = 4 }"),
+        ("joint_trigger", "{ tag = GER }", "{ tag = FRA }"),
+    ],
+)
+
+
+@_once
+def test_an_import_uses_the_first_of_a_repeated_field(field, first, second):
+    identity = "" if field == "id" else "id = TST_a "
+    once = _imported(f"{identity}{field} = {first}")
+    twice = _imported(f"{identity}{field} = {first} {field} = {second}")
+
+    assert _code(twice) == _code(once)
+    assert script_extras(twice).pop(REPEATED_KEY) == [field]
+    twice.id, once._script_extras = once.id, script_extras(once)
+    assert twice.__dict__ == once.__dict__
+
+
+@_once
+def test_code_apply_refuses_a_repeated_field(field, first, second):
+    """The parser reads only the first one, and the second would be lost."""
+    focus = _imported("id = TST_a x = 1 y = 1 cost = 2")
+    before = deepcopy(focus.__dict__)
+    code = f"focus = {{ {field} = {first} {field} = {second} }}"
+    if field != "id":
+        code = code.replace("{", "{ id = TST_a", 1)
+
+    with pytest.raises(ValueError, match=f"more than once: {field}$"):
+        apply_focus_code(focus, code, focus_lookup={})
+
+    assert focus.__dict__ == before
+
+
+def test_code_keeps_the_fields_that_a_focus_can_have_several_times():
+    fields = (
+        "id = TST_a",
+        "prerequisite = { focus = TST_b }",
+        "prerequisite = { focus = TST_c }",
+        "mutually_exclusive = { focus = TST_d }",
+        "mutually_exclusive = { focus = TST_e }",
+        "offset = { x = 1 y = 2 }",
+        "offset = { x = 3 y = 4 }",
+        "will_lead_to_war_with = GER",
+        "will_lead_to_war_with = FRA",
+        "not_known_here = 1",
+        "not_known_here = 2",
+    )
+    focus = _imported(" ".join(fields))
+    before = _code(focus)
+
+    apply_focus_code(focus, before, focus_lookup={})
+
+    assert _code(focus) == before
+    assert REPEATED_KEY not in script_extras(focus)
+    for name in ("TST_b", "TST_c", "TST_d", "TST_e", "GER", "FRA"):
+        assert before.count(name) == 1
+    for line in ("x = 1", "x = 3", "not_known_here = 1", "not_known_here = 2"):
+        assert before.count(line) == 1
+
+
+_FILTERS = "search_filters = { FOCUS_FILTER_A FOCUS_FILTER_B }"
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        "FOCUS_FILTER_A FOCUS_FILTER_B",
+        "FOCUS_FILTER_A  FOCUS_FILTER_B",
+        " FOCUS_FILTER_A\tFOCUS_FILTER_B\n",
+        "FOCUS_FILTER_A, FOCUS_FILTER_B",
+        "FOCUS_FILTER_A;FOCUS_FILTER_B",
+        '"FOCUS_FILTER_A" "FOCUS_FILTER_B"',
+        "{ FOCUS_FILTER_A FOCUS_FILTER_B }",
+        "FOCUS_FILTER_A FOCUS_FILTER_B }",
+        "FOCUS_FILTER_A FOCUS_FILTER_B # both",
+        "search_filters={FOCUS_FILTER_A FOCUS_FILTER_B}",
+        _FILTERS,
+    ],
+)
+def test_the_field_for_search_filters_is_a_list_of_names(typed):
+    focus = _imported("id = TST_a")
+    focus.search_filters = typed
+
+    code = _code(focus)
+
+    assert code.count("search_filters") == code.count(_FILTERS) == 1
+    # The names are the same after an export and an import.
+    apply_focus_code(focus, code, focus_lookup={})
+    assert focus.search_filters == "FOCUS_FILTER_A FOCUS_FILTER_B"
+    assert _code(focus) == code
+
+
+@pytest.mark.parametrize("typed", ["", " ", "{ }", '""', ",", "# none", "a ="])
+def test_a_focus_without_search_filters_gets_the_default_one(typed):
+    focus = _imported("id = TST_a")
+    focus.search_filters = typed
+    assert _code(focus) == _code(_imported("id = TST_a"))
+
+
+@pytest.mark.parametrize(
+    ("lines", "names"),
+    [
+        ("search_filters = { A } search_filters = { B C }", "A B C"),
+        ("search_filters = { A B } search_filters = C", "A B C"),
+        ("search_filters = { A } search_filters = { } search_filters = { B }", "A B"),
+        ('search_filters = { "A" } search_filters = { B # old\n }', "A B"),
+        ("search_filters = { } search_filters = { }", "FOCUS_FILTER_POLITICAL"),
+    ],
+)
+def test_the_search_filters_of_several_lines_are_joined(lines, names):
+    assert _imported(f"id = TST_a {lines}").search_filters == names
+
+    focus = _imported("id = TST_a")
+    apply_focus_code(focus, f"focus = {{ id = TST_a {lines} }}", focus_lookup={})
+    assert focus.search_filters == names
+    assert f"search_filters = {{ {names} }}\n" in _code(focus)
 
 
 @pytest.mark.parametrize("reward", ["", "completion_reward = { army_experience = 5 }"])

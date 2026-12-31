@@ -271,6 +271,12 @@ the version by hand. See `AGENTS.md`.
   Issue #602.
 - Exporting a focus you edited changes only the lines you edited. Before, the
   whole focus was rewritten without its blank lines and in the app's layout.
+- Two spaces, a comma or quotes between the search filters of a focus no longer make the
+  export write the whole file anew, in the app's layout. Issue #700.
+- **Lock** in the Code tab and **Apply Changes** in Focus Code name a field that a focus
+  has twice, such as `cost`. Before, one of the two was lost without a message. For an
+  imported focus, **Validate Tree** lists it. Two lines with search filters are joined,
+  where the export used to write text that the game can't read. Issue #703.
 - Dialogs open in the middle of the app instead of a corner of the screen, and
   `Escape` closes them. A dialog that blocks the app no longer gets lost behind
   it. The GFX Placement Editor, and Focus Code while you edit, keep ignoring

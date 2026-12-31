@@ -29,6 +29,9 @@ missing icons and focuses they can never take.
 An unmatched brace or quote is listed with its line. The app doesn't export the
 tree until you fix it, because the game would misread every focus after it.
 
+When a focus has a field more than once, such as `cost`, the app uses the first
+one. Delete the others in the file, so that the game reads the same one.
+
 An icon reported as not defined in the mod's `.gfx` files may be a base-game
 icon. The app only reads your mod's sprite definitions, so base-game icons are
 not checked.

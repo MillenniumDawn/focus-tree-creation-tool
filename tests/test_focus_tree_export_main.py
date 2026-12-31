@@ -249,7 +249,6 @@ def _raw_effect(script):
         ("bypass_effect", "has_war = yes }"),
         ("ai_will_do_raw", "base = 1 }"),
         ("will_lead_to_war_with", "NOT = { has_war = yes"),
-        ("search_filters", "FOCUS_FILTER_POLITICAL }"),
         ("effects", _raw_effect("if = { add_stability = 0.1")),
         ("offsets", [{"x": 1, "y": 1, "trigger": "has_war = yes }"}]),
     ],
