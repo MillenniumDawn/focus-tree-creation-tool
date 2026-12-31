@@ -156,6 +156,8 @@ the version by hand. See `AGENTS.md`.
 - An installed copy starts with the `hoi4-content-maker` command or
   `python -m hoi4cm`, and has every interface language. Running
   `hoi4_content_maker.py` from a clone still works. Issue #180.
+- The Linux download starts on Ubuntu 24.04 and Debian 13 again. Since 0.4.7 no
+  window opened there, because it needed a newer system.
 - Settings are saved safely when two copies of the app are open. Both used the
   same temporary file, so one could store the other's half-written settings.
 - Focus, idea and event icons appear much faster, and the window no longer

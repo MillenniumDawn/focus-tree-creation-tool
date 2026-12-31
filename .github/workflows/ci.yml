@@ -56,7 +56,9 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          linux='{"os":"ubuntu-latest","artifact_name":"HOI4ContentMaker-linux"}'
+          # Not ubuntu-latest: the executable needs the C library of the system
+          # it was built on, or a newer one. Keep pre-release.yml the same.
+          linux='{"os":"ubuntu-24.04","artifact_name":"HOI4ContentMaker-linux"}'
           windows='{"os":"windows-latest","artifact_name":"HOI4ContentMaker.exe"}'
           macos='{"os":"macos-latest","artifact_name":"HOI4ContentMaker-mac"}'
           include="[$windows,$macos,$linux]"
