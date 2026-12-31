@@ -47,6 +47,47 @@ def test_build_resolves_relative_position():
     assert beta._rel_dx == 1 and beta._rel_dy == 1
 
 
+@pytest.mark.parametrize(
+    ("x", "y", "place"),
+    [
+        ("3", "1.5", (3, 1.5)),
+        ("-4.5", "6", (-4.5, 6)),
+        ("2.0", "-1.0", (2, -1)),
+        ('"0.5"', ".25", (0.5, 0.25)),
+        ("1.5", "@row", (0, 0)),
+        ("nan", "1", (0, 0)),
+    ],
+)
+def test_a_position_between_two_cells_is_read(x, y, place):
+    source = f"focus_tree = {{ id = T focus = {{ id = A x = {x} y = {y} }} }}"
+    [focus] = build_focuses(parse_focus_tree(source, "t.txt"), tree_idx=0)
+    assert (focus.x, focus.y) == (focus._raw_gx, focus._raw_gy) == place
+    # A whole number stays one, so that it is written as it was.
+    assert [str(value) for value in (focus.x, focus.y)] == [str(v) for v in place]
+
+
+def test_the_place_of_a_focus_is_the_exact_sum_of_decimals():
+    focuses = (
+        "focus = { id = A x = 12.6 y = 0.1 }",
+        "focus = { id = B x = -10 y = 0.2 relative_position_id = A }",
+        "focus = { id = C x = 0.1 y = 1 relative_position_id = B "
+        "offset = { x = 3 y = 0 trigger = { original_tag = TST } } }",
+        "focus = { id = D x = 0.2 y = 0.1 relative_position_id = LATER }",
+    )
+    parsed = parse_focus_tree(f"focus_tree = {{ {' '.join(focuses)} }}", "t.txt")
+    context = BuildContext()
+    built = build_focuses(parsed, tree_idx=1, country_tag="TST", context=context)
+    later = Focus(id=100, x=0.1, y=0.2)
+    later.name = "LATER"
+    context.add_focuses([later])
+    assert {focus.name: (focus.x, focus.y) for focus in built} == {
+        "A": (12.6, 0.1),
+        "B": (2.6, 0.3),
+        "C": (5.7, 1.3),
+        "D": (0.3, 0.3),
+    }
+
+
 def test_build_links_prereqs_and_mutex():
     parsed = parse_focus_tree(WRAPPED, "/tmp/t.txt")
     focuses = build_focuses(parsed, tree_idx=1)

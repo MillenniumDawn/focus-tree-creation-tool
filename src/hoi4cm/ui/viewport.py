@@ -4,7 +4,7 @@ No tkinter import: this is testable without a display and reusable outside
 ``CanvasMixin`` (minimap downsampling, a future low-zoom LOD pass, ...).
 
 Vocabulary matches ``canvas.py``'s own ``w2c``/``c2w`` naming: "world"
-coords are the HOI4 grid integers stored on a ``Focus`` (``f.x``/``f.y``);
+coords are the HOI4 grid position stored on a ``Focus`` (``f.x``/``f.y``);
 "canvas" coords are the pixels a Tk item is drawn at. ``w2c`` is
 ``gx * XGRID * zoom + offset_x``, ``gy * YGRID * zoom + offset_y`` — the
 functions below invert that to find which world-coord rectangle the current

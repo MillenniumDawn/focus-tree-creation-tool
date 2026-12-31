@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .baseline import Baseline
-from .focus import MAX_FOCUS_ID, Focus, offset_countries
+from .focus import MAX_FOCUS_ID, Focus, grid_number, offset_countries
 
 
 def _discard[K](index: dict[K, set[int]], key: K, focus_id: int) -> None:
@@ -27,23 +27,23 @@ def _discard[K](index: dict[K, set[int]], key: K, focus_id: int) -> None:
         del index[key]
 
 
-def _shift(focus: Focus, **deltas: int) -> None:
+def _shift(focus: Focus, **deltas: float) -> None:
     for attr, delta in deltas.items():
         value = getattr(focus, attr, None)
         if value is not None:
-            setattr(focus, attr, value + delta)
+            setattr(focus, attr, grid_number(value + delta))
 
 
-def _shift_in_file(focus: Focus, dx: int, dy: int) -> None:
+def _shift_in_file(focus: Focus, dx: float, dy: float) -> None:
     """Change the coordinates that the export of an extra tree writes.
 
-    See _render_coordinates in focus_tree/codec.py.
+    See render_coordinates in focus_tree/codec.py.
     """
     _shift(focus, _raw_gx=dx, _raw_gy=dy, _rel_dx=dx, _rel_dy=dy)
     _shift(focus, _build_gx=dx, _build_gy=dy)
 
 
-def offset_in_file(focus: Focus) -> tuple[int, int] | None:
+def offset_in_file(focus: Focus) -> tuple[float, float] | None:
     """The offset to its ``relative_position_id`` that the file gives an imported focus.
 
     A move keeps it up to date, so it is right when that focus isn't loaded.
@@ -54,7 +54,7 @@ def offset_in_file(focus: Focus) -> tuple[int, int] | None:
     return None if x is None or y is None else (x, y)
 
 
-def _imported(focus: Focus, kind: str) -> tuple[int, int] | None:
+def _imported(focus: Focus, kind: str) -> tuple[float, float] | None:
     """The coordinates that an import gave a focus.
 
     ``_raw`` are those in the file, and ``_build`` those with the offsets for the
@@ -73,7 +73,7 @@ def _canvas_offsets(focus: Focus, country_tag: str) -> list[dict[str, Any]]:
     raw, build = _imported(focus, "_raw"), _imported(focus, "_build")
     if raw is None or build is None or raw == build:
         return []
-    moved = build[0] - raw[0], build[1] - raw[1]
+    moved = grid_number(build[0] - raw[0]), grid_number(build[1] - raw[1])
     countries = sorted(set().union(*map(offset_countries, focus.offsets)))
     for country in (country_tag.upper().strip(), *countries):
         applied: list[Any] = [
@@ -140,6 +140,8 @@ class TreeDocument:
     had_wrapper: bool = True
     metadata_extras: dict[str, Any] = field(default_factory=dict)
     extras: dict[str, Any] = field(default_factory=dict)
+    # From a version that put a focus at 0, 0 when its x or y has a decimal.
+    decimals_lost: bool = False
     destination_specified: bool = field(default=False, compare=False, repr=False)
     # Not part of what a user edits. Copies share it.
     baseline: Baseline = field(default_factory=Baseline, compare=False, repr=False)
@@ -183,6 +185,7 @@ class TreeDocument:
             "type": self.tree_type,
             "had_wrapper": self.had_wrapper,
             "tree_extras": self.tree_extras,
+            "decimals_lost": self.decimals_lost,
         }
 
 
@@ -204,7 +207,7 @@ class FocusDocument(MutableMapping[int, Focus]):
         self.first_by_name: dict[str, int] = {}
         self.last_by_name: dict[str, int] = {}
         self.tree_membership: dict[int, set[int]] = {}
-        self.occupied_positions: dict[tuple[int, int], set[int]] = {}
+        self.occupied_positions: dict[tuple[float, float], set[int]] = {}
         self.reverse_prerequisites: dict[int, set[int]] = {}
         self.reverse_mutex: dict[int, set[int]] = {}
         # For each name, the focuses that have it as their relative_position_id.
@@ -271,9 +274,9 @@ class FocusDocument(MutableMapping[int, Focus]):
         """Advance past an explicitly assigned id without adding a focus."""
         self._last_allocated_id = max(self._last_allocated_id, focus_id)
 
-    def new_focus(self, x: int = 0, y: int = 0) -> Focus:
+    def new_focus(self, x: float = 0, y: float = 0) -> Focus:
         """Create a focus with an id unique to this document."""
-        return Focus(id=self.allocate_id(), x=x, y=y)
+        return Focus(id=self.allocate_id(), x=grid_number(x), y=grid_number(y))
 
     def clear(self) -> None:
         if self._focuses:
@@ -328,15 +331,18 @@ class FocusDocument(MutableMapping[int, Focus]):
         self._changed()
         self.rebuild_indexes()
 
-    def position_free(self, x: int, y: int, *, except_id: int | None = None) -> bool:
+    def position_free(
+        self, x: float, y: float, *, except_id: int | None = None
+    ) -> bool:
         """True when no focus (other than except_id) occupies (x, y)."""
-        occupants = self.occupied_positions.get((x, y), set())
+        place = grid_number(x), grid_number(y)
+        occupants = self.occupied_positions.get(place, set())
         if except_id is not None:
             occupants = occupants - {except_id}
         return not occupants
 
     def move(
-        self, focus_id: int, x: int, y: int, *, allow_occupied: bool = False
+        self, focus_id: int, x: float, y: float, *, allow_occupied: bool = False
     ) -> bool:
         focus = self._focuses[focus_id]
         if not allow_occupied and not self.position_free(x, y, except_id=focus_id):
@@ -530,7 +536,7 @@ class FocusDocument(MutableMapping[int, Focus]):
             if other is not focus and self._anchor_of(other) is focus
         ]
 
-    def keep_in_place(self, focus_ids: Iterable[int], dx: int, dy: int) -> None:
+    def keep_in_place(self, focus_ids: Iterable[int], dx: float, dy: float) -> None:
         """Leave these focuses where the canvas has them.
 
         For when the focus that they are placed relative to moved by ``dx`` and ``dy``.
@@ -743,7 +749,7 @@ class FocusDocument(MutableMapping[int, Focus]):
     def _build_indexes(self) -> tuple[dict[Any, Any], ...]:
         names: dict[str, list[int]] = defaultdict(list)
         trees: dict[int, set[int]] = defaultdict(set)
-        positions: dict[tuple[int, int], set[int]] = defaultdict(set)
+        positions: dict[tuple[float, float], set[int]] = defaultdict(set)
         reverse_prerequisites: dict[int, set[int]] = defaultdict(set)
         reverse_mutex: dict[int, set[int]] = defaultdict(set)
         anchored: dict[str, set[int]] = defaultdict(set)

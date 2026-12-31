@@ -262,6 +262,18 @@ def test_position_collision_detected():
     assert coll[0].field == "x"
 
 
+def test_a_focus_between_two_cells_collides_only_with_one_in_its_own_place():
+    focuses = [
+        _focus(i, name=name, x=3, y=y)
+        for i, (name, y) in enumerate({"A": 1, "B": 1.5, "C": 2}.items(), 1)
+    ]
+    doc = FocusDocument(focuses)
+    assert "position_collision" not in {it.code for it in validate_document(doc)}
+    doc.add(_focus(4, name="D", x=3, y=1.5))
+    [coll] = [it for it in validate_document(doc) if it.code == "position_collision"]
+    assert "x=3 y=1.5: B, D" in coll.message
+
+
 def test_position_collision_with_three_occupants_single_issue():
     a = _focus(1, name="A", x=5, y=5)
     b = _focus(2, name="B", x=5, y=5)

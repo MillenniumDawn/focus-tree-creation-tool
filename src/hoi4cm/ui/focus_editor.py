@@ -7,7 +7,11 @@ from tkinter import messagebox
 from typing import Any
 
 from hoi4cm.core.i18n import tr
-from hoi4cm.models.sidebar_form import parse_focus_cost, sidebar_values_match_focus
+from hoi4cm.models import (
+    grid_number,
+    parse_focus_cost,
+    sidebar_values_match_focus,
+)
 from hoi4cm.ui import theme
 from hoi4cm.ui.shortcuts import bind_in_editor, ctrl_held
 from hoi4cm.ui.widgets import Tooltip
@@ -27,8 +31,8 @@ def flush_pending_editor(
         return True
     try:
         parse_focus_cost(app._fv_cost.get(), focus.cost)
-        int(app._fv_x.get())
-        int(app._fv_y.get())
+        grid_number(app._fv_x.get())
+        grid_number(app._fv_y.get())
     except ValueError, OverflowError:
         if not autosave and not quiet:
             messagebox.showwarning(

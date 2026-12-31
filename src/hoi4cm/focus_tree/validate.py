@@ -79,7 +79,9 @@ def _msg_duplicate_name(name: str, ids: list[int]) -> str:
     )
 
 
-def _msg_position_collision(x: int, y: int, names: list[str], ids: list[int]) -> str:
+def _msg_position_collision(
+    x: float, y: float, names: list[str], ids: list[int]
+) -> str:
     return tr(
         "validation.issue.position_collision",
         "position collision at x={x} y={y}: {names} (ids {ids}) share the same cell",
@@ -230,11 +232,11 @@ def validate_document(
             )
 
     # occupied positions
-    occupied: Mapping[tuple[int, int], Collection[int]] | None = getattr(
+    occupied: Mapping[tuple[float, float], Collection[int]] | None = getattr(
         doc, "occupied_positions", None
     )
     if occupied is None:
-        positions: defaultdict[tuple[int, int], set[int]] = defaultdict(set)
+        positions: defaultdict[tuple[float, float], set[int]] = defaultdict(set)
         for fid, focus in doc.items():
             positions[(focus.x, focus.y)].add(fid)
         occupied = positions
@@ -497,8 +499,8 @@ def worst_severity_per_focus(issues: list[Issue]) -> dict[int, Severity]:
 
 class _ValidationFocus(NamedTuple):
     name: str
-    x: int
-    y: int
+    x: float
+    y: float
     tree_idx: int
     prereqs: tuple[tuple[int, ...], ...]
     mutex: tuple[int, ...]
@@ -514,7 +516,7 @@ class ValidationSnapshot(Mapping[int, _ValidationFocus]):
     """Detached focus mapping and occupied-position index for validation."""
 
     focuses: Mapping[int, _ValidationFocus]
-    occupied_positions: Mapping[tuple[int, int], Collection[int]] | None = None
+    occupied_positions: Mapping[tuple[float, float], Collection[int]] | None = None
 
     def __getitem__(self, focus_id: int) -> _ValidationFocus:
         return self.focuses[focus_id]

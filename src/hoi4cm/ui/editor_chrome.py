@@ -9,6 +9,7 @@ from tkinter import ttk
 
 from hoi4cm.core.i18n import tr
 from hoi4cm.core.logger import add_error, get_logger
+from hoi4cm.models import grid_number
 from hoi4cm.models.sidebar_form import (
     FocusSidebarValues,
     form_focus_id,
@@ -120,8 +121,8 @@ def pending_editor_changes(app):
             cost=parse_focus_cost(app._fv_cost.get(), focus.cost),
             ai_will_do=parse_ai_will_do(raw_ai),
             ai_will_do_raw=raw_ai,
-            x=int(app._fv_x.get()),
-            y=int(app._fv_y.get()),
+            x=grid_number(app._fv_x.get()),
+            y=grid_number(app._fv_y.get()),
             loc_name=app._fv_loc_name.get().strip(),
             desc=app._fv_desc.get("1.0", "end").strip(),
             search_filters=app._fv_search.get().strip() or "FOCUS_FILTER_POLITICAL",

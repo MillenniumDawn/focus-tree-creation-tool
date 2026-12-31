@@ -38,7 +38,10 @@
   tree at it, also in the copies that undo brings back.
   `EditorWorkspace.signature()` covers every saved field besides the focuses,
   so a new field on one of the dataclasses counts as an unsaved change without
-  further code. `baseline.py` holds what the script and the texts of a tree were
+  further code. A focus can stand between two cells, so every sum of positions goes
+  through `grid_number`. Older versions placed it at 0, 0: `TreeDocument.decimals_lost`
+  marks a tree from their projects, and an export of it doesn't write that to the file.
+  `baseline.py` holds what the script and the texts of a tree were
   when the app last read or wrote them (`Baseline`, compressed). It has the script of the
   file that the tree was read from and of the last ones it was exported to. The texts
   belong to a mod and a language instead, because copies of a tree in one mod share its

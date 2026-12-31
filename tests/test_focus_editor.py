@@ -66,6 +66,18 @@ def test_flush_commits_non_geometry_fields_with_one_undo():
     assert app.focuses[app.selected.id].cost != 35
 
 
+def test_a_typed_decimal_puts_the_focus_between_two_cells(monkeypatch):
+    app = host(x=-4.5, y=1.5)
+    assert flush_pending_editor(app)
+    assert (app.selected.x, app.selected.y) == (-4.5, 1.5)
+
+    warning = Mock()
+    monkeypatch.setattr("hoi4cm.ui.focus_editor.messagebox.showwarning", warning)
+    app._fv_y.get.return_value = "1,5"
+    assert not flush_pending_editor(app)
+    warning.assert_called_once()
+
+
 def overlapping_host(**changes):
     """A host whose selected focus shares its cell, as an imported tree can."""
     app = host(**changes)
