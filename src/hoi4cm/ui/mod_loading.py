@@ -31,6 +31,7 @@ from hoi4cm.ui.canvas_renderer import FocusCanvasBundle
 from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.dialogs import setup_dialog
 from hoi4cm.ui.error_report import report_error
+from hoi4cm.ui.export_targets import find_tree_files
 from hoi4cm.ui.lifecycle import ApplicationLifecycle, TkOwner
 from hoi4cm.ui.sprite_images import SpriteImageCache
 from hoi4cm.ui.tasks import make_progress, progress_modal, run_bg
@@ -153,6 +154,14 @@ class ModLoadingMixin:
         for attr, value in kept.items():
             setattr(self, attr, value)
 
+    def _find_tree_files(self) -> None:
+        """Point a project that was opened before its mod at the files of the mod."""
+        host = cast(Any, self)
+        has_changes = host._is_dirty()
+        find_tree_files(host)
+        if not has_changes:
+            host._mark_clean()
+
     def _load_mod_path(self, root):
         """Load a mod directly from a known path (used by Recent Mods menu)."""
         if not root or not os.path.isdir(root):
@@ -260,6 +269,7 @@ class ModLoadingMixin:
             previous_root = self.index.root
             self.index.adopt_scan(candidate)
             self._drop_stale_edit_targets(previous_root, root)
+            self._find_tree_files()
             remove_evicted_resource = (
                 lifecycle.add_resource(evicted_images.clear)
                 if lifecycle is not None

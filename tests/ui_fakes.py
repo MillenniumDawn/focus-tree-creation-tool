@@ -98,6 +98,9 @@ class AppFake(CanvasMixin, ModLoadingMixin, EffectsMixin):
         self.__dict__["_invalidate_focus_list_structure"] = Mock()
         self._update_focus_list_selection = Mock()
         self._update_statusbar = Mock()
+        self._navigation_source = ""
+        self._is_dirty = Mock(return_value=False)
+        self._mark_clean = Mock()
 
         def note_mod_file_written(path: str) -> None:
             names = self.index.note_file_written(path)

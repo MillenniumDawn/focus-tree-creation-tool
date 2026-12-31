@@ -369,18 +369,24 @@ def project_relative_path(path: object, root: str | None) -> str:
 
 
 def resolve_project_paths(workspace: EditorWorkspace, mod_root: str | None) -> None:
-    """Point the trees of an opened project at the files of the loaded mod.
+    """Point the trees of a project at their files in the loaded mod.
 
-    Without a mod the relative paths stay, so saving again keeps them.
+    A path stays relative without a mod, and when the mod doesn't have the file. The
+    tree is from another one then, which can be loaded next.
     """
-    if mod_root:
-        for tree in (workspace.main_tree, *workspace.extra_trees):
-            tree.file_path = validate_project_file_path(tree.file_path, mod_root)
-            for file in tree.baseline.known:
-                file.path = validate_project_file_path(file.path, mod_root)
-            for file in tree.baseline.known_texts:
-                if file.path:  # the first one says nothing about where it was read
-                    file.path = validate_project_file_path(file.path, mod_root)
+    if not mod_root:
+        return
+    for tree in (workspace.main_tree, *workspace.extra_trees):
+        if tree.file_path and not os.path.isabs(tree.file_path):
+            path = validate_project_file_path(tree.file_path, mod_root)
+            if not os.path.isfile(path):
+                continue
+            tree.file_path = path
+        for file in (*tree.baseline.known, *tree.baseline.known_texts):
+            # The first texts can be without a path.
+            if file.path and not os.path.isabs(file.path):
+                path = validate_project_file_path(file.path, mod_root)
+                file.path = path or file.path
 
 
 def _pair(value: object, default: tuple[int, int]) -> tuple[int, int]:
