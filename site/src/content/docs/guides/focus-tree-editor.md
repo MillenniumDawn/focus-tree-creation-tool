@@ -175,3 +175,4 @@ The project explorer in the sidebar also lists unopened tree files from
   every focus. Clear All asks first.
 - The undo history keeps 60 steps. Loading or unloading an extra tree is one
   step. Unloading asks first, and `Ctrl+Z` brings back the tree and its focuses.
+  What you type in a field of **Tree Settings** is one step, too.
