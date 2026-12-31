@@ -3796,7 +3796,7 @@ def test_ctrl_y_redoes_in_a_text_box_instead_of_pasting(app):
     box.insert("1.0", "typed")
     app.clipboard_clear()
     app.clipboard_append("from the clipboard")
-    _press(app, box, "<Control-z>")
+    _press(app, box, "<<Undo>>")  # not the same key on macOS
     assert box.get("1.0", "end-1c") == ""
     _press(app, box, "<Control-y>")
     assert box.get("1.0", "end-1c") == "typed"
