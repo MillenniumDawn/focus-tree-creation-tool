@@ -14,6 +14,7 @@ from typing import Literal, Protocol
 
 from hoi4cm.ui import theme
 from hoi4cm.ui.chrome_style import ThemedScrollbar
+from hoi4cm.ui.shortcuts import ctrl_held
 
 
 @dataclass(frozen=True)
@@ -367,8 +368,7 @@ class VirtualFocusList(_PooledList[_FocusRow]):
 
     def _row_clicked(self, key: Hashable, event=None) -> None:
         if self._multi_select:
-            state = getattr(event, "state", 0) if event is not None else 0
-            if state & 0x0004:
+            if event is not None and ctrl_held(event.state):
                 self._selected_keys.symmetric_difference_update((key,))
             else:
                 self._selected_keys = {key}

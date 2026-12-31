@@ -16,6 +16,14 @@ the version by hand. See `AGENTS.md`.
 - When you leave a tree while the script of a focus is open for editing in the Code tab,
   the first focus of the next tree no longer gets that script.
 - The canvas shows a new title as soon as the form is saved, for example with `Ctrl+S`.
+- On macOS, the shortcuts with `Cmd` work in every window. Before, they did nothing while
+  you edited a focus, so `Cmd+S` didn't save there. `Cmd+click` adds a focus to the
+  selection, and the `delete` key deletes the selected focus. Issue #713.
+- The other shortcuts of the menus, such as `Ctrl+Shift+E`, also work while you edit a
+  focus.
+- While you type in a field, `Ctrl+A` selects its text, and `Ctrl+D` does nothing.
+  Before, they selected every focus of the tree or duplicated the focus. `Ctrl+O` no
+  longer adds a line to the text. Issue #663.
 - **Save to Mod** in the Decision Maker keeps what has changed in the files of your
   mod since you imported them, for example in a text editor or through Git. Before,
   it put every category and decision back to how it was at the import. This also

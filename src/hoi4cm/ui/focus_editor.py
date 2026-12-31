@@ -9,6 +9,7 @@ from typing import Any
 from hoi4cm.core.i18n import tr
 from hoi4cm.models.sidebar_form import parse_focus_cost, sidebar_values_match_focus
 from hoi4cm.ui import theme
+from hoi4cm.ui.shortcuts import bind_in_editor, ctrl_held
 from hoi4cm.ui.widgets import Tooltip
 
 
@@ -86,21 +87,8 @@ class FocusEditor:
         self.window.protocol("WM_DELETE_WINDOW", self.dismiss)
         self.window.bind("<Escape>", lambda _event: self.dismiss())
         self.window.bind("<KeyPress>", self._local_shortcuts)
-        for sequence in (
-            "<Control-n>",
-            "<Control-o>",
-            "<Control-e>",
-            "<Control-d>",
-            "<Control-a>",
-            "<Control-Shift-s>",
-            "<Control-Shift-S>",
-            "<F1>",
-            "<Delete>",
-            "<Left>",
-            "<Right>",
-            "<Up>",
-            "<Down>",
-        ):
+        bind_in_editor(self.window, app)
+        for sequence in ("<Left>", "<Right>", "<Up>", "<Down>"):
             self.window.bind(sequence, app.bind(sequence))
         header = tk.Frame(self.window, bg=theme.BG_DARK)
         header.pack(fill="x")
@@ -134,7 +122,7 @@ class FocusEditor:
         self.advanced_button: tk.Button | None = None
 
     def _local_shortcuts(self, event: Any) -> str | None:
-        if not event.state & 0x0004:
+        if not ctrl_held(event.state):
             return None
         key = event.keysym.lower()
         if key == "s":
