@@ -163,7 +163,7 @@ def test_is_dirty_after_cfp_change():
 
 def test_is_dirty_after_extra_tree_append():
     app = _fake_app()
-    app.workspace.extra_trees.append(extra_tree("t", file_path="a.txt", focus_ids={1}))
+    app.workspace.extra_trees.append(extra_tree("t", file_path="a.txt"))
     assert app._is_dirty() is True
 
 
@@ -899,7 +899,6 @@ def test_maybe_offer_restore_yes_restores(monkeypatch, tmp_path):
     app._open_workspace = lambda ws: setattr(app, "_installed", ws)
     app._detect_and_apply_tag = lambda: None
     app._refresh_tree_meta_panel = lambda: None
-    app._refresh_loaded_trees_panel = lambda: None
     app._hide_form = lambda: None
     app._clear_interaction_state = lambda: None
     app._redraw = lambda: None

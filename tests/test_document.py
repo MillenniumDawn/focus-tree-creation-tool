@@ -1081,7 +1081,6 @@ def _changed(value: Any) -> Any:
 def _signature_cases() -> list[tuple[str, str]]:
     """Every field that is compared, which is every field that is saved."""
     own = {"focuses", "main_tree", "extra_trees"}
-    tree = {"metadata", "focus_ids"}
     names = [
         ("workspace", f.name)
         for f in fields(EditorWorkspace)
@@ -1091,7 +1090,7 @@ def _signature_cases() -> list[tuple[str, str]]:
         names += [
             (owner, f.name)
             for f in fields(TreeDocument)
-            if f.compare and f.name not in tree
+            if f.compare and f.name != "metadata"
         ]
         names += [(f"{owner}.metadata", f.name) for f in fields(TreeMetadata)]
     return names

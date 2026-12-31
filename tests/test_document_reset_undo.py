@@ -46,7 +46,6 @@ class _DocumentApp:
     _invalidate_focus_list_structure: Mock
     _invalidate_tree_badges: Mock
     _refresh_tree_meta_panel: Mock
-    _refresh_loaded_trees_panel: Mock
     _refresh_prereqs: Mock
     _refresh_mutex: Mock
     _refresh_effects: Mock
@@ -95,7 +94,6 @@ class _DocumentApp:
         self._invalidate_focus_list_structure = Mock()
         self._invalidate_tree_badges = Mock()
         self._refresh_tree_meta_panel = Mock()
-        self._refresh_loaded_trees_panel = Mock()
         self._refresh_prereqs = Mock()
         self._refresh_mutex = Mock()
         self._refresh_effects = Mock()

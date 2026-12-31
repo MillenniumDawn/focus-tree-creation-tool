@@ -47,7 +47,6 @@ workspace = EditorWorkspace(
             metadata=TreeMetadata(tree_id=row["parsed"].tree_id),
             tree_type=row["type"],
             file_path=str(Path(row["path"]).relative_to(args.focus_dir)),
-            focus_ids={f.id for f in row["new_focuses"]},
         )
         for row in rows
         if row["ok"]
