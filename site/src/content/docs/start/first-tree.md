@@ -28,7 +28,7 @@ Drag a focus to move it. It snaps to the grid and won't drop on a taken cell.
 To get around the canvas:
 
 - Pan with a middle-button drag or `Ctrl` + drag.
-- Zoom with the mouse wheel.
+- Zoom with the mouse wheel, or with two fingers on a touchpad.
 - Press `0` to fit every focus on screen.
 
 ## 4. Describe each focus

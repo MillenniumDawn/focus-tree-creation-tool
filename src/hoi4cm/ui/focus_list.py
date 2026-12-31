@@ -13,6 +13,7 @@ from math import ceil, floor
 from typing import Literal, Protocol
 
 from hoi4cm.ui import theme
+from hoi4cm.ui.canvas_scroll import ScrolledCanvas
 from hoi4cm.ui.chrome_style import ThemedScrollbar
 
 
@@ -187,10 +188,9 @@ class _PooledList[T: _PooledRow](tk.Frame, ABC):
         self._row_windows: list[int] = []
         self._refresh_job: str | None = None
 
-        self.canvas = tk.Canvas(
+        self.canvas = ScrolledCanvas(
             self,
             bg=background,
-            highlightthickness=0,
             yscrollincrement=row_height,
         )
         self.scrollbar = ThemedScrollbar(
@@ -200,8 +200,6 @@ class _PooledList[T: _PooledRow](tk.Frame, ABC):
         self.scrollbar.pack(side="right", fill="y")
         self.canvas.pack(side="left", fill="both", expand=True)
         self.canvas.bind("<Configure>", self._on_canvas_configure)
-        for event in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-            self.canvas.bind(event, self._mousewheel)
         self.bind("<Destroy>", self._destroy, add="+")
 
     @property
@@ -291,14 +289,6 @@ class _PooledList[T: _PooledRow](tk.Frame, ABC):
     def _scrollbar(self, *args: str) -> None:
         self.canvas.yview(*args)
         self._schedule_refresh()
-
-    def _mousewheel(self, event) -> str:
-        number = getattr(event, "num", None)
-        delta = getattr(event, "delta", 0)
-        up = number == 4 or (number not in (4, 5) and delta > 0)
-        self.canvas.yview_scroll(-1 if up else 1, "units")
-        self._schedule_refresh()
-        return "break"
 
     def _destroy(self, event) -> None:
         if event.widget is not self or self._refresh_job is None:

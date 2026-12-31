@@ -711,6 +711,15 @@ colors, so code builds `ThemedScrollbar` instead; `tests/test_chrome_style.py`
 fails on a new `tk.Scrollbar(` and on font family literals, which come from
 `theme.UI_FONT` and `theme.MONO_FONT`.
 
+`ui/canvas_scroll.py` answers the wheel and a touchpad. Whatever scrolls and is
+not one of Tk's own lists or text boxes is a `ScrolledCanvas`. One binding for the
+whole app looks for the canvas under the pointer, so what stands on a form needs no
+binding, and what is added to it later scrolls too. A list or text box on a form
+comes first while it has more to show. Since Tk 9, which the Windows and macOS
+builds have, a touchpad sends `<TouchpadScroll>` and no longer `<MouseWheel>`.
+`bind_wheel` binds both, and the focus tree zooms with it.
+`tests/test_canvas_scroll.py` fails on a `<MouseWheel>` anywhere else.
+
 The Settings page (`settings_dialog.open_settings`) is a frame placed over the
 canvas host, not a Toplevel. `EditorChrome.navigate` opens it for "Settings" and
 removes it on any other navigation, and `App._settings_page_open()` keeps the
