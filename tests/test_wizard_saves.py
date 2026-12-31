@@ -15,7 +15,8 @@ from hoi4cm.mod import localisation
 from hoi4cm.mod.index import ModIndex, ScanSettings
 from hoi4cm.script.ideas import iter_idea_blocks
 from hoi4cm.script.syntax import parse_script
-from hoi4cm.wizards._generators import render_event_txt
+from hoi4cm.wizards._generators import name_and_desc, render_event_txt
+from hoi4cm.wizards._loaded import make_source
 from hoi4cm.wizards._texts import TextChanges
 from hoi4cm.wizards.event.records import EventRecord
 
@@ -64,7 +65,9 @@ def _spirit_files(tmp_path, mod, ideas: bytes, loc: bytes):
     return root, ideas_path, loc_path
 
 
-def _save_spirit(mod, root, ideas_path, name="My National Spirit", desc="A desc."):
+def _save_spirit(
+    mod, root, ideas_path, name="My National Spirit", desc="A desc.", **options
+):
     return saves.save_spirit(
         mod.index,
         mod.config,
@@ -76,6 +79,7 @@ def _save_spirit(mod, root, ideas_path, name="My National Spirit", desc="A desc.
         rendered=SPIRIT_BLOCK,
         loc_name=name,
         loc_desc=desc,
+        **options,
     )
 
 
@@ -329,6 +333,79 @@ def test_scripted_localisation_names_are_appended_once(tmp_path, mod):
     _save_spirit(mod, root, ideas_path)
 
     assert sloc_path.read_text(encoding="utf-8") == after
+
+
+def test_a_spirit_saves_its_texts_under_its_name_key(tmp_path, mod):
+    root, ideas_path, loc_path = _spirit_files(
+        tmp_path, mod, b"ideas = {\n\tcountry = {\n\t}\n}\n", b"l_english:\n"
+    )
+    sloc_path = root / "common" / "scripted_localisation" / "names.txt"
+    sloc_path.parent.mkdir(parents=True)
+    sloc_path.write_bytes(b"")
+    mod.edit_scripted_loc_file = str(sloc_path)
+    sources: list[str] = []
+
+    _saved, warnings, errs = _save_spirit(
+        mod, root, ideas_path, name_key="TAG_shared", on_saved=sources.append
+    )
+
+    assert not warnings and not errs
+    assert loc_path.read_text("utf-8") == (
+        'l_english:\n TAG_shared: "My National Spirit"\n TAG_shared_desc: "A desc."\n'
+    )
+    scripted = sloc_path.read_text("utf-8")
+    assert f"name = GET_{SID}_name" in scripted
+    assert "localization_key = TAG_shared\n" in scripted
+    assert "localization_key = TAG_shared_desc\n" in scripted
+
+    # Without a description there is no text for it to show.
+    sloc_path.write_bytes(b"")
+    _save_spirit(mod, root, ideas_path, desc="", name_key="TAG_shared")
+    assert f"GET_{SID}_desc" not in sloc_path.read_text("utf-8")
+
+    # The next save knows these texts, so an edit replaces the line.
+    _save_spirit(
+        mod, root, ideas_path, "New name", name_key="TAG_shared", source=sources[-1]
+    )
+    assert loc_path.read_text("utf-8") == (
+        'l_english:\n TAG_shared: "New name"\n TAG_shared_desc: "A desc."\n'
+    )
+
+
+def test_a_spirit_from_the_mod_keeps_the_texts_of_its_other_keys(tmp_path, mod):
+    ideas = f"ideas = {{\n\tcountry = {{\n\t\t{SID} = {{\n\t\t}}\n\t}}\n}}\n"
+    texts = 'l_english:\n TAG_shared: "Reform"\n TAG_shared_desc: "Text"\n'
+    root, ideas_path, loc_path = _spirit_files(
+        tmp_path, mod, ideas.encode(), texts.encode()
+    )
+
+    def save(name, desc, name_key, known_key, known_name="", known_desc=""):
+        known = name_and_desc(known_key, known_name, known_desc)
+        source = make_source(str(ideas_path), ideas, SID, SPIRIT_BLOCK, known)
+        return _save_spirit(
+            mod, root, ideas_path, name, desc, name_key=name_key, source=source
+        )
+
+    # An autosave of an older version knows the texts of the ID, which has none.
+    save("", "", "TAG_shared", SID)
+    assert loc_path.read_text("utf-8") == texts
+
+    # Text that was typed there is no edit of the other key. The save says so.
+    _saved, warnings, _errs = save("Typed", "", "TAG_shared", SID)
+    assert loc_path.read_text("utf-8") == texts
+    assert "TAG_shared" in " ".join(warnings)
+
+    # A new key gets the texts, and the ones of the old key stay.
+    save("Reform", "Text", "TAG_own", "TAG_shared", "Reform", "Text")
+    texts += ' TAG_own: "Reform"\n TAG_own_desc: "Text"\n'
+    assert loc_path.read_text("utf-8") == texts
+
+    # Without a selected file they go to the one that is named after the spirit.
+    mod.edit_loc_file = ""
+    save("Reform", "Text", "TAG_new", "TAG_shared", "Reform", "Text")
+    assert loc_path.read_text("utf-8") == texts
+    own = root / "localisation" / "english" / f"{SID}_l_english.yml"
+    assert ' TAG_new: "Reform"\n TAG_new_desc: "Text"\n' in own.read_text("utf-8-sig")
 
 
 # ── events ───────────────────────────────────────────────────────────

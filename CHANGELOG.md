@@ -72,6 +72,14 @@ the version by hand. See `AGENTS.md`.
   `base`. A new ideas file no longer starts with the heading of the preview.
 - National Spirit has the `hidden_ideas` slot, and restores a session of a spirit in a
   slot that isn't in its list.
+- National Spirit shows and saves the name and description that the game shows for a
+  spirit with a **Name loc key** of its own. Before, both were empty, and a new name was
+  saved under a key that the game doesn't read. When other spirits have the same key,
+  **Save** asks before it changes their texts.
+- The name key, the picture and the tag of a new spirit follow its ID until you change
+  them. Before, every new spirit had the name `TAG_my_spirit` in the game. When you change
+  the ID of a spirit from your mod to make a copy, the copy has its own name and keeps the
+  picture.
 - Moved lines and new comments in the effects of an event option are saved. Before,
   **Save to Mod** left them out.
 - Export keeps the layout of a focus when you move lines or change comments in its
