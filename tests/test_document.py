@@ -486,6 +486,16 @@ def test_position_free_respects_except_id_and_occupants():
     assert document.move(1, 1, 1, allow_occupied=True) is True
 
 
+def test_a_focus_can_stay_in_a_cell_that_it_shares():
+    document = FocusDocument((_focus(1, x=1, y=1), _focus(2, x=1, y=1)))
+    revision = document.content_revision
+
+    assert document.move(1, 1, 1) is True
+
+    assert document.content_revision == revision
+    assert document.occupied_positions == {(1, 1): {1, 2}}
+
+
 def test_rename_prefix_bumps_revision_so_cached_ui_refreshes():
     document = FocusDocument((_focus(1, name="OLD_a"), _focus(2, name="keep")))
     revision = document.revision
