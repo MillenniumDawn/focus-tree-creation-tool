@@ -86,6 +86,7 @@ from hoi4cm.focus_tree import (
     focus_texts,
     kept_changes_note,
     localisation_note,
+    unmatched_brace_note,
 )
 from hoi4cm.mod import (
     DEFAULT_FOCUS_ICON,
@@ -106,6 +107,7 @@ from hoi4cm.models import (
     parse_focus_cost,
     sidebar_values_match_focus,
 )
+from hoi4cm.script.syntax import unmatched_brace
 from hoi4cm.ui import (
     ICONS,
     ApplicationLifecycle,
@@ -4220,13 +4222,14 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 len(new_focuses),
             )
             baseline = Baseline.of(path, raw, {loc_language: focus_texts(new_focuses)})
-            return parsed, new_focuses, loc_path, baseline
+            note = unmatched_brace_note({path: unmatched_brace(raw)})
+            return parsed, new_focuses, loc_path, baseline, note
 
         def on_done(result):
             modal.close()
             if import_generation != self._import_generation:
                 return
-            parsed, new_focuses, detected_loc_path, baseline = result
+            parsed, new_focuses, detected_loc_path, baseline, note = result
             # Capture the old export targets before assigning the new ones.
             self._push_undo("import tree", document_state=True)
             self._navigation_started = True
@@ -4283,6 +4286,10 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                     tree=parsed.tree_id,
                 )
             )
+            if note:
+                messagebox.showwarning(
+                    tr("dialog.import.title", "Import"), note.strip()
+                )
 
         def on_error(exc):
             modal.close()
@@ -4426,11 +4433,12 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 len(new_focuses),
             )
             texts = {loc_language: focus_texts(new_focuses)}
-            return parsed, new_focuses, Baseline.of(path, raw, texts)
+            note = unmatched_brace_note({path: unmatched_brace(raw)})
+            return parsed, new_focuses, Baseline.of(path, raw, texts), note
 
         def on_done(result):
             modal.close()
-            parsed, new_focuses, baseline = result
+            parsed, new_focuses, baseline, note = result
             incoming_names = {focus.name for focus in new_focuses}
             touched_ids = {
                 focus.id
@@ -4460,7 +4468,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                     type=self.workspace.extra_trees[-1].tree_type,
                     file=os.path.basename(path),
                     tree=tree_id,
-                ),
+                )
+                + note,
             )
 
         def on_error(exc):
@@ -4924,6 +4933,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                         "load_all.cancelled",
                         "Cancelled. Loaded files were kept.",
                     )
+                msg += unmatched_brace_note(
+                    {r["path"]: r["unmatched_brace"] for r in results if r["ok"]}
+                )
                 messagebox.showinfo(tr("load_all.title", "Load All Trees"), msg)
                 # Fit the main tree only: fitting every loaded focus would
                 # zoom out far enough to defeat viewport culling (#113).

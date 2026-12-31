@@ -1172,6 +1172,7 @@
   "hint.mod_loaded": "Loaded {mod}. Hover the mod name for its contents.",
   "hint.import_complete": "Imported {count} focuses from {file} (tree {tree}). Check available, bypass and complex effects.",
   "focus.new_tree.preview_placeholder": "The script preview appears once you enter a country tag.",
+  "import.unmatched_brace": "There is an unmatched brace or quote here:\n\n{lines}\n\nA focus near it may be read wrong or be missing. Correct it in a text editor and import the file again. Until then, an export leaves the file as it is.",
   "export.changes_kept": "These files have changed since you opened them. The changes were kept:\n{files}\nImport again to see them here.",
   "export.focus_unchanged": "(no changes, left as is)"
 }

@@ -4,7 +4,7 @@ The flow is parse_focus_tree (text -> ParsedFocusTree) -> build_focuses
 (-> Focus objects) -> export_focus_tree (Focus objects -> script text).
 """
 
-from .batch_load import batch_load_trees, make_cancel_handle
+from .batch_load import batch_load_trees, make_cancel_handle, unmatched_brace_note
 from .build import BuildContext, build_focuses, build_tree_document
 from .codec import apply_focus_code, render_focus_block, render_focus_body
 from .drawio import (
@@ -83,6 +83,7 @@ __all__ = [
     "group_focuses_by_tree",
     "render_focus_block",
     "render_focus_body",
+    "unmatched_brace_note",
     "build_loc_yml",
     "focus_loc_keys",
     "focus_texts",

@@ -137,6 +137,9 @@ the version by hand. See `AGENTS.md`.
 - Focus tree files with mistakes in them open more reliably. A missing `}` only
   affects the focus it is in, and an `id` or `relative_position_id` written twice
   no longer stops the import.
+- When a focus tree file has a brace or quote too many or too few, the import names the
+  line, and an export leaves the file as it is until you have corrected it. Before, one
+  edit rewrote the whole file, with the braces in the wrong places.
 - Export no longer turns the first `every_country` effect of a tree into its
   `country` block. This happened to trees whose `country` block is missing or
   stands below the focuses. Blocks in an effect no longer count as conditions of

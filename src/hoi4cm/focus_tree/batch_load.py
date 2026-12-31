@@ -5,14 +5,17 @@ from __future__ import annotations
 import os
 import threading
 import time
+from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import replace
 from types import SimpleNamespace
 
+from hoi4cm.core.i18n import tr
 from hoi4cm.core.logger import get_logger
 from hoi4cm.core.paths import read_existing_file
 from hoi4cm.mod import hydrate_focuses_from_mod
 from hoi4cm.models import Baseline
+from hoi4cm.script.syntax import unmatched_brace
 
 from .build import BuildContext, build_focuses
 from .loc import focus_texts
@@ -33,6 +36,25 @@ def make_cancel_handle(*, cancellable=False, on_cancel=None):
             on_cancel()
 
     return SimpleNamespace(cancelled=cancelled, request_cancel=request_cancel)
+
+
+def unmatched_brace_note(lines: Mapping[str, str]) -> str:
+    """What to add to the message about loaded files with an unmatched brace, or "".
+
+    ``lines`` has what ``unmatched_brace`` found in each file, by its path.
+    """
+    found = [
+        f"  {os.path.basename(path)}: {line}" for path, line in lines.items() if line
+    ]
+    if not found:
+        return ""
+    return "\n\n" + tr(
+        "import.unmatched_brace",
+        "There is an unmatched brace or quote here:\n\n{lines}\n\n"
+        "A focus near it may be read wrong or be missing. Correct it in a text editor "
+        "and import the file again. Until then, an export leaves the file as it is.",
+        lines="\n".join(found),
+    )
 
 
 def batch_load_trees(
@@ -105,6 +127,7 @@ def batch_load_trees(
                     "parsed": replace(parsed, focuses_data=[], raw_rewards={}),
                     "new_focuses": new_focuses,
                     "script": raw,
+                    "unmatched_brace": unmatched_brace(raw),
                 }
             )
         except FocusTreeParseCancelled:
@@ -132,4 +155,5 @@ def batch_load_trees(
 __all__ = [
     "batch_load_trees",
     "make_cancel_handle",
+    "unmatched_brace_note",
 ]
