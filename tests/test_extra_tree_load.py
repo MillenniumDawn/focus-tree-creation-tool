@@ -25,7 +25,6 @@ def _shell() -> WorkspaceApp:
         _tree_undo_history=ExtraTreeUndoHistory(),
         _invalidate_tree_badges=Mock(),
         _refresh_tree_meta_panel=Mock(),
-        _refresh_loaded_trees_panel=Mock(),
         _redraw=Mock(),
         _invalidate_focus_list_structure=Mock(),
         _fit_all=Mock(),

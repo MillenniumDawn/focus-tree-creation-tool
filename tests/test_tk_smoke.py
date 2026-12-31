@@ -188,9 +188,7 @@ def test_project_explorer_search_expansion_selection_and_keyboard(app, monkeypat
     app._populate(second)
     second.tree_idx = 1
     app.workspace.extra_trees.append(
-        extra_tree(
-            "joint_explorer", "joint", file_path="joint.txt", focus_ids={second.id}
-        )
+        extra_tree("joint_explorer", "joint", file_path="joint.txt")
     )
     app.focuses.touch()
     app._invalidate_focus_list_structure()
@@ -4372,9 +4370,7 @@ def test_real_app_recovers_a_populated_canvas_after_external_delete(monkeypatch)
         child.tree_idx = 1
         child.prereqs = [[parent.id]]
         root.focuses.extend([parent, child])
-        root.workspace.extra_trees = [
-            extra_tree("EXTRA", focus_ids={child.id}, cfp_x=96, cfp_y=260)
-        ]
+        root.workspace.extra_trees = [extra_tree("EXTRA", cfp_x=96, cfp_y=260)]
         root.update_idletasks()
         root._redraw_now(RedrawChannel.VIEW | RedrawChannel.SCENE, reason="test")
         assert root._lines and root._grid_pool and root._legend_pool
@@ -5840,3 +5836,48 @@ def test_the_form_follows_a_focus_that_a_loaded_tree_moves(
         app._undo()
     assert [focus.name for focus in app.focuses.values()] == before
     assert app.workspace.extra_trees == trees
+
+
+def test_the_focuses_of_a_loaded_tree_are_counted_exported_and_unloaded(
+    app, monkeypatch, tmp_path
+):
+    path = tmp_path / "common" / "national_focus" / "shared.txt"
+    path.parent.mkdir(parents=True)
+    script = "shared_focus = {\n\tid = TST_shared\n\tx = 60\n\ty = 60\n\tcost = 5\n}\n"
+    path.write_text(script, encoding="utf-8")
+    monkeypatch.setattr(app.index, "root", str(tmp_path))
+    monkeypatch.setattr("tkinter.filedialog.askopenfilename", lambda **_kw: str(path))
+    monkeypatch.setattr("tkinter.messagebox.askyesno", lambda *_a, **_kw: True)
+    before = [focus.name for focus in app.focuses.values()]
+    number = len(app.workspace.extra_trees) + 1
+    app._load_extra_tree("shared")
+    _run_loop_until(app, lambda: len(app.workspace.extra_trees) == number)
+
+    def listed() -> str:
+        return app._loaded_trees_inner._items[number - 1].summary.split()[-2]
+
+    assert listed() == "1"
+    app._select(app.focuses.find_by_name("TST_shared"))
+    app._duplicate_focus()
+    assert listed() == "2"
+    app._focus_actions.show(app.selected.id)
+    app._focus_actions.invoke("add_child")
+    assert listed() == "3"
+    app._delete_focus()
+    assert listed() == "2"
+    app._undo()
+    assert listed() == "3"
+    app._undo()
+    assert listed() == "2"
+
+    app._export_extra_tree(number)
+    _run_loop_until(app, lambda: path.read_text(encoding="utf-8") != script)
+    assert path.read_text(encoding="utf-8").count("shared_focus = {") == 2
+    app._unload_extra_tree(number)
+    assert [focus.name for focus in app.focuses.values()] == before
+    assert len(app.workspace.extra_trees) == number - 1
+    app._undo()
+    assert listed() == "2"
+    app._undo()
+    app._undo()
+    assert [focus.name for focus in app.focuses.values()] == before

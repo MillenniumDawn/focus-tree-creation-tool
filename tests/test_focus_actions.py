@@ -223,7 +223,7 @@ def test_extra_tree_child_registry_is_included_in_undo_and_redo():
     from hoi4cm.editor.extra_tree_undo import ExtraTreeUndoHistory
 
     actions, app, parent = make_actions()
-    app.workspace.extra_trees = [extra_tree(), extra_tree(focus_ids={parent.id})]
+    app.workspace.extra_trees = [extra_tree(), extra_tree()]
     app._undo_stack = UndoStack()
     app._tree_undo_history = ExtraTreeUndoHistory()
     for name in (
@@ -234,7 +234,6 @@ def test_extra_tree_child_registry_is_included_in_undo_and_redo():
     ):
         setattr(app, name, MethodType(getattr(maker.App, name), app))
     for name in (
-        "_refresh_loaded_trees_panel",
         "_refresh_tree_meta_panel",
         "_invalidate_tree_badges",
         "_delete_focus_bundle",
@@ -245,12 +244,11 @@ def test_extra_tree_child_registry_is_included_in_undo_and_redo():
     actions.invoke("add_child")
     child = app.selected
     assert len(app._undo_stack) == 1
-    assert app.workspace.extra_trees[1].focus_ids == {parent.id, child.id}
-    assert app.focuses.tree_membership[2] == {parent.id, child.id}
+    assert app.focuses.ids_in_tree(2) == {parent.id, child.id}
     app._undo()
     app._delete_focus_bundle.assert_called_with(child.id)
     assert child.id not in app.focuses
-    assert app.workspace.extra_trees[1].focus_ids == {parent.id}
+    assert app.focuses.ids_in_tree(2) == {parent.id}
     app._redo()
     assert child.id in app.focuses
-    assert app.workspace.extra_trees[1].focus_ids == {parent.id, child.id}
+    assert app.focuses.ids_in_tree(2) == {parent.id, child.id}

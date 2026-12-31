@@ -28,7 +28,9 @@
   files). `App.workspace` is the open project: the main tree, one
   `TreeDocument` per loaded shared or joint tree, and the focuses, which
   `App.focuses` returns. Read and change the project there and keep no second
-  copy in an `App` attribute. File paths are absolute while a mod is loaded;
+  copy in an `App` attribute. The tree of a focus is its `tree_idx`, and
+  `FocusDocument.ids_in_tree` returns the focuses of a tree. File paths are
+  absolute while a mod is loaded;
   `encode_project` writes them relative to the mod and
   `resolve_project_paths` turns them back. A path that is still relative comes
   from a project whose mod isn't loaded, and an export does not write to it. When a

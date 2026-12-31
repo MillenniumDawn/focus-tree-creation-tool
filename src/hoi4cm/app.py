@@ -577,7 +577,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 self._open_workspace(autosaved)
                 self._update_title()
                 self._refresh_tree_meta_panel()
-                self._refresh_loaded_trees_panel()
                 self._hide_form()
                 self._redraw()
                 self._invalidate_focus_list_structure()
@@ -1001,12 +1000,11 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._update_title()
 
     def _restore_extra_tree_state(self, state):
-        """Restore extra-tree metadata and refresh its panels before redraw."""
+        """Restore extra-tree metadata and refresh its panel before redraw."""
         state.restore_into(self.workspace)
         find_tree_files(self)
         self._invalidate_tree_badges()
         self._refresh_tree_meta_panel()
-        self._refresh_loaded_trees_panel()
 
     def _undo(self):
         """Restore the previous state, flushing any pending editor edit."""
@@ -3209,7 +3207,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._invalidate_tree_badges()
         self.workspace.main_tree.metadata.shared_focuses.clear()
         self.workspace.main_tree.metadata.joint_focuses.clear()
-        self._refresh_loaded_trees_panel()
         self._refresh_tree_meta_panel()
         self._hide_form()
         self._draw_grid()
@@ -4246,7 +4243,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             self._grid_key = None
             self.workspace.extra_trees.clear()
             self._invalidate_tree_badges()
-            self._refresh_loaded_trees_panel()
             self._hide_form()
             # A whole new record, so nothing carries over from the last tree
             # except its country tag when this file does not name one.
@@ -4339,9 +4335,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         tree = build_tree_document(parsed, tree_type, path, baseline)
         self.workspace.extra_trees.append(tree)
         self._invalidate_tree_badges()
-        tree.focus_ids.update(f.id for f in new_focuses)
         self._adopt_focuses(new_focuses)
-        self._refresh_loaded_trees_panel()
         self._redraw()
         self._invalidate_focus_list_structure()
         self._fit_all()
@@ -4476,50 +4470,44 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         """Remove all focuses belonging to an extra tree from the canvas."""
         if tree_idx <= 0 or tree_idx > len(self.workspace.extra_trees):
             return
-        tree = self.workspace.extra_trees[tree_idx - 1]
-        tid = tree.metadata.tree_id
+        tid = self.workspace.extra_trees[tree_idx - 1].metadata.tree_id
+        focus_ids = self.focuses.ids_in_tree(tree_idx)
         if not messagebox.askyesno(
             tr("dialog.unload_extra_tree.title", "Unload Tree"),
             tr(
                 "dialog.unload_extra_tree.body",
                 "Unload {tree} and remove its {count} focus(es) from the canvas?",
                 tree=tid,
-                count=len(tree.focus_ids),
+                count=len(focus_ids),
             ),
             parent=self,
         ):
             return
-        touched_ids = set(tree.focus_ids)
-        for later_tree in self.workspace.extra_trees[tree_idx:]:
-            touched_ids.update(later_tree.focus_ids)
+        # Later trees move up by one number.
+        tree_updates = {
+            focus_id: number - 1
+            for number in range(tree_idx + 1, len(self.workspace.extra_trees) + 1)
+            for focus_id in self.focuses.ids_in_tree(number)
+        }
         self._push_undo(
             "unload extra tree",
-            touched_ids=touched_ids,
+            touched_ids=focus_ids | tree_updates.keys(),
             tree_state=True,
         )
         # Delete canvas items and focus objects
-        for fid in list(tree.focus_ids):
-            if fid in self.focuses:
-                self.cv.delete("F" + str(fid))
-        self.focuses.delete_many(tree.focus_ids, clean_references=False)
+        for fid in focus_ids:
+            self.cv.delete("F" + str(fid))
+        self.focuses.delete_many(focus_ids, clean_references=False)
         self.cv.delete("line")
         self._lines.clear()
         self._lines_used = 0
         if self.selected and self.selected.id not in self.focuses:
             self.selected = None
             self._hide_form()
-        # Remove from list; re-index tree_idx on focuses belonging to later trees
         self.workspace.extra_trees.pop(tree_idx - 1)
         self._invalidate_tree_badges()
-        tree_updates = {}
-        for new_idx, et in enumerate(self.workspace.extra_trees, start=1):
-            if new_idx >= tree_idx:
-                for fid in et.focus_ids:
-                    if fid in self.focuses:
-                        tree_updates[fid] = new_idx
         self.focuses.set_trees(tree_updates)
         self._refresh_tree_meta_panel()
-        self._refresh_loaded_trees_panel()
         self._redraw()
         self._invalidate_focus_list_structure()
 
@@ -4546,7 +4534,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                         "sidebar.loaded_tree_summary",
                         "  {file}  -  {count} focuses",
                         file=os.path.basename(et.file_path),
-                        count=len(et.focus_ids),
+                        count=len(self.focuses.ids_in_tree(idx)),
                     ),
                 )
             )
@@ -4884,16 +4872,13 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                     )
                     self.workspace.extra_trees.append(tree)
                     self._invalidate_tree_badges()
-                    for f in r["new_focuses"]:
-                        pending_focuses.append(f)
-                        tree.focus_ids.add(f.id)
+                    pending_focuses.extend(r["new_focuses"])
 
                 if pending_focuses:
                     self._adopt_focuses(pending_focuses)
 
                 if ok:
                     self._refresh_tree_meta_panel()
-                    self._refresh_loaded_trees_panel()
                     self._redraw()
                     self._invalidate_focus_list_structure()
 
@@ -5502,7 +5487,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             except Exception:
                 pass
             self._refresh_tree_meta_panel()
-            self._refresh_loaded_trees_panel()
             self._hide_form()
             self._redraw()
             self._invalidate_focus_list_structure()
@@ -5668,9 +5652,10 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
     # ─────────────────── FOCUS LIST PANEL ────────────────────────
     def _invalidate_focus_list_structure(self):
-        """Refresh project ownership and focus labels after document changes."""
+        """Refresh the explorer and the list of loaded trees after document changes."""
         if hasattr(self, "_project_sidebar"):
             self._project_sidebar.refresh()
+        self._refresh_loaded_trees_panel()
 
     def _update_focus_list_selection(self):
         """Synchronize explorer selection after a canvas selection."""

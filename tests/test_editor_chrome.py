@@ -1,7 +1,6 @@
 """Headless tests for editor state, navigation, and selected-form tracking."""
 
 from types import SimpleNamespace
-from typing import Any, cast
 from unittest.mock import Mock
 
 import pytest
@@ -77,14 +76,9 @@ def test_late_validation_result_does_not_validate_newer_geometry():
     )
 
 
-def test_signature_snapshots_metadata_and_ignores_membership_iteration():
-    class UnreadableIds:
-        def __iter__(self):
-            raise AssertionError("status must not walk focus IDs")
-
+def test_signature_snapshots_metadata():
     app = app_state()
     tree = extra_tree("shared")
-    tree.focus_ids = cast(Any, UnreadableIds())
     app.workspace.extra_trees = [tree]
     app.workspace.main_tree.metadata.shared_focuses = ["shared"]
     initial = validation_signature(app)

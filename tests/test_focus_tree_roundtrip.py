@@ -47,7 +47,6 @@ def _info(parsed, tree_type):
         "had_wrapper": parsed.had_wrapper,
         "country_raw": parsed.country_raw,
         "tree_extras": parsed.tree_extras,
-        "focus_ids": set(),
     }
 
 

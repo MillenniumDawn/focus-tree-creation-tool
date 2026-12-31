@@ -32,7 +32,6 @@ def test_project_uses_existing_ownership_and_searches_labels_ids_and_paths():
                 "shared_registry",
                 "joint",
                 file_path="common/shared.txt",
-                focus_ids={second.id},
             )
         ],
     )
