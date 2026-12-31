@@ -129,9 +129,6 @@ class TreeMetadata:
 class TreeDocument:
     """One focus tree without its focuses: identity, script and destination.
 
-    Its focuses are those with its number as their ``tree_idx``, see
-    ``FocusDocument.ids_in_tree``.
-
     ``file_path`` is absolute while the file belongs to the loaded mod. A
     relative path was read without a mod: a save keeps it, an export of the main
     tree does not write to it.
