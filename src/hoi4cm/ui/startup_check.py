@@ -3,13 +3,20 @@
 import tkinter as tk
 from tkinter import ttk
 
+from PIL import Image, ImageTk
+
 
 def check_tk_startup() -> None:
-    """Fail on missing Tcl/Tk scripts, native libraries, or ttk theme resources."""
+    """Fail on missing Tcl/Tk scripts, native libraries, or ttk theme resources.
+
+    Also fail when Pillow can't show a picture, because every icon needs that.
+    """
     root = tk.Tk()
     root.withdraw()
     try:
         ttk.Label(root, text="Startup check").pack()
+        picture = ImageTk.PhotoImage(Image.new("RGB", (1, 1)), master=root)
+        ttk.Label(root, image=picture).pack()
         root.update_idletasks()
         root.update()
     finally:

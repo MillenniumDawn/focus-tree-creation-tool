@@ -62,13 +62,12 @@ def test_generated_spec_is_windowless_and_bundles_runtime_assets(tmp_path, monke
         and isinstance(node.func, ast.Name)
         and node.func.id == "Analysis"
     )
-    datas = next(
-        keyword.value for keyword in analysis.keywords if keyword.arg == "datas"
-    )
-    assert ast.literal_eval(datas) == [
+    arguments = {keyword.arg: keyword.value for keyword in analysis.keywords}
+    assert ast.literal_eval(arguments["datas"]) == [
         (locales_path, "locales"),
         (assets_path, "hoi4cm/ui/assets"),
     ]
+    assert "PIL._tkinter_finder" in ast.literal_eval(arguments["hiddenimports"])
 
 
 def test_bundled_focus_actions_have_png_assets():
