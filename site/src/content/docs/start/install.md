@@ -22,6 +22,10 @@ Each release also carries a `SHA256SUMS.txt` you can check the download against.
 On macOS and Linux, a browser download is not marked executable. Run
 `chmod +x HOI4ContentMaker-linux` (or the macOS file) before you start it.
 
+The Linux file needs glibc 2.39 or newer, for example Ubuntu 24.04 or Debian 13.
+`ldd --version` shows which one you have. On an older system,
+[run the app from source](#run-from-source).
+
 ### First launch
 
 The builds are not code-signed, so Windows and macOS warn the first time you
