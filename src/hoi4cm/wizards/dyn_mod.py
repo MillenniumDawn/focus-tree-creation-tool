@@ -100,6 +100,23 @@ def collect_dyn_mod_state(svars, text_widgets):
     }
 
 
+def _ask_if_icon_is_new(win, icon, file, picture):
+    """The app knows the icons of the mod, but not those of the base game."""
+    return messagebox.askyesno(
+        tr("dynamic_modifier.dialog.new_icon.title", "New Icon?"),
+        tr(
+            "dynamic_modifier.dialog.new_icon.body",
+            "Your mod has no icon named {icon}.\n\n"
+            "Add it to {file} as a new icon? Its picture then belongs in {picture}.\n\n"
+            "Choose No if it is an icon of the base game.",
+            icon=icon,
+            file=file,
+            picture=picture,
+        ),
+        parent=win,
+    )
+
+
 def _show_save_summary(win, mod_root, results, errors):
     """Tell the user what a save wrote, and what is left for them to do."""
     if errors:
@@ -554,6 +571,7 @@ def open_dyn_mod_wizard(app):
             desc=v_loc_desc.get().strip(),
             source=v_source.get(),
             on_saved=v_source.set,
+            is_new_icon=partial(_ask_if_icon_is_new, win),
             **dyn_mod_fields(_state()),
         )
 

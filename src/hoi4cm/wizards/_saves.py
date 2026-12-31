@@ -621,6 +621,41 @@ def _focus_snippet(mid, mod_entries):
     return "\n".join(snippet) + "\n"
 
 
+def _idea_icon_file(catalog, mod_root):
+    """The file of the mod that a new idea icon goes into, relative to the mod.
+
+    That is the one with most of the mod's idea icons. It is never
+    ``interface/ideas.gfx``: the base game has a file with that path, and one in a
+    mod replaces it with all of its icons. ``*_ideas.gfx`` isn't safe for a new file
+    either, since the base game has a ``pol_ideas.gfx``.
+    """
+    base_game_file = os.path.join("interface", "ideas.gfx")
+    for path in catalog.declaring_files("GFX_idea_"):
+        rel = os.path.relpath(path, mod_root)
+        if rel.lower() != base_game_file:
+            return rel
+    folder = sanitize_component(os.path.basename(os.path.abspath(mod_root)), "mod")
+    return os.path.join("interface", f"{folder}_idea_icons.gfx")
+
+
+def _icon_to_declare(index, mod_root, icon, source, is_new_icon):
+    """The ``.gfx`` file and the picture for ``icon``, or None if it needs neither."""
+    loaded_block = (read_source(source) or {}).get("rendered", "")
+    if (
+        not icon
+        or index.graphics_catalog.declares(icon)
+        or f"\ticon = {icon}\n" in loaded_block
+    ):
+        return None
+    gfx_rel = _idea_icon_file(index.graphics_catalog, mod_root)
+    picture = resolve_mod_texture_path(mod_root, index.idea_sprites.get(icon))
+    if picture:
+        return gfx_rel, picture
+    name = icon.replace("GFX_idea_", "").replace("GFX_", "")
+    picture = f"gfx/interface/ideas/{name}.dds"
+    return (gfx_rel, picture) if is_new_icon(icon, gfx_rel, picture) else None
+
+
 def save_dyn_mod(
     index,
     config,
@@ -638,12 +673,15 @@ def save_dyn_mod(
     source="",
     on_saved=lambda source: None,
     on_written=None,
+    is_new_icon=lambda icon, file, picture: True,
 ):
     """Write one dynamic modifier, its localisation, focus snippet and icon sprite.
 
     ``source`` is the :mod:`_loaded` source of a modifier loaded from the mod, and
     ``on_saved`` gets the source of one that was saved, for the next save.
-    ``mod_entries`` is ``(modifier, variable, tooltip)`` triples. Returns
+    ``mod_entries`` is ``(modifier, variable, tooltip)`` triples. ``is_new_icon``
+    says whether an icon that the mod has neither as a sprite nor as a picture is a
+    new one. The other kind belongs to the base game and is not declared. Returns
     ``(results, errors)``; each result is ``(relative path, action, note)``.
     """
     dm_rendered = render_dyn_mod_block(
@@ -743,19 +781,10 @@ def save_dyn_mod(
     if write(snip_rel, _focus_snippet(mid, mod_entries)):
         results.append((snip_rel, "created", "paste into your focus file"))
 
-    # FILE 4 — interface/ideas.gfx (if icon set)
-    loaded_block = (read_source(source) or {}).get("rendered", "")
-    icon_in_mod = (
-        index.graphics_catalog.declares(icon_gfx)
-        or f"\ticon = {icon_gfx}\n" in loaded_block
-    )
-    if icon_gfx and not icon_in_mod:
-        icon_name = icon_gfx.replace("GFX_idea_", "").replace("GFX_", "")
-        texture = (
-            resolve_mod_texture_path(mod_root, index.idea_sprites.get(icon_gfx))
-            or f"gfx/interface/ideas/{icon_name}.dds"
-        )
-        gfx_rel = os.path.join("interface", "ideas.gfx")
+    # FILE 4 — the sprite of an icon that the mod doesn't have yet
+    new_icon = _icon_to_declare(index, mod_root, icon_gfx, source, is_new_icon)
+    if new_icon:
+        gfx_rel, texture = new_icon
         gfx_state, gfx_existing, gfx_encoding = _read_existing_file_with_encoding(
             full(gfx_rel)
         )
