@@ -35,11 +35,15 @@ SHARED, SHARED2 = FOCUS + "02_EU_POTEF_shared.txt", FOCUS + "01_EU_USoE_shared.t
 WRITTEN = (
     "common/national_focus",
     "common/characters",
+    "common/decisions",
     "common/dynamic_modifiers",
+    "common/ideas",
+    "events",
     "localisation/english",
     "interface",
 )
 
+LABELS = {"id": "Idea ID:", "key": "Name loc key:", "name": "Display name:"}
 asked: list[tuple[str, str]] = []
 answers = {"askyesno": True, "askokcancel": True, "askyesnocancel": False}
 chosen = {"path": ""}
@@ -346,6 +350,211 @@ def check_656(app, mod):
     assert mod.changes() == {}, mod.changes()
 
 
+def check_657(app, mod):
+    """A spirit shows and saves the name that the game reads, and so does a copy."""
+    yield from load(app, mod)
+    app._national_spirit_wizard()
+    yield 700
+    window = windows(app)[-1]
+
+    def field(label):
+        for row in walk(window):
+            parts = row.winfo_children() if isinstance(row, tk.Frame) else []
+            if len(parts) > 1 and isinstance(parts[1], tk.Entry):
+                if isinstance(parts[0], tk.Label) and parts[0]["text"] == label:
+                    return parts[1]
+        raise AssertionError(f"no field {label}")
+
+    def enter(**values):
+        for label, value in values.items():
+            entry = field(LABELS[label])
+            entry.focus_force()
+            entry.delete(0, "end")
+            entry.insert(0, value)
+        app.update()
+
+    def shown():
+        return tuple(field(LABELS[label]).get() for label in ("id", "key", "name"))
+
+    # A new spirit.
+    enter(id="UKR_test_new", name="First name")
+    yield 300
+    button(window, "Save").invoke()
+    yield 1200
+    new = "common/ideas/UKR_test_new.txt"
+    with open(mod.path(new), encoding="utf-8") as file:
+        script = file.read()
+    assert "TAG" not in script and "tag = UKR" in script, script
+    assert "picture = UKR_test_new" in script and "name =" not in script, script
+    texts = "localisation/english/UKR_test_new_l_english.yml"
+    with open(mod.path(texts), encoding="utf-8-sig") as file:
+        assert ' UKR_test_new: "First name"' in file.read()
+    assert sorted(mod.changes()) == [new, texts], mod.changes()
+
+    # One of the mod that has the name of another one.
+    button(window, "Browse Existing").invoke()
+    yield 1200
+    dialog = windows(app)[-1]
+    rows = next(w for w in walk(dialog) if isinstance(w, tk.Listbox))
+    spirit, key = "UKR_idea_pro_ukraine_reform_2", "UKR_idea_pro_ukraine_reform_1"
+    place = next(n for n, row in enumerate(rows.get(0, "end")) if spirit in row)
+    rows.selection_clear(0, "end")
+    rows.selection_set(place)
+    button(dialog, "Load Selected").invoke()
+    yield 900
+    assert shown() == (spirit, key, "Reformed Government."), shown()
+    mod.reset()
+    asked.clear()
+    button(window, "Save").invoke()
+    yield 900
+    assert mod.changes() == {}, mod.changes()
+    assert not [a for a in asked if a[0] == "askyesno"], asked
+
+    enter(name="A better government.")
+    for answer in (False, True):
+        answers["askyesno"] = answer
+        asked.clear()
+        button(window, "Save").invoke()
+        yield 1200
+        [question] = [text for kind, text in asked if kind == "askyesno"]
+        assert key in question and spirit not in question.split(), question
+        found = mod.changes()
+        assert [*found.values()] == [(1, 1)] * answer, found
+    print("   spirits in the question:", question.count("UKR_"), "changes:", found)
+
+    # A copy with a name of its own.
+    mod.reset()
+    asked.clear()
+    enter(id="UKR_test_copy", key="UKR_test_copy", name="A copy")
+    yield 300
+    button(window, "Save").invoke()
+    yield 1200
+    # It is added to the file that the original is in.
+    [file_name] = [n for n in mod.changes() if n.startswith("common/ideas")]
+    with open(mod.path(file_name), encoding="utf-8-sig") as file:
+        copy = file.read().split("UKR_test_copy = {")[1]
+    assert copy.split("}")[0].count("name = UKR_test_copy\n") == 1, copy[:300]
+    assert mod.changes()[file_name][1] == 0, mod.changes()
+    names = [n for n in mod.changes() if n.endswith("UKR_test_copy_l_english.yml")]
+    with open(mod.path(names[0]), encoding="utf-8-sig") as file:
+        assert ' UKR_test_copy: "A copy"' in file.read()
+    assert not [a for a in asked if a[0] == "askyesno"], asked
+
+
+def named_field(window, label):
+    """The field of the Decision Maker's form with this label."""
+    row = next(
+        w
+        for w in walk(window)
+        if isinstance(w, tk.Label) and w["text"].lower() == label.lower()
+    ).master
+    while True:
+        for widget in walk(row):
+            if isinstance(widget, (tk.Entry, tk.Text, tk.Checkbutton)):
+                return widget
+        row = row.master
+
+
+def pick_decision(app, window, name, title):
+    """Search for a decision in the list by its ID, and click its title."""
+    search = next(
+        w for w in walk(window) if isinstance(w, tk.Entry) and w.winfo_ismapped()
+    )
+    search.delete(0, "end")
+    search.insert(0, name)
+    yield 700
+    found = [w for w in walk(window) if isinstance(w, tk.Label)]
+    label = next(w for w in found if w["text"].startswith(title))
+    label.event_generate("<Button-1>")
+    yield 300
+
+
+def check_658(app, mod):
+    """Undo in the Decision Maker goes one edit back and shows it. Redo returns."""
+    yield from load(app, mod)
+    app._decision_wizard()
+    yield 700
+    window = windows(app)[-1]
+    ukraine = "common/decisions/Ukraine.txt"
+    chosen["path"] = mod.path(ukraine)
+    button(window, "Import .txt").invoke()
+    yield 2500
+    cost, once, effect = (
+        "Cost (Political Power)",
+        "fire_only_once — disappears after first use",
+        "complete_effect  (fires immediately on selection)",
+    )
+
+    def shown():
+        """The open decision, and what its fields have."""
+        record = named_field(window, "Decision ID").get()
+        lines = named_field(window, effect).get("1.0", "end-1c").count("\n")
+        badge = [
+            w for w in walk(window) if isinstance(w, tk.Label) and w["text"] == "ONCE"
+        ]
+        return record, named_field(window, cost).get(), bool(badge), lines
+
+    def timed(action):
+        start = time.perf_counter()
+        action()
+        app.update()
+        return round(1000 * (time.perf_counter() - start))
+
+    def go(name, field=None):
+        took.append(timed(button(window, name).invoke))
+        if field:
+            assert window.focus_lastfor() is named_field(window, field), name
+        return shown()
+
+    took = []
+    yield from pick_decision(app, window, "UKR_subsidies", "Request Subs")
+    start = shown()
+    assert start[:3] == ("UKR_subsidies", "50", False), start
+    entry = named_field(window, cost)
+    entry.icursor("end")
+    keys = [timed(lambda: press(app, entry, "<Key-5>")) for _ in range(3)]
+    named_field(window, once).invoke()
+    yield 300
+    yield from pick_decision(app, window, "UKR_buildings", "Request Fact")
+    box = named_field(window, effect)
+    box.insert("end", "\nadd_stability = 0.1")
+    yield 300
+    lines = shown()[3]
+    button(window, "+ New Decision").invoke()
+    yield 500
+    if SHOTS:
+        shot("658_edited")
+    button(window, "Save").invoke()
+    yield 1500
+    saved = mod.changes()
+    texts = "localisation/english/UKR_decisions_l_english.yml"
+    assert saved == {ukraine: (14, 1), texts: (2, 0)}, saved
+
+    subsidies, buildings = ("UKR_subsidies",), ("UKR_buildings", "50", False)
+    assert go("Undo") == (*buildings, lines), shown()
+    assert go("Undo", effect) == (*buildings, lines - 1), shown()
+    assert go("Undo", once) == (*subsidies, "50555", False, start[3]), shown()
+    assert go("Undo", cost) == start, shown()
+    if SHOTS:
+        shot("658_undone")
+    press(app, named_field(window, cost), "<<Undo>>")
+    assert shown() == start, "the import is gone"
+    button(window, "Save").invoke()
+    yield 1500
+    # A save leaves the texts of a decision that is gone, as after Delete.
+    assert mod.changes() == {texts: (2, 0)}, mod.changes()
+
+    assert go("Redo", cost) == (*subsidies, "50555", False, start[3]), shown()
+    assert go("Redo", once) == (*subsidies, "50555", True, start[3]), shown()
+    assert go("Redo", effect) == (*buildings, lines), shown()
+    go("Redo")
+    button(window, "Save").invoke()
+    yield 1500
+    assert mod.changes() == saved, (saved, mod.changes())
+    print("   ms for a key:", keys, "and for Undo and Redo:", took, "saved:", saved)
+    window.destroy()
+
+
 def check_699(app, mod):
     """A new icon of a modifier goes to the file with the mod's idea icons."""
     yield from load(app, mod)
@@ -465,7 +674,9 @@ def check_695(app, mod):
     yield 1200
     assert is_untouched(), "an export without an edit changed the file"
 
-    focus = next(f for f in owned(app, 0) if f.name == "UKR_invest_in_ministry_of_infrastructure")
+    focus = next(
+        f for f in owned(app, 0) if f.name == "UKR_invest_in_ministry_of_infrastructure"
+    )
     set_cost(app, focus, "12.5")
     asked.clear()
     app._export(to_mod=True)
@@ -547,7 +758,9 @@ def check_701(app, mod):
     """Focuses between two cells stand there, and a drag keeps the decimals."""
     yield from load(app, mod)
     yield from import_tree(app, mod, FRANCE)
-    china, mistakes = named(app, "FRA_befriend_china"), named(app, "FRA_Reconize_Mistakes")
+    china, mistakes = named(app, "FRA_befriend_china"), named(
+        app, "FRA_Reconize_Mistakes"
+    )
     print("   places:", (china.x, china.y), (mistakes.x, mistakes.y))
     assert (china.x, china.y, mistakes.x, mistakes.y) == (70, 4.5, 70, 6)
     app._select(china)
@@ -575,7 +788,9 @@ def check_701(app, mod):
 
     yield from import_tree(app, mod, KOREA)
     yield 1500
-    names = [i.message for i in app._validation_issues if i.code == "position_collision"]
+    names = [
+        i.message for i in app._validation_issues if i.code == "position_collision"
+    ]
     print("   collisions:", names)
     assert not names
     posco = named(app, "KOR_posco_india")
@@ -606,7 +821,9 @@ def check_701b(app, mod):
     # As that version read them: both numbers are 0 when one has a decimal.
     focuses = {f["id"]: f for f in data["workspace"]["focuses"]}
     names = {f["name"]: f for f in focuses.values()}
-    lost = {f.id for f in app.focuses.values() if isinstance(f._raw_gx + f._raw_gy, float)}
+    lost = {
+        f.id for f in app.focuses.values() if isinstance(f._raw_gx + f._raw_gy, float)
+    }
 
     def place(focus):
         dx, dy = (0, 0) if focus["id"] in lost else (focus["_raw_gx"], focus["_raw_gy"])
@@ -632,7 +849,9 @@ def check_701b(app, mod):
     assert mod.changes() == {}, mod.changes()
     # Apply refuses an edit where two focuses stand in one place (#702).
     free = app.focuses.position_free
-    set_cost(app, next(f for f in owned(app, 0) if free(f.x, f.y, except_id=f.id)), "7.25")
+    set_cost(
+        app, next(f for f in owned(app, 0) if free(f.x, f.y, except_id=f.id)), "7.25"
+    )
     app._export(to_mod=True)
     yield 1200
     print("   written:", changed_lines(app, mod, KOREA))
@@ -660,7 +879,14 @@ def check_720(app, mod):
     tab.open()
     tab.follow()
     shown = tab.text.get("1.0", "end")
-    print("   Code tab:", [line.strip() for line in shown.splitlines() if " x =" in line.replace("\t", " ")])
+    print(
+        "   Code tab:",
+        [
+            line.strip()
+            for line in shown.splitlines()
+            if " x =" in line.replace("\t", " ")
+        ],
+    )
     tab.edit_button.invoke()
     tab.text.delete("1.0", "end")
     tab.text.insert("1.0", shown.replace("cost = 10", "cost = 9"))
@@ -683,7 +909,11 @@ def check_720(app, mod):
     yield 1500
     text = Path(mod.path(BENELUX)).read_text(encoding="utf-8-sig")
     block = text.partition("id = BNL_benelux_union_treaty_copy")[2][:400]
-    place = [line.strip() for line in block.splitlines() if line.strip()[:3] in ("x =", "y =", "off")]
+    place = [
+        line.strip()
+        for line in block.splitlines()
+        if line.strip()[:3] in ("x =", "y =", "off")
+    ]
     print("   the copy:", place)
     assert code_ok, "the edit of the cost has changed the position"
     assert place[0] == "x = 61", "the copy has the offset twice"
@@ -801,6 +1031,7 @@ def run_one(name: str, mod: Mod) -> None:
         setattr(messagebox, kind, answer(kind))
     for kind in ("askopenfilename", "asksaveasfilename", "askdirectory"):
         setattr(filedialog, kind, lambda **_kwargs: chosen["path"])
+    filedialog.askopenfilenames = lambda **_kwargs: (chosen["path"],)
 
     import hoi4cm.app as module
 
