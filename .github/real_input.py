@@ -21,11 +21,15 @@ from pathlib import Path
 
 import all_platforms as base
 from all_platforms import (
+    BENELUX,
     FRANCE,
+    NETHERLANDS,
     button,
     chosen,
     import_tree,
     load,
+    named,
+    owned,
     walk,
     windows,
 )
@@ -36,7 +40,13 @@ PRIMARY = "command" if MAC else "control"
 
 # --- what the systems offer --------------------------------------------------
 class Linux:
-    NAMES = {"control": "ctrl", "delete": "Delete", "escape": "Escape", "end": "End"}
+    NAMES = {
+        "control": "ctrl",
+        "delete": "Delete",
+        "backspace": "BackSpace",
+        "escape": "Escape",
+        "end": "End",
+    }
 
     def _run(self, *args):
         return subprocess.Popen(["xdotool", *map(str, args)])
@@ -76,6 +86,7 @@ class Windows:
         "control": 0x11,
         "shift": 0x10,
         "delete": 0x2E,
+        "backspace": 0x08,
         "escape": 0x1B,
         "end": 0x23,
     }
@@ -131,7 +142,7 @@ class Point(ctypes.Structure):
 
 class Mac:
     # The key that a Mac calls delete is BackSpace for Tk.
-    CODES = {"delete": 51, "escape": 53, "end": 119}
+    CODES = {"delete": 51, "backspace": 51, "escape": 53, "end": 119}
     FLAGS = {"control": 0x40000, "command": 0x100000, "shift": 0x20000}
 
     def __init__(self):
@@ -453,6 +464,84 @@ def check_click_with_the_key(app, mod):
     moved = round(app.offset[0] - left), round(app.offset[1] - top)
     equal(moved, (48, 32), "moved")
     equal(len(app._multi_sel), 0, "selected after the drag")
+
+
+def check_drag_between_two_cells(app, mod):
+    """The mouse finds and drags a focus that stands between two cells (#701)."""
+    yield from tree(app, mod)
+    focus = named(app, "FRA_befriend_china")
+    equal((focus.x, focus.y), (70, 4.5), "place")
+    app._editor_chrome.zoom(1 / app.zoom)
+    app._center_on_focus(focus.id)
+    yield 900
+    app._select(next(iter(app.focuses.values())))
+    app._focus_editor.close()
+    app._center_on_focus(focus.id)
+    yield 600
+    x, y = card(app, focus)
+    (left, top), (right, below) = app.w2c(0, 0), app.w2c(1, 1)
+    yield from drag(x, y, round(right - left), 0)
+    yield 500
+    equal((focus.x, focus.y), (71, 4.5), "place after the drag to the right")
+    equal(app.selected and app.selected.id, focus.id, "selected")
+    app._focus_editor.close()
+    yield 400
+    x, y = card(app, focus)
+    yield from drag(x, y, 0, round(below - top))
+    yield 500
+    equal((focus.x, focus.y), (71, 5.5), "place after the drag down")
+    app._focus_editor.close()
+    app.cv.focus_force()
+    yield 200
+    yield from press("primary+z")
+    yield from press("primary+z")
+    yield 300
+    focus = named(app, "FRA_befriend_china")
+    equal((focus.x, focus.y), (70, 4.5), "place after two times Undo")
+
+
+def check_typing_in_the_code_tab(app, mod):
+    """Typing in the Code tab of a shared tree changes that line alone (#720)."""
+    yield from load(app, mod)
+    yield from import_tree(app, mod, NETHERLANDS)
+    chosen["path"] = mod.path(BENELUX)
+    app._load_extra_tree("joint")
+    yield 1200
+    for window in windows(app):
+        if window is not app._focus_editor.window:
+            window.destroy()
+
+    def union():
+        return next(f for f in owned(app, 1) if f.name == "BNL_benelux_union_treaty")
+
+    yield from wait(SYSTEM.to_front(app))
+    app._select(union())
+    app._focus_editor.open()
+    yield 700
+    tab = app._code_tab
+    advanced = button(app._focus_editor.window, "Advanced settings")
+    yield from click(*middle(advanced))
+    yield 500
+    yield from click(*middle(app._tab_btns["Code"][0]))
+    yield 500
+    yield from click(*middle(tab.edit_button))
+    yield 300
+    equal(tab.editing, True, "Edit pressed")
+    line = tab.text.search("cost = 10", "1.0")
+    tab.text.see(line)
+    yield 200
+    box = tab.text.bbox(f"{line} lineend -1c")
+    x = tab.text.winfo_rootx() + box[0] + box[2] - 1
+    y = tab.text.winfo_rooty() + box[1] + box[3] // 2
+    yield from click(x, y)
+    yield from press("backspace", "5")
+    equal(tab.text.get(line, f"{line} lineend").strip(), "cost = 15", "typed")
+    yield from click(*middle(tab.edit_button))
+    yield 700
+    equal((union().cost, union().x, union().y), (15, 130, 0), "cost and place")
+    app._export_extra_tree(1)
+    yield 1500
+    equal(mod.changes(), {BENELUX: (1, 1)}, "written")
 
 
 def check_undo_in_tree_settings(app, mod):
