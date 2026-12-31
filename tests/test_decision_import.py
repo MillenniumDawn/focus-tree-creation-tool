@@ -27,7 +27,7 @@ from hoi4cm.wizards.decision.records import (
     new_decision_record,
     push_decision_undo,
     read_decision_imports,
-    repeated_category_ids,
+    repeated_decision_ids,
     scripted_loc_blocks,
     scripted_loc_keys,
 )
@@ -166,14 +166,15 @@ def _save_imported_decision(tmp_path, body):
         str(root),
         ns="TAG",
         records=decision_scripts([category], [decision]),
-        scripts={
-            str(decisions_path): lambda: generate_decisions_file(
-                [category], [decision]
-            ),
+        decisions={
+            str(decisions_path): lambda: generate_decisions_file([category], [decision])
+        },
+        categories={
             str(categories_path): lambda: generate_decision_categories_file(
                 [category], []
-            ),
+            )
         },
+        in_mod={},
         texts=TextChanges(),
         sloc_blocks=[],
     )
@@ -648,16 +649,17 @@ def _records(*decision_ids):
     return category, decisions
 
 
-def test_browse_mod_reports_the_loaded_categories_a_file_repeats(tmp_path):
-    category, _ = _records()
-    repeats = tmp_path / "repeats.txt"
-    repeats.write_text("TAG_cat = { TAG_one = { } }", encoding="utf-8")
-    other = tmp_path / "other.txt"
-    other.write_text("TAG_other = { TAG_two = { } }", encoding="utf-8")
+def test_an_import_reports_the_decisions_that_the_list_has_already(tmp_path):
+    _category, listed = _records("TAG_one", "TAG_two")
+    paths = [tmp_path / name for name in ("a.txt", "b.txt", "missing.txt", "c.txt")]
+    paths[0].write_text("TAG_cat = { TAG_one = { } TAG_new = { } }", encoding="utf-8")
+    paths[1].write_text("TAG_other = { TAG_a = { } TAG_a = { } }", encoding="utf-8")
+    paths[3].write_text("TAG_other = { TAG_new = { } }", encoding="utf-8")
+    results = read_decision_imports(map(str, paths), is_category_path, {})
 
-    paths = [str(tmp_path / "missing.txt"), str(other)]
-    assert repeated_category_ids(paths, [category]) == []
-    assert repeated_category_ids([*paths, str(repeats)], [category]) == ["TAG_cat"]
+    assert repeated_decision_ids(results[:3], []) == []
+    assert repeated_decision_ids(results[:3], listed) == ["TAG_one"]
+    assert repeated_decision_ids(results, listed) == ["TAG_new", "TAG_one"]
 
 
 def test_imported_texts_replace_only_what_they_name():

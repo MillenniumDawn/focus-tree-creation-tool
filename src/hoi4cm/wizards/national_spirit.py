@@ -767,7 +767,7 @@ def open_national_spirit_wizard(app):
         if not preview.apply():
             return
         sid = _spirit_id()
-        loaded_from = source_file(v_source.get(), sid, app.index.root)
+        loaded_from = source_file("spirit", v_source.get(), sid, app.index.root)
         target = _ideas_target(app, sid, loaded_from)
         if target is None:
             return

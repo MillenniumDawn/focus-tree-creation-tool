@@ -23,7 +23,7 @@ from hoi4cm.wizards.decision.records import (
     import_localisation,
     is_category_path,
     read_decision_imports,
-    repeated_category_ids,
+    repeated_decision_ids,
     scripted_loc_blocks,
     scripted_loc_keys,
 )
@@ -71,10 +71,8 @@ class DecisionFileActions:
             return
 
         def import_picked(paths: list[str], dialog: tk.Toplevel) -> None:
-            repeated = repeated_category_ids(paths, self.wizard.cats)
-            if not repeated or self._import_repeated(repeated, dialog):
-                dialog.destroy()
-                self._import(paths)
+            dialog.destroy()
+            self._import(paths)
 
         open_search_dialog(
             self.win,
@@ -116,19 +114,6 @@ class DecisionFileActions:
             )
         messagebox.showinfo(title, text, parent=self.win)
         return []
-
-    def _import_repeated(self, category_ids: list[str], parent: tk.Toplevel) -> bool:
-        """Ask whether to import categories the window already has."""
-        return messagebox.askyesno(
-            tr("decision.dialog.duplicate_categories.title", "Duplicate Categories"),
-            tr(
-                "decision.dialog.duplicate_categories.body",
-                "These category IDs already exist:\n{ids}\n\n"
-                "Import anyway? (duplicates will be added as new entries)",
-                ids=", ".join(category_ids),
-            ),
-            parent=parent,
-        )
 
     def _choose_import(self) -> None:
         paths = filedialog.askopenfilenames(
@@ -180,6 +165,11 @@ class DecisionFileActions:
         ``texts_from`` is the mod that their texts were read from.
         """
         wizard = self.wizard
+        wizard.form.save()
+        repeated = repeated_decision_ids(results, wizard.decs)
+        if repeated and not self._import_repeated(repeated):
+            wizard.show_status("")
+            return
         wizard.snapshot()
         known = len(wizard.cats)
         count, errors = adopt_decision_imports(results, wizard.cats, wizard.decs)
@@ -204,6 +194,21 @@ class DecisionFileActions:
                 parent=self.win,
                 title=tr("dialog.import_error.title", "Import Error"),
             )
+
+    def _import_repeated(self, decision_ids: list[str]) -> bool:
+        """Ask whether to import decisions the window already has."""
+        return messagebox.askyesno(
+            tr("decision.dialog.duplicate_ids.title", "Duplicate Decisions"),
+            tr(
+                "decision.dialog.duplicate_ids.body",
+                "These decisions are in the list already ({count}):\n{ids}\n\n"
+                "Import anyway? You can't save while a decision is in the list twice.",
+                count=len(decision_ids),
+                ids="\n".join(decision_ids[:8])
+                + ("\n…" if len(decision_ids) > 8 else ""),
+            ),
+            parent=self.win,
+        )
 
     def _import_scripted_loc(self) -> None:
         """Apply the keys of scripted_localisation files to the loaded records."""
@@ -360,20 +365,15 @@ class DecisionFileActions:
         decision_files = files.decision_files(
             wizard.cats, mod_root, os.path.join(folder, f"{ns}_decisions.txt")
         )
+        # A second definition of a category would take the place of the first one.
+        in_mod = files.categories_in_mod(wizard.cats, mod_root)
         category_files = files.category_files(
-            wizard.cats,
+            [cat for cat in wizard.cats if cat["cat_id"] not in in_mod],
             mod_root,
             os.path.join(folder, "categories", f"{ns}_categories.txt"),
         )
         if not self._may_overwrite(decision_files, category_files):
             return
-        scripts = {
-            path: partial(files.render_decisions, path, cats, wizard.decs)
-            for path, cats in decision_files.items()
-        } | {
-            path: partial(files.render_categories, path, cats)
-            for path, cats in category_files.items()
-        }
 
         def note_saved(path: str) -> None:
             if path in decision_files:
@@ -393,7 +393,15 @@ class DecisionFileActions:
             ),
             ns=ns,
             records=_generators.decision_scripts(wizard.cats, wizard.decs),
-            scripts=scripts,
+            decisions={
+                path: partial(files.render_decisions, path, cats, wizard.decs)
+                for path, cats in decision_files.items()
+            },
+            categories={
+                path: partial(files.render_categories, path, cats)
+                for path, cats in category_files.items()
+            },
+            in_mod=in_mod,
             texts=files.text_changes(mod_root, wizard.cats, wizard.decs),
             sloc_blocks=(
                 scripted_loc_blocks(wizard.cats, wizard.decs_for)

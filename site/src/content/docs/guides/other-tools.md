@@ -20,6 +20,10 @@ The National Spirit Builder, Dynamic Modifier and Event Maker keep what you have
 every minute and when you close them. The Event Maker shows it again the next time, the
 other two ask first.
 
+Your mod can have each ID only once. When a new spirit, modifier or event has the ID of
+another one, these three don't save it. The message names the file that has the other
+one: open that one to edit it, or give yours another ID.
+
 Fields for conditions, effects and modifiers have a button that opens a picker. Search
 for any words, or narrow the list down to a category. Then fill in what the entry needs
 and check its script in the preview. `Enter` takes you from the search to the fields,
