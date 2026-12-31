@@ -3690,6 +3690,44 @@ def test_edit_targets_prompt_opens_with_a_loaded_mod(
     _assert_built(opened())
 
 
+def test_edit_targets_take_a_file_from_the_list_on_double_click_only(
+    app, opened, tmp_path, monkeypatch
+):
+    folder = tmp_path / "common" / "national_focus"
+    folder.mkdir(parents=True)
+    france, ukraine = (str(folder / f"05_{tag}.txt") for tag in ("FRA", "UKR"))
+    for path in (france, ukraine):
+        Path(path).write_text("", encoding="utf-8")
+    monkeypatch.setattr(app.index, "loaded", True)
+    monkeypatch.setattr(app.index, "root", str(tmp_path))
+    monkeypatch.setattr(app.workspace.main_tree, "file_path", ukraine)
+    app._show_post_load_prompt()
+    (win,) = opened()
+    win.update()
+    widgets = _descendants(win)
+    paths = [entry for entry in widgets if isinstance(entry, tk.Entry)]
+    (target,) = [entry for entry in paths if entry.get()]
+    (files,) = [rows for rows in widgets if isinstance(rows, tk.Listbox)]
+
+    def click(row: int, *milliseconds: int) -> str:
+        x, y, _width, _height = files.bbox(row)
+        for moment in milliseconds:
+            files.event_generate("<Button-1>", x=x, y=y, time=moment)
+            files.event_generate("<ButtonRelease-1>", x=x, y=y, time=moment)
+        assert files.curselection() == (row,)
+        return target.get()
+
+    assert click(0, 1000) == ukraine
+    assert click(0, 5000, 5100) == france
+    assert click(1, 9000) == france
+    _press(app, files, "<Return>")
+    assert target.get() == ukraine
+
+    click(0, 20000, 20100)
+    _wizard_button(win, tr("common.confirm", "Confirm")).invoke()
+    assert app.workspace.main_tree.export_path == france
+
+
 def test_tree_fields_write_to_the_open_project_and_show_a_replaced_one(
     app, monkeypatch
 ):

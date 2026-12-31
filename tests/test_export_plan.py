@@ -2,17 +2,20 @@
 
 import hashlib
 
+import pytest
+
 from hoi4cm.core.paths import MAX_READ_BYTES, read_file
 from hoi4cm.focus_tree.build import build_focuses
 from hoi4cm.focus_tree.export_plan import (
     execute_export_plans,
+    has_other_tree,
     make_extra_export_plan,
     make_main_export_plan,
     render_export_plan,
 )
 from hoi4cm.focus_tree.parse import parse_focus_tree
 from hoi4cm.mod.workspace_files import WorkspaceFiles
-from hoi4cm.models import Focus
+from hoi4cm.models import Baseline, Focus, TreeDocument, TreeMetadata
 
 
 def _focus(name, tree_idx=0):
@@ -360,6 +363,30 @@ def test_a_focus_file_that_cannot_be_read_is_not_overwritten(tmp_path):
     assert isinstance(result.error, OSError)
     assert plan.focus_path in str(result.error)
     assert calls == []
+
+
+@pytest.mark.parametrize(
+    ("script", "is_other"),
+    [
+        ("focus_tree = { id = TST_tree focus = { id = TST_a } }", False),
+        ("focus_tree = { id = FRA_tree focus = { id = FRA_a } }", True),
+        ("shared_focus = { id = SHARED_a }", True),
+        ("focus_tree = { id = FRA_tree focus = {", True),
+        ("# nothing yet", True),
+        (" \n", False),
+        ("x" * (MAX_READ_BYTES + 1), True),
+    ],
+)
+def test_a_file_has_another_tree_unless_the_id_or_the_history_matches(
+    tmp_path, script, is_other
+):
+    path = tmp_path / "05_TST.txt"
+    path.write_text(script, encoding="utf-8")
+    tree = TreeDocument(TreeMetadata(tree_id="TST_tree"))
+    assert has_other_tree(str(path), tree) is is_other
+
+    tree.baseline = Baseline.of(str(path), "as it was read")
+    assert not has_other_tree(str(path), tree)
 
 
 def test_missing_localisation_is_created(tmp_path):

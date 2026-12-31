@@ -85,6 +85,7 @@ from hoi4cm.focus_tree import (
     build_tree_document,
     focus_loc_keys,
     focus_texts,
+    has_other_tree,
     kept_changes_note,
     localisation_note,
 )
@@ -5184,10 +5185,11 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             if mod_root
             else ""
         )
+        title = tr("dialog.export.title", "Export")
         if focus_path and os.path.isfile(focus_path):
             path = focus_path
+            is_other = has_other_tree(path, main_tree)
         elif to_mod:
-            title = tr("dialog.export.title", "Export")
             if mod_root is None:
                 messagebox.showwarning(
                     title,
@@ -5199,16 +5201,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 )
                 return None
             path = safe_join(mod_root, "common", "national_focus", default_filename)
-            if os.path.exists(path) and not messagebox.askyesno(
-                title,
-                tr(
-                    "dialog.export_mod.overwrite",
-                    "{path} already exists and is not this tree's file.\n\n"
-                    "Replace it?",
-                    path=path,
-                ),
-            ):
-                return None
+            is_other = os.path.exists(path)
         else:
             path = filedialog.asksaveasfilename(
                 defaultextension=".txt",
@@ -5219,6 +5212,16 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 initialfile=default_filename,
                 title=tr("filedialog.export_hoi4_txt", "Export HOI4 .txt"),
             )
+            is_other = False  # That dialog asks by itself.
+        if is_other and not messagebox.askyesno(
+            title,
+            tr(
+                "dialog.export_mod.overwrite",
+                "{path} already exists and is not this tree's file.\n\nReplace it?",
+                path=path,
+            ),
+        ):
+            return None
         if not path:
             return None
         loc_path = (
