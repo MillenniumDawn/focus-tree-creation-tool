@@ -99,6 +99,7 @@ tk.Label(root, text="top left", bg="yellow").place(x=0, y=0)
 tk.Label(root, text="bottom right", bg="yellow").place(relx=1, rely=1, anchor="se")
 show(root, "as it opens")
 print("maxsize mapped", root.maxsize())
+screen = (root.winfo_screenwidth(), root.winfo_screenheight())
 for g in ("800x600", "800x600+0+0", "700x500+100+80", "1440x880+-37+-56", "%dx%d+0+0" % root.maxsize(), "600x400+-300+-200", "600x400+5000+4000", "600x400+300+300"):
     root.geometry(g)
     show(root, g)
@@ -130,6 +131,43 @@ show(root, "640x420+50+60, starts maximized")
 zoom(root, False)
 show(root, "and back")
 root.destroy()
+
+
+def displays():
+    """All monitors of a Mac, from CoreGraphics: x, y, width, height."""
+    import ctypes
+
+    class Rect(ctypes.Structure):
+        _fields_ = [(name, ctypes.c_double) for name in ("x", "y", "width", "height")]
+
+    graphics = ctypes.CDLL(
+        "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics"
+    )
+    graphics.CGDisplayBounds.restype = Rect
+    graphics.CGDisplayBounds.argtypes = [ctypes.c_uint32]
+    ids, count = (ctypes.c_uint32 * 16)(), ctypes.c_uint32()
+    error = graphics.CGGetActiveDisplayList(16, ids, ctypes.byref(count))
+    found = [graphics.CGDisplayBounds(number) for number in ids[: count.value]]
+    return error, [(r.x, r.y, r.width, r.height) for r in found]
+
+
+if sys.platform == "darwin":
+    print("displays", displays())
+for g in (
+    "600x400+5000+4000",
+    "600x400+-3000+-2000",
+    "600x400+100+700",
+    "3000x2000+0+0",
+    "1440x880+-37+-56",
+    "%dx%d" % (screen[0], screen[1]),
+):
+    root = tk.Tk()
+    first = root.maxsize()
+    root.geometry(g)
+    root.update_idletasks()
+    show(root, "starts with " + g)
+    print("   maxsize before", first, "now", root.maxsize(), "inches", root.winfo_fpixels("1i"))
+    root.destroy()
 
 root = tk.Tk()
 zoom(root)
