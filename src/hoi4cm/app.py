@@ -70,13 +70,13 @@ from hoi4cm.editor import (
     RecoveryEligibilityError,
     RevokedRecoveryError,
     TreeFieldsState,
+    apply_tree_state,
     choose_project_save_path,
     clear_workspace_autosave,
     fresh_document_state,
     read_project,
     recapture_like,
     resolve_project_paths,
-    restore_tree_state,
     sibling_autosave_path,
     validate_project_file_path,
     workspace_autosave_path,
@@ -1034,7 +1034,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         tree_state = history.undo(
             label, lambda entry: recapture_like(entry, self), aligned=aligned
         )
-        restore_tree_state(self, tree_state)
+        apply_tree_state(self, tree_state)
         for fid in changed_ids | removed_ids:
             self._delete_focus_bundle(fid)
         if self.selected and self.selected.id in removed_ids:
@@ -1080,7 +1080,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         tree_state = history.redo(
             label, lambda entry: recapture_like(entry, self), aligned=aligned
         )
-        restore_tree_state(self, tree_state)
+        apply_tree_state(self, tree_state)
         for fid in changed_ids | removed_ids:
             self._delete_focus_bundle(fid)
         if self.selected and self.selected.id in removed_ids:

@@ -6,9 +6,9 @@ from .extra_tree_undo import (
     ExtraTreeState,
     ExtraTreeUndoHistory,
     TreeFieldsState,
+    apply_tree_state,
     fresh_document_state,
     recapture_like,
-    restore_tree_state,
 )
 from .project_codec import (
     choose_project_save_path,
@@ -48,6 +48,7 @@ __all__ = [
     "RecoverySnapshot",
     "RevokedRecoveryError",
     "TreeFieldsState",
+    "apply_tree_state",
     "capture_recovery_snapshot",
     "write_recovery",
     "write_recovery_bytes",
@@ -60,7 +61,6 @@ __all__ = [
     "read_project",
     "recapture_like",
     "resolve_project_paths",
-    "restore_tree_state",
     "sibling_autosave_path",
     "validate_project_file_path",
     "workspace_autosave_path",

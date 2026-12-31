@@ -146,7 +146,7 @@ def recapture_like(template: TreeSnapshot, app: Any) -> TreeSnapshot:
     return type(template).capture_from(app)
 
 
-def restore_tree_state(app: Any, state: TreeSnapshot | None) -> None:
+def apply_tree_state(app: Any, state: TreeSnapshot | None) -> None:
     """Put back what an undo or redo step has besides the focuses, and show it."""
     if isinstance(state, ExtraTreeState):
         app._restore_extra_tree_state(state)
