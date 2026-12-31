@@ -145,6 +145,40 @@ jobs:
           }
           gh run watch "$run_id" --interval 30 --exit-status
 
+  # GitHub cancels a macOS build that finds no runner in about 15 minutes, and
+  # without it nothing is published. A run can't re-run itself before it has
+  # ended, so retry-pre-release.yml does it. The step asks the API because in
+  # `needs` such a build is neither 'cancelled' nor 'failure'. A build that broke
+  # is left alone. `cancelled()` covers a run that a newer commit replaced.
+  retry:
+    needs: [build, gate]
+    if: >-
+      ${{ !cancelled() && needs.gate.result == 'success'
+      && needs.build.result != 'success'
+      && fromJSON(github.run_attempt) < 8 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Ask for a macOS runner again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          url="repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
+          builds=$(gh api "$url/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name | startswith("build ("))
+              | "\(.name): \(.conclusion)"')
+          echo "$builds"
+          if grep -q ': failure$' <<< "$builds" ||
+            ! grep -q ': cancelled$' <<< "$builds"; then
+            echo "No build waits for a runner."
+            exit 0
+          fi
+          gh workflow run retry-pre-release.yml --ref main \
+            -f run_id="$GITHUB_RUN_ID" -f attempt="$GITHUB_RUN_ATTEMPT"
+
   publish:
     needs: [version, build, gate]
     runs-on: ubuntu-latest
