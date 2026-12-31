@@ -153,6 +153,8 @@ the version by hand. See `AGENTS.md`.
   computes the other one. Before, it replaced both.
 - In the settings, a country tag can't be renamed to one that is in the list already.
   That used to replace the name of the other one.
+- The Linux download shows icons and other pictures again, and finishes loading a mod.
+  A part of the picture library was missing in it.
 - An installed copy starts with the `hoi4-content-maker` command or
   `python -m hoi4cm`, and has every interface language. Running
   `hoi4_content_maker.py` from a clone still works. Issue #180.
