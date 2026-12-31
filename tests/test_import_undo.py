@@ -172,7 +172,9 @@ def _a_to_b_app(tmp_path: Path, monkeypatch):
     b_loc = mod_root / "localisation" / "english" / "NEW_focus_l_english.yml"
     for path in (a_path, b_path, old_loc, b_loc):
         path.parent.mkdir(parents=True, exist_ok=True)
-    a_path.write_text("# tree A placeholder\n", encoding="utf-8")
+    a_path.write_text(
+        "focus_tree = { id = OLD_tree focus = { id = OLD_focus } }\n", encoding="utf-8"
+    )
     b_path.write_text(_B_TREE, encoding="utf-8")
     old_loc.write_text("l_english:\n", encoding="utf-8")
     b_loc.write_text("l_english:\n", encoding="utf-8")

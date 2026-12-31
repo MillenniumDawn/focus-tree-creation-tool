@@ -440,9 +440,10 @@ class ModLoadingMixin:
             dlg,
             text=tr(
                 "edit_targets.description",
-                "  Choose which existing files new content will be appended to.\n"
-                "  New content is always placed at the END of the file - "
-                "nothing existing is changed.",
+                "  New content is added at the end of the files you choose. What is "
+                "there stays.\n"
+                "  Only the focus tree file is different: an export writes the open "
+                "tree to it.",
             ),
             bg=theme.BG_DARK,
             fg=theme.TEXT_DIM,
@@ -618,7 +619,8 @@ class ModLoadingMixin:
                     if s:
                         pv.set(os.path.join(bd, fl[s[0]]))
 
-                lb.bind("<<ListboxSelect>>", _pick)
+                lb.bind("<Double-Button-1>", _pick)
+                lb.bind("<Return>", _pick)
             # Show "none set" hint if empty
             hint_var = tk.StringVar()
 
@@ -776,7 +778,7 @@ class ModLoadingMixin:
             bot,
             text=tr(
                 "edit_targets.footer_hint",
-                "You can change these any time via Set Edit Targets in the toolbar.",
+                "You can change these any time with File > Set Edit Targets.",
             ),
             bg=theme.BG_DARK,
             fg=theme.TEXT_DIM,

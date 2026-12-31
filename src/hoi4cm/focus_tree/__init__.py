@@ -18,6 +18,7 @@ from .export_plan import (
     ExportPlan,
     ExportResult,
     execute_export_plans,
+    has_other_tree,
     kept_changes_note,
     localisation_note,
     make_extra_export_plan,
@@ -59,6 +60,7 @@ from .validate import (
 
 __all__ = [
     "batch_load_trees",
+    "has_other_tree",
     "kept_changes_note",
     "localisation_note",
     "make_cancel_handle",

@@ -21,7 +21,10 @@ def _populated_app(tmp_path: Path) -> tuple[Any, Path, Path]:
     old_loc = mod_root / "localisation" / "english" / "OLD_focus_l_english.yml"
     for path in (a_path, old_loc):
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("# existing export\n", encoding="utf-8")
+        path.write_text(
+            "focus_tree = { id = OLD_tree focus = { id = OLD_focus } }\n",
+            encoding="utf-8",
+        )
     old_focus = Focus(id=1)
     old_focus.name = "OLD_focus"
     app = WorkspaceApp(
