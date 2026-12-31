@@ -8,6 +8,7 @@ from hoi4cm.core import tr
 from hoi4cm.ui import theme
 from hoi4cm.ui.block_list import Block, VirtualBlockList
 from hoi4cm.ui.widgets import empty_frame
+from hoi4cm.wizards._generators import shown_image
 from hoi4cm.wizards._layout import bind_click
 from hoi4cm.wizards.decision.chain_view import chain_view_blocks
 from hoi4cm.wizards.decision.images import DecisionImages, ImageLabel
@@ -36,7 +37,7 @@ _CHAIN_EMOJI = {"hacking": "💻", "drugs": "🧪", "currency": "💵"}
 
 
 def _decision_icon_key(dec: dict[str, Any]) -> str:
-    key = dec["icon"].strip()
+    key = shown_image(dec, "icon")
     return key if not key or key.startswith("GFX_") else "GFX_decision_" + key
 
 
@@ -48,7 +49,7 @@ def _decision_name(dec: dict[str, Any]) -> str:
 def _category_text(cat: dict[str, Any]) -> tuple[str, str, str]:
     """Name, picture key and description of a category's preview header."""
     name = cat["loc_name"] or cat["cat_id"]
-    return name, cat["picture"].strip(), cat["loc_desc"].strip()
+    return name, shown_image(cat, "picture"), cat["loc_desc"].strip()
 
 
 class DecisionPreview:
@@ -186,7 +187,7 @@ class DecisionPreview:
         name, picture, description = _category_text(cat)
         header = tk.Frame(panel, bg=theme.GAME_HEADER_BG)
         header.pack(fill="x")
-        icon_key = cat["icon"].strip()
+        icon_key = shown_image(cat, "icon")
         icon = self.images.icon(icon_key, 32)
         if icon:
             icon_box: tk.Widget = ImageLabel(

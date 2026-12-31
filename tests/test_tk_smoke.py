@@ -21,7 +21,7 @@ from functools import partial
 from pathlib import Path
 from tkinter import ttk
 from types import SimpleNamespace
-from typing import cast
+from typing import Any, cast
 
 import pytest
 from tree_fakes import extra_tree
@@ -69,8 +69,9 @@ from hoi4cm.wizards._pickers import (
 )
 from hoi4cm.wizards._search_list import EntryList, SearchList
 from hoi4cm.wizards.decision import files as decision_files
+from hoi4cm.wizards.decision import form as decision_form
 from hoi4cm.wizards.decision import window as decision_window
-from hoi4cm.wizards.decision.images import _bind_cache_release
+from hoi4cm.wizards.decision.images import DecisionImages, _bind_cache_release
 from hoi4cm.wizards.decision.records import new_category_record, new_decision_record
 from hoi4cm.wizards.event import files as event_files
 from hoi4cm.wizards.event import window as event_window
@@ -1971,9 +1972,10 @@ def test_a_large_import_builds_only_the_rows_on_screen(
         assert time.monotonic() - start < 30
 
 
-def _open_saved_decisions(app, opened, monkeypatch, tmp_path, *changes):
+def _open_saved_decisions(app, opened, monkeypatch, tmp_path, *changes, **category):
     """Open the Decision Maker on one saved decision per dict in `changes`."""
     saved = _saved_decisions(len(changes))
+    saved["cats"][0].update(category)
     for index, (dec, change) in enumerate(zip(saved["decs"], changes, strict=True)):
         names = {"dec_id": f"TST_{index}", "loc_name": f"Decision {index}"}
         dec.update(names | change)
@@ -2357,6 +2359,108 @@ def test_a_decision_icon_in_the_preview_opens_it_and_offers_its_key(
         for w in _descendants(win)
         if isinstance(w, tk.Entry) and w.get() == "Decision 1"
     ]
+
+
+def _entries_reading(win, text: str) -> list[tk.Entry]:
+    entries = [w for w in _descendants(win) if isinstance(w, tk.Entry)]
+    return [entry for entry in entries if entry.get() == text]
+
+
+def _requested_images(monkeypatch) -> set[tuple[str, int]]:
+    """The icons and pictures that the Decision Maker looks for, with their sizes."""
+    images: set[tuple[str, int]] = set()
+    for kind in ("icon", "picture"):
+        monkeypatch.setattr(
+            DecisionImages, kind, lambda _images, *image: images.add(image)
+        )
+    return images
+
+
+def test_icons_with_conditions_stay_until_one_is_wanted(
+    app, opened, monkeypatch, tmp_path
+):
+    errors = _callback_errors(app, monkeypatch)
+    requested = _requested_images(monkeypatch)
+    script = "icon = { key = oil trigger = { has_war = yes } }\nicon = { key = gas }"
+    changes = {"icon": "coal"}, {"icon_script": script}
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, *changes)
+    # The list looks for the key as it is written, and the preview for the sprite.
+    assert {("coal", 20), ("oil", 20)} < requested
+    assert {("GFX_decision_coal", 24), ("GFX_decision_oil", 24)} < requested
+    _select_decision(app, win, "Decision 1")
+    code = _decision_code(app, win)
+    label = tr("decision.button.use_one_image", "Use one image instead")
+
+    def code_shows(icon: str) -> None:
+        _until(app, lambda: f"\t\ticon = {icon}\n" in code.get("1.0", "end"))
+
+    for typed in ("", " # peace"):
+        (box,) = _boxes_reading(win, script)
+        assert int(box["height"]) == 2
+        box.insert("end", typed)
+        script += typed
+        code_shows("{ key = gas }" + typed)
+        form = box.master
+        while not isinstance(form, tk.Canvas):
+            form = form.master
+        form.yview_scroll(3, "units")
+        app.update()
+        top = form.canvasy(0)
+
+        _wizard_button(win, label).invoke()
+        code_shows("GFX_decision_oil")
+        assert "gas" not in code.get("1.0", "end")
+        assert _entries_reading(win, "oil") and not box.winfo_exists()
+        assert not [button for button in _buttons(win) if button["text"] == label]
+        assert form.canvasy(0) == top > 0
+
+        _wizard_button(win, tr("common.undo", "Undo")).invoke()
+        code_shows("{ key = gas }" + typed)
+        assert _boxes_reading(win, script) and not _entries_reading(win, "oil")
+    assert errors == []
+
+
+def test_the_placement_editor_leaves_images_with_conditions(
+    app, opened, monkeypatch, tmp_path
+):
+    requested = _requested_images(monkeypatch)
+    editor: dict[str, Any] = {}
+    monkeypatch.setattr(
+        decision_form,
+        "open_gfx_placement_editor",
+        lambda _win, **options: editor.update(options),
+    )
+    icon = "icon = { key = GFX_calm }"
+    picture = "picture = {\n\tGFX_ruins = { has_war = yes }\n}"
+    category = {"icon_script": icon, "picture_script": picture}
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, {}, **category)
+    # In the list, and in the preview.
+    assert {("GFX_calm", 24), ("GFX_calm", 32), ("GFX_ruins", 64)} < requested
+
+    def confirm(new_key: str) -> list[str]:
+        """Give the shown images another key in the editor, and return theirs."""
+        label = tr("gfx_placement.open_visual_editor", "Visual Placement Editor ->")
+        _wizard_button(win, label).invoke()
+        items = editor["initial_items"]
+        editor["on_confirm"]([{**item, "gfx_key": new_key} for item in items], "")
+        app.update()
+        return [item["gfx_key"] for item in items]
+
+    _labels_reading(win, "My Category")[0].event_generate("<Button-1>")
+    app.update()
+    assert confirm("GFX_new") == ["GFX_calm", "GFX_ruins"]
+    assert _boxes_reading(win, icon) and _boxes_reading(win, picture)
+    use_one = tr("decision.button.use_one_image", "Use one image instead")
+    next(button for button in _buttons(win) if button["text"] == use_one).invoke()
+    app.update()
+    assert confirm("GFX_new") == ["GFX_calm", "GFX_ruins"]
+    (box,) = _boxes_reading(win, picture)
+    box.delete("1.0", "end")
+    app.update()
+    _decision_code(app, win)
+    _wizard_button(win, "categories .txt").invoke()
+    code = _decision_code(app, win).get("1.0", "end")
+    assert "\ticon = GFX_new\n" in code and "picture" not in code
 
 
 def test_an_unticked_option_leaves_no_gap_in_the_decision_form(

@@ -98,6 +98,25 @@ Every trigger and effect field has a button that inserts one from a list.
 | Target Array | `target_array` | For targeted decisions |
 | Priority | `priority` | Display order |
 
+### Icons with conditions
+
+A decision can change its icon. It then has a block for each one:
+
+```
+icon = {
+	key = GFX_decision_generic_operation
+	trigger = { has_war = yes }
+}
+```
+
+The form shows these blocks as script, in place of the field for one key. To give a
+decision such icons, write the blocks in the [Code](#code) tab. A category can have an
+icon and a picture like that, too, and the form shows those it has in its file.
+
+The list and the preview show the icon without a condition, or else the first one.
+**Use one image instead** replaces all of them with that one, and **Undo** brings them
+back.
+
 ## The right panel
 
 Three tabs:

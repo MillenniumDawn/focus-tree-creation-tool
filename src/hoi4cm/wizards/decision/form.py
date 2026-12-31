@@ -164,7 +164,14 @@ class DecisionForm:
         ).pack(side="left", fill="x", expand=True)
 
     def _image_row(self, rows: FieldRows, label: str, key: str, **notes: str) -> None:
-        """An image field that opens the browser on the decision images."""
+        """An image field that opens the browser on the decision images.
+
+        For images with conditions it is a box with their script. One key would replace
+        all of them, so there is a button for that.
+        """
+        record = rows.fields.record
+        script = record.get(f"{key}_script", "")
+        has_conditions = tk.BooleanVar(value=bool(script))
 
         def browse(pick: Callable[[str], None]) -> None:
             open_universal_gfx_browser(
@@ -176,7 +183,34 @@ class DecisionForm:
                 config=self.app.app_config,
             )
 
-        rows.image(label, key, browse, **notes)
+        def use_one() -> None:
+            """Take the image that the preview shows."""
+            self.wizard.snapshot()
+            record[key] = _generators.shown_image(record, key)
+            record[f"{key}_script"] = ""
+            has_conditions.set(False)
+            self.wizard.show_edits()
+
+        def build(part: FieldRows) -> None:
+            if not has_conditions.get():
+                part.image(label, key, browse, **notes)
+                return
+            part.script(
+                tr(
+                    "decision.field.with_conditions",
+                    "{label}  (with conditions)",
+                    label=label,
+                ),
+                f"{key}_script",
+                lines=min(script.count("\n") + 1, 12),
+            )
+            self._button(
+                part.parent,
+                tr("decision.button.use_one_image", "Use one image instead"),
+                use_one,
+            )
+
+        rows.part(build, has_conditions)
 
     # Categories
 
@@ -240,7 +274,11 @@ class DecisionForm:
                 "Picture only renders if a localisation description is set above",
             ),
         )
-        self._build_placement_button(rows.fields)
+        self._button(
+            self.body,
+            tr("gfx_placement.open_visual_editor", "Visual Placement Editor ->"),
+            partial(self._open_placement_editor, rows.fields),
+        )
 
         rows.section(tr("decision.section.triggers", "Triggers"), theme.TEAL)
         rows.script(
@@ -312,13 +350,14 @@ class DecisionForm:
         card.entry("Zoom level", "map_zoom", hint="50–3000  (lower = more zoomed in)")
         card.script("target_root_trigger", "map_trigger")
 
-    def _build_placement_button(self, fields: RecordFields) -> None:
-        row = tk.Frame(self.body, bg=theme.BG_PANEL)
+    @staticmethod
+    def _button(parent: tk.Misc, text: str, command: Callable[[], None]) -> None:
+        row = tk.Frame(parent, bg=theme.BG_PANEL)
         row.pack(fill="x", padx=14, pady=(4, 2))
         tk.Button(
             row,
-            text=tr("gfx_placement.open_visual_editor", "Visual Placement Editor ->"),
-            command=lambda: self._open_placement_editor(fields),
+            text=text,
+            command=command,
             bg=theme.YELLOW_BG,
             fg=theme.GOLD,
             relief="flat",
@@ -338,7 +377,7 @@ class DecisionForm:
             ("icon", 8, 6, 24, 24),
             ("picture", 8, 44, 120, 90),
         ):
-            key = fields.record[role]
+            key = _generators.shown_image(fields.record, role)
             if key:
                 path = index.idea_sprites.get(key, index.sprites.get(key, ""))
                 items.append(
@@ -355,8 +394,11 @@ class DecisionForm:
 
         def confirm(placed: list[dict[str, Any]], _code: str) -> None:
             for item in placed:
-                if item["role"] in ("icon", "picture"):
-                    fields.variable(item["role"]).set(item["gfx_key"])
+                role = item["role"]
+                # One key would replace all of those with conditions.
+                has_conditions = fields.record.get(f"{role}_script")
+                if role in ("icon", "picture") and not has_conditions:
+                    fields.variable(role).set(item["gfx_key"])
 
         open_gfx_placement_editor(
             self.win,
@@ -425,7 +467,8 @@ class DecisionForm:
             note=tr(
                 "decision.note.decision_icon_prefix",
                 "Auto-prefixed → GFX_decision_<n>  (or full GFX_ name). "
-                "Supports conditional icon blocks.",
+                "For icons with conditions, write blocks in the Code tab:  "
+                "icon = { key = GFX_... trigger = { ... } }",
             ),
         )
         rows.entry(
