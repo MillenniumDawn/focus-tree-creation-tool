@@ -19,7 +19,7 @@ from hoi4cm.core import (
     read_file_with_encoding,
 )
 from hoi4cm.core.logger import get_logger
-from hoi4cm.mod import read_import_localisation
+from hoi4cm.mod import find_definitions, read_import_localisation
 from hoi4cm.script.merge import emptied_blocks, merge_versions, renamed_blocks
 from hoi4cm.script.syntax import (
     emit_scalar,
@@ -299,15 +299,18 @@ def import_category_record(cat_name: str, cat_inner: str, loc: Texts) -> Record:
 
 
 def _merge_category(categories: Records, record: Record) -> None:
-    """Add ``record``, or update the category with its id, keeping that uid."""
-    existing = next(
-        (item for item in categories if item["cat_id"] == record["cat_id"]), None
-    )
-    if existing is None:
+    """Add ``record``, or update each category with its id, keeping that one's uid.
+
+    There is one for each decisions file with it. The others still have what the
+    categories file says when one is deleted.
+    """
+    known = [item for item in categories if item["cat_id"] == record["cat_id"]]
+    if not known:
         categories.append(record)
         return
-    record["uid"] = existing["uid"]
-    existing.update(record)
+    record["uid"] = known[0]["uid"]
+    for item in known:
+        item.update({**record, "uid": item["uid"]})
 
 
 def import_decision_file_blocks(
@@ -597,6 +600,15 @@ class DecisionFiles:
             groups.setdefault(path if path in known else last, []).append(cat)
         return groups
 
+    def categories_in_mod(self, cats: Records, mod_root: str) -> dict[str, str]:
+        """The file that defines each new category, for those the mod has already."""
+        known, _last = _files_in_mod(
+            self._categories, "_category_file", cats, mod_root, ""
+        )
+        loaded = {cat["cat_id"] for cat in cats if cat.get("_category_file") in known}
+        new = [cat["cat_id"] for cat in cats if cat["cat_id"] not in loaded]
+        return find_definitions("category", new, mod_root)
+
     def category_files(
         self, cats: Records, mod_root: str, default: str
     ) -> dict[str, Records]:
@@ -698,21 +710,18 @@ def is_category_path(path: str) -> bool:
     return folder == "categories" or name.endswith("_categories.txt")
 
 
-def repeated_category_ids(paths: Iterable[str], cats: Records) -> list[str]:
-    """IDs of loaded categories that the files at ``paths`` hold as well, sorted."""
-    loaded = {cat["cat_id"] for cat in cats} - {"add_namespace", "namespace"}
+def repeated_decision_ids(results: Iterable[ImportResult], decs: Records) -> list[str]:
+    """IDs that would be in the list twice after an import, sorted.
+
+    ``results`` are those of :func:`read_decision_imports`, and ``decs`` the decisions
+    in the list. Two in one file don't count.
+    """
+    listed = {dec["dec_id"] for dec in decs}
     repeated: set[str] = set()
-    for path in paths:
-        try:
-            raw, _encoding = read_existing_file(
-                path, "decision category file could not be read"
-            )
-        except (OSError, ValueError) as exc:
-            get_logger("decision").debug("duplicate scan failed %s: %s", path, exc)
-            continue
-        repeated |= loaded & set(
-            re.findall(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\{", raw)
-        )
+    for _path, _is_category, _cats, imported, _count, _error in results:
+        ids = {dec["dec_id"] for dec in imported}
+        repeated |= listed & ids
+        listed |= ids
     return sorted(repeated)
 
 

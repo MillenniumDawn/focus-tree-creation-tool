@@ -17,15 +17,18 @@ from hoi4cm.core import (
     get_logger,
     newline_style,
     read_existing_file,
+    read_file,
     read_file_with_encoding,
     sanitize_component,
 )
 from hoi4cm.mod import (
     append_sprite_types,
+    find_definitions,
+    find_second_definitions,
     notifying_workspace_files,
     resolve_mod_texture_path,
 )
-from hoi4cm.script.events import EventIndex, event_definition_ids, event_tokens
+from hoi4cm.script.events import EventIndex, event_tokens
 from hoi4cm.script.merge import merge_versions
 from hoi4cm.script.syntax import match_brace, unmatched_brace
 from hoi4cm.wizards._generators import (
@@ -37,6 +40,7 @@ from hoi4cm.wizards._generators import (
 )
 from hoi4cm.wizards._loaded import (
     apply_source,
+    definition,
     existing_mod_file,
     find_definition,
     is_in_mod,
@@ -44,6 +48,7 @@ from hoi4cm.wizards._loaded import (
     make_source,
     read_source,
     source_file,
+    source_in_mod,
     update_definition,
 )
 from hoi4cm.wizards._texts import TextChanges, save_texts, saved_texts, shown_path
@@ -76,6 +81,41 @@ def check_records(records):
         problems.setdefault(record_id, problem)
     if problems:
         raise ValueError("\n".join(problems.values()))
+
+
+def _first_ten(names):
+    """``names`` as a message shows them, which can be hundreds."""
+    more = f" and {len(names) - 10} more" if len(names) > 10 else ""
+    return ", ".join(names[:10]) + more
+
+
+def _by_file(found, mod_root):
+    """``{ID: path}`` as a message shows it, with a line for each file."""
+    files: dict[str, list[str]] = {}
+    for record_id, path in found.items():
+        files.setdefault(shown_path(path, mod_root), []).append(record_id)
+    return "\n".join(f"{path}: {_first_ten(ids)}" for path, ids in files.items())
+
+
+def _is_loaded_one(path, kind, record_id, source, mod_root, browse):
+    """Whether the mod has this record already, and not only another with its ID.
+
+    In that case the save raises an error, and the user can open the other one with the
+    button ``browse``. ``path`` is the file to save to, and ``source`` is the record's
+    :mod:`_loaded` source.
+    """
+    found = find_definitions(kind, [record_id], mod_root, also=path)
+    if not found:
+        return False
+    place = shown_path(found[record_id], mod_root)
+    if not source_in_mod(source, record_id, mod_root):
+        raise ValueError(
+            f"{place} already has {record_id}, so yours was not saved. Open it with "
+            f"{browse} to change it, or give yours another ID."
+        )
+    if not definition(read_file(found[record_id]) or "", record_id):
+        raise ValueError(f"{record_id} has to start on a line of its own in {place}.")
+    return True
 
 
 def _duplicate_ids(ids):
@@ -154,11 +194,9 @@ def _save_texts(
         errs.append(f"Localisation: {exc}")
         return None
     if kept:
-        more = f" and {len(kept) - 10} more" if len(kept) > 10 else ""
         warnings.append(
             "The mod has other texts for these keys, so yours were not saved: "
-            + ", ".join(kept[:10])
-            + more
+            + _first_ten(kept)
         )
     return kept
 
@@ -184,7 +222,7 @@ def _save_name_and_desc(
     known = known_texts(source, record_id, mod_root)
     changes = TextChanges(defaults=defaults or {})
     changes.add(texts, known)
-    if source_file(source, record_id, mod_root) is None:
+    if not source_in_mod(source, record_id, mod_root):
         # A new record gets both keys, so that a blank one can be filled in later.
         changes.defaults = dict(texts) | changes.defaults
     name = sanitize_component(record_id)
@@ -192,18 +230,6 @@ def _save_name_and_desc(
         wf, config, edits, mod_root, name, changes, saved, warnings, errs
     )
     return known if kept is None else saved_texts(texts, known, kept)
-
-
-def _update_loaded_spirit(source, sid, ideas_block, existing, ideas_path, mod_root):
-    """``existing`` with a loaded spirit's edits, or None for any other spirit."""
-    span = find_definition(ideas_block, sid)
-    if (
-        span is None
-        or source_file(source, sid, mod_root) != os.path.abspath(ideas_path)
-        or find_definition(existing, sid) is None
-    ):
-        return None
-    return update_definition(source, existing, sid, ideas_block[slice(*span)])
 
 
 def _add_to_slot(existing, slot, sid, ideas_block):
@@ -264,6 +290,9 @@ def save_spirit(
     """
     try:
         check_records([(sid, rendered)])
+        is_there = _is_loaded_one(
+            ideas_path, "spirit", sid, source, mod_root, "Browse Existing"
+        )
     except ValueError as exc:
         return [], [], [f"Ideas: {exc}"]
     ideas_block = apply_source(source, rendered, sid)
@@ -286,21 +315,14 @@ def save_spirit(
             existing, ideas_encoding = read_existing_file(
                 ideas_path, "ideas file could not be read"
             )
-            # Check if spirit ID already defined
-            updated = _update_loaded_spirit(
-                source, sid, ideas_block, existing, ideas_path, mod_root
-            )
-            if updated is not None:
+            if is_there:
+                block = definition(ideas_block, sid)
+                updated = update_definition(source, existing, sid, block)
                 if updated != existing:
                     wf.write_text(ideas_path, updated, encoding=ideas_encoding)
                     rel = os.path.relpath(ideas_path, mod_root)
                     saved.append(rel + "  (spirit updated)")
                 file_text = updated
-            elif re.search(r"\b" + re.escape(sid) + r"\s*=\s*\{", existing):
-                warnings.append(
-                    f"The file already has the spirit '{sid}', so yours was not saved. "
-                    "Open it with Browse Existing to change it."
-                )
             else:
                 file_text = _add_to_slot(existing, slot, sid, ideas_block)
                 wf.write_text(ideas_path, file_text, encoding=ideas_encoding)
@@ -336,15 +358,21 @@ def save_spirit(
     return saved, warnings, errs
 
 
+def _is_from_mod(ev, mod_root):
+    """Whether an event was loaded from this mod. A renamed one is a new event."""
+    source = getattr(ev, "source", None) or {}
+    is_loaded = mod_root and source.get("file") and source.get("id") == ev.eid
+    return bool(is_loaded) and is_in_mod(source["file"], mod_root)
+
+
 def event_file(ev, mod_root):
     """The file of this mod an event was loaded from, or None.
 
-    None for a new or renamed event, too. A renamed one is a new event.
+    None for a new event, or for one whose file is gone.
     """
-    source = getattr(ev, "source", None) or {}
-    if not source.get("file") or source.get("id") != ev.eid:
+    if not _is_from_mod(ev, mod_root):
         return None
-    return existing_mod_file(source["file"], mod_root)
+    return existing_mod_file(ev.source["file"], mod_root)
 
 
 def _known_event_texts(ev, mod_root):
@@ -352,9 +380,7 @@ def _known_event_texts(ev, mod_root):
 
     They count when the file of the event is gone, too. It can have a new name.
     """
-    source = getattr(ev, "source", None) or {}
-    is_known = source.get("file") and source.get("id") == ev.eid
-    return ev.known_texts if is_known and is_in_mod(source["file"], mod_root) else ()
+    return ev.known_texts if _is_from_mod(ev, mod_root) else ()
 
 
 def _edited_event(ev, current, edited):
@@ -392,40 +418,50 @@ def _update_events_in(wf, path, events, scripts):
     return held, len(edits)
 
 
-def _update_loaded_events(wf, mod_root, events, scripts, on_saved):
-    """Write edits of loaded events into the files they came from.
+def _update_events(wf, mod_root, files, scripts, on_saved, saved):
+    """Write edits of loaded events into their files.
 
-    Returns the events no file holds any more and the summary lines.
+    ``files`` has the path of each event, or None without a file. Returns the events
+    that aren't in their file.
     """
-    files = {id(ev): event_file(ev, mod_root) for ev in events}
-    done, saved = set(), []
+    held = set()
     for path in dict.fromkeys(filter(None, files.values())):
-        group = [ev for ev in events if files[id(ev)] == path]
-        held, count = _update_events_in(wf, path, group, scripts)
+        group = [ev for ev, place in files.items() if place == path]
+        there, count = _update_events_in(wf, path, group, scripts)
         if count:
             rel = os.path.relpath(path, mod_root)
             saved.append(f"{rel}  ({count} event{'s' if count != 1 else ''} updated)")
-        for ev in held:
-            done.add(id(ev))
+        for ev in there:
+            held.add(ev)
             on_saved(ev, path, scripts[ev])
-    return [ev for ev in events if id(ev) not in done], saved
+    return [ev for ev in files if ev not in held]
+
+
+def _update_loaded_events(wf, mod_root, ev_file, events, scripts, on_saved, saved):
+    """Write edits of the events that were loaded from this mod.
+
+    Returns the events to add to ``ev_file``, and the file of each ID that can't be
+    added because the mod has another event with it.
+    """
+    files = {ev: event_file(ev, mod_root) for ev in events}
+    others = _update_events(wf, mod_root, files, scripts, on_saved, saved)
+    in_mod = find_definitions(
+        "event", [ev.eid for ev in others], mod_root, also=ev_file
+    )
+    # A loaded event can be in another file by now, for example in a renamed one.
+    files = {
+        ev: in_mod.get(ev.eid) if _is_from_mod(ev, mod_root) else None for ev in others
+    }
+    others = _update_events(wf, mod_root, files, scripts, on_saved, saved)
+    new = [ev for ev in others if ev.eid not in in_mod]
+    return new, {ev.eid: in_mod[ev.eid] for ev in others if ev.eid in in_mod}
 
 
 def _append_events(
-    wf,
-    mod_root,
-    ev_file,
-    events,
-    scripts,
-    on_saved,
-    *,
-    must_exist,
-    saved,
-    warnings,
+    wf, mod_root, ev_file, events, scripts, on_saved, *, must_exist, saved
 ):
-    """Append events to ``ev_file``, skipping IDs it already defines."""
+    """Append new events to ``ev_file``."""
     os.makedirs(os.path.dirname(ev_file), exist_ok=True)
-    existing_ids = set()
     declared = set()
     file_exists = os.path.isfile(ev_file)
     if must_exist and not file_exists:
@@ -435,40 +471,29 @@ def _append_events(
         raw, event_encoding = read_existing_file(
             ev_file, "events file could not be read"
         )
-        existing_ids = set(event_definition_ids(raw))
         declared = _declared_namespaces(raw)
 
-    to_append = [ev for ev in events if ev.eid not in existing_ids]
-    skipped = [ev.eid for ev in events if ev.eid in existing_ids]
-    if skipped:
-        warnings.append("Already in file (skipped): " + ", ".join(skipped))
-
-    if to_append:
-        lines: list[str] = []
-        missing_ns = [n for n in event_namespaces(to_append) if n not in declared]
-        if not file_exists:
-            lines.extend(f"add_namespace = {n}" for n in missing_ns)
-            lines.append("")
-        else:
-            lines.append("")
-            lines.append(_append_banner(event_encoding))
-            lines.extend(f"add_namespace = {n}" for n in missing_ns)
-        for ev in to_append:
-            lines += ["", scripts[ev]]
-
-        ev_content = "\n".join(lines) + "\n"
-        if file_exists:
-            wf.append_text(ev_file, ev_content, encoding=event_encoding)
-        else:
-            wf.write_text(ev_file, ev_content, encoding=event_encoding)
-        rel = os.path.relpath(ev_file, mod_root)
-        for ev in to_append:
-            on_saved(ev, ev_file, scripts[ev])
-        saved.append(
-            f"{rel}  (+{len(to_append)} event{'s' if len(to_append) != 1 else ''})"
-        )
+    lines: list[str] = []
+    missing_ns = [n for n in event_namespaces(events) if n not in declared]
+    if not file_exists:
+        lines.extend(f"add_namespace = {n}" for n in missing_ns)
+        lines.append("")
     else:
-        warnings.append("No new events to append — all IDs already present in file.")
+        lines.append("")
+        lines.append(_append_banner(event_encoding))
+        lines.extend(f"add_namespace = {n}" for n in missing_ns)
+    for ev in events:
+        lines += ["", scripts[ev]]
+
+    ev_content = "\n".join(lines) + "\n"
+    if file_exists:
+        wf.append_text(ev_file, ev_content, encoding=event_encoding)
+    else:
+        wf.write_text(ev_file, ev_content, encoding=event_encoding)
+    rel = os.path.relpath(ev_file, mod_root)
+    for ev in events:
+        on_saved(ev, ev_file, scripts[ev])
+    saved.append(f"{rel}  (+{len(events)} event{'s' if len(events) != 1 else ''})")
 
 
 def save_events(
@@ -486,8 +511,9 @@ def save_events(
 ):
     """Add events to the events and localisation files.
 
-    An event loaded from the mod is updated in its own file instead. ``on_saved``
-    is called with each event written or found unchanged, its file and its script.
+    An event loaded from the mod is updated in its own file instead. Another one whose
+    ID the mod has already is not saved, and neither are its texts. ``on_saved`` is
+    called with each event written or found unchanged, its file and its script.
     Returns ``(saved, warnings, errs)`` for ``format_save_summary``.
     """
     try:
@@ -511,10 +537,16 @@ def save_events(
     # ── EVENTS: safe append — never touch existing content ────────────
     new_events: list[Any] = []
     try:
-        new_events, updated = _update_loaded_events(
-            wf, mod_root, events, scripts, on_saved
+        new_events, taken = _update_loaded_events(
+            wf, mod_root, ev_file, events, scripts, on_saved, saved
         )
-        saved.extend(updated)
+        if taken:
+            errs.append(
+                "Events: the mod already has these IDs, so yours were not saved. "
+                "Import the file to change an event there, or give yours another ID.\n"
+                + _by_file(taken, mod_root)
+            )
+            events = [ev for ev in events if ev.eid not in taken]
         if new_events:
             _append_events(
                 wf,
@@ -525,7 +557,6 @@ def save_events(
                 on_saved,
                 must_exist=bool(edits.edit_events_file),
                 saved=saved,
-                warnings=warnings,
             )
     except (OSError, ValueError, RuntimeError, UnicodeDecodeError) as exc:
         errs.append("Events file: " + str(exc))
@@ -570,28 +601,6 @@ def _save_event_scripted_loc(path, events, saved, errs, mod_root):
         errs.append(f"Scripted Loc: {exc}")
         return
     append_scripted_loc(path, blocks, saved, errs, mod_root, require_existing=True)
-
-
-def _replace_or_append_block(src, block_id, new_block):
-    """Replace the top-level ``block_id = { ... }`` in ``src``, or append it."""
-    pattern = re.compile(r"^[ \t]*" + re.escape(block_id) + r"\s*=\s*\{", re.MULTILINE)
-    m = pattern.search(src)
-    style = newline_style(src)
-    generated = convert_newlines(new_block, style)
-    if not m:
-        # Not found — append without rewriting existing bytes.
-        return (
-            src + convert_newlines("\n\n" + new_block + "\n", style),
-            "appended",
-        )
-    i = match_brace(src, m.end() - 1)
-    if i < len(src):
-        replaced = src[: m.start()] + generated + src[i + 1 :]
-        return replaced, "updated"
-    return (
-        src + convert_newlines("\n\n" + new_block + "\n", style),
-        "appended",
-    )
 
 
 def _focus_snippet(mid, mod_entries):
@@ -693,8 +702,15 @@ def save_dyn_mod(
         mod_entries=mod_entries,
         const_lines=const_lines,
     )
+    # A loaded modifier goes back to its file. A new one gets a file of its own.
+    file_name = sanitize_component(mid)
+    kind = "dynamic modifier"
+    dm_path = source_file(kind, source, mid, mod_root) or os.path.join(
+        mod_root, "common", "dynamic_modifiers", f"{file_name}.txt"
+    )
     try:
         check_records([(mid, dm_rendered)])
+        is_there = _is_loaded_one(dm_path, kind, mid, source, mod_root, "Browse Mod")
     except ValueError as exc:
         return [], [str(exc)]
 
@@ -720,14 +736,7 @@ def save_dyn_mod(
             return False
 
     # FILE 1 — common/dynamic_modifiers/  (one file per modifier)
-    # Strategy: a loaded modifier goes back to the file it came from.
-    #           Otherwise, if file exists, replace the block for `mid`;
-    #           if not, create it fresh.
-    file_name = sanitize_component(mid)
-    dm_rel = os.path.join("common", "dynamic_modifiers", f"{file_name}.txt")
-    dm_loaded = source_file(source, mid, mod_root)
-    if dm_loaded:
-        dm_rel = os.path.relpath(dm_loaded, mod_root)
+    dm_rel = os.path.relpath(dm_path, mod_root)
     dm_state, dm_existing, dm_encoding = _read_existing_file_with_encoding(full(dm_rel))
     dm_encoding = dm_encoding or "utf-8"
 
@@ -741,14 +750,14 @@ def save_dyn_mod(
         if dm_state == _READ_MISSING:
             dm_final = dm_new_block + "\n"
             action = "created"
-        elif dm_loaded and find_definition(dm_existing or "", mid):
+        elif is_there:
             dm_final = update_definition(source, dm_existing or "", mid, dm_new_block)
             action = "updated" if dm_final != dm_existing else "unchanged"
         else:
-            # Replace existing block for `mid` if present, else append
-            dm_final, action = _replace_or_append_block(
-                dm_existing or "", mid, dm_new_block
+            dm_final = (dm_existing or "") + convert_newlines(
+                f"\n\n{dm_new_block}\n", newline_style(dm_existing or "")
             )
+            action = "appended"
 
         if action == "unchanged" or write(dm_rel, dm_final, dm_encoding):
             results.append((dm_rel, action, f"{len(mod_entries)} variable modifiers"))
@@ -816,21 +825,46 @@ def save_dyn_mod(
     return results, errors
 
 
-def _rewrite_script(wf, mod_root, path, render, on_saved, saved, errs):
-    """Write one rendered script file, reporting the outcome to the lists."""
-    name = os.path.basename(path)
-    try:
-        existing, encoding = "", "utf-8"
-        if os.path.isfile(path):
-            existing, encoding = read_existing_file(path, f"{name} could not be read")
-        text = convert_newlines(render(), newline_style(existing))
-        if text != existing:
-            wf.write_text(path, text, encoding=encoding)
-            saved.append(shown_path(path, mod_root))
-        on_saved(path)
-    except (OSError, ValueError) as e:
-        errs.append(str(e))
-        get_logger("decision").error("save of %s failed: %s", name, e, exc_info=True)
+def _render_scripts(scripts, errs):
+    """The text of each script file now and after the save, and its encoding.
+
+    ``scripts`` maps their paths to the renderers. A file that can't be read or rendered
+    is reported in ``errs`` instead.
+    """
+    files = {}
+    for path, render in scripts.items():
+        name = os.path.basename(path)
+        try:
+            now, encoding = "", "utf-8"
+            if os.path.isfile(path):
+                now, encoding = read_existing_file(path, f"{name} could not be read")
+            new = convert_newlines(render(), newline_style(now))
+            files[path] = now, new, encoding
+        except (OSError, ValueError) as exc:
+            errs.append(str(exc))
+            get_logger("decision").error(
+                "save of %s failed: %s", name, exc, exc_info=True
+            )
+    return files
+
+
+def _check_decision_ids(mod_root, decisions, categories):
+    """Refuse a save that adds a second decision or category with the same ID.
+
+    The two are files as :func:`_render_scripts` returns them.
+    """
+    twice: dict[str, str] = {}
+    for kind, files in (("decision", decisions), ("category", categories)):
+        edited = {
+            path: (now, new) for path, (now, new, _enc) in files.items() if now != new
+        }
+        twice |= find_second_definitions(kind, mod_root, edited)
+    if twice:
+        raise ValueError(
+            "the mod would have these IDs twice, so nothing was saved. Change yours or "
+            "delete it. To change the one in the file, import that file.\n"
+            + _by_file(twice, mod_root)
+        )
 
 
 def save_decisions(
@@ -841,7 +875,9 @@ def save_decisions(
     *,
     ns,
     records,
-    scripts,
+    decisions,
+    categories,
+    in_mod,
     texts,
     sloc_blocks,
     on_saved=lambda path: None,
@@ -850,24 +886,43 @@ def save_decisions(
 ):
     """Write the decisions and categories files and the changed ``texts``.
 
-    ``records`` are the pairs that :func:`check_records` takes. ``scripts`` maps the
-    path of each file to its renderer, which runs just before the file is written. A
-    file that exists keeps its encoding and newline style, and one that stays as it was
-    is not written. ``on_saved`` is called with the path of each file that now holds
-    what was rendered, and ``on_texts_saved`` with the keys whose text the mod kept.
+    ``records`` are the pairs that :func:`check_records` takes. ``decisions`` and
+    ``categories`` map the path of each file to its renderer. A file that exists keeps
+    its encoding and newline style, and one that stays as it was is not written.
+    ``in_mod`` has the new categories that are left out, because another file of the mod
+    defines them. ``on_saved`` is called with the path of each file that now holds what
+    was rendered, and ``on_texts_saved`` with the keys whose text the mod kept.
     Returns ``(saved, warnings, errs)`` for ``format_save_summary``.
     """
-    try:
-        check_records(records)
-    except ValueError as exc:
-        return [], [], [f"Decisions: {exc}"]
-
     saved: list[str] = []
     warnings: list[str] = []
     errs: list[str] = []
+    try:
+        check_records(records)
+        decisions = _render_scripts(decisions, errs)
+        categories = _render_scripts(categories, errs)
+        _check_decision_ids(mod_root, decisions, categories)
+    except ValueError as exc:
+        return [], [], [*errs, f"Decisions: {exc}"]
+
     wf = notifying_workspace_files(index, mod_root, on_written)
-    for path, render in scripts.items():
-        _rewrite_script(wf, mod_root, path, render, on_saved, saved, errs)
+    for path, (now, new, encoding) in (decisions | categories).items():
+        try:
+            if new != now:
+                wf.write_text(path, new, encoding=encoding)
+                saved.append(shown_path(path, mod_root))
+            on_saved(path)
+        except (OSError, ValueError) as exc:
+            errs.append(str(exc))
+            name = os.path.basename(path)
+            get_logger("decision").error(
+                "save of %s failed: %s", name, exc, exc_info=True
+            )
+    if in_mod:
+        warnings.append(
+            "The mod already defines these categories, so yours were not saved. Import "
+            "the file to change one.\n" + _by_file(in_mod, mod_root)
+        )
     kept = _save_texts(
         wf, config, edits, mod_root, f"{ns}_decisions", texts, saved, warnings, errs
     )

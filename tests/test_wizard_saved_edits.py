@@ -341,6 +341,7 @@ def test_a_text_is_edited_when_the_events_file_has_another_name(mod):
     _saved, warnings = _save(mod)
     assert not any("ukr.1.t" in warning for warning in warnings)
     assert mod.texts.read_text("utf-8-sig") == TEXTS.replace("Old title", "New title")
+    assert [path.name for path in mod.path.parent.iterdir()] == ["renamed.txt"]
 
 
 def test_a_text_can_be_edited_in_any_event_that_uses_it(mod):
