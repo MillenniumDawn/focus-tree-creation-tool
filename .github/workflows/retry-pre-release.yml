@@ -1,0 +1,53 @@
+name: Retry pre-release
+
+# Pre-release starts this when a macOS build found no runner. It waits for that
+# run to end, then re-runs the cancelled build and the jobs that wait for it.
+# Everything that was built before is kept.
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Pre-release run to re-run (set by Pre-release)
+        type: string
+        required: true
+      attempt:
+        description: Attempt that found no runner (set by Pre-release)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      # Reads the newest commit on main.
+      contents: read
+      # Watching a run reads its job annotations through the checks API.
+      checks: read
+    steps:
+      # All pre-releases share a concurrency group, so an older commit must not
+      # stop the build of a newer one, which publishes the same change anyway.
+      - name: Re-run the failed jobs once the run has ended
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ inputs.run_id }}
+          ATTEMPT: ${{ inputs.attempt }}
+        run: |
+          # A manual dispatch must be subject to the same limit.
+          [[ "$RUN" =~ ^[0-9]+$ && "$ATTEMPT" =~ ^[1-7]$ ]] || exit 1
+          gh run watch "$RUN" --interval 5 > /dev/null
+          run=$(gh api "repos/$GH_REPO/actions/runs/$RUN" \
+            --jq '"\(.path) \(.head_branch) \(.status) \(.run_attempt) \(.head_sha)"')
+          newest=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
+          expected=".github/workflows/pre-release.yml main completed $ATTEMPT $newest"
+          if [ "$run" != "$expected" ]; then
+            echo "Nothing to do: the run is \"$run\", main is at $newest."
+            exit 0
+          fi
+          gh run rerun "$RUN" --failed

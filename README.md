@@ -190,6 +190,7 @@ build/
   docs.yml                  ← builds and publishes the user guide
   pre-release.yml           ← builds prereleases from main
   release-pr.yml            ← prepares the stable release pull request
+  retry-pre-release.yml     ← builds again when no macOS runner was free
   tag-release.yml           ← tags a merged stable release
 tests/                      ← pytest suite
 site/                       ← user guide (Astro Starlight, published to GitHub Pages)
