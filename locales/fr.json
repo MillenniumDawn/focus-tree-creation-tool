@@ -980,6 +980,8 @@
   "spirit.dialog.load_mod_to_browse": "Chargez d'abord un mod pour parcourir les esprits existants.",
   "spirit.dialog.no_ideas_dir": "Aucun répertoire common/ideas/ trouvé dans le mod.",
   "spirit.error.parse_spirit": "Impossible d'analyser l'esprit « {name} »",
+  "spirit.dialog.shared_texts.title": "Textes partagés",
+  "spirit.dialog.shared_texts.body": "Ces esprits ont le même nom et la même description :\n{names}\n\nModifier les textes pour tous ?\n\nPour donner à cet esprit ses propres textes, saisissez une autre clé de localisation du nom.",
   "spirit.hint.loaded": "Esprit « {name} » chargé depuis {file}",
   "trigger_picker.button": "+ Insérer un déclencheur",
   "trigger_picker.insert_item": "+ Insérer le déclencheur",

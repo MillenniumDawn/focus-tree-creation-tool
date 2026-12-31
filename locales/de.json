@@ -996,6 +996,8 @@
   "spirit.dialog.load_mod_to_browse": "Lade zuerst einen Mod, um vorhandene Geister zu durchsuchen.",
   "spirit.dialog.no_ideas_dir": "Kein common/ideas/-Verzeichnis im Mod gefunden.",
   "spirit.error.parse_spirit": "Geist '{name}' konnte nicht analysiert werden",
+  "spirit.dialog.shared_texts.title": "Gemeinsame Texte",
+  "spirit.dialog.shared_texts.body": "Diese Geister haben denselben Namen und dieselbe Beschreibung:\n{names}\n\nDie Texte für alle ändern?\n\nFür eigene Texte gib diesem Geist einen anderen Lokalisierungsschlüssel für den Namen.",
   "spirit.hint.loaded": "Geist '{name}' aus {file} geladen",
   "trigger_picker.button": "+ Trigger einfügen",
   "trigger_picker.insert_item": "+ Trigger einfügen",

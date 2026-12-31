@@ -216,6 +216,10 @@ to the preview and updates the record in the file it came from on save. The save
 hands back the source for the next one (`on_saved`). A renamed record is saved as
 a new one with the same script.
 
+The texts of a national spirit belong to its `name` key, not to its ID, and in Millennium
+Dawn many spirits share one key. `_spirit_names.py` finds the others before a save changes
+their texts, and gives the fields that come from the ID of a new spirit.
+
 `_readers.py` is the reverse of the generators for these two. `read_spirit` and
 `read_modifier` give the values of the form for a script, whether it comes from the mod
 or from the preview. What the user typed there becomes the `edit` of the source, with

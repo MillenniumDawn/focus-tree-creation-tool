@@ -35,6 +35,15 @@ Builds `ideas = { ... }` blocks for country national spirits and advisors.
 - Generates the ideas script and its localization
 - **Browse Existing** opens a spirit of your mod. **Save** puts your edits into its file
 
+**Name loc key**, **Picture GFX** and the tag in **allowed** follow the ID of a new spirit
+until you change them. To copy a spirit of your mod, open it and change its ID. The copy
+gets its own name and keeps the picture.
+
+The game reads the name of a spirit from its name loc key and the
+description from the same key with `_desc`, so spirits with one key share their texts.
+**Save** lists those spirits and asks before it changes the texts for all of them. To give
+your spirit its own, enter another key.
+
 To change the script yourself, select **Edit** above the preview, then **Apply
 Changes**. The form shows your changes, and **Save** writes them as you typed them,
 with comments and lines that have no field. **Discard** drops them.

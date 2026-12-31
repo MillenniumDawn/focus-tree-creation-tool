@@ -64,6 +64,7 @@ from hoi4cm.wizards._shared import (
     svar_get,
     text_get,
 )
+from hoi4cm.wizards._spirit_names import IdDefaults, spirits_with_these_texts
 
 SPIRIT_SLOTS = (
     "country",
@@ -104,7 +105,7 @@ SPIRIT_SESSION_SCHEMA = SessionSchema(
         "extra",
     ),
     with_modifiers=True,
-    optional_keys=("source", "ai_key"),
+    optional_keys=("source", "ai_key", "id_lines"),
 )
 
 
@@ -123,6 +124,9 @@ def collect_national_spirit_state(svars, text_widgets, modifiers):
             svars.get("name_key") if isinstance(svars, dict) else None
         ),
         "picture": svar_get(svars.get("picture") if isinstance(svars, dict) else None),
+        "id_lines": svar_get(
+            svars.get("id_lines") if isinstance(svars, dict) else None
+        ),
         "slot": svar_get(svars.get("slot") if isinstance(svars, dict) else None),
         "cost": svar_get(svars.get("cost") if isinstance(svars, dict) else None),
         "removal_cost": svar_get(
@@ -194,6 +198,41 @@ def _ideas_target(app, sid, loaded_from):
     return mod_root, os.path.join(mod_root, "common", "ideas", file_name)
 
 
+def _follow_id(fields, v_id, v_source, allowed):
+    """Let the fields that come from the ID, and the tag in ``allowed``, follow it."""
+    from_id = IdDefaults("TAG_my_spirit", "TAG")
+
+    def follow(*_args):
+        # A session sets the ID first, so its own values replace these.
+        shown = {name: field.get() for name, field in fields.items()}
+        shown["allowed"] = text_get(allowed)
+        changed = from_id.follow(v_id.get(), shown, is_new=not v_source.get())
+        for name, value in changed.items():
+            if name == "allowed":
+                allowed.replace("1.0", "end", value)
+            else:
+                fields[name].set(value)
+
+    v_id.trace_add("write", follow)
+
+
+def _may_change_texts(win, mod_root, source, sid, texts):
+    """Ask before a save that changes the ``texts`` of other spirits, too."""
+    others = spirits_with_these_texts(source, sid, texts, mod_root)
+    more = "\n..." if len(others) > 10 else ""
+    return not others or messagebox.askyesno(
+        tr("spirit.dialog.shared_texts.title", "Shared Texts"),
+        tr(
+            "spirit.dialog.shared_texts.body",
+            "These spirits have the same name and description:\n{names}\n\n"
+            "Change the texts for all of them?\n\n"
+            "To give this spirit its own, enter another name loc key.",
+            names="\n".join(others[:10]) + more,
+        ),
+        parent=win,
+    )
+
+
 def open_national_spirit_wizard(app):
     """Visual National Spirit / Idea builder with searchable modifier cards."""
     win = tk.Toplevel(app)
@@ -216,6 +255,7 @@ def open_national_spirit_wizard(app):
     # ── State ─────────────────────────────────────────────────────────
     v_source = tk.StringVar()  # the script a loaded or edited spirit came from
     v_ai_key = tk.StringVar()  # what the script calls the value of ai_will_do
+    v_id_lines = tk.StringVar()  # the lines it has even when they give its ID
     spirit_modifiers: list[dict[str, str]] = []  # list of {"key": str, "value": str}
     # The fields, filled once the form is built
     _spirit_svars: dict[str, tk.StringVar] = {}
@@ -510,6 +550,9 @@ def open_national_spirit_wizard(app):
         tr("spirit.field.visible", "visible:"), height=2, picker=True
     )
     t_allowed.insert("1.0", "original_tag = TAG")
+    _follow_id(
+        {"name_key": v_name_key, "picture": v_picture}, v_id, v_source, t_allowed
+    )
 
     _sep()
     # ── SCRIPTED EFFECTS ──────────────────────────────────────────────
@@ -723,6 +766,7 @@ def open_national_spirit_wizard(app):
             "mod_id": v_id,
             "name_key": v_name_key,
             "picture": v_picture,
+            "id_lines": v_id_lines,
             "slot": v_slot,
             "cost": v_cost,
             "removal": v_removal,
@@ -769,7 +813,12 @@ def open_national_spirit_wizard(app):
         sid = _spirit_id()
         loaded_from = source_file(v_source.get(), sid, app.index.root)
         target = _ideas_target(app, sid, loaded_from)
-        if target is None:
+        name_key = v_name_key.get().strip() or sid
+        loc_name, loc_desc = v_loc_name.get().strip(), v_loc_desc.get().strip()
+        texts = name_and_desc(name_key, loc_name, loc_desc)
+        if target is None or not _may_change_texts(
+            win, app.index.root, v_source.get(), sid, texts
+        ):
             return
         mod_root, ideas_path = target
 
@@ -783,8 +832,9 @@ def open_national_spirit_wizard(app):
             sid=sid,
             slot=v_slot.get().strip() or "country",
             rendered=file_script(_form_output()),
-            loc_name=v_loc_name.get().strip(),
-            loc_desc=v_loc_desc.get().strip(),
+            loc_name=loc_name,
+            loc_desc=loc_desc,
+            name_key=name_key,
             source=v_source.get(),
             on_saved=v_source.set,
         )
@@ -914,12 +964,13 @@ def open_national_spirit_wizard(app):
                 )
                 return
 
+            name_key = values["name_key"]
             loc_name, loc_desc = lookup_localisation(
-                app.index.root, spirit_id, language=app.app_config.loc_language
+                app.index.root, name_key, language=app.app_config.loc_language
             )
             texts = {"loc_name": loc_name, "loc_desc": loc_desc}
             _fill_form({**values, **texts, "slot": slot_key})
-            known = name_and_desc(spirit_id, loc_name.strip(), loc_desc.strip())
+            known = name_and_desc(name_key, loc_name.strip(), loc_desc.strip())
             v_source.set(make_source(fp, src, spirit_id, _form_output(), known))
 
             # Set edit target file so Save to Mod updates the correct file

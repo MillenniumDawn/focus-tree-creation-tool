@@ -3616,6 +3616,95 @@ def test_a_changed_field_leaves_the_preview_where_it_is(
     assert preview.index("@0,0") == "21.0"
 
 
+def test_a_new_spirit_has_its_name_picture_and_tag_from_its_id(app, opened):
+    app._national_spirit_wizard()
+    (win,) = opened()
+    form, _right = _wizard_panes(win)
+    spirit_id, name_key, picture = [
+        w for w in _descendants(form) if isinstance(w, tk.Entry)
+    ][:3]
+
+    _set_entry(spirit_id, "UKR_spirit")
+    app.update()
+
+    assert (name_key.get(), picture.get()) == ("UKR_spirit", "GFX_idea_UKR_spirit")
+    script = _wizard_preview(win).get("1.0", "end")
+    assert "picture = UKR_spirit" in script and "original_tag = UKR" in script
+    assert "TAG" not in script
+
+    _set_entry(name_key, "UKR_shared")
+    _set_entry(spirit_id, "POL_spirit")
+    app.update()
+
+    assert (name_key.get(), picture.get()) == ("UKR_shared", "GFX_idea_POL_spirit")
+    script = _wizard_preview(win).get("1.0", "end")
+    assert "name = UKR_shared" in script and "original_tag = POL" in script
+    assert ' UKR_shared: "' in script and ' UKR_shared_desc: "' in script
+
+
+@pytest.mark.parametrize("command", ["_national_spirit_wizard"])
+def test_a_copy_of_a_spirit_gets_its_own_name_and_keeps_the_picture(
+    app, opened, command, record_file
+):
+    script = _SPIRITS.replace("\t\t\tpicture = ukr\n", "")
+    record_file.write_text(script, encoding="utf-8")
+    win = _open_with_record(app, opened, command)
+    form, _right = _wizard_panes(win)
+    spirit_id, name_key, picture = [
+        w for w in _descendants(form) if isinstance(w, tk.Entry)
+    ][:3]
+    assert "picture" not in _wizard_preview(win).get("1.0", "end")
+
+    _set_entry(spirit_id, "UKR_copy")
+    app.update()
+
+    assert (name_key.get(), picture.get()) == ("UKR_copy", "GFX_idea_UKR_spirit")
+    copy = _wizard_preview(win).get("1.0", "end")
+    assert "picture = UKR_spirit\n" in copy and "name =" not in copy
+    assert ' UKR_copy: "' in copy
+
+
+@pytest.mark.parametrize("command", ["_national_spirit_wizard"])
+def test_a_spirit_shows_and_saves_the_name_that_the_game_reads(
+    app, opened, command, record_file, monkeypatch
+):
+    other = "\t\tUKR_old = { name = UKR_shared }\n\t}\n}\n"
+    script = _SPIRITS.replace("picture = ukr", "name = UKR_shared\n\t\t\tpicture = ukr")
+    record_file.write_text(script.replace("\t}\n}\n", other), encoding="utf-8")
+    texts = record_file.parents[2] / "localisation" / "english" / "UKR_l_english.yml"
+    texts.parent.mkdir(parents=True)
+    loaded = 'l_english:\n UKR_shared: "Reform"\n UKR_shared_desc: "Text"\n'
+    texts.write_bytes(loaded.encode("utf-8-sig"))
+    asked: list[str] = []
+    answers = [False, True]
+
+    def ask(_title, message, **_options):
+        asked.append(message)
+        return answers.pop(0)
+
+    monkeypatch.setattr(national_spirit.messagebox, "askyesno", ask)
+    win = _open_with_record(app, opened, command)
+    form, _right = _wizard_panes(win)
+    (name,) = [
+        w for w in _descendants(form) if isinstance(w, tk.Entry) and w.get() == "Reform"
+    ]
+    assert "Text" in _form_values(win)
+    save = _wizard_button(win, tr("common.save", "Save"))
+
+    _set_entry(name, "New name")
+    save.invoke()
+    assert "UKR_old" in asked[0] and "UKR_spirit" not in asked[0]
+    assert texts.read_bytes().decode("utf-8-sig") == loaded
+
+    for _ in range(2):  # The second save has nothing to change or ask.
+        save.invoke()
+        assert texts.read_bytes().decode("utf-8-sig") == loaded.replace(
+            "Reform", "New name"
+        )
+    assert len(asked) == 2
+    assert list(texts.parent.iterdir()) == [texts]
+
+
 @pytest.mark.parametrize("command", ["_national_spirit_wizard"])
 def test_an_edit_takes_the_extra_modifiers_into_the_list(
     app, opened, command, record_file

@@ -33,6 +33,8 @@ _SPIRIT_CODE = (
     "on_remove",
     "rule",
 )
+# Lines that a spirit can leave out when they give its own ID.
+_ID_LINES = ("name", "picture")
 
 
 def block_contents(block: str) -> str:
@@ -92,6 +94,8 @@ def read_spirit(script: str) -> Session:
         "mod_id": spirit_id,
         "name_key": _read_value("name", statements, spirit_id),
         "picture": _read_value("picture", statements, f"GFX_idea_{spirit_id}"),
+        "id_lines": " ".join(key for key, _value in statements if key in _ID_LINES)
+        or "none",
         "cost": _read_value("cost", statements),
         "removal": _read_value("removal_cost", statements),
         "ai": _read_value(ai_key, ai),
