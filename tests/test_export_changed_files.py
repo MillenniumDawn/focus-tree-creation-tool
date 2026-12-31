@@ -433,7 +433,6 @@ def test_other_line_ends_alone_are_no_change(opened):
 @pytest.mark.parametrize(
     "old, new",
     [
-        ("cost = 10\n    }", "cost = 10"),  # a brace is missing
         ("id = TST_c", "id = TST_a"),
         ("        id = TST_c\n", ""),
     ],
@@ -447,12 +446,56 @@ def test_a_file_that_cannot_be_combined_is_left_alone(opened, old, new):
     assert opened.script.read_text(encoding="utf-8") == broken
 
 
-def test_a_file_repaired_elsewhere_gets_the_edits(tmp_path):
-    opened = _OpenTree(tmp_path, script=TREE.removesuffix("}\n"))
-    assert opened.export().written_paths == ()
-    opened.script.write_text(TREE, encoding="utf-8")
-    opened.focus("TST_c").cost = 11
-    assert opened.written() == TREE.replace("cost = 10", "cost = 11")
+@pytest.mark.parametrize("before_import", [True, False])
+@pytest.mark.parametrize(
+    "old, new, line",
+    [
+        ("= 50\n        }", "= 50\n", "completion_reward = {"),
+        ("= 50\n", "= 50 }\n", "add_political_power = 50 }"),
+        ("{ has_war = no }", "{ has_war = no", "available = { has_war = no"),
+        ("{ has_war = no }", "has_war = no }", "available = has_war = no }"),
+        ("{ has_war = no }", '{ tag = "GER }', 'available = { tag = "GER }'),
+        ("cost = 5 # quick", "cost = 5 } # quick", "cost = 5 } # quick"),
+        (
+            "country = { factor = 0 }",
+            "country = { factor = 0",
+            "country = { factor = 0",
+        ),
+        ("cost = 10\n    }\n}\n", "cost = 10\n    }\n", "focus_tree = {"),
+        ("cost = 10\n    }\n}\n", "cost = 10\n    }\n}\n}\n", "cost = 10 } } }"),
+    ],
+)
+def test_nothing_is_written_to_a_file_with_an_unmatched_brace(
+    tmp_path, old, new, line, before_import
+):
+    broken = TREE.replace(old, new)
+    opened = _OpenTree(tmp_path, script=broken if before_import else TREE)
+    opened.script.write_text(broken, encoding="utf-8", newline="")
+    unedited = opened.export()
+    assert unedited.ok and unedited.written_paths == ()
+    opened.focus("TST_a").cost = 6
+
+    def refused() -> str:
+        error = str(opened.export().error)
+        assert opened.script.read_bytes() == broken.encode("utf-8")
+        return error
+
+    assert "unmatched brace or quote" in refused()
+    assert f"\n{line}\n" in refused()
+    # The edit goes into the file as soon as the brace is right.
+    opened.script.write_text(TREE, encoding="utf-8", newline="")
+    assert opened.written() == TREE.replace("cost = 5 }", "cost = 6 }")
+
+
+def test_a_project_without_a_baseline_leaves_a_broken_file_alone(tmp_path):
+    opened = _OpenTree(tmp_path, script=TREE.replace("= 50\n", "= 50 }\n"))
+    opened.tree.baseline.known.clear()  # As in one from an older version.
+    unedited = opened.export()
+    assert unedited.ok and unedited.written_paths == ()
+    opened.focus("TST_a").cost = 6
+    assert "\nadd_political_power = 50 }\n" in str(opened.export().error)
+    opened.script.unlink()
+    assert "cost = 6" in opened.written()
 
 
 @pytest.mark.parametrize("text", [None, "", "\n"])

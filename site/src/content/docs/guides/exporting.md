@@ -62,8 +62,9 @@ the one from the app is written.
 The message after the export names the files that have such changes. The tree in
 the app doesn't show them until you import the file again.
 
-If the file has a mistake that makes this impossible, such as a missing `}`,
-export leaves it alone and says so.
+If the file has a mistake that makes this impossible, such as the same focus ID
+twice, export leaves it alone and says so. It never writes to a file with an
+[unmatched brace or quote](/focus-tree-creation-tool/reference/troubleshooting/#a-file-has-an-unmatched-brace-or-quote).
 
 A project remembers what the files held at your last import or export, for the file
 you imported and the last three others you exported to. That is why the project counts

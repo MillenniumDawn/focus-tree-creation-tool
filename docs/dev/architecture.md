@@ -74,7 +74,9 @@
   text. Without a baseline, as for a project from an older version, the file on
   disk takes its place. The file with the edits is used only if it exports to the
   same tree again; otherwise the whole tree is written, or, when the file has
-  changed, the difference of the two exports is put into it. The texts of a shared or
+  changed, the difference of the two exports is put into it. A file with an unmatched
+  brace or quote is not written to, because an export evens the braces out in the wrong
+  place. `unmatched_brace_note` names the line at the import. The texts of a shared or
   joint tree go to the localisation file that has most of them, and so do those of the
   main tree when no file is known for the language (`ExportPlan.finds_loc_file`). Save
   All searches the localisation once for all trees.

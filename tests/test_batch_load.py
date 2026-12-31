@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 
 from hoi4cm.focus_tree import batch_load as batch_load_module
-from hoi4cm.focus_tree.batch_load import batch_load_trees
+from hoi4cm.focus_tree.batch_load import batch_load_trees, unmatched_brace_note
 from hoi4cm.models import Focus, FocusDocument
 
 _TREE = """\
@@ -55,6 +55,26 @@ def test_batch_load_says_why_a_file_was_not_read(tmp_path):
 
     assert [item["ok"] for item in results] == [False]
     assert "could not be read" in str(results[0]["error"])
+
+
+def test_batch_load_names_the_line_with_an_unmatched_brace(tmp_path):
+    whole = _write_tree(tmp_path / "a.txt", "a")
+    broken = _write_tree(tmp_path / "b.txt", "b")
+    (tmp_path / "b.txt").write_text(
+        _TREE.replace("{name}", "b").replace("cost = 1", "cost = 1 }"), encoding="utf-8"
+    )
+
+    results, _stopped = batch_load_trees(
+        [(whole, "shared"), (broken, "joint")], [], 0, "TST", lambda *_args: None
+    )
+
+    assert [item["ok"] for item in results] == [True, True]
+    lines = {item["path"]: item["unmatched_brace"] for item in results}
+    assert lines == {whole: "", broken: "cost = 1 }"}
+    note = unmatched_brace_note(lines)
+    assert note.startswith("\n\n") and "\n  b.txt: cost = 1 }\n" in note
+    assert "a.txt" not in note
+    assert unmatched_brace_note({whole: ""}) == unmatched_brace_note({}) == ""
 
 
 def test_batch_load_allocates_unique_ids_across_trees_and_existing_seed(tmp_path):

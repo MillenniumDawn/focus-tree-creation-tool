@@ -5790,6 +5790,47 @@ def test_an_export_keeps_what_changed_in_the_tree_file_meanwhile(
     assert [focus.name for focus in app.focuses.values()] == before
 
 
+@pytest.mark.parametrize("way", ["main", "shared", "all"])
+def test_an_import_names_the_line_with_an_unmatched_brace(
+    app, opened, monkeypatch, tmp_path, way
+):
+    script = tmp_path / "broken.txt"
+    source = "shared_focus = { id = TST_first x = 1 y = 1\n"
+    source += "shared_focus = { id = TST_second x = 2 y = 1 }\n"
+    script.write_text(source, encoding="utf-8")
+    shown = []
+    for kind in ("showinfo", "showwarning"):
+        monkeypatch.setattr(
+            f"tkinter.messagebox.{kind}", lambda _title, text, **_kw: shown.append(text)
+        )
+    monkeypatch.setattr(app, "_confirm_discard", lambda **_kw: True)
+    monkeypatch.setattr("tkinter.filedialog.askopenfilename", lambda **_kw: str(script))
+    monkeypatch.setattr("tkinter.filedialog.askdirectory", lambda **_kw: str(tmp_path))
+
+    def names() -> list[str]:
+        return [focus.name for focus in app.focuses.values()]
+
+    before = names()
+    if way == "main":
+        app._import_txt()
+    elif way == "shared":
+        app._load_extra_tree("shared")
+    else:
+        app._load_all_trees()
+        (win,) = opened()
+        for key, text in (
+            ("load_all.select_all_extra", "All Shared+Joint"),
+            ("load_all.load_selected", "Load Selected"),
+        ):
+            _wizard_button(win, tr(key, text)).invoke()
+    _run_loop_until(app, lambda: shown)
+
+    assert names()[-2:] == ["TST_first", "TST_second"]
+    assert "  broken.txt: shared_focus = { id = TST_first x = 1 y = 1\n" in shown.pop()
+    app._undo()
+    assert names() == before and not shown
+
+
 @pytest.mark.parametrize("load_all", [False, True], ids=["one", "all"])
 def test_the_form_follows_a_focus_that_a_loaded_tree_moves(
     app, opened, monkeypatch, tmp_path, load_all
