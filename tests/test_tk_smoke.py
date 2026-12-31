@@ -3044,7 +3044,7 @@ def test_undo_in_the_character_editor_stops_at_the_file_that_is_open(
 
     def undo_all() -> str:
         for _ in range(4):
-            _press(app, script, "<Control-z>")
+            _press(app, script, "<<Undo>>")  # not the same key on macOS
         return script.get("1.0", "end-1c")
 
     for tag, text in files.items():
