@@ -2,28 +2,19 @@
 
 import os
 import re
-import shutil
 import subprocess
-import sys
-import textwrap
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from workflows import job, needs_bash, step_script
 
-ROOT = Path(__file__).resolve().parents[1]
-WORKFLOW = ROOT / ".github" / "workflows" / "pre-release.yml"
-
-
-def _job(name: str) -> str:
-    text = WORKFLOW.read_text(encoding="utf-8")
-    match = re.search(rf"^  {name}:\n((?: {{4}}.*\n|\n)+)", text, re.MULTILINE)
-    assert match is not None, f"pre-release.yml has no {name} job"
-    return match.group(1)
+WORKFLOW = "pre-release.yml"
 
 
 def test_publish_needs_the_ci_gate() -> None:
-    needs = re.search(r"^    needs: \[([^\]]*)\]$", _job("publish"), re.MULTILINE)
+    publish = job(WORKFLOW, "publish")
+    needs = re.search(r"^    needs: \[([^\]]*)\]$", publish, re.MULTILINE)
 
     assert needs is not None
     assert "gate" in [item.strip() for item in needs.group(1).split(",")]
@@ -62,21 +53,6 @@ fi
 exit 99
 """
 
-# On Windows, "bash" may be the WSL launcher, which cannot see this PATH.
-needs_bash = pytest.mark.skipif(
-    sys.platform == "win32" or shutil.which("bash") is None, reason="needs POSIX bash"
-)
-
-
-def _gate_script() -> str:
-    text = WORKFLOW.read_text(encoding="utf-8")
-    match = re.search(
-        rf"- name: {_STEP}\n(?:        .*\n)*?        run: \|\n((?: {{10}}.*\n)+)",
-        text,
-    )
-    assert match is not None, "the gate has no CI wait step"
-    return textwrap.dedent(match.group(1))
-
 
 @dataclass
 class _Gate:
@@ -102,7 +78,7 @@ def _run_gate(
     gh.chmod(0o755)
     sleep.chmod(0o755)
     gate = tmp_path / "gate.sh"
-    gate.write_text(script or _gate_script(), encoding="utf-8")
+    gate.write_text(script or step_script(WORKFLOW, _STEP), encoding="utf-8")
     env = {
         "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
         "GITHUB_SHA": sha,
@@ -158,7 +134,7 @@ def test_gate_blocks_a_ci_run_that_did_not_succeed(
 @needs_bash
 def test_gate_would_pass_a_failed_run_without_exit_status(tmp_path: Path) -> None:
     # Guards the guard: the fake only fails a watch that asks for --exit-status.
-    script = _gate_script()
+    script = step_script(WORKFLOW, _STEP)
     assert " --exit-status" in script
     mutated = script.replace(" --exit-status", "")
 
@@ -195,7 +171,7 @@ def test_gate_ignores_a_ci_run_for_another_commit(tmp_path: Path) -> None:
 
 
 def test_gate_is_read_only_and_bounded() -> None:
-    gate = _job("gate")
+    gate = job(WORKFLOW, "gate")
 
     permissions = re.search(r"^    permissions:\n((?: {6}.*\n)+)", gate, re.MULTILINE)
     assert permissions is not None
@@ -208,7 +184,7 @@ def test_gate_is_read_only_and_bounded() -> None:
 
 
 def test_build_stamps_prerelease_version_before_compiling() -> None:
-    build = _job("build")
+    build = job(WORKFLOW, "build")
     stamp = "python scripts/versioning.py stamp-prerelease"
 
     assert stamp in build
