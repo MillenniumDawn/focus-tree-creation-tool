@@ -9,7 +9,7 @@ from operator import attrgetter
 from typing import Any, Literal
 
 from hoi4cm.models import Focus, grid_number
-from hoi4cm.models.document import offset_in_file
+from hoi4cm.models.document import offset_in_file, shift_position
 from hoi4cm.script.effects import render_effect
 from hoi4cm.script.syntax import (
     emit_scalar,
@@ -20,6 +20,7 @@ from hoi4cm.script.syntax import (
 
 from .build import build_focuses
 from .identifiers import focus_identifier
+from .operations import build_focus_name_lookup
 from .parse import (
     FOCUS_BLOCK_KEY,
     NO_REWARD_KEY,
@@ -143,6 +144,27 @@ def render_coordinates(
     else:
         dx, dy = x - parent.x, y - parent.y
     return grid_number(dx), grid_number(dy), relative_id
+
+
+def _coordinate_policy(focus: Focus) -> CoordinatePolicy:
+    """What the script of a focus has: the export of an extra tree writes ``raw``."""
+    return "raw" if focus.tree_idx else "canvas"
+
+
+def _shift_on_canvas(
+    focus: Focus, name_lookup: Mapping[str, Focus]
+) -> tuple[float, float]:
+    """How far the canvas has a focus from the place that its script gives.
+
+    That is the offset for the country of the main tree, which only the canvas of an
+    extra tree includes.
+    """
+    x, y, relative_id = render_coordinates(
+        focus, name_lookup, policy=_coordinate_policy(focus)
+    )
+    if parent := name_lookup.get(relative_id or ""):
+        x, y = parent.x + x, parent.y + y
+    return focus.x - x, focus.y - y
 
 
 # The script that a user types into a focus, apart from its effects, position offsets
@@ -440,6 +462,7 @@ def render_focus_block(
             focus_name_lookup=focus_name_lookup,
             indent=indent,
             effect_renderer=effect_renderer,
+            coordinate_policy=_coordinate_policy(focus),
             completion_reward_policy="preview",
             include_joint_extra=True,
         ),
@@ -465,6 +488,7 @@ def apply_focus_code(
     existing = [
         candidate for candidate in focus_lookup.values() if candidate is not focus
     ]
+    x, y = _shift_on_canvas(focus, build_focus_name_lookup(existing))
     candidate = build_focuses(
         parsed,
         focus.tree_idx,
@@ -500,7 +524,7 @@ def apply_focus_code(
         if isinstance(trigger, str):
             offset["trigger"] = trigger.strip()
 
-    _preserve_raw_coordinates(focus, candidate, focus_lookup)
+    shift_position(candidate, x=x, y=y, _build_gx=x, _build_gy=y)
     # The Code tab shows every block as ``focus``, so its text can't tell.
     keyword = script_extras(focus).get(FOCUS_BLOCK_KEY)
     if keyword:
@@ -519,37 +543,3 @@ def apply_focus_code(
             delattr(focus, field)
     for field, value in values.items():
         setattr(focus, field, value)
-
-
-def _preserve_raw_coordinates(
-    focus: Focus, candidate: Focus, focus_lookup: Mapping[int, Focus]
-) -> None:
-    if not hasattr(focus, "_raw_gx") or candidate.offsets != focus.offsets:
-        return
-    if focus._raw_gx is None or focus._raw_gy is None:
-        return
-
-    focus_by_name = {item.name: item for item in focus_lookup.values()}
-    original_parent = focus_by_name.get(getattr(focus, "relative_position_id", ""))
-    if original_parent is None:
-        offset_x = focus.x - focus._raw_gx
-        offset_y = focus.y - focus._raw_gy
-    else:
-        raw_dx = getattr(focus, "_rel_dx", None)
-        raw_dy = getattr(focus, "_rel_dy", None)
-        if raw_dx is None or raw_dy is None:
-            raw_dx, raw_dy = focus._raw_gx, focus._raw_gy
-        offset_x = focus.x - original_parent.x - raw_dx
-        offset_y = focus.y - original_parent.y - raw_dy
-
-    rel_id = candidate.relative_position_id
-    candidate_parent = focus_by_name.get(rel_id) if rel_id else None
-    if candidate_parent is None:
-        candidate._raw_gx = grid_number(candidate.x - offset_x)
-        candidate._raw_gy = grid_number(candidate.y - offset_y)
-        return
-
-    candidate._rel_dx = grid_number(candidate.x - candidate_parent.x - offset_x)
-    candidate._rel_dy = grid_number(candidate.y - candidate_parent.y - offset_y)
-    candidate._raw_gx = candidate._rel_dx
-    candidate._raw_gy = candidate._rel_dy

@@ -93,7 +93,9 @@ kept verbatim and stay editable as raw HOI4 script.
   canvas. Press **Edit** to change it directly, and **Lock** to put your changes into
   the focus. What you change elsewhere in the meantime stays. Use this for any block
   without its own field, such as `ai_will_do`. **View Focus Code** in the Properties
-  tab opens the same script in a window that can stay open while you work on.
+  tab opens the same script in a window that can stay open while you work on. In a shared
+  or joint tree, `x` and `y` are those in the file. The canvas also adds the offset for
+  the country of your main tree.
 
 ## Connecting focuses
 

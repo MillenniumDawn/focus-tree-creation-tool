@@ -201,10 +201,13 @@ def test_code_block_apply_preserves_joint_trigger():
     assert "has_dlc" in focus._joint_extra
 
 
-def test_code_block_apply_keeps_moved_relative_focus_position():
+@pytest.mark.parametrize(("tree_idx", "place"), [(0, (5, 2)), (1, (1, 0))])
+def test_code_block_apply_keeps_moved_relative_focus_position(tree_idx, place):
+    """The export of an extra tree writes the place in the file, not the canvas."""
     parent = Focus(id=6, x=0, y=0)
     parent.name = "TST_parent"
     focus = Focus(id=7, x=5, y=2)
+    focus.tree_idx = tree_idx
     focus.name = "TST_child"
     focus.relative_position_id = parent.name
     focus._raw_gx = 1
@@ -218,14 +221,16 @@ def test_code_block_apply_keeps_moved_relative_focus_position():
         focus_lookup=lookup,
         focus_name_lookup=build_focus_name_lookup(lookup.values()),
     )
+    assert f"\t\tx = {place[0]}\n\t\ty = {place[1]}\n" in code
     apply_focus_code(focus, code, focus_lookup=lookup)
 
     assert (focus.x, focus.y) == (5, 2)
-    assert (focus._rel_dx, focus._rel_dy) == (1, 0)
+    assert (focus._rel_dx, focus._rel_dy) == place
 
 
 def test_code_block_apply_keeps_raw_coordinates_with_conditional_offset():
     focus = Focus(id=8, x=3, y=0)
+    focus.tree_idx = 1
     focus.name = "TST_offset"
     focus._raw_gx = 1
     focus._raw_gy = 0

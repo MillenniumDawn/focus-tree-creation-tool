@@ -138,19 +138,24 @@ def test_to_dict_excludes_dynamic_private_attrs():
     assert not hasattr(restored, "_draw_key")
 
 
-def test_duplicate_requires_an_explicit_document_id_and_drops_raw_coords():
+def test_duplicate_requires_an_explicit_document_id_and_drops_unresolved_links():
     f = Focus(id=1)
-    f._raw_gx = 10
-    f._raw_gy = 20
-    f._rel_dx = 1
-    f._rel_dy = 2
+    f._unresolved_prereqs = [["TST_later"]]
+    f._unresolved_mutex = ["TST_later"]
     duplicate = f.duplicate(2)
     assert duplicate.id == 2
-    assert not hasattr(duplicate, "_raw_gx")
-    assert not hasattr(duplicate, "_raw_gy")
-    assert not hasattr(duplicate, "_rel_dx")
-    assert not hasattr(duplicate, "_rel_dy")
-    assert f._raw_gx == 10 and f._raw_gy == 20
+    assert not hasattr(duplicate, "_unresolved_prereqs")
+    assert not hasattr(duplicate, "_unresolved_mutex")
+    assert f._unresolved_prereqs == [["TST_later"]]
+
+
+def test_a_moved_duplicate_has_its_own_place_in_the_file():
+    f = Focus(id=1, x=130, y=2)
+    f._raw_gx, f._raw_gy = 60, 2
+    duplicate = f.duplicate(2)
+    FocusDocument([f, duplicate]).move(2, 131, 4, allow_occupied=True)
+    assert (duplicate._raw_gx, duplicate._raw_gy) == (61, 4)
+    assert (f.x, f.y, f._raw_gx, f._raw_gy) == (130, 2, 60, 2)
 
 
 def test_duplicate_copies_public_fields():

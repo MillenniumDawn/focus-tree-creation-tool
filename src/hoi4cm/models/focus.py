@@ -307,19 +307,14 @@ class Focus:
         return data
 
     def duplicate(self, id: int):  # pylint: disable=redefined-builtin
-        """Deep copy with an explicit fresh id and no stale imported coordinates."""
+        """Deep copy with an explicit fresh id, in the same place.
+
+        Use FocusDocument.move to put it elsewhere, or else the file still gets the
+        place of the original.
+        """
         nf = copy.deepcopy(self)
         nf.id = _bounded_id(id)
-        for attr in ("_raw_gx", "_raw_gy", "_rel_dx", "_rel_dy"):
-            if attr in nf.__dict__:
-                del nf.__dict__[attr]
-        for attr in (
-            "_build_gx",
-            "_build_gy",
-            "_relative_pending",
-            "_unresolved_prereqs",
-            "_unresolved_mutex",
-        ):
+        for attr in ("_unresolved_prereqs", "_unresolved_mutex"):
             nf.__dict__.pop(attr, None)
         return nf
 
