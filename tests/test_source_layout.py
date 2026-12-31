@@ -1,6 +1,7 @@
 """Exports keep a focus file's own layout for unchanged focuses (#587)."""
 
 import copy
+import re
 
 import pytest
 
@@ -141,6 +142,43 @@ def test_a_renamed_focus_keeps_its_blank_lines_and_comments(tmp_path):
     assert text == LAID_OUT.replace("id = TST_a", "id = TST_x")
 
 
+def test_focuses_renamed_together_keep_their_blank_lines_and_comments(tmp_path):
+    """More than half of the second one names itself or the first."""
+    source = """focus_tree = {
+    id = TST_focus_tree
+
+    # TST_a is the first one.
+    # The others need it.
+
+    # Opening branch
+    focus = { id = TST_a x = 0 y = 0 cost = 5 }
+
+    focus = {
+
+        id = TST_b
+        icon = GFX_b
+
+        x = 0 y = 1 relative_position_id = TST_a
+
+        prerequisite = { focus = TST_a }
+        available = { has_completed_focus = TST_a }
+        bypass = { has_completed_focus = TST_a }
+        completion_reward = {
+            # TST_b has none.
+            # Not yet.
+            log = "[GetDateText]: Focus TST_b"
+        }
+    }
+}
+"""
+    path = tmp_path / "tree.txt"
+    path.write_text(source, encoding="utf-8")
+    renamed = re.sub(r"TST_(?=[ab]\b)", "NEW_", source)
+    parsed = parse_focus_tree(renamed, str(path))
+
+    assert _written(path, build_focuses(parsed, tree_idx=0), parsed) == renamed
+
+
 def test_a_renamed_focus_without_a_reward_does_not_get_one(tree):
     path, parsed, focuses = tree
     focus = _by_name(focuses, "TST_c")
@@ -261,6 +299,22 @@ def test_a_new_focus_does_not_get_the_text_of_a_deleted_one(tree):
 
     assert "id = TST_new" in text
     assert "TST_c" not in text and "# Costly" not in text
+
+
+def test_a_new_focus_does_not_get_the_comment_above_a_deleted_one(tmp_path):
+    path = tmp_path / "tree.txt"
+    before, last, after = SOURCE.rpartition("    focus = {\n")
+    path.write_text(f"{before}    # Above c\n{last}{after}", encoding="utf-8")
+    parsed = parse_focus_tree(read_file(str(path)), str(path))
+    focuses = build_focuses(parsed, tree_idx=0)
+    added = copy.deepcopy(_by_name(focuses, "TST_a"))
+    added.id = max(focus.id for focus in focuses) + 1
+    added.name = "TST_new"
+    focuses[2] = added
+
+    text = _written(path, focuses, parsed)
+
+    assert text.index("id = TST_new") < text.index("# Above c")
 
 
 def test_a_new_focus_goes_after_the_focus_before_it(tree):

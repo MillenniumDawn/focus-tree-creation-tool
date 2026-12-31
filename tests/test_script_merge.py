@@ -229,6 +229,41 @@ def test_a_comment_shown_in_another_place_is_not_added_again():
     assert merged == EFFECTS.replace("# note", "# note\n\tnew = 1")
 
 
+@pytest.mark.parametrize(
+    "shown",
+    [
+        "x = {\n\t# A here\n\t# and there\n\n\t# More\n\ta = 1 # for A\n\t# A ends\n}",
+        # The wizard has them all at the end.
+        "x = {\n\ta = 1 # for A\n\t# A here\n\t# and there\n\t# More\n\t# A ends\n}",
+    ],
+)
+def test_an_edited_comment_stays_in_its_place(shown):
+    written = (
+        "x = {\n\t# A here\n\t# and there\n\n\t# More\n\ta = 1 # for A\n\t# A ends\n}"
+    )
+    merged = merge_block(written, shown, shown.replace("A", "B"))
+    assert merged == written.replace("A", "B")
+
+
+@pytest.mark.parametrize(
+    "new",
+    [
+        "# New\n# Top\na = 1\n# Same\n# Below\nb = 1\n",
+        "# Same\n# Top\na = 1\n# New\n# Below\nb = 1\n",
+        "# Top\n# Same\na = 1\n# Below\n# Same\nb = 1\n",
+    ],
+)
+def test_the_right_one_of_two_equal_comments_is_edited(new):
+    written = "# Same\n# Top\na = 1\n# Same\n# Below\nb = 1\n"
+    assert merge_statements(written, written, new) == new
+
+
+def test_an_edited_comment_goes_to_its_statement_when_it_is_written_more_often():
+    written = "# Same\nhidden = 1\n# Same\nb = 1\n"
+    merged = merge_statements(written, "# Same\nb = 1\n", "# New\nb = 1\n")
+    assert merged == "hidden = 1\n# Same\n# New\nb = 1\n"
+
+
 def test_a_comment_added_a_second_time_is_there_twice():
     merged = merge_block(EFFECTS, SHOWN, SHOWN.replace("\tadd", "\t# above\n\tadd"))
     assert merged is not None
@@ -583,6 +618,15 @@ def test_effects_that_both_added_are_all_there(theirs, ours):
     merged = merge_versions(current, "", edited)
     assert merged is not None
     assert merged.count(ours.split(" =", maxsplit=1)[0]) == 1
+
+
+def test_an_edited_comment_that_others_removed_comes_back():
+    loaded = "# Top\n# Old\na = 1\nb = 1\n"
+    edited = loaded.replace("Old", "New")
+    current = "# Top\na = 2\nb = 1\n"
+    assert merge_versions(current, loaded, edited) == edited.replace("a = 1", "a = 2")
+    # They have made the same edit.
+    assert merge_versions(edited, loaded, edited) == edited
 
 
 def test_a_condition_that_both_added_is_there_once():

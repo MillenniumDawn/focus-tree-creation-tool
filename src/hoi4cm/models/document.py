@@ -202,6 +202,8 @@ class FocusDocument(MutableMapping[int, Focus]):
         self.structure_revision = 0
         # Advances when other focuses take the place of all, which can have their ids.
         self.loads = 0
+        # The names that the mod's files have for focuses that were renamed here.
+        self.names_in_mod: dict[int, str] = {}
         self.names: dict[str, tuple[int, ...]] = {}
         self.first_by_name: dict[str, int] = {}
         self.last_by_name: dict[str, int] = {}
@@ -459,52 +461,12 @@ class FocusDocument(MutableMapping[int, Focus]):
         self.reserve_id(max(loaded, default=0))
         changed = loaded != self._focuses
         self.loads += 1
+        self.names_in_mod = {}
         self._focuses = loaded
         if changed:
             self._id_set_cache = None
             self._changed()
         self.rebuild_indexes()
-
-    def prefix_rename_touched_ids(self, old: str) -> set[int]:
-        """Return focuses whose names or relative-position anchors would change."""
-        if not old:
-            raise ValueError("old prefix cannot be empty")
-        renamed_names = {
-            focus.name for focus in self._focuses.values() if focus.name.startswith(old)
-        }
-        return {
-            focus.id
-            for focus in self._focuses.values()
-            if focus.name.startswith(old)
-            or getattr(focus, "relative_position_id", None) in renamed_names
-        }
-
-    def rename_prefix(self, old: str, new: str) -> int:
-        if not old:
-            raise ValueError("old prefix cannot be empty")
-        name_map: dict[str, str] = {}
-        for focus in self._focuses.values():
-            if focus.name.startswith(old):
-                name_map.setdefault(focus.name, new + focus.name[len(old) :])
-        if not name_map:
-            return 0
-
-        renamed = 0
-        for focus in self._focuses.values():
-            replacement = name_map.get(focus.name)
-            if replacement is not None:
-                focus.name = replacement
-                renamed += 1
-            relative_position_id = getattr(focus, "relative_position_id", None)
-            if relative_position_id in name_map:
-                focus.relative_position_id = name_map[relative_position_id]
-
-        if renamed:
-            # Bump the revision too: names don't affect the SceneIndex
-            # signature, so without this the canvas keeps the old labels until
-            # something else forces a rebuild.
-            self.touch()
-        return renamed
 
     def _anchored_to(self, name: str) -> list[Focus]:
         focuses = map(self._focuses.get, self.anchored.get(name, ()))

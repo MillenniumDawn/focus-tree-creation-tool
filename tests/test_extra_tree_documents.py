@@ -1,7 +1,6 @@
 """Loaded shared and joint trees keep their script through save, rename and export."""
 
 from dataclasses import replace
-from types import MethodType
 from typing import Any, cast
 
 import pytest
@@ -11,7 +10,8 @@ import hoi4cm.app as m
 from hoi4cm.editor.project_codec import decode_project
 from hoi4cm.focus_tree import build_focuses, build_tree_document, parse_focus_tree
 from hoi4cm.focus_tree.export_plan import render_export_plan
-from hoi4cm.ui.rename_everywhere import _rename_loaded_trees
+from hoi4cm.focus_tree.rename import Renames
+from hoi4cm.ui.rename_everywhere import rename_loaded_trees
 
 _SHARED = """focus_tree = {
 	id = TST_shared
@@ -149,9 +149,9 @@ def test_saving_twice_leaves_the_loaded_trees_alone(loaded):
 def test_undo_of_a_rename_restores_the_extra_tree_script(loaded):
     app = loaded(_SHARED)
     before = _export(app)
-    app._restore_extra_tree_state = MethodType(m.App._restore_extra_tree_state, app)
+    app._restore_extra_tree_state = lambda state: state.restore_into(app.workspace)
 
-    _rename_loaded_trees(app, "TST_old", "TST_new", keep_text=False)
+    rename_loaded_trees(app, "rename everywhere", Renames({"TST_old": "TST_new"}))
     renamed = _export(app)
     m.App._undo(cast(m.App, app))
 
