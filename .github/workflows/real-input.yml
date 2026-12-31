@@ -1,0 +1,74 @@
+# Temporary, never merged: real keys and clicks in the app, on every system.
+name: Real keys and clicks
+
+on:
+  push:
+    branches: [chore/test-on-all-platforms]
+    paths:
+      - .github/workflows/real-input.yml
+      - .github/real_input.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-input
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: "1"
+  MOD_COMMIT: c165d23d0d66edb3781317aa9b00436aaf0a7c8e
+
+jobs:
+  run:
+    name: ${{ matrix.os }}, ${{ matrix.code }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-24.04]
+        code: [all pull requests, main]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Install tkinter, a window manager and xdotool (Linux)
+        if: runner.os == 'Linux'
+        run: >
+          sudo apt-get update &&
+          sudo apt-get install -y python3-tk xvfb xauth openbox xdotool
+      - run: pip install --require-hashes -r dev-requirements.txt
+      - name: Fetch Millennium Dawn
+        run: |
+          mkdir "$RUNNER_TEMP/md" && cd "$RUNNER_TEMP/md"
+          git init -q
+          git remote add origin https://github.com/MillenniumDawn/Millennium-Dawn.git
+          git sparse-checkout set common events interface localisation/english
+          git fetch -q --depth 1 --filter=blob:none origin "$MOD_COMMIT"
+          git checkout -q FETCH_HEAD
+          mkdir -p "$RUNNER_TEMP/original/common" "$RUNNER_TEMP/original/localisation"
+          cp -Rp common/national_focus common/characters "$RUNNER_TEMP/original/common"
+          cp -Rp localisation/english "$RUNNER_TEMP/original/localisation"
+      - name: Take the code of main
+        if: matrix.code == 'main'
+        run: |
+          git fetch -q --depth 1 origin main
+          git worktree add -q "$RUNNER_TEMP/main" FETCH_HEAD
+          echo "APP_ROOT=$RUNNER_TEMP/main" >> "$GITHUB_ENV"
+      - name: Real keys and clicks
+        continue-on-error: ${{ matrix.code == 'main' }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1440x900x24" bash -c \
+              'openbox & exec python .github/real_input.py "$@"' x \
+              "$RUNNER_TEMP/md" "$RUNNER_TEMP/original"
+          else
+            python .github/real_input.py "$RUNNER_TEMP/md" "$RUNNER_TEMP/original"
+          fi

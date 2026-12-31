@@ -11,6 +11,8 @@ on:
       - .github/workflows/containers.yml
       - .github/workflows/mac-windows.yml
       - .github/need_glibc.py
+      - .github/workflows/real-input.yml
+      - .github/real_input.py
 
 permissions:
   contents: read

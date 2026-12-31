@@ -27,6 +27,7 @@ from pathlib import Path
 ROOT = Path(os.environ.get("APP_ROOT") or Path(__file__).resolve().parents[1])
 SHOTS = os.environ.get("SHOTS", "")
 SCRIPT = __file__
+PRIMARY = "Command" if sys.platform == "darwin" else "Control"
 FOCUS = "common/national_focus/"
 FRANCE, UKRAINE = FOCUS + "05_france.txt", FOCUS + "05_ukraine.txt"
 SHARED, SHARED2 = FOCUS + "02_EU_POTEF_shared.txt", FOCUS + "01_EU_USoE_shared.txt"
@@ -259,21 +260,15 @@ def check_654(app, mod):
     press(app, field, "<End>", *"777")
     yield 800
     assert fields.cfp_x.get() == old + "777", fields.cfp_x.get()
-    undo, redo = "<Control-z>", "<Control-y>"
-    press(app, field, undo)
+    press(app, field, f"<{PRIMARY}-z>")
     yield 400
     assert (fields.cfp_x.get(), len(app.focuses)) == (old, count)
-    press(app, field, redo)
+    press(app, field, f"<{PRIMARY}-y>")
     yield 400
     assert (fields.cfp_x.get(), len(app.focuses)) == (old + "777", count)
-    if sys.platform == "darwin":
-        press(app, field, "<Command-z>")
-        yield 400
-        assert (fields.cfp_x.get(), len(app.focuses)) == (old, count)
-    else:
-        app._undo()
-        yield 400
-        assert (fields.cfp_x.get(), len(app.focuses)) == (old, count)
+    app._undo()
+    yield 400
+    assert (fields.cfp_x.get(), len(app.focuses)) == (old, count)
     app._export(to_mod=True)
     yield 1200
     assert mod.changes() == {}, mod.changes()
@@ -336,7 +331,7 @@ def check_656(app, mod):
         button(window, "Open file").invoke()
         yield 600
     before = script.get("1.0", "end-1c")
-    press(app, script, *["<Control-z>"] * 3)
+    press(app, script, *[f"<{PRIMARY}-z>"] * 3)
     yield 300
     assert script.get("1.0", "end-1c") == before
     button(window, "Save").invoke()
