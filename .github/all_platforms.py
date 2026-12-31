@@ -555,6 +555,16 @@ def check_658(app, mod):
     window.destroy()
 
 
+def scroll_to(widget):
+    """Scroll a form until this widget is at the top."""
+    canvas = widget
+    while not isinstance(canvas, tk.Canvas):
+        body, canvas = canvas, canvas.master
+    top = widget.winfo_rooty() - body.winfo_rooty() - 40
+    canvas.yview_moveto(max(top, 0) / body.winfo_height())
+    canvas.update()
+
+
 def save(window):
     """Press Save, and return what the window answers."""
     asked.clear()
@@ -686,6 +696,55 @@ def check_659_event(app, mod):
     yield from _check_taken(
         app, mod, "_event_wizard", label, "ukraine_maidan.1", "Ukraine.txt"
     )
+
+
+def check_660(app, mod):
+    """The Decision Maker shows icons with conditions, and only replaces them if asked."""
+    yield from load(app, mod)
+    app._decision_wizard()
+    yield 700
+    window = windows(app)[-1]
+    cartels = "common/decisions/Cartel Decisions.txt"
+    chosen["path"] = mod.path(cartels)
+    button(window, "Import .txt").invoke()
+    yield 2500
+    name = "MEX_yucatan_tamaulipas_cartel"
+    yield from pick_decision(app, window, name, "Reduce Tamau")
+    assert named_field(window, "Decision ID").get() == name
+    box = named_field(window, "Icon  (with conditions)")
+    icons = box.get("1.0", "end-1c")
+    assert icons.count("icon = {") == icons.count("trigger = {") == 4, icons
+    kind, text = yield from save(window)
+    assert kind != "showerror" and mod.changes() == {}, (text, mod.changes())
+    if SHOTS:
+        scroll_to(box)
+        shot("660_conditions")
+
+    place = box.search("GFX_decision_tamaulpas_medium", "1.0")
+    box.insert(place + " lineend", "_new")
+    kind, text = yield from save(window)
+    assert mod.changes() == {cartels: (1, 1)}, (text, mod.changes())
+
+    button(window, "Use one image instead").invoke()
+    yield 500
+    icon = named_field(window, "Icon")
+    assert icon.get() == "GFX_decision_tamaulpas_high", icon.get()
+    put(icon, "GFX_decision_generic_army_support")
+    if SHOTS:
+        scroll_to(icon)
+        shot("660_one")
+    kind, text = yield from save(window)
+    assert mod.changes() == {cartels: (1, 27)}, (text, mod.changes())
+
+    for _step in range(3):
+        button(window, "Undo").invoke()
+        yield 300
+        if "Icon  (with conditions)".lower() in {
+            w["text"].lower() for w in walk(window) if isinstance(w, tk.Label)
+        }:
+            break
+    kind, text = yield from save(window)
+    assert mod.changes() in ({cartels: (1, 1)}, {}), (text, mod.changes())
 
 
 def check_699(app, mod):
