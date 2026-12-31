@@ -435,6 +435,84 @@ def check_703(app, mod):
     assert mod.changes() == {UKRAINE: (1, 1)}, mod.changes()
 
 
+def check_695(app, mod):
+    """An import names an unmatched brace, and no export writes to that file."""
+    path = mod.path(UKRAINE)
+    with open(path, encoding="utf-8", newline="") as file:
+        text = file.read()
+    place = text.index("id = UKR_form_an_alliance_of_right_wing_youth")
+    line = "set_temp_variable = { temp_opinion = 3 }"
+    place = text.index(line, place)
+    broken = text[: place + len(line) - 1] + text[place + len(line) :]
+
+    def write(script):
+        with open(path, "w", encoding="utf-8", newline="") as file:
+            file.write(script)
+
+    def is_untouched():
+        with open(path, encoding="utf-8", newline="") as file:
+            return file.read() == broken
+
+    yield from load(app, mod)
+    write(broken)
+    asked.clear()
+    yield from import_tree(app, mod, UKRAINE)
+    print("  ", asked)
+    named = "05_ukraine.txt: set_temp_variable = { temp_opinion = 3\n"
+    assert any(named in message for _kind, message in asked), asked
+    assert len(owned(app, 0)) == 579, len(owned(app, 0))
+    app._export(to_mod=True)
+    yield 1200
+    assert is_untouched(), "an export without an edit changed the file"
+
+    focus = next(f for f in owned(app, 0) if f.name == "UKR_invest_in_ministry_of_infrastructure")
+    set_cost(app, focus, "12.5")
+    asked.clear()
+    app._export(to_mod=True)
+    yield 1200
+    print("  ", asked)
+    assert is_untouched(), f"the broken file was written: {mod.changes()}"
+    assert "set_temp_variable = { temp_opinion = 3\n" in asked[-1][1], asked
+
+    yield from load_shared(app, mod, SHARED)
+    set_cost(app, owned(app, 1)[0], "7.5")
+    asked.clear()
+    app._save_all_trees()
+    yield 1500
+    print("  ", asked)
+    assert is_untouched(), "Save All wrote the broken file"
+    assert mod.changes()[SHARED] == (1, 1), mod.changes()
+
+    write(text)
+    app._export(to_mod=True)
+    yield 1200
+    print("  ", mod.changes())
+    assert mod.changes() == {UKRAINE: (1, 1), SHARED: (1, 1)}, mod.changes()
+
+
+def check_695b(app, mod):
+    """Load All names each file with an unmatched brace, and the line."""
+    yield from load(app, mod)
+    path = mod.path(SHARED2)
+    with open(path, encoding="utf-8", newline="") as file:
+        text = file.read()
+    with open(path, "w", encoding="utf-8", newline="") as file:
+        file.write(text.rstrip()[:-1])
+    yield from import_tree(app, mod, FRANCE)
+    chosen["path"] = mod.path(FOCUS)
+    app._load_all_trees()
+    app.update()
+    window = windows(app)[-1]
+    button(window, "All Shared+Joint").invoke()
+    asked.clear()
+    button(window, "Load Selected").invoke()
+    yield 2500
+    message = asked[-1][1].partition("There is an unmatched")[2]
+    print("  ", len(app.workspace.extra_trees), "trees:", message)
+    assert "\n  01_EU_USoE_shared.txt: shared_focus = {" in message, asked
+    assert message.count(".txt: ") == 1, message
+
+
 def check_pictures(app, mod):
     """The tree shows its icons, and a picture of the window for a look."""
     yield from load(app, mod)
@@ -511,7 +589,7 @@ def run_one(name: str, mod: Mod) -> None:
 
     def answer(kind):
         def ask(title="", message="", **_kwargs):
-            asked.append((kind, f"{title}: {message}"[:300]))
+            asked.append((kind, f"{title}: {message}"[:9000]))
             if title == "Generate focus icon declarations?":
                 return False
             return answers.get(kind, "ok")
