@@ -18,7 +18,7 @@ from hoi4cm.models import Baseline, Focus, TreeTexts
 from hoi4cm.script.loc_lines import loc_keys
 
 from .build import build_focuses
-from .codec import script_extras
+from .codec import CoordinatePolicy, render_coordinates, script_extras
 from .export import export_focus_tree, export_main_tree
 from .loc import (
     build_loc_yml,
@@ -28,7 +28,7 @@ from .loc import (
     parse_loc_values,
     rewrite_loc_values,
 )
-from .parse import NO_REWARD_KEY, parse_focus_tree
+from .parse import NO_REWARD_KEY, ParsedFocusTree, parse_focus_tree
 from .source_layout import merge_focus_file, merge_focus_file_versions, repeated_id
 
 _log = get_logger("export_plan")
@@ -198,8 +198,28 @@ def _export_of_source(plan: ExportPlan, source: str) -> str | None:
 _REFERENCE = re.compile(r'\b(?:focus|relative_position_id)\s*=\s*"?([^\s{}="#]+)')
 
 
+def _forget_decimals(plan: ExportPlan, parsed: ParsedFocusTree) -> None:
+    """Read positions with a decimal as the version did that the tree is from: 0, 0.
+
+    Where the tree still has that, it is no edit, and the file keeps its numbers.
+    """
+    in_tree = {focus.name: focus for focus in plan.focuses}
+    policy: CoordinatePolicy = "canvas" if plan.tree_type == "main" else "raw"
+    for fields in parsed.focuses_data:
+        if "." not in f"{fields.get('x')} {fields.get('y')}":
+            continue
+        focus = in_tree.get(fields.get("id", ""))
+        # One that isn't in the tree can have got another name there.
+        if focus is None or render_coordinates(
+            focus, plan.focus_name_lookup, policy=policy
+        )[:2] == (0, 0):
+            fields["x"] = fields["y"] = 0
+
+
 def _export_script(plan: ExportPlan, source: str, tree_idx: int) -> str:
     parsed = parse_focus_tree(source, plan.focus_path)
+    if plan.tree_info.get("decimals_lost"):
+        _forget_decimals(plan, parsed)
     # As in the import, focuses of the other trees give a position or a prerequisite.
     own = {focus.id for focus in plan.focuses}
     others = [

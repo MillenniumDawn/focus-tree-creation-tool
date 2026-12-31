@@ -102,6 +102,7 @@ from hoi4cm.models import (
     FocusSidebarValues,
     apply_sidebar_values,
     form_focus_id,
+    grid_number,
     parse_ai_will_do_status,
     parse_focus_cost,
     sidebar_values_match_focus,
@@ -2401,8 +2402,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             f.cost if f else 0,
             "cost",
         )
-        x, x_err = self._coerce_numeric(self._fv_x, int, f.x if f else 0, "x")
-        y, y_err = self._coerce_numeric(self._fv_y, int, f.y if f else 0, "y")
+        x, x_err = self._coerce_numeric(self._fv_x, grid_number, f.x if f else 0, "x")
+        y, y_err = self._coerce_numeric(self._fv_y, grid_number, f.y if f else 0, "y")
         self._set_field_error("_fv_cost_entry", cost_err)
         self._set_field_error("_fv_x_entry", x_err)
         self._set_field_error("_fv_y_entry", y_err)
@@ -5710,13 +5711,12 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             candidate = f"{base}{n}"
             n += 1
         nf.name = candidate
-        nf.x = f.x + 1
-        nf.y = f.y
         # Clear prereqs/mutex since IDs won't match
         nf.prereqs = []
         nf.mutex = []
         self._push_undo("duplicate", touched_ids=())
         self.focuses.add(nf)
+        self.focuses.move(nf.id, grid_number(f.x + 1), f.y, allow_occupied=True)
         self._redraw_now()  # force immediate, bypass throttle
         self._select(nf)
         self._invalidate_focus_list_structure()

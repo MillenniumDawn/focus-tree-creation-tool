@@ -26,7 +26,7 @@ from hoi4cm.focus_tree.export_plan import ExportResult
 from hoi4cm.focus_tree.parse import NO_REWARD_KEY
 from hoi4cm.mod import hydrate_focuses_from_mod
 from hoi4cm.mod.workspace_files import WorkspaceFiles
-from hoi4cm.models import Baseline, Focus, KnownFile, TreeDocument
+from hoi4cm.models import Baseline, Focus, FocusDocument, KnownFile, TreeDocument
 
 TREE = """focus_tree = {
     id = TST_focus_tree
@@ -491,6 +491,123 @@ def test_an_older_project_adds_no_reward_to_a_focus_without_one(opened):
             "add_political_power = 25 } } }"
         ).split()
     )
+
+
+# Positions as the biggest trees of Millennium Dawn have them.
+BETWEEN_CELLS = """focus_tree = {
+	id = TST_focus_tree
+	focus = {
+		id = TST_a
+		x = 5
+		y = 1
+	}
+	focus = {
+		id = TST_b
+		relative_position_id = TST_a
+		x = 3
+		y = 1.5
+		cost = 5
+	}
+	focus = {
+		id = TST_c
+		relative_position_id = TST_b
+		x = -4.5
+		y = 1
+		cost = 10
+	}
+}
+"""
+
+
+def _move(opened: _OpenTree, name: str, x: float, y: float) -> None:
+    document = FocusDocument(opened.focuses)
+    assert document.move(opened.focus(name).id, x, y, allow_occupied=True)
+
+
+@pytest.fixture(params=["main", "shared"])
+def between_cells(request, tmp_path):
+    """A function that opens the tree above from ``script``."""
+
+    def open_tree(script: str = BETWEEN_CELLS) -> _OpenTree:
+        if request.param == "shared":
+            _wrapper, script = script[:-2].split("tree\n")
+            script = script.replace("\tfocus =", "shared_focus =")
+        return _OpenTree(tmp_path, request.param, script)
+
+    return open_tree
+
+
+def test_a_focus_between_two_cells_moves_by_whole_cells(between_cells):
+    opened = between_cells()
+    script = opened.script.read_text(encoding="utf-8")
+    assert opened.export().written_paths == ()
+    assert (opened.focus("TST_c").x, opened.focus("TST_c").y) == (3.5, 3.5)
+
+    for place, x, y in (((8, 2.5), 0, 0), ((4.5, 5.5), -3.5, 3), ((8, 4.5), 0, 2)):
+        _move(opened, "TST_c", *place)
+        assert opened.written() == script.replace(
+            "x = -4.5\n\t\ty = 1", f"x = {x}\n\t\ty = {y}"
+        )
+
+
+@pytest.fixture(params=["released", "pre-release"])
+def older_project(request, between_cells):
+    """The tree above in a project of an older version of the app.
+
+    That took 0 for both x and y when one of them has a decimal. Only a pre-release
+    knows what the file held.
+    """
+    script = between_cells().script.read_text(encoding="utf-8")
+    opened = between_cells(
+        BETWEEN_CELLS.replace("x = 3\n\t\ty = 1.5", "x = 0\n\t\ty = 0").replace(
+            "x = -4.5\n\t\ty = 1", "x = 0\n\t\ty = 0"
+        )
+    )
+    opened.script.write_text(script, encoding="utf-8", newline="")
+    opened.tree.decimals_lost = True
+    opened.tree.baseline = Baseline.of(str(opened.script), script)
+    if request.param == "released":
+        opened.tree.baseline.known.clear()
+    return opened
+
+
+def test_an_older_project_leaves_positions_with_decimals_alone(older_project):
+    script = older_project.script.read_text(encoding="utf-8")
+    assert older_project.export().written_paths == ()
+    older_project.focus("TST_c").cost = 11
+    script = script.replace("cost = 10", "cost = 11")
+    assert older_project.written() == script
+    older_project.focus("TST_c").name = "TST_new"
+    assert older_project.written() == script.replace("TST_c", "TST_new")
+
+
+@pytest.mark.parametrize(("dx", "dy"), [(2, 0), (0, 3), (-1, 1)])
+def test_a_focus_moved_in_an_older_project_is_where_the_canvas_has_it(
+    older_project, dx, dy
+):
+    script = older_project.script.read_text(encoding="utf-8")
+    assert older_project.focus("TST_b").x == older_project.focus("TST_c").x == 5
+    _move(older_project, "TST_c", 5 + dx, 1 + dy)
+    assert older_project.written() == script.replace(
+        "x = -4.5\n\t\ty = 1", f"x = {dx}\n\t\ty = {dy}"
+    )
+
+
+def test_a_focus_moved_to_0_0_in_an_older_project_had_no_decimal(older_project):
+    _move(older_project, "TST_a", 0, 0)
+    top, rest = older_project.written().split("TST_b", 1)
+    assert "x = 0\n\t\ty = 0" in top and "x = -4.5\n\t\ty = 1" in rest
+
+
+def test_the_canvas_of_an_older_project_tells_only_a_move_in_the_main_tree(
+    older_project,
+):
+    """In another tree, an offset for the country puts a focus there."""
+    script = older_project.script.read_text(encoding="utf-8")
+    older_project.focus("TST_c").x += 3
+    if older_project.tree.tree_type == "main":
+        script = script.replace("x = -4.5\n\t\ty = 1", "x = 3\n\t\ty = 0")
+    assert older_project.written() == script
 
 
 def test_a_shared_tree_keeps_changes_too(tmp_path):

@@ -171,6 +171,7 @@ def _encode_tree(tree: TreeDocument, mod_root: str | None) -> dict[str, Any]:
         {
             "metadata": {**tree.metadata_extras, **asdict(tree.metadata)},
             "tree_type": tree.tree_type,
+            "decimals": not tree.decimals_lost,
             "file_path": project_relative_path(tree.file_path, mod_root),
             "had_wrapper": tree.had_wrapper,
             "focus_ids": sorted(tree.focus_ids),
@@ -255,7 +256,7 @@ def _decode_legacy(data: Mapping[str, Any]) -> EditorWorkspace:
         focuses=FocusDocument(
             _decode_focus(focus, legacy=True) for focus in data.get("focuses", [])
         ),
-        main_tree=TreeDocument(metadata=metadata),
+        main_tree=TreeDocument(metadata=metadata, decimals_lost=True),
         infer_focus_prefix=True,
         extras={
             key: value
@@ -282,6 +283,7 @@ def _decode_tree(
         "tree_type",
         "file_path",
         "had_wrapper",
+        "decimals",
         "focus_ids",
         "country_raw",
         "baseline",
@@ -296,6 +298,7 @@ def _decode_tree(
     return TreeDocument(
         metadata=metadata,
         tree_type=data.get("tree_type", default_type),
+        decimals_lost=not data.get("decimals"),
         file_path=file_path,
         destination_specified="file_path" in data,
         had_wrapper=bool(data.get("had_wrapper", True)),

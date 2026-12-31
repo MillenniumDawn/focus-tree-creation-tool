@@ -71,6 +71,10 @@ as unsaved after an export: save it then as well. A project from an older versio
 the app doesn't have this yet, so its first export writes every difference between the
 tree and the file.
 
+Such a project can also have a focus at the wrong place, if its position in the file has a
+decimal, such as `y = 1.5`. Export keeps that position as long as you don't move the
+focus. Import the tree again to see it where it belongs.
+
 ## Other tools
 
 Use **Save** in the bottom bar to write files, or **Generate** to copy the

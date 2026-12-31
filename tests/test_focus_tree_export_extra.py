@@ -1,7 +1,7 @@
 """Tests for export_focus_tree (extra/shared and joint trees, tree_idx > 0)."""
 
 from hoi4cm.focus_tree.export import export_focus_tree
-from hoi4cm.models import Focus
+from hoi4cm.models import Focus, FocusDocument
 
 
 def _info(**overrides):
@@ -10,7 +10,7 @@ def _info(**overrides):
     return info
 
 
-def test_duplicate_of_extra_tree_focus_exports_at_new_canvas_position():
+def test_duplicate_of_extra_tree_focus_exports_beside_the_original():
     """Regression test for #116: duplicate must not reuse the original's raw coords."""
     original = Focus(id=1, x=3, y=5)
     original.name = "TST_original"
@@ -20,17 +20,15 @@ def test_duplicate_of_extra_tree_focus_exports_at_new_canvas_position():
 
     duplicate = original.duplicate(2)
     duplicate.name = "TST_original_copy"
-    duplicate.x = original.x + 1
-    duplicate.y = original.y
+    FocusDocument([original, duplicate]).move(2, 4, 5)
 
     lookup = {duplicate.id: duplicate}
     text = export_focus_tree([duplicate], _info(), focus_lookup=lookup)
     lines = text.splitlines()
 
-    assert "\tx = 4" in lines
-    assert "\ty = 5" in lines
+    assert "\tx = 2" in lines
+    assert "\ty = 9" in lines
     assert "\tx = 1" not in lines
-    assert "\ty = 9" not in lines
 
     # the original, exported on its own, still uses its raw file coords
     original_lookup = {original.id: original}

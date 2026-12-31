@@ -21,7 +21,7 @@ from hoi4cm.focus_tree.parse import parse_focus_tree
 from hoi4cm.models import Focus, FocusSidebarValues
 from hoi4cm.ui.theme import XGRID, YGRID
 
-type Places = dict[str, tuple[int, int, str | None]]
+type Places = dict[str, tuple[float, float, str | None]]
 
 _FOCUSES = """
 	focus = {
@@ -68,7 +68,7 @@ def _load(tree_idx: int, text: str = "", country_tag: str = "") -> AppFake:
     return app
 
 
-def _exported(app: AppFake, tree_idx: int) -> Places:
+def _exported(app: AppFake, tree_idx: int, country_tag: str = "") -> Places:
     """What the file says about each focus. Read back, it must match the canvas."""
     info: dict[str, Any] = {
         "tree_id": "TST_tree",
@@ -83,12 +83,12 @@ def _exported(app: AppFake, tree_idx: int) -> Places:
     parsed = parse_focus_tree(text, "exported.txt")
     assert {
         focus.name: (focus.x, focus.y)
-        for focus in build_focuses(parsed, tree_idx=tree_idx)
+        for focus in build_focuses(parsed, tree_idx, country_tag=country_tag)
     } == {focus.name: (focus.x, focus.y) for focus in app.focuses.values()}
     return {
         block["id"]: (
-            int(block["x"]),
-            int(block["y"]),
+            float(block["x"]),
+            float(block["y"]),
             block.get("relative_position_id"),
         )
         for block in parsed.focuses_data
@@ -230,7 +230,7 @@ def test_a_deleted_focus_leaves_its_offsets_to_what_is_placed_relative_to_it(
     top, middle, low = (focus.offsets for focus in app.focuses.values())
     place = _focus(app, "TST_low").x, _focus(app, "TST_low").y
 
-    def written() -> tuple[int | None, int | None, list[dict[str, object]]]:
+    def written() -> tuple[float | None, float | None, list[dict[str, object]]]:
         info = {"tree_id": "T", "type": "shared", "had_wrapper": False}
         text = export_focus_tree(
             [*app.focuses.values()], info, focus_lookup=app.focuses
@@ -342,6 +342,22 @@ def test_a_main_focus_stays_in_place_when_a_shared_one_is_deleted(
         assert left.count("original_tag = TST") == len(deleted)
 
 
+def test_the_place_of_a_main_focus_includes_the_offset_of_an_anchor_with_decimals():
+    offset = "\t\toffset = { x = 3 y = 0 trigger = { original_tag = TST } }\n"
+    shared = _SHARED_FILE.replace("\t\tx = 5\n", f"{offset}\t\tx = 7.2\n")
+    app = _load(1, shared, "TST")
+    main = (
+        "focus_tree = { focus = { id = A x = 1 y = 1 relative_position_id = TST_top } }"
+    )
+    parsed = parse_focus_tree(main, "main.txt")
+    [focus] = build_focuses(parsed, 0, existing_focuses=app.focuses.values())
+    app.focuses.extend([focus])
+    app.workspace.main_tree.metadata.country_tag = "TST"
+    _delete("TST_top")(app)
+    # With the offset, the game would move it once more.
+    assert (focus.x, focus.y, focus.offsets) == (11.2, 2, [])
+
+
 _RENAMED: Places = {
     "TST_top": (5, 1, None),
     "TST_new": (1, 1, "TST_top"),
@@ -436,3 +452,137 @@ def test_what_is_placed_relative_to_a_changed_focus_stays_in_place(
     assert _exported(app, tree_idx) == _AS_LOADED
     app_module.App._redo(_as_app(app))
     assert _exported(app, tree_idx) == exported
+
+
+@pytest.mark.parametrize("tree_idx", [0, 1], ids=["main", "shared"])
+@pytest.mark.parametrize(
+    ("edit", "changed"),
+    [
+        (
+            _drag("TST_middle", 10, 2),
+            {"TST_middle": (11, 3.5), "TST_low": (2.6, -1)},
+        ),
+        (
+            _drag("TST_top", -10, 0),
+            {"TST_top": (2.6, 1), "TST_middle": (11, 1.5)},
+        ),
+        (_nudge("TST_low"), {"TST_low": (13.6, 1)}),
+        (
+            _nudge("TST_top", "TST_middle"),
+            {"TST_top": (13.6, 1), "TST_low": (11.6, 1)},
+        ),
+        (
+            _apply("TST_middle", x=14, y=4.25),
+            {"TST_middle": (1.4, 3.25), "TST_low": (12.2, -0.75)},
+        ),
+        (
+            _edit_code("TST_middle", ("y = 1.5", "y = 0.5")),
+            {"TST_middle": (1, 0.5), "TST_low": (12.6, 2)},
+        ),
+        (_delete("TST_middle"), {"TST_middle": None, "TST_low": (13.6, 2.5)}),
+    ],
+    ids=["drag", "drag-anchor", "nudge", "nudge-both", "apply", "code", "delete"],
+)
+def test_a_focus_between_two_cells_keeps_its_decimals(tree_idx, edit, changed):
+    text = _SHARED_FILE if tree_idx else _MAIN_FILE
+    for whole, between in (
+        ("x = 1\n\t\ty = 1\n", "x = 1\n\t\ty = 1.5\n"),
+        ("x = 2\n", "x = 12.6\n"),
+        ("x = 5\n", "x = 12.6\n"),
+    ):
+        assert text.count(whole) == 1
+        text = text.replace(whole, between)
+    app = _load(tree_idx, text)
+
+    def written() -> dict[str, tuple[float, float]]:
+        return {name: place[:2] for name, place in _exported(app, tree_idx).items()}
+
+    loaded = {"TST_top": (12.6, 1), "TST_middle": (1, 1.5), "TST_low": (12.6, 1)}
+    assert written() == loaded
+    edit(app)
+    edited = {name: place for name, place in {**loaded, **changed}.items() if place}
+    assert written() == edited
+    app_module.App._undo(_as_app(app))
+    assert written() == loaded
+    app_module.App._redo(_as_app(app))
+    assert written() == edited
+
+
+def _duplicate(target: str) -> Callable[[AppFake], None]:
+    def edit(app: AppFake) -> None:
+        app.selected = _focus(app, target)
+        cast(Any, app)._redraw_now = lambda: None
+        app_module.App._duplicate_focus(_as_app(app))
+
+    return edit
+
+
+def _load_with_offset(anchor: str = "TST_top") -> AppFake:
+    """A shared tree with an offset for the country, which only the canvas includes."""
+    line = "\t\trelative_position_id = {}\n"
+    place = "\t\tx = 1\n\t\ty = 1\n"
+    text = _SHARED_FILE.replace("x = 5", "x = 1").replace(
+        place + line.format("TST_top"),
+        "\t\tx = 2.6\n\t\ty = 2.6\n"
+        "\t\toffset = { x = 10 y = 10 trigger = { original_tag = TST } }\n"
+        + (line.format(anchor) if anchor else ""),
+    )
+    app = _load(1, text, "TST")
+    middle, start = _focus(app, "TST_middle"), int(anchor == "TST_top")
+    assert (middle.x, middle.y) == (start + 12.6, start + 12.6)
+    return app
+
+
+@pytest.mark.parametrize("anchor", ["TST_top", ""])
+@pytest.mark.parametrize(
+    ("edit", "changed"),
+    [
+        (_edit_code("TST_middle", ("cost = 10", "cost = 5")), {}),
+        (
+            _edit_code("TST_middle", ("x = 2.6", "x = 4")),
+            {"TST_middle": (4, 2.6), "TST_low": (0.6, 1)},
+        ),
+        (_duplicate("TST_middle"), {"TST_middle_copy": (3.6, 2.6)}),
+        (_nudge("TST_middle"), {"TST_middle": (3.6, 2.6), "TST_low": (1, 1)}),
+    ],
+    ids=["code", "code-moves", "duplicate", "nudge"],
+)
+def test_the_file_has_a_shared_focus_without_the_offset_for_the_country(
+    edit, changed, anchor
+):
+    app = _load_with_offset(anchor)
+
+    def written() -> dict[str, tuple[float, float]]:
+        places = _exported(app, 1, "TST")
+        return {name: place[:2] for name, place in places.items()}
+
+    loaded = {"TST_top": (1, 1), "TST_middle": (2.6, 2.6), "TST_low": (2, 1)}
+    assert written() == loaded
+    edit(app)
+    assert written() == {**loaded, **changed}
+    app_module.App._undo(_as_app(app))
+    assert written() == loaded
+    app_module.App._redo(_as_app(app))
+    assert written() == {**loaded, **changed}
+
+
+@pytest.mark.parametrize("line", ["\t\t\tx = 20\n", ""])
+def test_a_new_offset_in_the_code_tab_leaves_the_place_in_the_file_alone(line: str):
+    """As in the form, the canvas follows at the next import."""
+    app = _load_with_offset()
+    _edit_code("TST_middle", ("\t\t\tx = 10\n", line))(app)
+    middle = _focus(app, "TST_middle")
+    assert middle.offsets[0]["x"] == (20 if line else 0)
+    assert (middle.x, middle.y) == (13.6, 13.6)
+    assert (middle._rel_dx, middle._rel_dy) == (2.6, 2.6)
+
+
+def test_a_focus_and_its_copy_go_to_an_anchor_that_is_loaded_later():
+    app = _load_with_offset("TST_later")
+    _duplicate("TST_middle")(app)
+    _edit_code("TST_middle", ("cost = 10", "cost = 5"))(app)
+    later = parse_focus_tree("shared_focus = { id = TST_later x = 50 y = 30 }", "l.txt")
+    build_focuses(later, 2, existing_focuses=app.focuses.values())
+    places = {name: (focus.x, focus.y) for name, focus in app.focuses.by_name.items()}
+    assert places["TST_middle"] == (62.6, 42.6)
+    assert places["TST_middle_copy"] == (63.6, 42.6)

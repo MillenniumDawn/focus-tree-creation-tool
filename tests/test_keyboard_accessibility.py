@@ -101,6 +101,18 @@ def test_arrow_shortcuts_nudge_single_selected_focus_and_record_undo():
     assert (app._fv_x.value, app._fv_y.value) == ("4", "4")
 
 
+def test_a_nudge_keeps_the_decimals_of_a_position():
+    focus = _focus(-4.4, -4.4)
+    app = _NudgeHarness([focus], selected=focus)
+
+    app._nudge_selection(1, 0)
+    assert (focus.x, focus.y) == (-3.4, -4.4)
+    app._nudge_selection(0, 1)
+
+    assert (focus.x, focus.y) == (-3.4, -3.4)
+    assert (app._fv_x.value, app._fv_y.value) == ("-3.4", "-3.4")
+
+
 def test_nudge_preserves_other_staged_sidebar_values():
     focus = _focus(3, 4)
     app = _NudgeHarness([focus], selected=focus)

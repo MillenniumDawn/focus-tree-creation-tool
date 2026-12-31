@@ -185,6 +185,13 @@ def test_only_the_missing_part_of_the_continuous_position_is_computed(x, y, expe
     assert f"continuous_focus_position = {{ {expected} }}" in text
 
 
+def test_the_computed_continuous_position_has_no_decimals():
+    focuses = [Focus(id=1, x=1.1, y=5.25), Focus(id=2, x=3, y=1)]
+    info = _info(cfp_x=None, cfp_y=None)
+    text = export_main_tree(focuses, info, focus_lookup={f.id: f for f in focuses})
+    assert "continuous_focus_position = { x = 110 y = 525 }" in text
+
+
 def test_cfp_none_and_no_focuses_defaults_to_zero():
     info = _info(cfp_x=None, cfp_y=None)
     text = export_main_tree(
