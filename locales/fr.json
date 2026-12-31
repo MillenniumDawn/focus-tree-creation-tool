@@ -1002,6 +1002,7 @@
   "undo.edit_effect": "édition d'effet",
   "undo.edit_focus": "édition du focus",
   "undo.edit_focus_code": "édition du code du focus",
+  "undo.edit_tree_settings": "édition des paramètres de l'arbre",
   "undo.import_tree": "import d'arbre",
   "undo.load_extra_tree": "chargement de l'arbre supplémentaire",
   "undo.load_extra_trees": "chargement des arbres supplémentaires",

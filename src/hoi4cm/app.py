@@ -69,6 +69,8 @@ from hoi4cm.editor import (
     ExtraTreeUndoHistory,
     RecoveryEligibilityError,
     RevokedRecoveryError,
+    TreeFieldsState,
+    apply_tree_state,
     choose_project_save_path,
     clear_workspace_autosave,
     fresh_document_state,
@@ -963,6 +965,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         *,
         tree_state=False,
         document_state=False,
+        tree_fields=False,
     ):
         """Call BEFORE making a change to save enough state to undo it.
 
@@ -977,7 +980,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         field); see `UndoStack.push`.
 
         `tree_state` snapshots the extra-tree registry. Use `document_state`
-        for main-tree imports to also restore metadata and file destinations.
+        for main-tree imports to also restore metadata and file destinations, and
+        `tree_fields` for what is typed in Tree Settings.
         """
         history = self._tree_undo_history
         state: TreeSnapshot | None
@@ -985,6 +989,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             state = DocumentState.capture_from(self)
         elif tree_state:
             state = ExtraTreeState.capture_from(self.workspace)
+        elif tree_fields:
+            state = TreeFieldsState.capture_from(self)
         else:
             state = None
         if touched_ids is not None:
@@ -1028,13 +1034,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         tree_state = history.undo(
             label, lambda entry: recapture_like(entry, self), aligned=aligned
         )
-        if isinstance(tree_state, DocumentState):
-            self._clear_interaction_state()
-            tree_state.restore_into(self)
-            self._restore_extra_tree_state(tree_state.extra_trees)
-            self._update_title()
-        elif tree_state is not None:
-            self._restore_extra_tree_state(tree_state)
+        apply_tree_state(self, tree_state)
         for fid in changed_ids | removed_ids:
             self._delete_focus_bundle(fid)
         if self.selected and self.selected.id in removed_ids:
@@ -1080,13 +1080,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         tree_state = history.redo(
             label, lambda entry: recapture_like(entry, self), aligned=aligned
         )
-        if isinstance(tree_state, DocumentState):
-            self._clear_interaction_state()
-            tree_state.restore_into(self)
-            self._restore_extra_tree_state(tree_state.extra_trees)
-            self._update_title()
-        elif tree_state is not None:
-            self._restore_extra_tree_state(tree_state)
+        apply_tree_state(self, tree_state)
         for fid in changed_ids | removed_ids:
             self._delete_focus_bundle(fid)
         if self.selected and self.selected.id in removed_ids:
