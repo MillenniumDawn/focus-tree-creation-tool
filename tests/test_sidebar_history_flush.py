@@ -290,6 +290,43 @@ def test_a_typed_title_refreshes_the_lists_that_show_it(
     assert app.focuses.structure_revision > structure
 
 
+@pytest.mark.parametrize("save", [m.App._apply, m.App._autosave])
+def test_an_edit_of_a_focus_that_shares_its_cell_is_saved(
+    save: Callable[[m.App], None], monkeypatch: pytest.MonkeyPatch
+):
+    warning = Mock()
+    monkeypatch.setattr(m.messagebox, "showwarning", warning)
+    app = _app(make_focus(x=3, y=4, cost=1))
+    app.focuses.add(make_focus(id=99, name="TST_other", x=3, y=4))
+    app._pending_values = replace(app._read_sidebar_values(), cost=3, name="TST_new")
+
+    save(cast(m.App, app))
+
+    warning.assert_not_called()
+    assert (app.selected.cost, app.selected.x, app.selected.y) == (3, 3, 4)
+    assert app.focuses.by_name["TST_new"] is app.selected
+    assert [entry[0] for entry in app._undo_stack._stack] == ["edit focus"]
+
+
+def test_save_changes_keeps_the_form_when_the_new_position_is_taken(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    warning = Mock()
+    monkeypatch.setattr(m.messagebox, "showwarning", warning)
+    app = _app(make_focus(x=3, y=4, cost=1))
+    app.focuses.add(make_focus(id=99, name="TST_other", x=5, y=4))
+    typed = replace(app._read_sidebar_values(), cost=3, x=5)
+    app._pending_values = typed
+
+    m.App._apply(cast(m.App, app))
+
+    warning.assert_called_once()
+    assert app._pending_values is typed
+    assert app.populate_calls == []
+    assert (app.selected.cost, app.selected.x) == (1, 3)
+    assert len(app._undo_stack) == 0
+
+
 def test_redo_does_not_replay_stale_redo_across_a_fresh_pending_edit():
     focus = make_focus(desc="old")
     app = _app(focus)

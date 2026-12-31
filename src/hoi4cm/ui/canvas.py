@@ -1569,11 +1569,12 @@ class CanvasMixin(_CanvasState):
             "undo_pushed": False,
             "last_snap": (f.x, f.y),
             # Other focuses don't move during a drag, so snapshot occupied
-            # cells once for O(1) collision checks per motion event.
+            # cells once for O(1) collision checks per motion event. The one where
+            # the drag begins is always free, even if another focus is there too.
             "occupied": {
                 cell
                 for cell, ids in self.focuses.occupied_positions.items()
-                if any(occupant != fid for occupant in ids)
+                if cell != (f.x, f.y) and any(occupant != fid for occupant in ids)
             },
         }
         if self._select(f) is False:
@@ -1603,7 +1604,7 @@ class CanvasMixin(_CanvasState):
             self._push_undo("move focus", touched_ids=(fid,))
             d["undo_pushed"] = True
         old_cx, old_cy = self.w2c(f.x, f.y)
-        self.focuses.move(fid, ngx, ngy)
+        self.focuses.move(fid, ngx, ngy, allow_occupied=True)
         new_cx, new_cy = self.w2c(f.x, f.y)
         px, py = new_cx - old_cx, new_cy - old_cy
         bundle = self._focus_bundles.get(fid)
