@@ -256,6 +256,9 @@ the version by hand. See `AGENTS.md`.
   minute and when the app closes, and the Character Editor asks about unsaved
   changes then. Before, most of them only saved when you closed their own window.
   When a session can't be saved, the window asks before it closes.
+- `Ctrl+Z` in the Character Editor stops at the text of the file that is open. Before, it
+  brought back the file you had open before, and **Save** then wrote those characters
+  over the open file.
 - When you answer **No** to restoring the last session of a wizard, that session stays
   until you change something. Before, the empty window replaced it.
 - Opening the Decision Maker again shows the window that is open already. A second one
