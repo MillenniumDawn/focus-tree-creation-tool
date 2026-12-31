@@ -12,9 +12,10 @@ import re
 import textwrap
 
 from hoi4cm.focus_tree.loc import LocTarget
+from hoi4cm.script.events import raw_assignments
 from hoi4cm.script.loc_lines import loc_line
 from hoi4cm.script.merge import is_mergeable, merge_block
-from hoi4cm.script.syntax import emit_scalar, match_brace
+from hoi4cm.script.syntax import emit_scalar, match_brace, parse_script
 
 _BRACE = re.compile(r'"[^"]*"?|#.*|[{}]')
 
@@ -426,6 +427,52 @@ def generate_decision_block(dec, *, targeted=None, cost_type=None):
     return "\t" + keep_source(dec.get("_source"), rendered.strip())
 
 
+def images_with_conditions(source, field):
+    """The script of each ``icon`` or ``picture``, or nothing if all are plain keys."""
+    images = [
+        source[start:end]
+        for name, _value, start, end in raw_assignments(source)
+        if name == field
+    ]
+    if not any("{" in image for image in images):
+        return ""
+    return _indent_lines("\n".join(images), 0)
+
+
+def _image_key(image):
+    """The key of an icon or picture, which is a block when it has a condition."""
+    if isinstance(image, dict):
+        # An icon has ``key`` and ``trigger``. A picture has a condition under each key.
+        sprites = (name for name in image if name.startswith("GFX_"))
+        image = image.get("key", next(sprites, ""))
+    return image if isinstance(image, str) else ""
+
+
+def shown_image(record, field):
+    """The key of a record's ``icon`` or ``picture`` for the list and the preview.
+
+    Only the game knows which one of several with conditions it shows. This is the one
+    without a condition then, or else the first.
+    """
+    script = record.get(f"{field}_script")
+    if not script:
+        return _strip_val(record.get(field))
+    images = parse_script(script).get(field)
+    if isinstance(images, list):
+        images = next((image for image in images if isinstance(image, str)), images[0])
+    return _image_key(images)
+
+
+def _image_lines(record, field, tabs, prefix=""):
+    """``field = key``, or the script of an icon or picture that has conditions."""
+    if script := _strip_val(record.get(f"{field}_script")):
+        return [_indent_lines(script, len(tabs))]
+    key = _strip_val(record.get(field))
+    if key and not key.startswith("GFX_"):
+        key = prefix + key
+    return [f"{tabs}{field} = {key}"] if key else []
+
+
 def render_decision_fields(dec, *, targeted=None, cost_type=None):
     """Render one decision block at the standard 1-tab indent.
 
@@ -451,11 +498,7 @@ def render_decision_fields(dec, *, targeted=None, cost_type=None):
         lines.append(f"{T2}allowed = {{\n{allowed_indented}\n{T2}}}")
 
     # icon (always second, after allowed)
-    if s(dec["icon"]):
-        icon_val = s(dec["icon"])
-        if icon_val and not icon_val.startswith("GFX_"):
-            icon_val = f"GFX_decision_{icon_val}"
-        lines.append(f"{T2}icon = {icon_val}")
+    lines += _image_lines(dec, "icon", T2, prefix="GFX_decision_")
 
     if targeted != "none":
         if s(dec["target_root_trigger"]):
@@ -968,7 +1011,7 @@ def render_category_fields(cat):
     if _strip_val(cat["visible"]):
         vis_ind = _indent_lines(_strip_val(cat["visible"]), 2)
         out.append(f"{T1}visible = {{\n{vis_ind}\n{T1}}}")
-    out += _value_lines(cat, {"icon": "icon", "picture": "picture"}, T1)
+    out += _image_lines(cat, "icon", T1) + _image_lines(cat, "picture", T1)
     if _strip_val(cat["priority"]) not in ("", "1"):
         out.append(f"{T1}priority = {_strip_val(cat['priority'])}")
     if cat.get("visible_when_empty"):

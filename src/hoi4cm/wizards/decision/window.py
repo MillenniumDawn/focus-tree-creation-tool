@@ -11,6 +11,7 @@ from hoi4cm.core import autosave_path, tr
 from hoi4cm.ui import theme
 from hoi4cm.ui.block_list import Block, VirtualBlockList
 from hoi4cm.ui.widgets import Debouncer
+from hoi4cm.wizards._generators import shown_image
 from hoi4cm.wizards._layout import (
     WizardLayout,
     badge,
@@ -465,10 +466,10 @@ class DecisionWizard:
         return outer, row, body
 
     def _row_icon(
-        self, body: tk.Frame, key: str, size: int, otherwise: str
+        self, body: tk.Frame, record: dict[str, Any], size: int, otherwise: str
     ) -> tk.Label:
         """The record's icon, or an emoji when it has none or the mod lacks it."""
-        image = self.preview.images.icon(key.strip(), size)
+        image = self.preview.images.icon(shown_image(record, "icon"), size)
         if image is None:
             return tk.Label(
                 body, text=otherwise, bg=body["bg"], font=(theme.UI_FONT, size // 2)
@@ -491,9 +492,7 @@ class DecisionWizard:
             width=2,
         )
         arrow.pack(side="left", padx=(6, 2), pady=6)
-        self._row_icon(body, cat.get("icon", ""), 24, "📁").pack(
-            side="left", padx=(0, 2)
-        )
+        self._row_icon(body, cat, 24, "📁").pack(side="left", padx=(0, 2))
         names = tk.Frame(body, bg=bg)
         names.pack(side="left", fill="x", expand=True, padx=6, pady=4)
         tk.Label(
@@ -554,9 +553,7 @@ class DecisionWizard:
         bg = body["bg"]
         # Keeps rows one height whether or not the icon is found.
         tk.Frame(body, bg=bg, width=1, height=22).pack(side="left", pady=5)
-        self._row_icon(body, dec.get("icon", ""), 20, "📋").pack(
-            side="left", padx=(28, 3), pady=5
-        )
+        self._row_icon(body, dec, 20, "📋").pack(side="left", padx=(28, 3), pady=5)
         info = tk.Frame(body, bg=bg)
         info.pack(side="left", fill="x", expand=True, pady=4)
         tk.Label(

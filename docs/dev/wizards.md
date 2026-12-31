@@ -207,8 +207,10 @@ the block as written plus what the generator rendered for it unedited
 `script/merge.py`, which changes only the statements that differ. A new field
 in a generator needs nothing extra, unless it shows only part of a block, as the
 days of an event do with `mean_time_to_happen`. Name such a block in
-`_EVENT_NESTED_BLOCKS`, or an edit replaces all of it. A record without a source
-renders in full.
+`_EVENT_NESTED_BLOCKS`, or an edit replaces all of it. A field for one value also
+replaces every statement with its key when it is edited, so it must not stand for
+several: the icons of a decision that have conditions are one script, `icon_script`.
+A record without a source renders in full.
 
 The dynamic modifier and national spirit forms hold one record each, so they
 keep that source as a session value. `_loaded.py` builds it on load, applies it

@@ -167,6 +167,7 @@ def import_decision_record(
     }.items():
         if v := _value(hkey):
             d[dkey] = v
+    _read_conditions(d, "icon", fields, dec_inner)
 
     d["fire_only_once"] = fields.get("fire_only_once") == "yes"
     if _value("fixed_random_seed") not in (None, "yes"):
@@ -230,6 +231,20 @@ def import_decision_record(
     return d
 
 
+def _read_conditions(
+    record: Record, field: str, fields: Mapping[str, Any], script: str
+) -> None:
+    """Keep an icon or picture as script when it has conditions.
+
+    There can be several of them, which the field for one key can't show.
+    """
+    if not isinstance(fields.get(field), (dict, list)):
+        return
+    if images := _generators.images_with_conditions(script, field):
+        record[field] = ""
+        record[f"{field}_script"] = images
+
+
 def _without_indent(inner: str) -> str:
     """The contents of a block as a form shows them, starting at the left margin."""
     return textwrap.dedent(inner).strip()
@@ -279,6 +294,9 @@ def import_category_record(cat_name: str, cat_inner: str, loc: Texts) -> Record:
         v = _script_value(cat_inner, field)
         if v:
             c[field] = v
+    fields = parse_script(cat_inner)
+    for field in ("icon", "picture"):
+        _read_conditions(c, field, fields, cat_inner)
     for field, key in [
         ("allowed", "allowed"),
         ("visible", "visible"),
@@ -954,7 +972,9 @@ def new_category_record() -> Record:
         loc_name="My Category",
         loc_desc="",
         icon="",
+        icon_script="",
         picture="",
+        picture_script="",
         allowed="",
         visible="",
         priority="1",
@@ -981,6 +1001,7 @@ def new_decision_record(cat_uid: object = "") -> Record:
         loc_name="My Decision",
         loc_desc="",
         icon="",
+        icon_script="",
         allowed="",
         visible="",
         available="",
