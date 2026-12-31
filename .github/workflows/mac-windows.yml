@@ -1,0 +1,50 @@
+# Temporary, never merged: the window tests on macOS, which CI runs only for a release.
+name: Window tests on macOS
+
+on:
+  push:
+    branches: [chore/test-on-all-platforms]
+    paths:
+      - .github/workflows/mac-windows.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-windows
+  cancel-in-progress: true
+
+jobs:
+  window-tests:
+    name: ${{ matrix.ref || 'all pull requests' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ["main", ""]
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: pip install --require-hashes -r dev-requirements.txt
+      - name: Say more when the indicators have no picture
+        run: |
+          python - <<'EOP'
+          p = "tests/test_tk_smoke.py"
+          s = open(p, encoding="utf-8").read()
+          old = '            assert not int(widget.cget("indicatoron"))\n'
+          assert s.count(old) == 1
+          new = old.rstrip() + (
+              ", (app.state(), app.winfo_geometry(), app.winfo_viewable(),"
+              " frame.winfo_ismapped(), widget.winfo_ismapped(),"
+              " [(str(w), w.winfo_ismapped(), w.winfo_geometry())"
+              " for w in app.pack_slaves()])\n"
+          )
+          open(p, "w", encoding="utf-8").write(s.replace(old, new))
+          EOP
+      - run: python -m pytest -q -m tk

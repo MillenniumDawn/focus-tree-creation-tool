@@ -9,6 +9,7 @@ on:
       - .github/workflows/mac-keys.yml
       - .github/mac_keys.py
       - .github/workflows/containers.yml
+      - .github/workflows/mac-windows.yml
       - .github/need_glibc.py
 
 permissions:
