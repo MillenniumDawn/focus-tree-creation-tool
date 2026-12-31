@@ -146,27 +146,6 @@ def render_coordinates(
     return grid_number(dx), grid_number(dy), relative_id
 
 
-def _coordinate_policy(focus: Focus) -> CoordinatePolicy:
-    """What the script of a focus has: the export of an extra tree writes ``raw``."""
-    return "raw" if focus.tree_idx else "canvas"
-
-
-def _shift_on_canvas(
-    focus: Focus, name_lookup: Mapping[str, Focus]
-) -> tuple[float, float]:
-    """How far the canvas has a focus from the place that its script gives.
-
-    That is the offset for the country of the main tree, which only the canvas of an
-    extra tree includes.
-    """
-    x, y, relative_id = render_coordinates(
-        focus, name_lookup, policy=_coordinate_policy(focus)
-    )
-    if parent := name_lookup.get(relative_id or ""):
-        x, y = parent.x + x, parent.y + y
-    return focus.x - x, focus.y - y
-
-
 # The script that a user types into a focus, apart from its effects, position offsets
 # and search filters.
 _typed_fields = attrgetter(
@@ -442,6 +421,27 @@ def render_focus_icon(focus: Focus, indent: str) -> list[str]:
             {"icon": script["value"]}, indent=indent, include_bare_values=True
         ).splitlines()
     return [f"{indent}icon = {emit_scalar(focus.gfx)}"]
+
+
+def _coordinate_policy(focus: Focus) -> CoordinatePolicy:
+    """What the script of a focus has: the export of an extra tree writes ``raw``."""
+    return "raw" if focus.tree_idx else "canvas"
+
+
+def _shift_on_canvas(
+    focus: Focus, name_lookup: Mapping[str, Focus]
+) -> tuple[float, float]:
+    """How far the canvas has a focus from the place that its script gives.
+
+    That is the offset for the country of the main tree, which only the canvas of an
+    extra tree includes.
+    """
+    x, y, relative_id = render_coordinates(
+        focus, name_lookup, policy=_coordinate_policy(focus)
+    )
+    if parent := name_lookup.get(relative_id or ""):
+        x, y = parent.x + x, parent.y + y
+    return focus.x - x, focus.y - y
 
 
 def render_focus_block(
