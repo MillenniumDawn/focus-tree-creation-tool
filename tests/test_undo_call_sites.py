@@ -413,6 +413,23 @@ def test_drag_start_snapshots_occupied_positions():
     assert app._drag["occupied"] == {(3, 4)}
 
 
+def test_a_drag_can_go_back_to_a_cell_that_the_focus_shares():
+    focus, other = Focus(id=31, x=1, y=1), Focus(id=32, x=1, y=1)
+    taken = Focus(id=33, x=3, y=1)
+    app = AppFake([focus, other, taken])
+    app.zoom = 1.0
+    app.mutex_mode = False
+    places = []
+
+    app._foc_pr(focus.id, SimpleNamespace(x=0, y=0, state=0))
+    for cells in (1, 2, 0):
+        app._foc_mv(focus.id, SimpleNamespace(x=cells * XGRID, y=0))
+        places.append((focus.x, focus.y))
+
+    assert places == [(2, 1), (2, 1), (1, 1)]
+    assert app.focuses.occupied_positions == {(1, 1): {31, 32}, (3, 1): {33}}
+
+
 def test_rmb_on_occupied_cell_does_not_place(monkeypatch: pytest.MonkeyPatch):
     focus = Focus(id=30, x=2, y=3)
     app = AppFake([focus])

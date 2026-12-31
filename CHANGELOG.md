@@ -43,6 +43,9 @@ the version by hand. See `AGENTS.md`.
 - The selected focus stays where it belongs when its position depends on a tree that you
   load after its own. Before, the form moved it back, and the next export wrote that into
   its file.
+- **Save Changes** saves an edit of a focus that has the same position as another one.
+  Before, it said that the position is taken, although you hadn't changed it, and put the
+  old values back into the form. When you drag such a focus away, you can also put it back.
 - When you undo an import in the Decision Maker, **Save to Mod** no longer writes to
   the file of that import. Decisions from another mod, or from a file outside your
   mod, are saved to new files in the mod that is loaded.

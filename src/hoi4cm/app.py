@@ -3043,19 +3043,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         content_revision = self.focuses.content_revision
         label_changed = f.loc_name != values.loc_name
         # The move goes first, as in _autosave.
-        if not self.focuses.move(f.id, values.x, values.y):
-            # Pre-checked; if indexes raced, restore name indexes at least.
-            self.focuses.touch()
-            messagebox.showwarning(
-                tr("dialog.position.title", "Position"),
-                tr(
-                    "dialog.position_occupied",
-                    "Another focus already occupies that grid position.",
-                ),
-            )
-            self._redraw()
-            self._populate(f)
-            return
+        self.focuses.move(f.id, values.x, values.y)
         if apply_sidebar_values(f, values):
             self.focuses.touch()
         if label_changed:

@@ -341,11 +341,12 @@ class FocusDocument(MutableMapping[int, Focus]):
         self, focus_id: int, x: int, y: int, *, allow_occupied: bool = False
     ) -> bool:
         focus = self._focuses[focus_id]
-        if not allow_occupied and not self.position_free(x, y, except_id=focus_id):
-            return False
         old = (focus.x, focus.y)
+        # First, because an imported tree can have two focuses in one place.
         if old == (x, y):
             return True
+        if not allow_occupied and not self.position_free(x, y, except_id=focus_id):
+            return False
         dgx, dgy = x - old[0], y - old[1]
         # Without this, a dragged (or sidebar-edited) focus would be exported at
         # the position it has in its file.
