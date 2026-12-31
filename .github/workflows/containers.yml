@@ -1,0 +1,64 @@
+# Temporary, never merged: does the Linux download start on the systems that the
+# install page names? The published pre-release is the "before".
+name: Linux download in containers
+
+on:
+  push:
+    branches: [chore/test-on-all-platforms]
+    paths:
+      - .github/workflows/containers.yml
+      - .github/need_glibc.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: containers
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: sudo apt-get update && sudo apt-get install -y python3-tk xvfb
+      - run: pip install --require-hashes -r build/requirements.txt
+      - run: python build/build.py
+      - name: The published pre-release, for comparison
+        run: |
+          mkdir before after
+          mv HOI4ContentMaker-linux after/
+          curl -fsSL -o before/HOI4ContentMaker-linux "$URL"
+          chmod +x before/* after/*
+        env:
+          URL: https://github.com/MillenniumDawn/focus-tree-creation-tool/releases/download/v0.5.236-pre.1/HOI4ContentMaker-linux
+      - name: Which glibc do they need?
+        run: |
+          for which in before after; do
+            echo "== $which"
+            python .github/need_glibc.py "$which/HOI4ContentMaker-linux" || true
+          done
+      - name: Start them on other systems
+        run: |
+          for image in ubuntu:22.04 debian:12 ubuntu:24.04 debian:13 ubuntu:26.04; do
+            docker pull -q "$image" > /dev/null || { echo "$image: not there"; continue; }
+            docker run --rm -v "$PWD:/app:ro" "$image" bash -c '
+              . /etc/os-release
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -qq > /dev/null && \
+                apt-get install -y -qq xvfb xauth > /dev/null 2>&1
+              glibc=$(ldd --version | head -1 | grep -o "[0-9.]*$")
+              for which in before after; do
+                HOME=$(mktemp -d) timeout 60 xvfb-run -a \
+                  /app/$which/HOI4ContentMaker-linux --smoke-test > /tmp/out 2>&1
+                code=$?
+                echo "$PRETTY_NAME, glibc $glibc, $which: exit code $code"
+                [ "$code" = 0 ] || grep -v DEBUG /tmp/out | tail -3
+              done' || true
+          done

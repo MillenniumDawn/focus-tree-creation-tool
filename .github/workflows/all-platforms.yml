@@ -5,6 +5,11 @@ name: All platforms
 on:
   push:
     branches: [chore/test-on-all-platforms]
+    paths-ignore:
+      - .github/workflows/mac-keys.yml
+      - .github/mac_keys.py
+      - .github/workflows/containers.yml
+      - .github/need_glibc.py
 
 permissions:
   contents: read
@@ -106,7 +111,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           mkdir "$RUNNER_TEMP/without"
-          git archive HEAD | tar -x -C "$RUNNER_TEMP/without"
+          git archive HEAD | (cd "$RUNNER_TEMP/without" && tar -x)
           cd "$RUNNER_TEMP/without"
           grep -v "PIL._tkinter_finder" build/build.py > build.txt
           mv build.txt build/build.py
