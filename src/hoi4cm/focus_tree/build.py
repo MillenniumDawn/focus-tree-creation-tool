@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from copy import deepcopy
 from textwrap import dedent
+from typing import Any
 
 from hoi4cm.models import (
     Baseline,
@@ -254,6 +255,17 @@ def build_tree_document(
     )
 
 
+def _search_filters(value: Any) -> str:
+    """The names in ``search_filters``, of all its lines when a focus has several."""
+    names: list[str] = []
+    for line in value if isinstance(value, list) else [value]:
+        if isinstance(line, dict):
+            names += line.get("_values", ())
+        elif line:
+            names.append(line)
+    return " ".join(names) or "FOCUS_FILTER_POLITICAL"
+
+
 def build_focuses(
     parsed: ParsedFocusTree,
     tree_idx: int,
@@ -351,16 +363,7 @@ def build_focuses(
         f.cancel_if_invalid = rf.get("cancel_if_invalid", "yes") == "yes"
         f.continue_if_invalid = rf.get("continue_if_invalid", "no") == "yes"
         f.available_if_capitulated = rf.get("available_if_capitulated", "no") == "yes"
-        sf = rf.get("search_filters", "")
-        if isinstance(sf, dict):
-            sf = " ".join(
-                str(v) for v in sf.get("_values", []) if not str(v).startswith("_")
-            )
-        elif isinstance(sf, list):
-            sf = " ".join(str(v) for v in sf)
-        f.search_filters = (
-            str(sf).strip("{}").strip() if sf else "FOCUS_FILTER_POLITICAL"
-        )
+        f.search_filters = _search_filters(rf.get("search_filters"))
         f.available_cond = raw_rewards.get(
             (fid_str, "available"), block_to_str(rf.get("available", {}))
         )

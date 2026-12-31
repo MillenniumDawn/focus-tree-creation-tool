@@ -39,6 +39,19 @@ _COND_KEYS = (
     "ai_will_do",
 )
 _RAW_KEYS = frozenset({"completion_reward", *_COND_KEYS, "joint_trigger"})
+# What counts once in a focus. The other fields that the app knows can be there several
+# times, such as its prerequisites, its offsets and its search filters.
+_SINGLE_FIELDS = (_RAW_KEYS - {"will_lead_to_war_with"}) | {
+    "id",
+    "text",
+    "x",
+    "y",
+    "relative_position_id",
+    "cost",
+    "cancel_if_invalid",
+    "continue_if_invalid",
+    "available_if_capitulated",
+}
 
 # focus_tree = { ... } wrapper keys already captured by named ParsedFocusTree
 # fields. Anything else (default, reset_on_civilwar, initial_show_position,
@@ -68,6 +81,9 @@ FOCUS_BLOCK_KEY = "#block"
 # Key of a focus that has no completion_reward, so export leaves it out until the
 # focus gets an effect.
 NO_REWARD_KEY = "#no_completion_reward"
+# Key of a focus that has single fields more than once; the value is the list of these
+# fields. Only the first one of each is read.
+REPEATED_KEY = "#repeated"
 
 
 class EmptyFocusTreeError(ValueError):
@@ -311,6 +327,15 @@ def _read_focus(
     fields = _parse_block(code, path)
     if "completion_reward" not in fields:
         fields[NO_REWARD_KEY] = True
+    repeated = [
+        key
+        for key, value in fields.items()
+        if isinstance(value, list) and key in _SINGLE_FIELDS
+    ]
+    for key in repeated:
+        fields[key] = fields[key][0]
+    if repeated:
+        fields[REPEATED_KEY] = repeated
     for key in ("id", "relative_position_id"):  # each is the name of one focus
         if key in fields:
             fields[key] = _text(fields[key])

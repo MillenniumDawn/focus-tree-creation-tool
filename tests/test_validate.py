@@ -1,7 +1,9 @@
 import pytest
 
 from hoi4cm.focus_tree import validate as validate_mod
+from hoi4cm.focus_tree.build import build_focuses
 from hoi4cm.focus_tree.export import export_main_tree
+from hoi4cm.focus_tree.parse import parse_focus_tree
 from hoi4cm.focus_tree.validate import (
     DEFAULT_GFX,
     Issue,
@@ -118,7 +120,6 @@ def test_empty_effects_is_warning_not_error():
         ("select_effect", "NOT = { has_war = yes"),
         ("bypass_effect", "has_war = yes }"),
         ("ai_will_do_raw", "base = 1 }"),
-        ("search_filters", "FOCUS_FILTER_POLITICAL }"),
         ("effects", [{"type": "_raw_block", "fields": {"raw": "if = {"}}]),
         ("offsets", [{"x": 1, "y": 1, "trigger": "has_war = yes }"}]),
     ],
@@ -136,9 +137,29 @@ def test_unmatched_brace_is_an_error(capture, field, value):
     (issue,) = issues
     assert (issue.severity, issue.code) == ("error", "unmatched_brace")
     assert (issue.focus_id, issue.focus_name) == (2, "B")
-    line = issue.message.removeprefix("[B] unmatched brace or quote: ")
-    # The line of the search filters is the exported one, with the block around them.
-    assert line in str(value) or str(value) in line
+    assert issue.message.removeprefix("[B] unmatched brace or quote: ") in str(value)
+
+
+@pytest.mark.parametrize("capture", [FocusDocument, capture_validation_snapshot])
+def test_a_field_that_an_imported_focus_has_twice_is_reported(capture):
+    source = """focus_tree = {
+        focus = { id = TST_a x = 1 y = 1 }
+        focus = { id = TST_b x = 2 y = 1 cost = 5 text = a cost = 7 text = b }
+    }"""
+    first, second = build_focuses(parse_focus_tree(source, "/tmp/twice.txt"), 0)
+    first.effects = second.effects = [{"type": "dummy", "fields": {}}]
+    first.gfx = second.gfx = "GFX_test"
+
+    issues = validate_document(capture({1: first, 2: second}))
+
+    end = "more than once, the tool uses the first one"
+    assert [(issue.severity, issue.code, issue.focus_id) for issue in issues] == [
+        ("warning", "repeated_field", 2)
+    ] * 2
+    assert [issue.message for issue in issues] == [
+        f"[TST_b] has cost {end}",
+        f"[TST_b] has text {end}",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -151,7 +172,7 @@ def test_unmatched_brace_is_an_error(capture, field, value):
         ),
         ({"available_cond": "tag = GER } OR = {"}, "tag = GER } OR = {"),
         ({"available_cond": "NOT = { tag = GER # }"}, "NOT = { tag = GER # }"),
-        ({"search_filters": "X # old"}, "search_filters = { X # old }"),
+        ({"search_filters": "X } # old {"}, ""),
         ({"effects": [{"type": "log", "fields": {"text": "a { in a text"}}]}, ""),
         ({"available_cond": 'log = "}" # {'}, ""),
     ],
