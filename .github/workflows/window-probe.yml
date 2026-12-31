@@ -1,0 +1,53 @@
+# Temporary, never merged: what Tk says about screens and windows on every system.
+name: Window probe
+
+on:
+  push:
+    branches: [chore/test-on-all-platforms]
+    paths:
+      - .github/workflows/window-probe.yml
+      - .github/window_probe.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: window-probe
+  cancel-in-progress: true
+
+jobs:
+  run:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"
+      SHOTS: ${{ github.workspace }}/shots
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Install tkinter and a window manager (Linux)
+        if: runner.os == 'Linux'
+        run: >
+          sudo apt-get update &&
+          sudo apt-get install -y python3-tk xvfb xauth openbox
+      - run: pip install --require-hashes -r dev-requirements.txt
+      - name: Probe
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1366x768x24" bash -c \
+              'openbox & sleep 1; exec python .github/window_probe.py'
+          else
+            python .github/window_probe.py
+          fi

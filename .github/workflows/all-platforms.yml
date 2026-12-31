@@ -13,6 +13,8 @@ on:
       - .github/need_glibc.py
       - .github/workflows/real-input.yml
       - .github/real_input.py
+      - .github/workflows/window-probe.yml
+      - .github/window_probe.py
 
 permissions:
   contents: read
