@@ -28,3 +28,200 @@ jobs:
           python-version: "3.14"
       - run: pip install --require-hashes -r dev-requirements.txt
       - run: python .github/mac_keys.py
+      - name: Clicks, drags and touchpad scrolling
+        run: |
+          cat > .github/mac_mouse.py <<'END_OF_SCRIPT'
+          """Temporary, never merged: real clicks, drags and touchpad scrolling on macOS."""
+
+          import ctypes
+          import os
+          import subprocess
+          import sys
+          import tempfile
+          import tkinter as tk
+
+          ROOT = os.path.abspath(os.environ.get("APP_ROOT", "."))
+          sys.path[:0] = [ROOT, os.path.join(ROOT, "src")]
+          os.environ["HOME"] = tempfile.mkdtemp()
+
+          import tkinter.messagebox as messagebox  # noqa: E402
+
+          for name in ("askyesno", "askokcancel", "showinfo", "showwarning", "showerror"):
+              setattr(messagebox, name, lambda *a, _n=name, **_k: seen.append((_n, a[:1])) or True)
+
+          from hoi4cm.app import App  # noqa: E402
+
+          seen: list = []
+
+
+          class Point(ctypes.Structure):
+              _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double)]
+
+
+          CG = ctypes.CDLL(
+              "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices"
+          )
+          CG.CGEventCreateMouseEvent.restype = ctypes.c_void_p
+          CG.CGEventCreateMouseEvent.argtypes = [
+              ctypes.c_void_p, ctypes.c_uint32, Point, ctypes.c_uint32]
+          CG.CGEventCreateScrollWheelEvent2.restype = ctypes.c_void_p
+          CG.CGEventCreateScrollWheelEvent2.argtypes = [
+              ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32,
+              ctypes.c_int32, ctypes.c_int32, ctypes.c_int32]
+          CG.CGEventPost.argtypes = [ctypes.c_uint32, ctypes.c_void_p]
+          CG.CGEventPost.restype = None
+          CG.CGEventSetFlags.argtypes = [ctypes.c_void_p, ctypes.c_uint64]
+          CG.CGEventSetFlags.restype = None
+          CG.CGEventSetIntegerValueField.argtypes = [
+              ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int64]
+          CG.CGEventSetIntegerValueField.restype = None
+          FLAGS = {"": 0, "control": 0x40000, "command": 0x100000}
+          DOWN, UP, MOVED, DRAGGED = (1, 3), (2, 4), 5, 6
+
+
+          def mouse(kind, x, y, button=0, held=""):
+              event = CG.CGEventCreateMouseEvent(None, kind, Point(x, y), button)
+              CG.CGEventSetFlags(event, FLAGS[held])
+              CG.CGEventPost(0, event)
+
+
+          def scroll(amount, *, pixels):
+              event = CG.CGEventCreateScrollWheelEvent2(None, 0 if pixels else 1, 1, amount, 0, 0)
+              if pixels:
+                  CG.CGEventSetIntegerValueField(event, 88, 1)  # continuous, like a touchpad
+              CG.CGEventPost(0, event)
+
+
+          def walk(widget):
+              yield widget
+              for child in widget.winfo_children():
+                  yield from walk(child)
+
+
+          def windows(app):
+              return sorted(
+                  f"{w.winfo_class()} {w.title() if isinstance(w, tk.Toplevel) else ''}".strip()
+                  for w in walk(app)
+                  if isinstance(w, tk.Toplevel) and w.winfo_viewable()
+              )
+
+
+          TREE = "focus_tree = { id = TST_tree " + " ".join(
+              f"focus = {{ id = TST_{n} x = {x} y = {y} cost = 1 }}"
+              for n, (x, y) in enumerate([(2, 1), (5, 1), (2, 3), (5, 3)])
+          ) + " }"
+
+
+          def main(app):
+              yield 1500
+              path = os.path.join(os.environ["HOME"], "05_TST.txt")
+              with open(path, "w") as f:
+                  f.write(TREE)
+              app._import_txt(path=path)
+              yield 1500
+              app._fit_all()
+              yield 500
+              subprocess.run(["osascript", "-e", (
+                  'tell application "System Events" to set frontmost of (first process '
+                  f"whose unix id is {os.getpid()}) to true")])
+              yield 500
+              print("Tk", app.tk.call("info", "patchlevel"), "focuses", list(app.focuses)[:4],
+                    "window", app.winfo_geometry(), "screen", app.winfo_screenwidth())
+              for name in ("ButtonPress", "ButtonRelease", "MouseWheel", "TouchpadScroll"):
+                  app.tk.createcommand(
+                      f"log_{name}", lambda *a, n=name: seen.append(" ".join([n, *a])))
+                  keys = "%b %s" if name.startswith("Button") else "%D"
+                  app.tk.eval(f'bind all <{name}> "+log_{name} {keys} %W"')
+
+              def place(fid):
+                  focus = app.focuses[fid]
+                  boxes = [app.cv.bbox(i) for i in app.cv.find_withtag(f"F{focus.id}")]
+                  boxes = [b for b in boxes if b]
+                  x0, y0, x1, y1 = (f(b[k] for b in boxes)
+                                    for k, f in enumerate((min, min, max, max)))
+                  return (app.cv.winfo_rootx() + (x0 + x1) / 2, app.cv.winfo_rooty() + (y0 + y1) / 2)
+
+              names = list(app.focuses)
+              a, b = place(names[0]), place(names[1])
+              empty = ((a[0] + b[0]) / 2, a[1])
+              print("places", a, b, empty)
+
+              def state():
+                  return (f"selected={getattr(app.selected, 'name', None)} "
+                          f"multi={len(app._multi_sel)} focuses={len(app.focuses)} "
+                          f"offset={[round(v) for v in app.offset]} zoom={app.zoom:.2f} "
+                          f"windows={windows(app)}")
+
+              def click(at, button=0, held=""):
+                  def run():
+                      mouse(MOVED, *at)
+                      mouse(DOWN[button], *at, button, held)
+                      mouse(UP[button], *at, button, held)
+                  return run
+
+              def drag(at, held=""):
+                  def run():
+                      mouse(MOVED, *at)
+                      mouse(DOWN[0], *at, 0, held)
+                      for step in range(1, 6):
+                          mouse(DRAGGED, at[0] + 8 * step, at[1] + 6 * step, 0, held)
+                      mouse(UP[0], at[0] + 40, at[1] + 30, 0, held)
+                  return run
+
+              def wheel(at, amount, pixels):
+                  def run():
+                      mouse(MOVED, *at)
+                      for _ in range(3):
+                          scroll(amount, pixels=pixels)
+                  return run
+
+              for what, action in [
+                  ("click on a focus", click(a)),
+                  ("Control click on another", click(b, held="control")),
+                  ("Command click on another", click(b, held="command")),
+                  ("right click on a focus", click(a, 1)),
+                  ("right click on an empty place", click(empty, 1)),
+                  ("Control click on an empty place", click(empty, held="control")),
+                  ("Control drag", drag(empty, "control")),
+                  ("Command drag", drag(empty, "command")),
+                  ("wheel", wheel(empty, 1, False)),
+                  ("touchpad", wheel(empty, 12, True)),
+              ]:
+                  seen.clear()
+                  before = state()
+                  action()
+                  yield 700
+                  print(f"== {what}\n   before {before}\n   after  {state()}\n   seen {seen}",
+                        flush=True)
+                  app._multi_sel.clear()
+                  actions = getattr(app, "_focus_actions", None)
+                  if actions is not None:
+                      actions.dismiss()
+                  app._menu_controller.close()
+                  for window in list(walk(app)):
+                      if isinstance(window, tk.Toplevel) and window.winfo_viewable():
+                          window.withdraw()
+                  yield 200
+                  a, b = place(names[0]), place(names[1])
+
+
+          app = App()
+          steps = main(app)
+
+
+          def advance():
+              try:
+                  app.after(next(steps), advance)
+              except StopIteration:
+                  app.after(50, app.destroy)
+              except BaseException:
+                  import traceback
+
+                  traceback.print_exc()
+                  app.after(50, app.destroy)
+
+
+          app.after(100, advance)
+          app.mainloop()
+          END_OF_SCRIPT
+          python .github/mac_mouse.py
