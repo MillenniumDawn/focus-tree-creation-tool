@@ -43,6 +43,10 @@ work directory afterward.
 Only the executable for the target platform needs to be distributed. Builds are
 platform-specific, so build separately on each operating system.
 
+A Linux build starts only where glibc is as new as on the system it was built on,
+or newer. The releases are built on Ubuntu 24.04 for that reason. The smoke test
+doesn't notice this, because it runs on the build system.
+
 ## Smoke-test the executable
 
 The `--smoke-test` option initializes Tcl, Tk, and ttk, shows one picture, then exits
