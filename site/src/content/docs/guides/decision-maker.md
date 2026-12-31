@@ -185,8 +185,9 @@ Reads a HOI4 decisions file, including:
 - `.yml` localization found in the same folder tree
 
 An import adds to what is already open. A categories file updates the categories
-with the same IDs. A decisions file adds its categories and decisions even when
-they are open already, so **Browse Mod** asks you first.
+with the same IDs. A decisions file adds its categories and decisions. When some of
+these decisions are in the list already, it asks you first, because you can't save
+while a decision is in the list twice.
 
 ### Export `.txt`
 
@@ -211,6 +212,11 @@ on those files somewhere else in the meantime, for example in a text editor: onl
 what you edited in the Decision Maker changes, everything else stays as it is in the
 file. New categories go to the file you imported last, or to new files if there is
 none. What you import from outside the mod goes to new files, too.
+
+Your mod can have each ID only once. When a new or renamed decision has the ID of
+another one, **Save** writes nothing and lists these IDs with their files. Change yours,
+or delete it and import the file to edit the one that is there. A new category that your
+mod has already isn't saved, but its decisions are.
 
 Display names and descriptions work the same way: only the ones you edited change. When
 your mod already has another text for the ID of a new category or decision, that text

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 
-__all__ = ["iter_idea_blocks"]
+__all__ = ["child_blocks", "iter_idea_blocks"]
 
 
-def _child_blocks(value: object) -> Iterator[tuple[str, dict[str, object]]]:
+def child_blocks(value: object) -> Iterator[tuple[str, dict[str, object]]]:
     """Yield ``(key, child)`` for every block child, expanding repeated keys.
 
     The parser returns a key that appears more than once as a list.
@@ -30,7 +30,7 @@ def iter_idea_blocks(
     """
     ideas = parsed.get("ideas")
     for ideas_block in ideas if isinstance(ideas, list) else (ideas,):
-        for slot, slot_block in _child_blocks(ideas_block):
-            for idea_id, block in _child_blocks(slot_block):
+        for slot, slot_block in child_blocks(ideas_block):
+            for idea_id, block in child_blocks(slot_block):
                 if not idea_id.startswith("_"):
                     yield slot, idea_id, block

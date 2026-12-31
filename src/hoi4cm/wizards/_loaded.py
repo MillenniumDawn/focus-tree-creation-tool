@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from hoi4cm.core import convert_newlines, newline_style
+from hoi4cm.mod import find_definitions
 from hoi4cm.script.merge import merge_versions
 from hoi4cm.script.syntax import match_brace
 from hoi4cm.wizards._generators import keep_source
@@ -119,15 +120,31 @@ def existing_mod_file(path: str, mod_root: str | None) -> str | None:
     return os.path.abspath(path) if found else None
 
 
-def source_file(raw: str, block_id: str, mod_root: str | None) -> str | None:
-    """The file to save ``block_id`` to, if it was loaded from this mod.
+def source_in_mod(
+    raw: str, block_id: str, mod_root: str | None
+) -> dict[str, Any] | None:
+    """The source of a record that was loaded from this mod, or None.
 
-    None for a new or renamed record, or one whose file is gone.
+    None for a new or renamed record, too. A renamed one is a new record.
     """
     source = read_source(raw)
-    if source is None or source["id"] != block_id:
+    if source is None or source["id"] != block_id or not source["file"]:
         return None
-    return existing_mod_file(source["file"], mod_root)
+    return source if mod_root and is_in_mod(source["file"], mod_root) else None
+
+
+def source_file(kind: str, raw: str, block_id: str, mod_root: str | None) -> str | None:
+    """The file to save ``block_id`` to, if it was loaded from this mod.
+
+    It is the file that has the record now, because others can have renamed the one it
+    was loaded from. ``kind`` is what :func:`find_definitions` calls such a record.
+    """
+    source = source_in_mod(raw, block_id, mod_root)
+    if source is None or not mod_root:
+        return None
+    path = existing_mod_file(source["file"], mod_root)
+    found = find_definitions(kind, [block_id], mod_root, also=path or "")
+    return os.path.abspath(found[block_id]) if found else path
 
 
 def known_texts(raw: str, block_id: str, mod_root: str | None) -> KnownTexts | None:
@@ -135,12 +152,8 @@ def known_texts(raw: str, block_id: str, mod_root: str | None) -> KnownTexts | N
 
     They count when the file of the record is gone, too. It can have a new name.
     """
-    source = read_source(raw)
-    if source is None or source["id"] != block_id or not source["file"]:
-        return ()
-    if not mod_root or not is_in_mod(source["file"], mod_root):
-        return ()
-    return source.get("texts")
+    source = source_in_mod(raw, block_id, mod_root)
+    return source.get("texts") if source else ()
 
 
 def update_definition(raw: str, file_text: str, block_id: str, block: str) -> str:

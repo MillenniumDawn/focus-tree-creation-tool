@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from hoi4cm.core.paths import convert_newlines
 from hoi4cm.script.syntax import match_brace, unmatched_brace
 
-_EVENT_TYPES = (
+EVENT_TYPES = (
     "country_event",
     "news_event",
     "state_event",
@@ -47,7 +47,7 @@ def event_definition_ids(source: str) -> list[str]:
         if token == "{":
             if depth == 0:
                 in_event = (
-                    i >= 2 and tokens[i - 1] == "=" and tokens[i - 2] in _EVENT_TYPES
+                    i >= 2 and tokens[i - 1] == "=" and tokens[i - 2] in EVENT_TYPES
                 )
             depth += 1
         elif token == "}":
@@ -108,7 +108,7 @@ class EventIndex:
         self._source = source
         self._spans: dict[str, list[tuple[int, int]]] = {}
         for name, _value, start, end in raw_assignments(source):
-            if name in _EVENT_TYPES:
+            if name in EVENT_TYPES:
                 for event_id in event_definition_ids(source[start:end]):
                     self._spans.setdefault(event_id, []).append((start, end))
 

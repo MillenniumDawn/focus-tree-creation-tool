@@ -251,6 +251,14 @@ the version by hand. See `AGENTS.md`.
   its own file, with only your edits changed. Before, a dynamic modifier was
   written to a second file without its nested blocks, and edits to a spirit
   were skipped. Issue #604.
+- A wizard no longer saves a new decision, event, national spirit or dynamic modifier
+  with an ID that your mod has already, and names the file that has it. Before, it
+  wrote a second one, for example after you had changed an ID or imported a file twice
+  into the Decision Maker. A new decision category that your mod has already is left
+  out, too, but its decisions are saved.
+- When a file of your mod gets another name while you edit an event, national spirit or
+  dynamic modifier from it, **Save** finds it. Before, it wrote a second one to a new
+  file.
 - Closing the app no longer loses what you have open in the Event Maker, the
   Decision Maker, National Spirit or Dynamic Modifier. All four save it every
   minute and when the app closes, and the Character Editor asks about unsaved

@@ -253,14 +253,30 @@ write callback explicitly. A test supplies a fresh `ModIndex`, `AppConfig`,
 a plain edit-target object, and a `tmp_path` tree.
 `tests/test_wizard_saves.py` pins what
 matters for user data: an existing file keeps its bytes, its encoding (one
-BOM) and its newline style; a new record whose ID is already in the file is
-skipped; an unreadable or missing selected file is reported and left alone.
+BOM) and its newline style; an unreadable or missing selected file is reported
+and left alone.
 
 One open brace makes the game misread every record after it. So each save first passes
 its records to `check_records`, and an unmatched brace or quote, or an ID the game can't
 read, refuses the whole save before anything is written. The two "Export .txt" buttons
 call it, too. Give it script only: a quote in a name is fine in a localisation file, but
 counts as unmatched there.
+
+A mod can define each ID only once. So a save looks for new and renamed IDs in the whole
+mod with `find_definitions` in `mod/definitions.py`. It reads the script files each time,
+because others can have changed them since `ModIndex` did. This takes up to 20 ms for one
+ID on Millennium Dawn. What a save does with an ID that is taken:
+
+- A spirit or modifier isn't saved at all, so its texts don't end up in the mod either.
+- Events with taken IDs are left out together with their texts. The others are saved.
+- The Decision Maker saves nothing. It writes several files at once, so
+  `find_second_definitions` compares how often they define each ID before and after the
+  save. Two decisions can swap their IDs, and an ID that the mod had twice already stops
+  no save.
+- A new category is left out, and its decisions are saved.
+
+A record that was loaded from the mod is saved to the file that has it now, which is
+another one when somebody has renamed the file.
 
 A script file can change while a wizard is open, in a text editor or through Git. So a
 save reads the file again and puts only the user's edits into it:

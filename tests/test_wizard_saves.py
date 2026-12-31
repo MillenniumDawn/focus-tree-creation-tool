@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 import hoi4cm.core.logger as logmod
+import hoi4cm.wizards._loaded as loaded
 import hoi4cm.wizards._saves as saves
 from hoi4cm.core import paths as paths_module
 from hoi4cm.core.app_config import AppConfig
@@ -17,7 +18,7 @@ from hoi4cm.script.ideas import iter_idea_blocks
 from hoi4cm.script.syntax import parse_script
 from hoi4cm.wizards._generators import render_event_txt
 from hoi4cm.wizards._texts import TextChanges
-from hoi4cm.wizards.event.records import EventRecord
+from hoi4cm.wizards.event.records import EventRecord, tie_event
 
 BOM = bytes((0xEF, 0xBB, 0xBF))
 SID = "TAG_my_spirit"
@@ -136,9 +137,9 @@ def test_spirit_save_preserves_existing_blocks_and_localisation(tmp_path, mod, n
     assert ideas_path.read_bytes() == ideas_after
     assert loc_path.read_bytes() == loc_after
     assert not saved
-    assert len(warnings) == 1
-    assert "Browse Existing" in warnings[0]
-    assert not errs
+    assert not warnings
+    assert len(errs) == 1
+    assert "Browse Existing" in errs[0]
 
 
 def test_spirit_new_files_are_created_under_the_mod_root(tmp_path, mod):
@@ -199,8 +200,11 @@ def test_existing_spirit_id_is_skipped_without_changing_files(tmp_path, mod):
     assert ideas_path.read_bytes() == ideas
     assert loc_path.read_bytes() == loc
     assert not saved
-    assert len(warnings) == 2
-    assert not errs
+    assert not warnings
+    assert errs == [
+        f"Ideas: common/ideas/existing.txt already has {SID}, so yours was not saved. "
+        "Open it with Browse Existing to change it, or give yours another ID."
+    ]
 
 
 @pytest.mark.parametrize("folder", ["common/ideas", "localisation/english"])
@@ -395,6 +399,7 @@ def test_event_save_uses_custom_scripted_loc_keys(tmp_path, mod):
             ns="my_namespace",
             events=events,
             render_event=render_event_txt,
+            on_saved=tie_event,
         )
         assert not errors
 
@@ -436,8 +441,12 @@ def test_existing_event_id_is_skipped_without_changing_files(tmp_path, mod):
     assert event_path.read_bytes() == events
     assert loc_path.read_bytes() == loc
     assert not saved
-    assert any("my_namespace.1" in warning for warning in warnings)
-    assert not errs
+    assert not warnings
+    assert errs == [
+        "Events: the mod already has these IDs, so yours were not saved. Import the "
+        "file to change an event there, or give yours another ID.\n"
+        "events/my_namespace.txt: my_namespace.1"
+    ]
 
 
 def test_event_append_keeps_existing_bytes_and_one_bom(tmp_path, mod):
@@ -616,7 +625,7 @@ def test_duplicate_ids_in_one_batch_write_nothing(tmp_path, mod, existing_target
 # ── dynamic modifiers ────────────────────────────────────────────────
 
 
-def _save_dyn_mod(mod, root, icon="", mod_entries=MOD_ENTRIES):
+def _save_dyn_mod(mod, root, icon="", mod_entries=MOD_ENTRIES, source=""):
     return saves.save_dyn_mod(
         mod.index,
         mod.config,
@@ -630,6 +639,7 @@ def _save_dyn_mod(mod, root, icon="", mod_entries=MOD_ENTRIES):
         enable="",
         mod_entries=mod_entries,
         const_lines=[],
+        source=source,
     )
 
 
@@ -712,17 +722,16 @@ def test_dyn_mod_save_adds_no_key_that_is_defined_already(tmp_path, mod, selecte
 
 @pytest.mark.parametrize("newline", ["\n", "\r\n"])
 def test_dyn_mod_save_replaces_only_its_own_block(tmp_path, mod, newline):
+    _save_dyn_mod(mod, tmp_path)
     target = _dm_path(tmp_path)
-    target.parent.mkdir(parents=True)
+    block = target.read_text(encoding="utf-8")
     before = (
-        "# header\n"
-        "OTHER_modifier = {\n\ticon = GFX_other\n}\n"
-        f"{MID} = {{\n\ticon = GFX_old\n}}\n"
-        "# footer\n"
+        "# header\nOTHER_modifier = {\n\ticon = GFX_other\n}\n" + block + "# footer\n"
     ).replace("\n", newline)
     target.write_bytes(before.encode("utf-8-sig"))
+    source = loaded.make_source(str(target), block, MID, block, [])
 
-    results, errors = _save_dyn_mod(mod, tmp_path)
+    results, errors = _save_dyn_mod(mod, tmp_path, icon="GFX_new", source=source)
 
     after = target.read_bytes()
     assert not errors
@@ -732,8 +741,23 @@ def test_dyn_mod_save_replaces_only_its_own_block(tmp_path, mod, newline):
     head = f"# header{newline}OTHER_modifier = {{{newline}\ticon = GFX_other{newline}}}"
     assert text.startswith(head)
     assert text.endswith(f"}}{newline}# footer{newline}")
-    assert "GFX_old" not in text
-    assert text.count(f"{MID} = {{") == 1
+    assert text.count("icon = GFX_new") == text.count(f"{MID} = {{") == 1
+    assert "\n" not in text.replace(newline, "")
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_dyn_mod_save_adds_a_new_one_to_the_file_with_its_name(tmp_path, mod, newline):
+    target = _dm_path(tmp_path)
+    target.parent.mkdir(parents=True)
+    before = f"# {MID} = {{ }}\nOTHER_modifier = {{\n}}\n".replace("\n", newline)
+    target.write_bytes(before.encode("utf-8-sig"))
+
+    results, errors = _save_dyn_mod(mod, tmp_path)
+
+    assert not errors
+    assert results[0][1] == "appended"
+    text = target.read_bytes().decode("utf-8-sig")
+    assert text.startswith(f"{before}{newline}{newline}{MID} = {{{newline}")
     assert "\n" not in text.replace(newline, "")
 
 
@@ -836,10 +860,11 @@ def _save_decisions(mod, root, dec_path, cat_path, records=()):
         str(root),
         ns="TAG",
         records=records,
-        scripts={
-            str(dec_path): lambda: "TAG_category = {\n\tTAG_decision = {\n\t}\n}\n",
-            str(cat_path): lambda: "TAG_category = {\n}\n",
+        decisions={
+            str(dec_path): lambda: "TAG_category = {\n\tTAG_decision = {\n\t}\n}\n"
         },
+        categories={str(cat_path): lambda: "TAG_category = {\n}\n"},
+        in_mod={},
         texts=TextChanges(new={"TAG_decision": "Decision"}),
         sloc_blocks=[],
     )
@@ -1060,8 +1085,8 @@ def test_event_save_skips_definition_ids(tmp_path, mod, event_type, value):
     _saved, warnings, errs = _save_event(mod, root, event_path)
 
     assert event_path.read_bytes() == original
-    assert any("my_namespace.1" in warning for warning in warnings)
-    assert not errs
+    assert not warnings
+    assert any("my_namespace.1" in error for error in errs)
 
 
 def test_event_save_recognizes_id_after_quoted_braces(tmp_path, mod):
@@ -1069,8 +1094,8 @@ def test_event_save_recognizes_id_after_quoted_braces(tmp_path, mod):
     root, event_path, _ = _event_files(tmp_path, mod, original, b"l_english:\n")
     _saved, warnings, errs = _save_event(mod, root, event_path)
     assert event_path.read_bytes() == original
-    assert any("my_namespace.1" in warning for warning in warnings)
-    assert not errs
+    assert not warnings
+    assert any("my_namespace.1" in error for error in errs)
 
 
 def test_event_save_recognizes_definition_after_cr_comment(tmp_path, mod):
@@ -1078,8 +1103,8 @@ def test_event_save_recognizes_definition_after_cr_comment(tmp_path, mod):
     root, event_path, _ = _event_files(tmp_path, mod, original, b"l_english:\n")
     _saved, warnings, errs = _save_event(mod, root, event_path)
     assert event_path.read_bytes() == original
-    assert any("my_namespace.1" in warning for warning in warnings)
-    assert not errs
+    assert not warnings
+    assert any("my_namespace.1" in error for error in errs)
 
 
 def test_event_save_preserves_legacy_encoding_on_duplicate(tmp_path, mod):
@@ -1087,8 +1112,8 @@ def test_event_save_preserves_legacy_encoding_on_duplicate(tmp_path, mod):
     root, event_path, _ = _event_files(tmp_path, mod, original, b"l_english:\n")
     _saved, warnings, errs = _save_event(mod, root, event_path)
     assert event_path.read_bytes() == original
-    assert any("my_namespace.1" in warning for warning in warnings)
-    assert not errs
+    assert not warnings
+    assert any("my_namespace.1" in error for error in errs)
 
 
 @pytest.mark.parametrize(

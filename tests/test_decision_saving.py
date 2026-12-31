@@ -169,6 +169,19 @@ class _Session:
         self.window.decs.append(decision)
         return category, decision
 
+    def delete(self, *categories):
+        """Delete categories and their decisions, as the button does."""
+        gone = [cat["uid"] for cat in categories]
+        self.window.set_records(
+            [cat for cat in self.window.cats if cat["uid"] not in gone],
+            [dec for dec in self.window.decs if dec["cat_uid"] not in gone],
+        )
+
+    def files(self):
+        """The contents of every file of the mod."""
+        paths = [path for path in self.root.rglob("*") if path.is_file()]
+        return {path: path.read_bytes() for path in paths}
+
     def decision(self, dec_id):
         return next(dec for dec in self.window.decs if dec["dec_id"] == dec_id)
 
@@ -449,6 +462,147 @@ def test_new_records_replace_an_unknown_file_only_after_a_question(session):
     assert "TST_economy" not in decisions + categories
 
 
+@pytest.mark.parametrize("deleted", ["first", "second"])
+def test_a_file_imported_twice_is_not_saved_until_one_copy_is_gone(session, deleted):
+    session.load()
+    assert session.asked == ["Duplicate Decisions"]
+    window = session.window
+    assert [dec["dec_id"] for dec in window.decs] == ["TST_one", "TST_two"] * 2
+    window.decs[0]["cost"] = "98"
+    window.decs[2]["cost"] = "99"
+    window.cats[0]["picture"] = window.cats[1]["picture"] = "GFX_new"
+    before = session.files()
+
+    assert session.save() == (DECISIONS, CATEGORIES)
+    assert session.files() == before
+    assert "decisions/TST.txt: TST_one, TST_two" in session.summaries[0]
+
+    session.delete(window.cats[0 if deleted == "first" else 1])
+    cost = "99" if deleted == "first" else "98"
+    assert session.save() == (
+        DECISIONS.replace("cost = 10", f"cost = {cost}"),
+        CATEGORIES.replace("# small", "# small\n\tpicture = GFX_new"),
+    )
+    assert "TST_one" not in session.summaries[1]
+
+
+def test_no_to_a_repeated_import_leaves_the_list_as_it_was(session):
+    more = session.write_more()
+    session.decision("TST_one")["cost"] = "99"
+    session.answers = [False]
+    session.load(more[0], session.decisions)
+    assert session.asked == ["Duplicate Decisions"]
+    assert [dec["dec_id"] for dec in session.window.decs] == ["TST_one", "TST_two"]
+    assert session.save()[0] == DECISIONS.replace("cost = 10", "cost = 99")
+    assert session.read(more[0]) == MORE_DECISIONS
+    session.window._undo()  # there is only the first import to undo
+    assert not session.window.decs
+
+
+def test_an_import_is_compared_with_what_is_typed_in_the_form(session):
+    """The form puts it into the record a moment later."""
+    session.write_more()
+    one = session.decision("TST_one")
+    session.window.form.save = lambda: one.update(dec_id="TST_five")
+    session.load(session.decisions.with_name("more.txt"))
+    assert session.asked == ["Duplicate Decisions"]
+
+
+@pytest.mark.parametrize("is_new", [True, False])
+def test_a_decision_is_not_saved_when_another_file_has_its_id(session, is_new):
+    session.write_more()
+    _category, decision = session.add()
+    if not is_new:
+        decision = session.decision("TST_two")
+    decision["dec_id"] = "TST_five"
+    before = session.files()
+
+    session.save()
+
+    assert session.files() == before
+    assert "decisions/more.txt: TST_five" in session.summaries[0]
+    decision["dec_id"] = "TST_six"
+    assert "\tTST_six = {" in session.save()[0]
+
+
+def test_two_new_decisions_with_one_id_are_not_saved(session):
+    category, first = session.add()
+    second = {**new_decision_record(category["uid"]), "dec_id": "TST_first"}
+    session.window.decs.append(second)
+    before = session.files()
+    session.save()
+    assert session.files() == before
+    assert "decisions/TST.txt: TST_first" in session.summaries[0]
+
+
+def test_decisions_can_swap_their_ids_and_take_a_free_one(session):
+    one, two = session.window.decs
+    one["dec_id"], two["dec_id"] = "TST_two", "TST_one"
+    decisions, _categories = session.save()
+    assert decisions.count("TST_one = {") == decisions.count("TST_two = {") == 1
+    one["dec_id"] = "TST_three"
+    _category, new = session.add()
+    new["dec_id"] = "TST_two"
+    decisions, _categories = session.save()
+    assert decisions.count("TST_two = {") == decisions.count("TST_three = {") == 1
+
+
+def test_ids_that_others_have_doubled_do_not_stop_a_save(session):
+    doubled = session.decisions.with_name("others.txt")
+    doubled.write_text(DECISIONS, encoding="utf-8")
+    changed = CATEGORIES + "\nTST_economy = { icon = other }\n"
+    session.write(categories=changed)
+    session.decision("TST_one")["cost"] = "99"
+    session.window.cats[0]["priority"] = "7"
+    decisions, categories = session.save()
+    assert decisions == DECISIONS.replace("cost = 10", "cost = 99")
+    assert "priority = 7" in categories
+    assert session.read(doubled) == DECISIONS
+
+
+def test_a_new_category_that_the_mod_has_is_left_out(session):
+    """A second definition of a category takes the place of the first one."""
+    more = session.write_more()
+    before = [session.read(path) for path in more]
+    category, _decision = session.add()
+    category.update(cat_id="TST_other", icon="new")
+    economy = session.read(session.categories)
+
+    for _ in range(2):
+        decisions, categories = session.save()
+        assert "TST_other = {\n\n\tTST_first = {\n" in decisions
+        assert categories == economy
+        assert [session.read(path) for path in more] == before
+        assert "categories/more.txt: TST_other" in session.summaries.pop()
+
+
+def test_a_category_of_another_mod_is_left_out_when_this_one_has_it(session):
+    other = session.root / "mod2" / "common" / "decisions" / "categories" / "b.txt"
+    other.parent.mkdir(parents=True)
+    other.write_text("TST_economy = { icon = other }\n", encoding="utf-8")
+    session.window.app.index.root = str(session.root / "mod2")
+    session.window.cats[0]["priority"] = "7"
+    before = session.files()
+
+    session.window.file_actions.save_to_mod()
+
+    after = session.files()
+    assert before.items() <= after.items()
+    (decisions,) = after.keys() - before.keys()
+    assert b"TST_two = {" in after[decisions]
+    assert "categories/b.txt: TST_economy" in session.summaries[0]
+
+
+def test_a_category_is_not_renamed_to_one_that_the_mod_has(session):
+    session.write_more()
+    session.window.cats[0]["cat_id"] = "TST_other"
+    session.decision("TST_one")["cost"] = "99"
+    before = session.files()
+    session.save()
+    assert session.files() == before
+    assert "categories/more.txt: TST_other" in session.summaries[0]
+
+
 @pytest.mark.parametrize(
     "imports", [["more", "TST"], ["TST more"], ["TST", "more", "TST"]]
 )
@@ -457,9 +611,16 @@ def test_new_records_go_to_the_file_read_last(session, imports):
     more = session.write_more()
     session.window = session.open()
     for names in imports:
-        session.load(
-            *(session.decisions.with_name(f"{name}.txt") for name in names.split())
+        paths = [session.decisions.with_name(f"{name}.txt") for name in names.split()]
+        # A file that is read again takes the place of what it has brought before.
+        session.delete(
+            *(
+                cat
+                for cat in session.window.cats
+                if cat["_decisions_file"] in map(str, paths)
+            )
         )
+        session.load(*paths)
     session.add()
 
     decisions, categories = session.save()
