@@ -23,6 +23,7 @@ from hoi4cm.wizards._session import Autosave, read_session
 from hoi4cm.wizards.decision.code_tab import DecisionCodeTab
 from hoi4cm.wizards.decision.files import DecisionFileActions
 from hoi4cm.wizards.decision.form import DecisionForm
+from hoi4cm.wizards.decision.history import DecisionHistory, State
 from hoi4cm.wizards.decision.images import ImageLabel
 from hoi4cm.wizards.decision.loc_text import strip_loc_codes
 from hoi4cm.wizards.decision.preview import DecisionPreview
@@ -36,7 +37,6 @@ from hoi4cm.wizards.decision.records import (
     listed_rows,
     new_category_record,
     new_decision_record,
-    push_decision_undo,
     restore_decision_autosave,
     restore_decision_state,
     row_after_delete,
@@ -113,7 +113,8 @@ class DecisionWizard:
     window. They read and change the records through this class.
 
     A change other than an edit in the form starts with ``snapshot``, which also saves
-    the form, and ends with ``refresh``, which shows the records anew.
+    the form, and ends with ``refresh``, which shows the records anew. The form calls
+    ``before_edit``. Both of them add a step for Undo.
     """
 
     def __init__(self, app: Any) -> None:
@@ -127,8 +128,7 @@ class DecisionWizard:
         )
 
         self.autosave_path = autosave_path("decision.json")
-        # Detached copies of the records and files, and what was selected then.
-        self.undo_stack: list[tuple[Any, ...]] = []
+        self.history = DecisionHistory()
         self.cats: list[dict[str, Any]] = []
         self.decs: list[dict[str, Any]] = []
         self.selected: Selection = (None, None)
@@ -221,24 +221,52 @@ class DecisionWizard:
     # Undo and autosave
 
     def snapshot(self) -> None:
-        """Save the form, then push the current state onto the undo stack."""
+        """Save the form, then add a step that leads back to how everything is now."""
         self.form.save()
-        push_decision_undo(
-            self.undo_stack, self.cats, self.decs, self.files, self.selected
-        )
+        self.history.add(self._state())
 
-    def _undo(self) -> None:
-        if not self.undo_stack:
+    def before_edit(self, keys: tuple[str, ...]) -> None:
+        """Add a step before the form changes these fields of the selected record."""
+        self.history.add(self._state(keys))
+
+    def _state(self, keys: tuple[str, ...] = ()) -> State:
+        return State(self.cats, self.decs, self.files.copy(), self.selected, keys)
+
+    def _undo(self, *, edits_only: bool = False) -> None:
+        self.form.save()
+        if self._go_to(self.history.undo(self._state(), edits_only=edits_only)):
+            self.show_status(tr("common.status.undo_applied", "  undo applied"))
+        elif not edits_only:
             self.show_status(
                 tr("common.status.nothing_to_undo", "  !  Nothing to undo")
             )
-            return
-        *records, files, self.selected = self.undo_stack.pop()
-        files.keep_saved(self.files)
-        self.files = files
-        restore_decision_state(self.cats, self.decs, records)
+
+    def _redo(self, *, edits_only: bool = False) -> None:
+        self.form.save()
+        if self._go_to(self.history.redo(self._state(), edits_only=edits_only)):
+            self.show_status(tr("common.status.redo_applied", "  redo applied"))
+        elif not edits_only:
+            self.show_status(
+                tr("common.status.nothing_to_redo", "  !  Nothing to redo")
+            )
+
+    def undo_edit(self) -> None:
+        """Take back the last step if it was an edit in the form, not an import."""
+        self._undo(edits_only=True)
+
+    def redo_edit(self) -> None:
+        self._redo(edits_only=True)
+
+    def _go_to(self, state: State | None) -> bool:
+        """Show a state, and the field that an edit had changed. False without one."""
+        if state is None:
+            return False
+        state.files.keep_saved(self.files)
+        self.files, self.selected = state.files, state.selected
+        restore_decision_state(self.cats, self.decs, (state.cats, state.decs))
         self.refresh()
-        self.show_status(tr("common.status.undo_applied", "  undo applied"))
+        self.form.show_field(state.fields)
+        return True
 
     def _close(self) -> None:
         if self.code.leave():
@@ -300,6 +328,10 @@ class DecisionWizard:
             theme.BLUE,
         )
         button(header, tr("common.undo", "Undo"), self._undo)
+        button(header, tr("common.redo", "Redo"), self._redo)
+        for key in ("Ctrl+Y", "Ctrl+Shift+Z"):
+            for sequence in sequences(key):
+                self.win.bind(sequence, _record_key_handler(self._redo))
         # Bound on the window, not app-wide, so the keys stay inside this wizard and
         # go away with it. In a text field they belong to the text.
         for key, action in (
