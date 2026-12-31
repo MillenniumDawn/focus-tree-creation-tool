@@ -4,6 +4,7 @@ from dataclasses import fields
 from typing import Any
 
 import pytest
+from builders import rename_prefix
 
 from hoi4cm.models import (
     EditorWorkspace,
@@ -500,9 +501,8 @@ def test_rename_prefix_bumps_revision_so_cached_ui_refreshes():
     document = FocusDocument((_focus(1, name="OLD_a"), _focus(2, name="keep")))
     revision = document.revision
 
-    renamed = document.rename_prefix("OLD_", "NEW_")
+    rename_prefix(document, "OLD_", "NEW_")
 
-    assert renamed == 1
     assert document.revision == revision + 1
     assert document.first_by_name == {"NEW_a": 1, "keep": 2}
 
@@ -519,9 +519,8 @@ def test_rename_prefix_updates_exact_relative_anchors_and_preserves_indexes():
     unrelated.relative_position_id = root.name
     document = FocusDocument((root, child, grandchild, unrelated))
 
-    renamed = document.rename_prefix("OLD_", "NEW_")
+    rename_prefix(document, "OLD_", "NEW_")
 
-    assert renamed == 1
     assert root.name == "NEW_root"
     assert child.relative_position_id == "NEW_root"
     assert grandchild.relative_position_id == "child"

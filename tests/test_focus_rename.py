@@ -1,13 +1,19 @@
-"""Renaming one focus id in the loaded trees and in mod files."""
+"""Renaming focus ids in the loaded trees and in mod files."""
+
+import re
 
 import pytest
+from builders import rename_prefix
 
 from hoi4cm.focus_tree.build import build_focuses
 from hoi4cm.focus_tree.export import export_main_tree
 from hoi4cm.focus_tree.parse import parse_focus_tree
 from hoi4cm.focus_tree.rename import (
-    defines_focus,
+    LoadedRename,
+    Renames,
+    defined_focuses,
     focus_changes,
+    left_in_mod,
     rename_in_script,
     rename_problem,
     tree_changes,
@@ -17,7 +23,11 @@ from hoi4cm.mod.focus_references import (
     reference_files,
     rename_in_loc,
 )
-from hoi4cm.models import Focus
+from hoi4cm.models import EditorWorkspace, Focus, FocusDocument, TreeDocument
+
+ONE = Renames({"TAG_old": "TAG_new"})
+# Two focuses swap their ids, and a third one has an id that starts like another.
+SEVERAL = Renames({"TAG_a": "TAG_b", "TAG_b": "TAG_a", "TAG_a_c": "TAG_x"})
 
 
 def _focus(focus_id, name, **fields):
@@ -35,9 +45,9 @@ def _write(root, relative, text, encoding="utf-8"):
     return path
 
 
-def _plan(root, skip=()):
+def _plan(root, renames=ONE, skip=(), exported=()):
     files = reference_files(str(root), skip=[str(path) for path in skip])
-    return plan_focus_rename(files, "TAG_old", "TAG_new")
+    return plan_focus_rename(files, renames, exported=exported)
 
 
 @pytest.mark.parametrize(
@@ -60,7 +70,7 @@ def _plan(root, skip=()):
 def test_script_that_names_the_focus_is_renamed(script):
     renamed = script.replace("TAG_old", "TAG_new")
 
-    assert rename_in_script(script, "TAG_old", "TAG_new") == (renamed, False)
+    assert rename_in_script(script, ONE) == (renamed, set())
 
 
 @pytest.mark.parametrize(
@@ -81,13 +91,31 @@ def test_script_that_names_the_focus_is_renamed(script):
     ],
 )
 def test_script_that_names_something_else_is_left_alone(script, shared):
-    assert rename_in_script(script, "TAG_old", "TAG_new") == (script, shared)
+    found = {"TAG_old"} if shared else set()
+    assert rename_in_script(script, ONE) == (script, found)
 
 
-def test_defines_focus_ignores_references_and_events():
-    assert defines_focus("focus = { icon = X id = TAG_a }", "TAG_a")
-    assert not defines_focus("prerequisite = { focus = TAG_a }", "TAG_a")
-    assert not defines_focus("country_event = { id = TAG_a }", "TAG_a")
+def test_several_ids_are_renamed_at_once():
+    script = """a = { has_completed_focus = TAG_a add_ideas = TAG_b }
+b = { has_completed_focus = TAG_b } # TAG_a, TAG_a_c
+c = { log = "Focus TAG_a_c" has_completed_focus = TAG_a_d }
+"""
+
+    assert rename_in_script(script, SEVERAL) == (
+        """a = { has_completed_focus = TAG_b add_ideas = TAG_b }
+b = { has_completed_focus = TAG_a } # TAG_b, TAG_x
+c = { log = "Focus TAG_x" has_completed_focus = TAG_a_d }
+""",
+        {"TAG_b"},
+    )
+
+
+def test_defined_focuses_leave_out_references_and_events():
+    script = """focus = { icon = X id = TAG_a prerequisite = { focus = TAG_b } }
+shared_focus = { id = "TAG_c" completion_reward = { country_event = { id = TAG_d } } }
+"""
+
+    assert list(defined_focuses(script)) == ["TAG_a", "TAG_c"]
 
 
 def test_focus_changes_reach_every_field_that_names_the_focus():
@@ -108,7 +136,7 @@ def test_focus_changes_reach_every_field_that_names_the_focus():
     )
     untouched = _focus(3, "TAG_old_branch", bypass_cond="has_idea = TAG_old")
 
-    changes = focus_changes([target, other, untouched], "TAG_old", "TAG_new")
+    changes = focus_changes([target, other, untouched], ONE)
 
     assert changes == {
         1: {"name": "TAG_new"},
@@ -125,7 +153,7 @@ def test_focus_changes_reach_every_field_that_names_the_focus():
             "_unresolved_prereqs": [["TAG_new", "TAG_x"]],
         },
     }
-    kept = focus_changes([other], "TAG_old", "TAG_new", keep_text=True)
+    kept = focus_changes([other], ONE, keep_text={"TAG_old"})
     assert "desc" not in kept[2]
 
 
@@ -161,11 +189,9 @@ def test_renamed_tree_exports_without_the_old_id():
         "joint_focuses": parsed.joint_refs,
     }
 
-    info |= tree_changes(info, "TAG_old", "TAG_new")
+    info |= tree_changes(info, ONE)
     for focus in focuses:
-        for field, value in (
-            focus_changes([focus], "TAG_old", "TAG_new").get(focus.id, {}).items()
-        ):
+        for field, value in focus_changes([focus], ONE).get(focus.id, {}).items():
             setattr(focus, field, value)
     text = export_main_tree(focuses, info, focus_lookup={f.id: f for f in focuses})
 
@@ -197,8 +223,20 @@ LOC = (
 )
 
 
+def _loc(text, renames=ONE, **options):
+    """The renamed text, once its list of changes was compared with it."""
+    renamed, changes = rename_in_loc(text, renames, **options)
+    lines = renamed.split("\n")
+    for change in changes:
+        if change.text.startswith("- "):
+            assert change.text[2:] in map(str.strip, text.split("\n"))
+        else:
+            assert lines[change.line - 1].strip() == change.text
+    return renamed
+
+
 def test_localisation_moves_the_focus_lines_and_references():
-    assert rename_in_loc(LOC, "TAG_old", "TAG_new") == (
+    assert _loc(LOC) == (
         "l_english:\n"
         ' TAG_new: "Old"\n'
         'TAG_new_desc:0 "Mentions TAG_old"\n'
@@ -206,8 +244,36 @@ def test_localisation_moves_the_focus_lines_and_references():
     )
 
 
+def test_localisation_of_several_ids():
+    text = ' TAG_a: "A"\n TAG_b: "After $TAG_a$"\n TAG_a_c_desc: "$TAG_a_c$"\n'
+
+    assert _loc(text, SEVERAL) == (
+        ' TAG_b: "A"\n TAG_a: "After $TAG_b$"\n TAG_x_desc: "$TAG_x$"\n'
+    )
+    assert _loc(text, SEVERAL, shared={"TAG_a"}) == (
+        ' TAG_a: "A"\n TAG_b: "A"\n TAG_a: "After $TAG_a$"\n TAG_x_desc: "$TAG_x$"\n'
+    )
+
+
+def test_localisation_that_an_export_wrote_under_the_new_id_stays():
+    exported = {"TAG_new": "Old", "TAG_new_desc": "Another text"}
+
+    renamed, changes = rename_in_loc(LOC, ONE, exported=exported)
+
+    assert renamed == (
+        "l_english:\n"
+        'TAG_old_desc:0 "Mentions TAG_old"\n'
+        ' TAG_old_tt: "Do $TAG_new$ or $TAG_new|Y$, not $TAG_old_tt$"\n'
+    )
+    assert [change.text for change in changes] == [
+        '- TAG_old: "Old"',
+        'TAG_old_tt: "Do $TAG_new$ or $TAG_new|Y$, not $TAG_old_tt$"',
+    ]
+    assert _loc(LOC, exported=exported, shared={"TAG_old"}) == LOC
+
+
 def test_localisation_is_copied_when_something_else_uses_it():
-    assert rename_in_loc(LOC, "TAG_old", "TAG_new", copy=True) == (
+    assert _loc(LOC, shared={"TAG_old"}) == (
         "l_english:\n"
         ' TAG_old: "Old"\n'
         ' TAG_new: "Old"\n'
@@ -216,9 +282,7 @@ def test_localisation_is_copied_when_something_else_uses_it():
         ' TAG_old_tt: "Do $TAG_old$ or $TAG_old|Y$, not $TAG_old_tt$"\n'
     )
     last_line = ' TAG_old: "Old"'
-    assert rename_in_loc(last_line, "TAG_old", "TAG_new", copy=True) == (
-        ' TAG_old: "Old"\n TAG_new: "Old"'
-    )
+    assert _loc(last_line, shared={"TAG_old"}) == (' TAG_old: "Old"\n TAG_new: "Old"')
 
 
 def test_plan_lists_changed_mod_files_and_keeps_their_encoding(tmp_path):
@@ -246,7 +310,7 @@ def test_plan_lists_changed_mod_files_and_keeps_their_encoding(tmp_path):
 
     by_path = {rename.path: rename for rename in plan.files}
     assert set(by_path) == {str(event), str(legacy), str(loc)}
-    assert not plan.shared
+    assert plan.shared == set()
     change = by_path[str(event)].changes[0]
     assert (change.line, change.text) == (2, "has_completed_focus = TAG_new")
     assert by_path[str(legacy)].encoding == "latin-1"
@@ -261,7 +325,7 @@ def test_plan_leaves_an_idea_with_the_same_id_its_text(tmp_path):
 
     plan = _plan(tmp_path)
 
-    assert plan.shared
+    assert plan.shared == {"TAG_old"}
     assert [file.path for file in plan.files] == [str(loc)]
     assert plan.files[0].text == ' TAG_old: "Old"\n TAG_new: "Old"\n'
     assert [(c.line, c.text) for c in plan.files[0].changes] == [(2, 'TAG_new: "Old"')]
@@ -281,13 +345,139 @@ def test_plan_refuses_an_id_the_mod_already_uses(tmp_path, relative, text):
 
     plan = _plan(tmp_path)
 
-    assert (plan.taken_in, plan.files) == (str(taken), ())
+    assert (plan.taken, plan.taken_in, plan.files) == ("TAG_new", str(taken), ())
+
+
+def test_plan_takes_the_texts_of_an_exported_id_for_those_of_the_focus(tmp_path):
+    loc = _write(
+        tmp_path, "localisation/TAG_l_english.yml", ' TAG_old: "Old"\n TAG_new: "Old"\n'
+    )
+    german = _write(tmp_path, "localisation/TAG_l_german.yml", ' TAG_old: "Alt"\n')
+
+    plan = _plan(tmp_path, exported={"TAG_new"})
+
+    assert {file.path: file.text for file in plan.files} == {
+        str(loc): ' TAG_new: "Old"\n',
+        str(german): ' TAG_new: "Alt"\n',
+    }
+
+
+def test_plan_swaps_two_ids_that_the_mod_has(tmp_path):
+    texts = {
+        "common/national_focus/x.txt": "focus = { id = TAG_a }\nfocus = { id = TAG_b }",
+        "localisation/TAG_l_english.yml": ' TAG_a: "a"\n TAG_b: "b"\n',
+    }
+    paths = {str(_write(tmp_path, name, text)): text for name, text in texts.items()}
+    swap = Renames({"TAG_a": "TAG_b", "TAG_b": "TAG_a"})
+
+    plan = _plan(tmp_path, swap)
+
+    assert {file.path: file.text for file in plan.files} == {
+        path: re.sub("TAG_[ab]", lambda name: swap[name[0]], text)
+        for path, text in paths.items()
+    }
 
 
 def test_plan_stops_at_a_file_it_cannot_read(tmp_path):
     path = _write(tmp_path, "events/TAG.txt", "has_completed_focus = TAG_old\n")
 
     with pytest.raises(OSError, match="TAG.txt"):
-        plan_focus_rename(
-            [str(path)], "TAG_old", "TAG_new", read=lambda _path: (None, None)
-        )
+        plan_focus_rename([str(path)], ONE, read=lambda _path: (None, None))
+
+
+def _workspace(*focuses):
+    return EditorWorkspace(focuses=FocusDocument(focuses))
+
+
+def test_loaded_rename_tells_what_changes_before_it_does():
+    workspace = _workspace(
+        _focus(1, "TAG_old"),
+        _focus(2, "TAG_other", available_cond="has_completed_focus = TAG_old"),
+        _focus(3, "TAG_third"),
+    )
+    extra = TreeDocument()
+    extra.metadata.country_raw = "has_completed_focus = TAG_old"
+    workspace.extra_trees.append(extra)
+    workspace.main_tree.tree_extras = {"shortcut": {"target": "TAG_old"}}
+
+    rename = LoadedRename(workspace, ONE)
+
+    assert (rename.touched, rename.in_trees) == ({1, 2}, True)
+    assert workspace.focuses[1].name == "TAG_old"
+    rename.apply()
+    assert workspace.focuses[1].name == "TAG_new"
+    assert workspace.focuses[2].available_cond == "has_completed_focus = TAG_new"
+    assert extra.metadata.country_raw == "has_completed_focus = TAG_new"
+    assert workspace.main_tree.tree_extras == {"shortcut": {"target": "TAG_new"}}
+
+
+def test_an_edit_of_a_focus_goes_in_before_its_new_id():
+    edited = _focus(1, "TAG_old", effects=["log = TAG_old"])
+    other = _focus(2, "TAG_other", bypass_cond="has_completed_focus = TAG_old")
+    workspace = _workspace(edited, other)
+
+    rename = LoadedRename(workspace, ONE, edited=edited)
+    edited.name = "TAG_new"
+    edited.available_cond = "NOT = { has_completed_focus = TAG_old }"
+    rename.apply()
+
+    assert (rename.touched, rename.in_trees) == ({1, 2}, False)
+    assert edited.available_cond == "NOT = { has_completed_focus = TAG_new }"
+    assert other.bypass_cond == "has_completed_focus = TAG_new"
+
+
+def test_an_edit_leaves_script_alone_that_can_mean_another_focus():
+    edited = _focus(1, "TAG_old", cancel_cond="has_completed_focus = TAG_old")
+    same_id = _focus(2, "TAG_old")
+    other = _focus(3, "TAG_other", bypass_cond="has_completed_focus = TAG_old")
+
+    rename = LoadedRename(_workspace(edited, same_id, other), ONE, edited=edited)
+    edited.name = "TAG_new"
+    rename.apply()
+
+    assert rename.touched == {1}
+    assert edited.cancel_cond == "has_completed_focus = TAG_new"
+    assert same_id.name == "TAG_old"
+    assert other.bypass_cond == "has_completed_focus = TAG_old"
+
+
+def test_an_edit_that_keeps_the_id_touches_only_its_focus():
+    edited = _focus(1, "TAG_old")
+    other = _focus(2, "TAG_other", bypass_cond="has_completed_focus = TAG_old")
+    renames = Renames.of_one("TAG_old", "TAG_old")
+
+    rename = LoadedRename(_workspace(edited, other), renames, edited=edited)
+
+    assert (rename.touched, rename.in_trees) == ({1}, False)
+
+
+def test_the_document_knows_which_ids_the_files_of_the_mod_still_have():
+    document = FocusDocument((_focus(1, "TAG_old"), _focus(2, "TAG_unwritten")))
+    workspace = EditorWorkspace(focuses=document)
+    mod_ids = ["TAG_old", "TAG_new", "TAG_elsewhere"]
+
+    both = Renames({"TAG_old": "TAG_new", "TAG_unwritten": "TAG_y"})
+    LoadedRename(workspace, both).apply(mod_ids)
+    document.touch()
+    assert left_in_mod(document) == ONE
+
+    LoadedRename(workspace, Renames({"TAG_new": "TAG_newer"})).apply(mod_ids)
+    document.touch()
+    assert left_in_mod(document) == {"TAG_old": "TAG_newer"}
+
+    LoadedRename(workspace, Renames({"TAG_newer": "TAG_old"})).apply(mod_ids)
+    document.touch()
+    assert left_in_mod(document) == {}
+
+    document.load([_focus(1, "TAG_next")])
+    assert document.names_in_mod == {}
+
+
+def test_a_new_prefix_leaves_ids_alone_that_only_contain_it():
+    document = FocusDocument(
+        (_focus(1, "OLD_a"), _focus(2, "OLD_OLD_b"), _focus(3, "X_OLD_c"))
+    )
+
+    rename_prefix(document, "OLD_", "NEW_")
+
+    assert list(document.names) == ["NEW_a", "NEW_OLD_b", "X_OLD_c"]

@@ -476,7 +476,9 @@ def test_invalid_cost_keeps_unrelated_sidebar_edits(raw):
 
     assert focus.cost == 7.5
     assert focus.desc == "edited description"
-    app._push_undo.assert_called_once_with("edit focus", touched_ids=(focus.id,))
+    app._push_undo.assert_called_once_with(
+        "edit focus", touched_ids={focus.id}, tree_state=False
+    )
     assert app._fv_cost_entry.configured["highlightbackground"] == theme.RED
 
 

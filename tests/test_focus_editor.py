@@ -24,10 +24,11 @@ def host(**changes):
     document = FocusDocument([focus])
     undo = UndoStack()
 
-    def commit():
+    def commit(*, keep_id=False):
         if changes:
             undo.push("edit focus", document, (focus.id,))
-            apply_sidebar_values(focus, values)
+            name = focus.name if keep_id else values.name
+            apply_sidebar_values(focus, replace(values, name=name))
             document.move(focus.id, values.x, values.y)
 
     app = SimpleNamespace(
@@ -157,6 +158,43 @@ def test_timer_flush_does_not_lock_code_or_raise_typing_dialog(monkeypatch):
     app._fv_cost.get.return_value = "-"
     assert not flush_pending_editor(app, autosave=True)
     warning.assert_not_called()
+
+
+def test_timer_flush_leaves_a_new_id_to_the_user():
+    """It can be half typed, and other script would follow it."""
+    app = host(name="kee", desc="timer recovery")
+    assert flush_pending_editor(app, autosave=True)
+    assert (app.selected.name, app.selected.desc) == ("keep", "timer recovery")
+    assert flush_pending_editor(app)
+    assert app.selected.name == "kee"
+
+
+@pytest.mark.parametrize("quiet", [False, True])
+def test_the_id_of_another_focus_is_refused(monkeypatch, quiet):
+    app = host(name="taken")
+    app.focuses.add(make_focus(id=2, name="taken", x=5))
+    warning = Mock()
+    monkeypatch.setattr("hoi4cm.ui.focus_editor.messagebox.showwarning", warning)
+    assert not flush_pending_editor(app, quiet=quiet)
+    assert warning.call_count == (not quiet)
+    assert app.selected.name == "keep"
+
+
+def test_a_flush_compares_the_form_that_a_new_id_filled_again():
+    """The new ID is in the script of the focus, too, and the form shows that."""
+    app = host(name="new", available_cond="has_completed_focus = keep")
+    typed = app._read_sidebar_values()
+    commit = app._autosave.side_effect
+
+    def follow(**options):
+        commit(**options)
+        app.selected.available_cond = "has_completed_focus = new"
+        app._read_sidebar_values = lambda: replace(
+            typed, available_cond="has_completed_focus = new"
+        )
+
+    app._autosave.side_effect = follow
+    assert flush_pending_editor(app)
 
 
 def test_selection_guard_keeps_invalid_draft_on_original_focus():

@@ -9,6 +9,7 @@ survive and that key content actually made it into the exported text.
 import os
 
 import pytest
+from builders import rename_prefix
 from focus_tree_helpers import focus_summary as _summary
 from focus_tree_helpers import raw_block_renderer
 from test_focus_tree_parse import (
@@ -707,7 +708,7 @@ focus_tree = {
     assert (child._raw_gx, child._raw_gy) == (4, -1)
     assert (child._rel_dx, child._rel_dy) == (4, -1)
 
-    document.rename_prefix("OLD_", "RENAMED_")
+    rename_prefix(document, "OLD_", "RENAMED_")
     child = document.find_by_name("OTHER_child")
     assert child is not None
     assert child.relative_position_id == "RENAMED_root"
@@ -769,7 +770,7 @@ def test_prefix_rename_cross_tree_export_keeps_parent_anchor_and_offsets():
         "/tmp/cross-tree-prefix-rename.txt",
     )
 
-    document.rename_prefix("OLD_", "NEW_")
+    rename_prefix(document, "OLD_", "NEW_")
     text = export_focus_tree(
         [document[child.id]],
         _info(parsed, "main"),

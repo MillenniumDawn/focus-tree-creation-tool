@@ -17,6 +17,7 @@ from collections.abc import Callable, Collection
 from typing import NamedTuple
 
 from hoi4cm.core.paths import convert_newlines, newline_style
+from hoi4cm.focus_tree.rename import Renames, rename_in_script
 from hoi4cm.script.merge import merge_block, merge_versions, renamed_blocks
 
 _BLOCK_KEYS = ("focus", "shared_focus", "joint_focus")
@@ -119,6 +120,20 @@ def _version(text: str) -> _Version | None:
     return _Version(text, spans, focuses)
 
 
+def _without_ids(focuses: dict[str, str]) -> dict[str, str]:
+    """``focuses`` with the same ID in place of each of theirs, except for its own.
+
+    A rename changes an ID in every line that has it, such as a log line or the
+    prerequisite of another focus. That doesn't make it a different focus.
+    """
+    same = Renames(dict.fromkeys(focuses, "_"))
+    return {
+        # Without the word before it, the block is no focus, so its ``id`` stays.
+        focus_id: "focus = " + rename_in_script(text[text.index("{") :], same)[0]
+        for focus_id, text in focuses.items()
+    }
+
+
 def _numbers(written: _Version, old: _Version, new: _Version) -> dict[str, str]:
     """A number for each focus ID. One that has another ID now keeps its number."""
     numbers = {focus_id: str(number) for number, focus_id in enumerate(old.focuses)}
@@ -129,7 +144,8 @@ def _numbers(written: _Version, old: _Version, new: _Version) -> dict[str, str]:
             for key, text in one.focuses.items()
             if key not in old.focuses and key not in other.focuses
         }
-        for focus_id, old_id in renamed_blocks(gone, added).items():
+        renamed = renamed_blocks(_without_ids(gone), _without_ids(added))
+        for focus_id, old_id in renamed.items():
             numbers[focus_id] = numbers[old_id]
     for focus_id in (*written.focuses, *new.focuses):
         numbers.setdefault(focus_id, str(len(numbers)))
