@@ -167,9 +167,8 @@ into:
 
 - **Sidebar** (still deferred, see below): `_build_sidebar`,
   `_build_sidebar_props`, `_build_sidebar_conditions`,
-  the `_sb_*`/`_show_form`/`_hide_form`/`_flash_added` field-widget helpers
-  (`_sb_scroll` is the sidebar's mousewheel handler), the offset editor
-  (`_refresh_offsets`, `_add_offset`,
+  the `_sb_*`/`_show_form`/`_hide_form`/`_flash_added` field-widget helpers,
+  the offset editor (`_refresh_offsets`, `_add_offset`,
   `_del_offset`, `_read_offsets_from_form`, `_save_offsets_to_focus`,
   `_focus_flag_label`), and the focus-icon field (`_sb_gfx_picker`, a
   plain-text entry with no sidebar preview whose browse button opens

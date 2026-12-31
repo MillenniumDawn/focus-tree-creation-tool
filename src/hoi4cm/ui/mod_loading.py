@@ -28,6 +28,7 @@ from hoi4cm.mod.index import ModIndex
 from hoi4cm.models import EditorWorkspace
 from hoi4cm.ui import theme
 from hoi4cm.ui.canvas_renderer import FocusCanvasBundle
+from hoi4cm.ui.canvas_scroll import ScrolledCanvas
 from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.dialogs import setup_dialog
 from hoi4cm.ui.error_report import report_error
@@ -473,10 +474,9 @@ class ModLoadingMixin:
         _body_outer.pack(fill="both", expand=True)
         _body_vsb = ThemedScrollbar(_body_outer, orient="vertical")
         _body_vsb.pack(side="right", fill="y")
-        _body_cv = tk.Canvas(
+        _body_cv = ScrolledCanvas(
             _body_outer,
             bg=theme.BG_DARK,
-            highlightthickness=0,
             yscrollcommand=_body_vsb.set,
         )
         _body_cv.pack(side="left", fill="both", expand=True)
@@ -492,21 +492,6 @@ class ModLoadingMixin:
 
         body.bind("<Configure>", _body_configure)
         _body_cv.bind("<Configure>", _body_width)
-
-        def _on_mousewheel(e):
-            # Only scroll outer canvas if the event widget is NOT a Listbox
-            if not isinstance(e.widget, tk.Listbox):
-                try:
-                    delta = int(-1 * (e.delta / 120))
-                except Exception:
-                    delta = 0
-                _body_cv.yview_scroll(delta, "units")
-
-        dlg.bind_all("<MouseWheel>", _on_mousewheel)
-        dlg.bind(
-            "<Destroy>",
-            lambda e: dlg.unbind_all("<MouseWheel>") if e.widget is dlg else None,
-        )
 
         # inner padding frame so content isn't flush against the canvas edge
         body_pad = tk.Frame(body, bg=theme.BG_DARK)

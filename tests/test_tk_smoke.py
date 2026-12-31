@@ -39,6 +39,8 @@ from hoi4cm.ui import settings_dialog, theme, theming
 from hoi4cm.ui.block_list import Block, VirtualBlockList
 from hoi4cm.ui.canvas import CanvasMixin
 from hoi4cm.ui.canvas_scheduler import RedrawChannel
+from hoi4cm.ui.canvas_scroll import ScrolledCanvas
+from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.dialogs import (
     centered_position,
     close_dialog,
@@ -2846,6 +2848,9 @@ def test_block_list_rows_keep_their_height_and_scroll_with_the_wheel(app, opened
     label.event_generate("<MouseWheel>", delta=-120)
     app.update()
     assert rows.canvas.canvasy(0) > 0
+    rows.canvas.event_generate("<MouseWheel>", delta=-120 * 50)
+    app.update()
+    assert any(w.winfo_viewable() for w in rows.canvas.winfo_children())
 
     # A refresh still queued for the long list must not run on the short one.
     rows._schedule_refresh()
@@ -4970,9 +4975,9 @@ def test_scroll_burst_coalesces_and_keeps_pointer_anchor(app, monkeypatch):
         monkeypatch.setattr(cv, "after", lambda delay, cb: jobs.append(cb) or "job")
         monkeypatch.setattr(fake, "_render_frame", frames.append)
         fake._redraw(RedrawChannel.SCENE, reason="edit")
-        for x, y, num, delta in [(70, 90, 4, 120), (90, 30, 5, -120)] * 6:
+        for x, y, notches in [(70, 90, 1), (90, 30, -1), (50, 60, 0.25)] * 6:
             world = ((x - fake.offset[0]) / fake.zoom, (y - fake.offset[1]) / fake.zoom)
-            fake._scroll(SimpleNamespace(x=x, y=y, num=num, delta=delta))
+            fake._scroll(SimpleNamespace(x=x, y=y), notches)
             assert (x - fake.offset[0]) / fake.zoom == pytest.approx(world[0])
             assert (y - fake.offset[1]) / fake.zoom == pytest.approx(world[1])
         assert len(jobs) == 1
@@ -4980,11 +4985,164 @@ def test_scroll_burst_coalesces_and_keeps_pointer_anchor(app, monkeypatch):
         jobs[0]()
         assert frames == [RedrawChannel.SCENE | RedrawChannel.VIEW]
         fake.zoom = 4.0
-        fake._scroll(SimpleNamespace(x=70, y=90, num=4, delta=120))
+        fake._scroll(SimpleNamespace(x=70, y=90), 1)
         assert len(jobs) == 1
     finally:
         cv.destroy()
         gc.collect()
+
+
+# ── The wheel and a touchpad (#692) ──────────────────────────────────────
+
+
+def _fingers(up: int, left: int = 0) -> int:
+    """How Tk 9 puts both directions of a touchpad into one number."""
+    return (left << 16) | (up & 0xFFFF)
+
+
+needs_tk_9 = pytest.mark.skipif(
+    tk.TkVersion < 9, reason="Tk 8.6 has no event for a touchpad"
+)
+needs_tk_8 = pytest.mark.skipif(
+    tk.TkVersion >= 9, reason="Tk 9 has <MouseWheel> on Linux too"
+)
+# Each of them goes down.
+WHEEL_AND_TOUCHPAD = [
+    pytest.param("<MouseWheel>", {"delta": -240}, id="wheel"),
+    pytest.param("<Button-5>", {}, id="wheel-on-linux", marks=needs_tk_8),
+    pytest.param(
+        "<TouchpadScroll>", {"delta": _fingers(-80)}, id="touchpad", marks=needs_tk_9
+    ),
+]
+
+
+def test_the_tree_zooms_with_the_wheel_and_with_a_touchpad(app):
+    for up, factor in ((1, 1.1), (-1, 0.9)):
+        notches = [[("<MouseWheel>", {"delta": 120 * up})]]
+        if tk.TkVersion < 9:
+            notches.append([("<Button-4>" if up > 0 else "<Button-5>", {})])
+        else:
+            quarter = up * (60 if sys.platform == "darwin" else 120) // 4
+            fingers = {"delta": _fingers(quarter, left=9)}
+            notches.append([("<TouchpadScroll>", fingers)] * 4)
+        for notch in notches:
+            app.zoom = 1.0
+            for event, options in notch:
+                app.cv.event_generate(event, x=70, y=50, **options)
+            assert app.zoom == pytest.approx(factor), notch
+    app.zoom = 1.0
+    app._redraw()
+
+
+@needs_tk_9
+def test_fingers_to_the_side_and_the_side_buttons_do_not_zoom(app):
+    app.zoom = 1.0
+    app.cv.event_generate("<TouchpadScroll>", x=70, y=50, delta=_fingers(0, left=-90))
+    for button in ("<Button-4>", "<Button-5>"):
+        app.cv.event_generate(button, x=70, y=50)
+    assert app.zoom == 1.0
+
+
+@pytest.mark.parametrize(("event", "options"), WHEEL_AND_TOUCHPAD)
+def test_a_form_scrolls_wherever_the_pointer_is(app, opened, event, options):
+    win = tk.Toplevel(app)
+    win.geometry("300x200")
+    canvas = ScrolledCanvas(win)
+    canvas.pack(fill="both", expand=True)
+    form = tk.Frame(canvas)
+    canvas.create_window(0, 0, window=form, anchor="nw")
+    inner = tk.Frame(form)
+    label, entry = tk.Label(inner, text="Name"), tk.Entry(inner)
+    short, long = (tk.Text(inner, height=2, width=20) for _ in range(2))
+    names, many = (tk.Listbox(inner, height=2) for _ in range(2))
+    rows = ttk.Treeview(inner, height=2)
+    bar = ThemedScrollbar(inner, command=many.yview)
+    choice = ttk.Combobox(inner, values=["a", "b", "c"])
+    popup = tk.Toplevel(label)
+    for widget in (inner, label, entry, short, long, names, many, rows, bar, choice):
+        widget.pack()
+    tk.Frame(form, height=900).pack()
+    long.insert("1.0", "line\n" * 30)
+    many.insert("end", *range(30))
+    for number in range(30):
+        rows.insert("", "end", text=str(number))
+    opened()
+    canvas.configure(scrollregion=canvas.bbox("all"))
+    app.update()
+
+    def scrolled(widget: tk.Misc) -> bool:
+        canvas.yview_moveto(0)
+        widget.event_generate(event, **options)
+        app.update()
+        return canvas.yview()[0] > 0
+
+    for widget in (canvas, form, inner, label, entry, short, names):
+        assert scrolled(widget), widget
+    # These have more to show, or another value to choose.
+    for widget in (long, many, rows, bar, choice, popup):
+        assert not scrolled(widget), widget
+
+
+@needs_tk_9
+def test_a_touchpad_moves_a_form_by_pixels_and_a_list_by_rows(app, opened):
+    win = tk.Toplevel(app)
+    form = ScrolledCanvas(win, height=100, scrollregion=(0, 0, 0, 5000))
+    rows = ScrolledCanvas(
+        win, height=100, scrollregion=(0, 0, 0, 5000), yscrollincrement=20
+    )
+    for canvas in (form, rows):
+        canvas.pack()
+    opened()
+    tops = []
+    for up in (-7, -7, -7, -7, 3, -200, 500):
+        for canvas in (form, rows):
+            canvas.event_generate("<TouchpadScroll>", delta=_fingers(up))
+        tops.append((form.canvasy(0), rows.canvasy(0)))
+    assert tops == [(7, 0), (14, 0), (21, 20), (28, 20), (25, 20), (225, 220), (0, 0)]
+
+
+@pytest.mark.parametrize(("event", "options"), WHEEL_AND_TOUCHPAD)
+@pytest.mark.parametrize("place", ["edit focus", "settings", "prerequisites"])
+def test_the_wheel_works_over_what_is_on_a_form(app, opened, place, event, options):
+    focuses = [Focus(id=n, x=n - 900, y=60) for n in range(900, 960)]
+    app.focuses.extend(focuses)
+    app._select(focuses[0])
+    try:
+        if place == "edit focus":
+            app._focus_editor.open()
+            app._focus_editor.window.geometry("560x300")
+            app.update()
+            fields = _descendants(app._focus_editor.focus_panel)
+            over = next(
+                w for w in fields if isinstance(w, tk.Entry) and w.winfo_viewable()
+            )
+        elif place == "settings":
+            app._open_settings()
+            app.update()
+            page = app._settings_page
+            _wizard_button(page, "Load Vanilla HOI4 Tags").invoke()
+            app.update()
+            fields = _descendants(page)
+            over = next(
+                w for w in fields if isinstance(w, tk.Entry) and w.get() == "GER"
+            )
+        else:
+            app._pick_prereq()
+            [win] = opened()
+            over = _labels_reading(win, f"  {focuses[1].name}")[0]
+        canvas: tk.Misc | None = over
+        while not isinstance(canvas, ScrolledCanvas):
+            assert canvas is not None
+            canvas = canvas.master
+        canvas.yview_moveto(0)
+        over.event_generate(event, **options)
+        app.update()
+        assert canvas.yview()[0] > 0
+    finally:
+        app._editor_chrome.navigate("Focus Trees")
+        app._deselect()
+        app.focuses.delete_many([focus.id for focus in focuses])
+        app._redraw()
 
 
 # ── Raw effect field rows (#368) ─────────────────────────────────────────

@@ -17,6 +17,7 @@ from hoi4cm.data import matching_entries, unknown_fields
 from hoi4cm.mod.index import ModIndex
 from hoi4cm.models import Focus, FocusDocument
 from hoi4cm.ui import theme
+from hoi4cm.ui.canvas_scroll import ScrolledCanvas
 from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.entry_form import EntryForm
 from hoi4cm.ui.widgets import grab_when_visible
@@ -329,7 +330,7 @@ class EffectsMixin:
 
         card_wrap = tk.Frame(body, bg=theme.BG_DARK)
         card_wrap.pack(side="left", fill="both", expand=True, padx=(10, 0))
-        card_cv = tk.Canvas(card_wrap, bg=theme.BG_PANEL, highlightthickness=0)
+        card_cv = ScrolledCanvas(card_wrap, bg=theme.BG_PANEL)
         card_sb = ThemedScrollbar(card_wrap, orient="vertical", command=card_cv.yview)
         card_holder = tk.Frame(card_cv, bg=theme.BG_PANEL)
         card_win = card_cv.create_window((0, 0), window=card_holder, anchor="nw")
@@ -340,11 +341,6 @@ class EffectsMixin:
         card_cv.bind(
             "<Configure>", lambda e: card_cv.itemconfig(card_win, width=e.width)
         )
-
-        def _wheel(e):
-            card_cv.yview_scroll(int(-1 * (e.delta / 120)), "units")
-
-        card_cv.bind("<MouseWheel>", _wheel)
         card_sb.pack(side="right", fill="y")
         card_cv.pack(side="left", fill="both", expand=True)
 
@@ -367,7 +363,7 @@ class EffectsMixin:
             found = matching_entries(EFFECT_DEFS, search_var.get(), chosen or cats)
             total = len(found)
             for key in found[:CAP]:
-                self._eff_browser_card(card_holder, key, EFFECT_DEFS[key], _wheel)
+                self._eff_browser_card(card_holder, key, EFFECT_DEFS[key])
             if total == 0:
                 tk.Label(
                     card_holder,
@@ -417,7 +413,7 @@ class EffectsMixin:
             p=", ".join(f[0] for f in fields),
         )
 
-    def _eff_browser_card(self, parent, key, defn, on_wheel=None):
+    def _eff_browser_card(self, parent, key, defn):
         """A clickable effect card that opens the parameter form for `key`."""
         card = tk.Frame(
             parent,
@@ -491,8 +487,6 @@ class EffectsMixin:
             w.bind("<Button-1>", _open)
             w.bind("<Enter>", lambda e: _set_bg(theme.BG_HOVER))
             w.bind("<Leave>", lambda e: _set_bg(theme.BG_CARD))
-            if on_wheel is not None:
-                w.bind("<MouseWheel>", on_wheel)
 
     def _open_effect_params(self, key):
         """Popup form for one effect's parameters; confirms add to the focus."""

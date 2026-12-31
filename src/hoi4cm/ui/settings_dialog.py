@@ -14,6 +14,7 @@ from hoi4cm.core.i18n import I18N_LANGS, get_language, tr
 from hoi4cm.core.paths import default_hoi4_mod_dir
 from hoi4cm.focus_tree.loc import LOC_LANGUAGE_NAMES
 from hoi4cm.ui import theme
+from hoi4cm.ui.canvas_scroll import ScrolledCanvas
 from hoi4cm.ui.chrome_style import ThemedScrollbar
 
 # Built-in vanilla HOI4 tag names, used as the "Load Vanilla HOI4 Tags" quick-fill.
@@ -188,7 +189,7 @@ def open_settings(app):
     tk.Frame(body, bg=theme.BORDER_G, width=1).pack(side="left", fill="y")
     content = tk.Frame(body, bg=theme.BG_PANEL)
     content.pack(side="left", fill="both", expand=True)
-    sc = tk.Canvas(content, bg=theme.BG_PANEL, highlightthickness=0)
+    sc = ScrolledCanvas(content, notch=3, bg=theme.BG_PANEL)
     sb = ThemedScrollbar(content, orient="vertical", command=sc.yview)
     frm = tk.Frame(sc, bg=theme.BG_PANEL)
     sc.create_window((0, 0), window=frm, anchor="nw")
@@ -1588,16 +1589,4 @@ def open_settings(app):
             font=(theme.UI_FONT, 10),
         ).pack(fill="x")
 
-    def _wheel(event):
-        sc.yview_scroll(-3 if (event.num == 4 or event.delta > 0) else 3, "units")
-        return "break"
-
-    scrolling: list[tk.Misc] = [sc, frm]
-    while scrolling:
-        widget = scrolling.pop()
-        scrolling.extend(widget.winfo_children())
-        # Lists and text boxes keep their own wheel scrolling.
-        if not isinstance(widget, (tk.Text, tk.Listbox, ttk.Combobox)):
-            for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-                widget.bind(sequence, _wheel, add="+")
     return win
