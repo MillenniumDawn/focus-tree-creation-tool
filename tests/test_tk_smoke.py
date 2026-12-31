@@ -3033,7 +3033,7 @@ def test_undo_in_the_character_editor_stops_at_the_file_that_is_open(
     files = {}
     for tag in ("UKR", "FRA"):
         files[tag] = f"characters = {{\n\t{tag}_one = {{\n\t}}\n}}\n"
-        (folder / f"{tag}.txt").write_text(files[tag], encoding="utf-8")
+        (folder / f"{tag}.txt").write_bytes(files[tag].encode())
     monkeypatch.setattr(app.index, "loaded", True)
     monkeypatch.setattr(app.index, "root", str(tmp_path))
     app._character_wizard()
