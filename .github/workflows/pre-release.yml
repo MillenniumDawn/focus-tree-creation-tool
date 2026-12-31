@@ -56,7 +56,9 @@ jobs:
             artifact_name: HOI4ContentMaker.exe
           - os: macos-latest
             artifact_name: HOI4ContentMaker-mac
-          - os: ubuntu-latest
+          # Not ubuntu-latest: the executable needs the C library of the system
+          # it was built on, or a newer one. Keep ci.yml the same.
+          - os: ubuntu-24.04
             artifact_name: HOI4ContentMaker-linux
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
