@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 from types import SimpleNamespace
 from typing import Any
@@ -9,15 +10,12 @@ from typing import Any
 import pytest
 
 from hoi4cm.wizards.decision.records import (
-    DECISION_UNDO_LIMIT,
     Selection,
     dedup_decision_state,
     listed_rows,
-    push_decision_undo,
     restore_decision_autosave,
     restore_decision_state,
     row_after_delete,
-    snapshot_decision_state,
 )
 from hoi4cm.wizards.decision.window import record_shortcut_applies
 from hoi4cm.wizards.national_spirit import _ideas_target
@@ -97,37 +95,14 @@ def test_a_deleted_row_makes_way_for_its_neighbor(rows, deleted, left, selected)
     assert after == (*parsed(selected), (None, None))[0]
 
 
-# Decision undo and autosave helpers
-
-
-def test_decision_undo_depth_is_bounded_at_thirty():
-    stack = []
-    for index in range(DECISION_UNDO_LIMIT + 5):
-        push_decision_undo(stack, [_cat(f"c{index}")], [_dec(f"d{index}", f"c{index}")])
-    assert len(stack) == DECISION_UNDO_LIMIT
-    assert stack[0][0][0]["uid"] == "c5"
-    assert stack[-1][0][0]["uid"] == "c34"
-
-
-def test_decision_undo_snapshots_isolate_nested_mutable_values():
-    cats = [_cat("c1", _extras=[{"value": ["original"]}])]
-    decs = [_dec("d1", details={"value": ["original"]})]
-    snapshot = snapshot_decision_state(cats, decs)
-
-    cats[0]["_extras"][0]["value"].append("live")
-    decs[0]["details"]["value"].append("live")
-    assert snapshot[0][0]["_extras"] == [{"value": ["original"]}]
-    assert snapshot[1][0]["details"] == {"value": ["original"]}
-
-    snapshot[0][0]["_extras"][0]["value"].append("snapshot")
-    assert cats[0]["_extras"][0]["value"] == ["original", "live"]
+# Decision autosave helpers
 
 
 def test_restore_decision_state_is_in_place_and_detached():
     cats = [_cat("live")]
     decs = [_dec("live-dec", "live")]
     cats_id, decs_id = id(cats), id(decs)
-    snapshot = snapshot_decision_state([_cat("saved")], [_dec("saved-dec", "saved")])
+    snapshot = [_cat("saved")], [_dec("saved-dec", "saved")]
 
     restore_decision_state(cats, decs, snapshot)
     assert id(cats) == cats_id and id(decs) == decs_id
@@ -140,7 +115,7 @@ def test_restore_decision_state_is_in_place_and_detached():
 def test_restore_decision_state_rejects_malformed_snapshot_atomically():
     cats = [_cat("live")]
     decs = [_dec("live-dec", "live")]
-    before = (snapshot_decision_state(cats, decs), id(cats), id(decs))
+    before = (copy.deepcopy((cats, decs)), id(cats), id(decs))
 
     with pytest.raises(ValueError, match="invalid decision snapshot"):
         restore_decision_state(cats, decs, ([_cat("saved")], [{"uid": "no-cat-uid"}]))
@@ -205,7 +180,7 @@ def test_decision_autosave_json_round_trip_keeps_extra_fields():
 def test_malformed_or_empty_decision_autosave_is_not_restorable(payload):
     live_cats = [_cat("live")]
     live_decs = [_dec("live-dec", "live")]
-    before = snapshot_decision_state(live_cats, live_decs)
+    before = copy.deepcopy((live_cats, live_decs))
 
     assert restore_decision_autosave(payload) is None
     assert (live_cats, live_decs) == before

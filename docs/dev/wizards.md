@@ -41,6 +41,14 @@ step, and ends with `wizard.refresh()`, which shows the records anew, or with
 the old value of a field can't overwrite what an import or undo set. The event wizard
 has no undo. Its `select` saves the form and builds it again for another event.
 
+`decision/history.py` holds the undo steps, without Tk as well. An edit in the form is a
+step, too: a `RecordFields` with a `history` calls its `before_edit` with the keys of
+the fields that change. Edits of the same fields in a row are one step, until an edit
+elsewhere, a button, a save or an undo ends it. Undo and Redo open the record and go to
+the field, so a new kind of field has to pass its widget to `add_widget`. That also
+binds the keys, which stop at the step of a button. A `tk.Text` has its own undo, which
+goes first.
+
 ## Shared layout
 
 Use `WizardLayout` in `_layout.py` for every authoring wizard. Put fields in

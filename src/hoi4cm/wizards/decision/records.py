@@ -1,4 +1,4 @@
-"""Records of the Decision Maker: import, undo, autosave and defaults."""
+"""Records of the Decision Maker: import, files, autosave and defaults."""
 
 from __future__ import annotations
 
@@ -41,7 +41,6 @@ type Texts = Mapping[str, str]
 type ImportResult = tuple[str, bool, Records, Records, int, Exception | None]
 # Kind ("cat" or "dec") and uid of the selected record, None and None without one.
 type Selection = tuple[str | None, str | None]
-type UndoState = tuple[Records, Records, DecisionFiles | None, Selection]
 
 
 def filter_record_list(
@@ -839,39 +838,6 @@ def adopt_decision_imports(
     return count, errors
 
 
-# Undo depth for the decision wizard: oldest snapshots are dropped past this.
-DECISION_UNDO_LIMIT = 30
-
-
-def snapshot_decision_state(cats: Records, decs: Records) -> tuple[Records, Records]:
-    """Detached deep copy of the wizard's category and decision lists.
-
-    Undo snapshots must not alias the live lists: edits mutate the records
-    in place, so each snapshot stores its own copies.
-    """
-    return (copy.deepcopy(cats), copy.deepcopy(decs))
-
-
-def push_decision_undo(
-    stack: list[UndoState],
-    cats: Records,
-    decs: Records,
-    files: DecisionFiles | None = None,
-    selected: Selection = (None, None),
-    limit: int = DECISION_UNDO_LIMIT,
-) -> None:
-    """Append a ``(cats, decs, files, selected)`` copy, at most ``limit`` entries.
-
-    ``files`` is the wizard's :class:`DecisionFiles`. Without it, a save after an
-    undone import would delete what the import had read from those files. ``selected``
-    is the record the undo goes back to.
-    """
-    copies = snapshot_decision_state(cats, decs)
-    stack.append((*copies, files and files.copy(), selected))
-    if len(stack) > limit:
-        stack.pop(0)
-
-
 def _valid_decision_state(cats: object, decs: object) -> bool:
     return (
         isinstance(cats, list)
@@ -896,7 +862,7 @@ def _valid_decision_state(cats: object, decs: object) -> bool:
 def restore_decision_state(
     cats: Records, decs: Records, snapshot: Sequence[Records]
 ) -> None:
-    """Atomically replace the live lists from a validated undo snapshot."""
+    """Atomically replace the live lists with copies of these records."""
     try:
         cats_snap, decs_snap = snapshot
     except (TypeError, ValueError) as exc:

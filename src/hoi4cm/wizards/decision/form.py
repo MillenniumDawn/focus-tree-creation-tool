@@ -1,16 +1,18 @@
 """The form of the Decision Maker."""
 
 import tkinter as tk
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from hoi4cm.core import tr
 from hoi4cm.ui import open_gfx_placement_editor, open_universal_gfx_browser, theme
+from hoi4cm.ui.block_list import scroll_to_show
 from hoi4cm.ui.widgets import empty_frame
 from hoi4cm.wizards import _generators
 from hoi4cm.wizards._fields import FieldRows, RecordFields
 from hoi4cm.wizards._layout import badge
+from hoi4cm.wizards.decision.records import Selection
 
 if TYPE_CHECKING:
     from hoi4cm.wizards.decision.window import DecisionWizard
@@ -29,6 +31,14 @@ _STATE_TARGETS = (
     "middle_east",
 )
 _MAP_MODES = ("map_only", "decision_view_only", "map_and_decisions_view")
+# The fields that are on a tab of a targeted decision.
+_TARGET_TABS = {
+    "targets": "targets",
+    "targets_dynamic": "targets",
+    "target_non_existing": "targets",
+    "target_array": "target_array",
+    "target_trigger": "target_trigger",
+}
 
 
 class DecisionForm:
@@ -41,20 +51,28 @@ class DecisionForm:
         self.layout = wizard.layout
         self.body = self.layout.form
         self.fields = RecordFields({}, wizard.show_edits)
+        self._shown: Selection = (None, None)
+        self._tab = tk.StringVar(value="targets")
 
     def save(self) -> None:
         """Write what the form shows to its record."""
         self.fields.save()
 
     def show_selected(self) -> None:
-        """Show the selected record.
+        """Show the selected record, at the same place when it was open already.
 
         This drops what the form shows now, so call ``save`` first to keep that.
         """
+        top = self.layout.canvas.canvasy(0)
+        if self._shown != self.wizard.selected:
+            top = 0
+            self._tab = tk.StringVar(value="targets")
+        self._shown = kind, uid = self.wizard.selected
         empty_frame(self.body)
-        kind, uid = self.wizard.selected
         record = self.wizard.get_record(kind, uid)
-        self.fields = RecordFields(record or {}, self.wizard.show_edits)
+        self.fields = RecordFields(
+            record or {}, self.wizard.show_edits, history=self.wizard
+        )
         rows = FieldRows(self.fields, self.body)
         if record is None:
             self._build_empty()
@@ -62,7 +80,35 @@ class DecisionForm:
             self._build_category(rows)
         else:
             self._build_decision(rows)
-        self.layout.canvas.yview_moveto(0)
+        self._scroll_to(top)
+
+    def show_field(self, keys: Sequence[str]) -> None:
+        """Go to the first of these fields that is in the form."""
+        for key in keys:
+            if self._tab.get() != (tab := _TARGET_TABS.get(key, self._tab.get())):
+                self._tab.set(tab)
+        widget = self.fields.widget(keys)
+        if widget is None:
+            return
+        widget.focus_set()
+        if isinstance(widget, tk.Entry):
+            widget.icursor("end")
+        canvas, row = self.layout.canvas, widget.master
+        canvas.update_idletasks()
+        top = row.winfo_rooty() - self.body.winfo_rooty()
+        bottom = top + row.winfo_height()
+        view_top, view_height = canvas.canvasy(0), canvas.winfo_height()
+        start = scroll_to_show(top, bottom, view_top, view_height, 1)
+        if start is not None:
+            self._scroll_to(start)
+
+    def _scroll_to(self, top: float) -> None:
+        """Scroll until this many pixels of the form are above the view."""
+        canvas = self.layout.canvas
+        if top:
+            # The canvas only knows how high the new fields are after this.
+            canvas.update_idletasks()
+        canvas.yview_moveto(top / self.body.winfo_height())
 
     def _build_empty(self) -> None:
         tk.Label(
@@ -77,10 +123,12 @@ class DecisionForm:
             justify="center",
         ).pack(pady=40)
 
-    def _build_title(self, record_id: str, *kinds: tuple[str, str, str, str]) -> None:
+    def _build_title(
+        self, parent: tk.Frame, record_id: str, *kinds: tuple[str, str, str, str]
+    ) -> None:
         """The record's kinds as badges, its ID, and the buttons for all of it."""
-        tk.Label(self.body, text="", bg=theme.BG_PANEL, height=1).pack()
-        row = tk.Frame(self.body, bg=theme.BG_PANEL)
+        tk.Label(parent, text="", bg=theme.BG_PANEL, height=1).pack()
+        row = tk.Frame(parent, bg=theme.BG_PANEL)
         row.pack(fill="x", padx=14, pady=(4, 8))
         font = (theme.UI_FONT, 9, "bold")
         for kind in kinds:
@@ -137,9 +185,7 @@ class DecisionForm:
         self.layout.heading.config(
             text=tr("decision.category_properties_header", "  CATEGORY PROPERTIES")
         )
-        self._build_title(
-            cat["cat_id"], ("CATEGORY", theme.GOLD, theme.YELLOW_BG, theme.YELLOW_BD)
-        )
+        rows.part(self._category_title, "cat_id")
 
         rows.section(tr("decision.section.identity", "Identity"), theme.GOLD)
         rows.entry(
@@ -245,6 +291,10 @@ class DecisionForm:
         )
         rows.part(self._map_area_card, "on_map_area")
 
+    def _category_title(self, rows: FieldRows) -> None:
+        kind = "CATEGORY", theme.GOLD, theme.YELLOW_BG, theme.YELLOW_BD
+        self._build_title(rows.parent, rows.value("cat_id"), kind)
+
     def _map_area_card(self, rows: FieldRows) -> None:
         if not rows.value("on_map_area"):
             return
@@ -319,18 +369,12 @@ class DecisionForm:
     # Decisions
 
     def _build_decision(self, rows: FieldRows) -> None:
-        dec = rows.fields.record
         self.layout.heading.config(
             text=tr("decision.properties_header", "  DECISION PROPERTIES")
         )
-        kinds = [("DECISION", theme.BLUE, theme.BLUE_BG, theme.BLUE_BD)]
-        if dec["targeted"] != "none":
-            kinds.append(("TARGETED", theme.TEAL, theme.CYAN_BG, theme.CYAN_BD))
-        if dec["is_mission"]:
-            kinds.append(("MISSION", theme.PURPLE, theme.PURPLE_BG, theme.PURPLE_BD))
-        if dec["fire_only_once"]:
-            kinds.append(("ONCE", theme.ORANGE, theme.ORANGE_BG, theme.ORANGE_BD))
-        self._build_title(dec["dec_id"], *kinds)
+        rows.part(
+            self._decision_title, "dec_id", "targeted", "is_mission", "fire_only_once"
+        )
         self._identity_section(rows)
         self._trigger_section(rows)
         self._cost_section(rows)
@@ -340,6 +384,16 @@ class DecisionForm:
         self._map_section(rows)
         self._effect_section(rows)
         self._ai_section(rows)
+
+    def _decision_title(self, rows: FieldRows) -> None:
+        kinds = [("DECISION", theme.BLUE, theme.BLUE_BG, theme.BLUE_BD)]
+        if rows.value("targeted") != "none":
+            kinds.append(("TARGETED", theme.TEAL, theme.CYAN_BG, theme.CYAN_BD))
+        if rows.value("is_mission"):
+            kinds.append(("MISSION", theme.PURPLE, theme.PURPLE_BG, theme.PURPLE_BD))
+        if rows.value("fire_only_once"):
+            kinds.append(("ONCE", theme.ORANGE, theme.ORANGE_BG, theme.ORANGE_BD))
+        self._build_title(rows.parent, rows.value("dec_id"), *kinds)
 
     def _identity_section(self, rows: FieldRows) -> None:
         rows.section(tr("decision.section.identity", "Identity"), theme.GOLD)
@@ -547,7 +601,8 @@ class DecisionForm:
             "state",
             "none",
         )
-        tab = tk.StringVar(value="targets")
+        # A new variable, because the old one would build the old rows again.
+        self._tab = tab = tk.StringVar(value=self._tab.get())
 
         def build(rows: FieldRows) -> None:
             if rows.value("targeted") == "none":

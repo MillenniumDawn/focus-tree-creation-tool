@@ -25,7 +25,6 @@ from hoi4cm.wizards.decision.records import (
     is_category_path,
     new_category_record,
     new_decision_record,
-    push_decision_undo,
     read_decision_imports,
     repeated_category_ids,
     scripted_loc_blocks,
@@ -589,13 +588,12 @@ def test_deleting_every_category_of_a_file_empties_that_file(tmp_path):
 def test_an_undone_import_no_longer_holds_its_files(tmp_path):
     path, cat_path, _cats, _decs, _files = _write_mod(tmp_path)
     files = DecisionFiles()
-    stack: list = []
-    push_decision_undo(stack, [], [], files)
+    before = files.copy()
     files.note_imports(read_decision_imports([path], lambda _path: False, {}))
     assert files.holds_decisions(path, [])
     assert files.holds_categories(cat_path, [])
 
-    _cats, _decs, files, _selected = stack.pop()
+    files = before
 
     assert not files.holds_decisions(path, [])
     assert not files.holds_categories(cat_path, [])

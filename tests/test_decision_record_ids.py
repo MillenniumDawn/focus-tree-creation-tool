@@ -10,7 +10,6 @@ from hoi4cm.wizards.decision.records import (
     dedup_decision_state,
     restore_decision_autosave,
     restore_decision_state,
-    snapshot_decision_state,
 )
 
 
@@ -84,11 +83,9 @@ def test_new_records_after_undo_restore_get_fresh_uids():
 
     cats: list[dict[str, Any]] = []
     decs: list[dict[str, Any]] = []
-    snapshot = snapshot_decision_state(
-        [_cat_record("dm_1")], [_dec_record("dm_2", "dm_1")]
+    restore_decision_state(
+        cats, decs, ([_cat_record("dm_1")], [_dec_record("dm_2", "dm_1")])
     )
-
-    restore_decision_state(cats, decs, snapshot)
     new_cat = new_category_record()
     new_dec = new_decision_record(cat_uid="dm_1")
     assert {new_cat["uid"], new_dec["uid"]}.isdisjoint({"dm_1", "dm_2"})
