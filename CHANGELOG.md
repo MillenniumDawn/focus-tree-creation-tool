@@ -38,6 +38,10 @@ the version by hand. See `AGENTS.md`.
 - An edit in the Decision Maker's Code tab leaves decisions in their files when several
   files have decisions of one category. The next save used to move them all to one file
   and to remove the icon and conditions of the category.
+- `Ctrl+Z` in **Tree Settings** takes back what you typed in the field. Before, it took
+  back the step before that, which could remove the whole tree you had just imported.
+- `Ctrl+Y` in a text field repeats what you took back on Linux as well. Before, it pasted
+  the clipboard into the field.
 - An undo with `Ctrl+Z` in a text field no longer empties it, or brings back the script of
   the focus that was selected before.
 - The selected focus stays where it belongs when its position depends on a tree that you

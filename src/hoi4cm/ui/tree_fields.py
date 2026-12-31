@@ -26,19 +26,40 @@ class TreeFields:
         """Fill the entries after something else changed the main tree."""
         metadata = self._app.workspace.main_tree.metadata
         self.tree_id.set(metadata.tree_id)
-        self.cfp_x.set("" if metadata.cfp_x is None else str(metadata.cfp_x))
-        self.cfp_y.set("" if metadata.cfp_y is None else str(metadata.cfp_y))
+        self.cfp_x.set(_position_text(metadata.cfp_x))
+        self.cfp_y.set(_position_text(metadata.cfp_y))
 
     def _store_tree_id(self, *_event: str) -> None:
-        self._app.workspace.main_tree.metadata.tree_id = self.tree_id.get()
+        metadata = self._app.workspace.main_tree.metadata
+        text = self.tree_id.get()
+        if text != metadata.tree_id:
+            self._keep_for_undo()
+            metadata.tree_id = text
 
     def _store_cfp(self, name: str) -> None:
+        metadata = self._app.workspace.main_tree.metadata
         text = getattr(self, name).get().strip()
+        if text == _position_text(getattr(metadata, name)):
+            return
+        self._keep_for_undo()
         try:
             value = int(text) if text else None
         except ValueError:
             return  # Half typed, such as a lone minus sign: keep the last number.
-        setattr(self._app.workspace.main_tree.metadata, name, value)
+        setattr(metadata, name, value)
+
+    def _keep_for_undo(self) -> None:
+        """Make the typing a step for Undo, also when it isn't stored.
+
+        Everything until the focus leaves the field is one step.
+        """
+        self._app._push_undo(
+            "edit tree settings", touched_ids=(), run="tree settings", tree_fields=True
+        )
+
+
+def _position_text(value: int | None) -> str:
+    return "" if value is None else str(value)
 
 
 __all__ = ["TreeFields"]

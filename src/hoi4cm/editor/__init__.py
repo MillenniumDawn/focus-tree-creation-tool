@@ -5,6 +5,8 @@ from .extra_tree_undo import (
     DocumentState,
     ExtraTreeState,
     ExtraTreeUndoHistory,
+    TreeFieldsState,
+    apply_tree_state,
     fresh_document_state,
     recapture_like,
 )
@@ -45,6 +47,8 @@ __all__ = [
     "RecoveryResult",
     "RecoverySnapshot",
     "RevokedRecoveryError",
+    "TreeFieldsState",
+    "apply_tree_state",
     "capture_recovery_snapshot",
     "write_recovery",
     "write_recovery_bytes",
