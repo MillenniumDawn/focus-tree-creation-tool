@@ -188,13 +188,13 @@ class CharacterWizard:
         except ValueError:
             source = "characters = {\n}\n"
         self._set_source(source, character_id=character_id)
-        self.editor.edit_reset()
 
     def _set_source(
         self, source: str, path: str | None = None, character_id: str | None = None
     ) -> None:
         self.editor.delete("1.0", "end")
         self.editor.insert("1.0", source)
+        self.editor.edit_reset()  # an undo must not bring back what was open before
         # Compare against what the widget holds, which Tk may normalize.
         self.saved_text = self.editor.get("1.0", "end-1c")
         self.current_path = path
