@@ -16,6 +16,7 @@ from hoi4cm.mod import LocDefinition, LocFinder, append_sprite_types
 from hoi4cm.mod.workspace_files import WriteEntry
 from hoi4cm.models import Baseline, Focus, TreeDocument, TreeTexts
 from hoi4cm.script.loc_lines import loc_keys
+from hoi4cm.script.syntax import unmatched_brace
 
 from .build import build_focuses
 from .codec import script_extras
@@ -345,10 +346,18 @@ def _focus_file(
             "text editor, and import the tree again."
         )
     edited = _with_edits(plan, source, source_export, out_text)
-    if source is current:
-        return _FocusFile(None if edited == source else edited, edited, source)
     if edited == source:
-        return _FocusFile(None, source, source, changed_elsewhere=True)
+        return _FocusFile(None, source, source, changed_elsewhere=source is not current)
+    if line := unmatched_brace(current):
+        # An export has even braces again, but in the wrong place.
+        raise ValueError(
+            "The file has an unmatched brace or quote, so your edits can't be put into "
+            f"it. Correct this line in a text editor and export again:\n{line}\n"
+            "To write the whole tree from here instead, delete the file and export "
+            "again."
+        )
+    if source is current:
+        return _FocusFile(edited, edited, source)
     if edited == out_text and source_export is not None:
         # The edits didn't fit the layout of the file, so compare two exports.
         merged = merge_focus_file_versions(current, source_export, out_text)
@@ -357,9 +366,9 @@ def _focus_file(
     if merged is None:
         raise ValueError(
             "The file has changed since you opened the tree, and your edits can't be "
-            "combined with that. Check it for a missing brace, or a focus ID that is "
-            "missing or there twice. To write the whole tree from here instead, delete "
-            "the file and export again."
+            "combined with that. Check it for a focus ID that is missing or there "
+            "twice. To write the whole tree from here instead, delete the file and "
+            "export again."
         )
     return _FocusFile(
         None if _is_same_text(merged, current) else merged,

@@ -568,6 +568,7 @@ def test_batch_load_is_one_undo_redo_action(monkeypatch, tmp_path):
                 "parsed": parsed("shared_tree"),
                 "new_focuses": [shared_focus],
                 "baseline": Baseline([KnownFile("shared.txt", "")]),
+                "unmatched_brace": "",
             },
             {
                 "path": "joint.txt",
@@ -576,6 +577,7 @@ def test_batch_load_is_one_undo_redo_action(monkeypatch, tmp_path):
                 "parsed": parsed("joint_tree"),
                 "new_focuses": [joint_focus],
                 "baseline": Baseline([KnownFile("joint.txt", "")]),
+                "unmatched_brace": "",
             },
         ],
         False,

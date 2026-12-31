@@ -36,6 +36,17 @@ An icon reported as not defined in the mod's `.gfx` files may be a base-game
 icon. The app only reads your mod's sprite definitions, so base-game icons are
 not checked.
 
+## A file has an unmatched brace or quote
+
+When you open a focus tree whose file has a `{`, `}` or `"` too many or too few, the app
+shows the line. The tree still opens, but a focus near that line may be read wrong or be
+missing.
+
+Correct the line in a text editor and import the file again. Until then, export leaves
+the file as it is, because its braces would end up in the wrong places. If you have
+already edited the tree, correct the file and export: your edits go into the corrected
+file.
+
 ## The Decision Maker preview is slow
 
 Hide categories you aren't editing with the 👁 / 🚫 buttons, or click **Solo** to
