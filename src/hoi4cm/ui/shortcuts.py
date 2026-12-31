@@ -21,8 +21,8 @@ from hoi4cm.core.i18n import tr
 from hoi4cm.ui import theme
 
 # Scopes: "app" always runs; "tree" edits the tree, so it waits while the
-# Settings page covers it; "canvas" is a bare key, so it also waits while the
-# user types in a field.
+# Settings page covers it; "canvas" is a key that a field uses for its text, so it
+# also waits while the user types there.
 APP, TREE, CANVAS = "app", "tree", "canvas"
 
 GROUPS: tuple[tuple[str, Callable[[], str]], ...] = (
@@ -34,6 +34,9 @@ GROUPS: tuple[tuple[str, Callable[[], str]], ...] = (
 
 _KEYSYMS = {",": "comma", "/": "slash", "Del": "Delete"}
 _TYPING = (tk.Entry, tk.Text, tk.Spinbox, tk.Listbox)
+# The bits of these keys in the state of an event. Only a Mac has Command: on the
+# other systems its bit is Alt or Num Lock.
+_CONTROL, _COMMAND = 0x0004, 0x0008
 
 
 @dataclass(frozen=True)
@@ -94,21 +97,21 @@ SHORTCUTS: tuple[Shortcut, ...] = (
         ("Ctrl+D",),
         "edit",
         lambda: tr("menu.duplicate_focus", "Duplicate Focus"),
-        TREE,
+        CANVAS,
     ),
     Shortcut(
         "select_all",
         ("Ctrl+A",),
         "edit",
         lambda: tr("menu.select_all", "Select All"),
-        TREE,
+        CANVAS,
     ),
     Shortcut(
         "delete",
         ("Del",),
         "edit",
         lambda: tr("menu.delete_selected", "Delete Selected"),
-        TREE,
+        CANVAS,
     ),
     Shortcut(
         "search",
@@ -198,6 +201,11 @@ def display(key: str, platform: str | None = None) -> str:
     return key
 
 
+def ctrl_held(state: int, platform: str | None = None) -> bool:
+    """Whether Ctrl was down during an event, or Command on macOS."""
+    return bool(state & (_CONTROL | _COMMAND if is_mac(platform) else _CONTROL))
+
+
 def hint(shortcut_id: str, platform: str | None = None) -> str:
     """The key hint a menu shows beside *shortcut_id*'s item."""
     return display(BY_ID[shortcut_id].keys[0], platform)
@@ -207,8 +215,11 @@ def sequences(key: str, platform: str | None = None) -> list[str]:
     """The Tk event sequences that *key* ("Ctrl+Shift+S", "G", "F1") binds.
 
     A letter is bound in both cases, so Caps Lock does not disable it. On
-    macOS a ``Ctrl`` key is also bound with Command.
+    macOS a ``Ctrl`` key is also bound with Command, and ``Del`` with the key that
+    a Mac calls Delete.
     """
+    if key == "Del" and is_mac(platform):
+        return ["<Delete>", "<BackSpace>"]
     *mods, name = key.split("+") if key != "+" else [key]
     keysym = _KEYSYMS.get(name, name)
     keysyms = (
@@ -261,6 +272,38 @@ def bind_shortcuts(
                 root.bind(sequence, handler)
                 bound.append(sequence)
     return bound
+
+
+def bind_text_keys(root: tk.Misc, platform: str | None = None) -> None:
+    """Change the keys of Tk's text fields that don't fit the shortcuts."""
+    if is_mac(platform):
+        # Tk waits for Shift+Cmd+z, but with Shift a Mac sends a capital Z.
+        for key in BY_ID["redo"].keys:
+            root.event_add("<<Redo>>", *sequences(key, platform))
+        return
+    # On Linux, Tk moves the cursor to the start of the line instead.
+    root.event_delete("<<LineStart>>", "<Control-a>", "<Control-Lock-A>")
+    root.event_add("<<SelectAll>>", "<Control-a>", "<Control-Lock-A>")
+    # Tk has these from Emacs: one deletes a character, the other adds a line.
+    for widget_class in ("Entry", "Text", "Spinbox", "TEntry", "TCombobox", "TSpinbox"):
+        root.unbind_class(widget_class, "<Control-d>")
+    root.unbind_class("Text", "<Control-o>")
+
+
+def bind_in_editor(window: tk.Misc, root: tk.Misc) -> None:
+    """Give the window that edits a focus the keys that *root* got from the table.
+
+    It saves, undoes and redoes by itself, and the keys of the view don't belong there.
+    """
+    for shortcut in SHORTCUTS:
+        if (
+            shortcut.bound
+            and shortcut.group != "view"
+            and shortcut.id not in ("save", "undo", "redo")
+        ):
+            for key in shortcut.keys:
+                for sequence in sequences(key):
+                    window.bind(sequence, root.bind(sequence))
 
 
 def _handler(scope, action, blocked):

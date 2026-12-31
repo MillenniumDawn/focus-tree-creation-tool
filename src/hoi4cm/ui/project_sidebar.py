@@ -20,6 +20,7 @@ from hoi4cm.ui.project_index import (
     focus_file_items,
     project_items,
 )
+from hoi4cm.ui.shortcuts import sequences
 from hoi4cm.ui.tasks import run_bg
 from hoi4cm.ui.widgets import Tooltip
 
@@ -476,9 +477,9 @@ class ProjectSidebar:
             "<Right>",
             "<Up>",
             "<Down>",
-            "<Delete>",
-            "<Control-a>",
-            "<Control-d>",
+            *sequences("Del"),
+            *sequences("Ctrl+A"),
+            *sequences("Ctrl+D"),
         ):
             self.tree.bind_class("ProjectExplorer", key, lambda _event: "break")
         self.tip = Tooltip(self.tree, "")

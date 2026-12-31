@@ -170,7 +170,12 @@ from hoi4cm.ui.menubar import build_menubar
 from hoi4cm.ui.mod_loading import ModLoadingMixin
 from hoi4cm.ui.rename_everywhere import open_rename_everywhere
 from hoi4cm.ui.retranslate import switch_language
-from hoi4cm.ui.shortcuts import bind_shortcuts, open_shortcuts_dialog
+from hoi4cm.ui.shortcuts import (
+    bind_shortcuts,
+    bind_text_keys,
+    open_shortcuts_dialog,
+    sequences,
+)
 from hoi4cm.ui.sprite_images import SpriteImageCache
 from hoi4cm.ui.theming import switch_theme
 from hoi4cm.ui.toolbar import build_toolbar_row2
@@ -706,6 +711,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             # The Settings page covers the tree; its keys must not edit it.
             blocked=lambda: self._settings_page_open(),
         )
+        bind_text_keys(self)
 
         def _nudge(dx, dy):
             if not self._settings_page_open():
@@ -3410,10 +3416,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             _update_counter()
             return "break"
 
-        win.bind("<Control-a>", _ctrl_a)
-        win.bind("<Control-A>", _ctrl_a)
-        focus_list.canvas.bind("<Control-a>", _ctrl_a)
-        focus_list.canvas.bind("<Control-A>", _ctrl_a)
+        for sequence in sequences("Ctrl+A"):
+            win.bind(sequence, _ctrl_a)
+            focus_list.canvas.bind(sequence, _ctrl_a)
         win.bind("<Return>", lambda e: _confirm_or())
         win.bind("<Escape>", lambda e: win.destroy())
 

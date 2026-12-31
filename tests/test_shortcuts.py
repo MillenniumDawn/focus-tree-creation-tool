@@ -12,7 +12,9 @@ import pytest
 from hoi4cm.ui import shortcuts
 from hoi4cm.ui.shortcuts import (
     SHORTCUTS,
+    bind_in_editor,
     bind_shortcuts,
+    ctrl_held,
     display,
     hint,
     sequences,
@@ -60,11 +62,22 @@ def _actions(calls):
         ("G", "linux", ["<KeyPress-g>", "<KeyPress-G>"]),
         ("0", "linux", ["<KeyPress-0>"]),
         ("Del", "linux", ["<Delete>"]),
+        ("Del", "darwin", ["<Delete>", "<BackSpace>"]),
         ("F1", "darwin", ["<F1>"]),
     ],
 )
 def test_sequences(key, platform, expected):
     assert sequences(key, platform) == expected
+
+
+def test_only_a_mac_has_a_command_key():
+    control, bit_of_command, shift = 0x4, 0x8, 0x1
+    for platform in ("linux", "win32", "darwin"):
+        assert ctrl_held(control | shift, platform)
+        assert not ctrl_held(shift, platform)
+    # Alt on Linux and Num Lock on Windows.
+    held = {p: ctrl_held(bit_of_command, p) for p in ("linux", "win32", "darwin")}
+    assert held == {"linux": False, "win32": False, "darwin": True}
 
 
 def test_every_bound_shortcut_binds_both_cases_and_runs_its_action():
@@ -104,6 +117,48 @@ def test_tree_keys_wait_while_blocked_and_bare_keys_while_typing():
     root.bindings["<KeyPress-g>"](SimpleNamespace(widget=typing))  # type: ignore[operator]
     root.bindings["<KeyPress-g>"](SimpleNamespace(widget=None))  # type: ignore[operator]
     assert calls == ["save", "toggle_grid"]
+
+
+def test_keys_that_edit_text_leave_the_tree_alone_in_a_field():
+    root = _Root()
+    calls: list[str] = []
+    bind_shortcuts(root, _actions(calls), platform="linux")
+    keys = ("<Control-a>", "<Control-d>", "<Delete>", "<Control-o>", "<Control-z>")
+    for widget in (object.__new__(tk.Text), object.__new__(tk.Entry), None):
+        for key in keys:
+            root.bindings[key](SimpleNamespace(widget=widget))  # type: ignore[operator]
+        calls.append("next")
+    in_a_field = ["load", "undo", "next"]
+    assert calls[:6] == in_a_field * 2
+    assert calls[6:] == ["select_all", "duplicate", "delete", "load", "undo", "next"]
+
+
+class _AskedRoot(_Root):
+    """Also says what a key does, like ``bind`` without a handler."""
+
+    def bind(self, sequence, handler=None):
+        if handler is None:
+            return self.bindings[sequence]
+        return super().bind(sequence, handler)
+
+
+@pytest.mark.parametrize("platform", ["linux", "darwin"])
+def test_the_window_of_a_focus_gets_every_key_that_belongs_there(monkeypatch, platform):
+    monkeypatch.setattr("sys.platform", platform)
+    root, window = _AskedRoot(), _Root()
+    bound = bind_shortcuts(root, _actions([]))
+    bind_in_editor(window, root)
+    # It does these by itself. The others are single letters, for typing.
+    own = {
+        sequence
+        for shortcut in SHORTCUTS
+        if shortcut.id in ("save", "undo", "redo") or shortcut.group == "view"
+        for key in shortcut.keys
+        for sequence in sequences(key)
+    }
+    assert window.bindings == {s: root.bindings[s] for s in bound if s not in own}
+    assert "<Control-Shift-E>" in window.bindings
+    assert ("<Command-d>" in window.bindings) == (platform == "darwin")
 
 
 def test_hints_follow_the_platform():

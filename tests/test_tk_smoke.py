@@ -2902,6 +2902,111 @@ def _press(app: tk.Tk, widget: tk.Misc, sequence: str) -> None:
     app.update()
 
 
+def _ctrl(key: str) -> str:
+    """*key* with Ctrl, or with Command on macOS."""
+    return f"<{'Command' if sys.platform == 'darwin' else 'Control'}-{key}>"
+
+
+def test_shortcuts_in_the_window_of_a_focus_leave_its_text_alone(app, monkeypatch):
+    calls: list[str] = []
+    for name in ("_load", "_save", "_export", "_validate_tree", "_undo", "_redo"):
+        monkeypatch.setattr(app, name, lambda n=name, **_: calls.append(n))
+    app._add_focus()
+    app._focus_editor.open()
+    app.update()
+    fields = [
+        w for w in _descendants(app._focus_editor.focus_panel) if w.winfo_viewable()
+    ]
+    entry = next(w for w in fields if isinstance(w, tk.Entry))
+    text = next(w for w in fields if isinstance(w, tk.Text))
+    commands = {
+        "o": "_load",
+        "s": "_save",
+        "Shift-E": "_export",
+        "Shift-V": "_validate_tree",
+    }
+    focuses = len(app.focuses)
+    try:
+        entry.delete(0, "end")
+        entry.insert(0, "abc")
+        entry.icursor(0)
+        text.delete("1.0", "end")
+        text.insert("1.0", "abc")
+        text.mark_set("insert", "1.0")
+        for field in (entry, text):
+            _press(app, field, _ctrl("d"))
+            _press(app, field, _ctrl("a"))
+            assert field.selection_get().strip("\n") == "abc"
+            for key, command in commands.items():
+                _press(app, field, _ctrl(key))
+                assert calls == [command], key
+                calls.clear()
+        assert entry.get() == text.get("1.0", "end-1c") == "abc"
+        assert len(app.focuses) == focuses
+        assert not app._multisel_mode and not app._multi_sel
+        _press(app, entry, _ctrl("z"))
+        _press(app, entry, _ctrl("y"))
+        assert calls == ["_undo", "_redo"]
+    finally:
+        app._focus_editor.discard_draft()
+        app._focus_editor.close()
+
+
+def test_a_click_with_ctrl_selects_more_and_a_drag_moves_the_view(app):
+    app.geometry("1024x600")
+    app.update()
+    chosen = {901, 902}
+    app.focuses.extend([Focus(id=901, x=60, y=60), Focus(id=902, x=61, y=61)])
+    app._center_on_focus(901)
+    app._redraw_now(RedrawChannel.VIEW | RedrawChannel.SCENE, reason="test")
+    app.update()
+
+    def mouse(event: str, x: float, y: float) -> None:
+        app.cv.event_generate(event, x=round(x), y=round(y))
+        app.update()
+
+    try:
+        for x, y in (app.w2c(60, 60), app.w2c(61, 61)):
+            assert 0 < x < app.cv.winfo_width() and 0 < y < app.cv.winfo_height()
+            mouse("<Motion>", x, y)
+            mouse(_ctrl("ButtonPress-1"), x, y)
+            mouse(_ctrl("ButtonRelease-1"), x, y)
+        assert app._multi_sel == chosen
+        left, top = app.offset
+        x, y = app.w2c(59, 60)
+        mouse(_ctrl("ButtonPress-1"), x, y)
+        mouse(_ctrl("B1-Motion"), x + 30, y - 20)
+        mouse(_ctrl("ButtonRelease-1"), x + 30, y - 20)
+        assert app.offset == [left + 30, top - 20]
+        assert app._multi_sel == chosen
+    finally:
+        app._escape()
+        app.focuses.delete_many(list(chosen))
+        app._redraw()
+
+
+def test_ctrl_selects_more_rows_in_the_prerequisites_window(app, opened):
+    before = app.selected
+    focuses = [Focus(id=n, x=n - 900, y=60) for n in (901, 902, 903, 904)]
+    app.focuses.extend(focuses)
+    app.selected = focuses[0]
+    try:
+        app._pick_prereq()
+        [win] = opened()
+        [counter] = _labels_reading(win, "0 selected")
+        for focus in (focuses[1], focuses[3]):
+            [row] = _labels_reading(win, f"  {focus.name}")
+            row.event_generate(_ctrl("ButtonPress-1"))
+            app.update()
+        assert counter["text"] == "2 selected"
+        _press(app, win, _ctrl("a"))
+        assert counter["text"] == f"{len(app.focuses) - 1} selected"
+    finally:
+        app.selected = before
+        app.focuses.delete_many([focus.id for focus in focuses])
+        app._redraw()
+
+
 def test_decision_wizard_record_shortcuts_stay_inside_the_wizard(
     app, opened, monkeypatch, tmp_path
 ):
