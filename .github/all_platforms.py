@@ -26,6 +26,7 @@ from pathlib import Path
 
 ROOT = Path(os.environ.get("APP_ROOT") or Path(__file__).resolve().parents[1])
 SHOTS = os.environ.get("SHOTS", "")
+SCRIPT = __file__
 FOCUS = "common/national_focus/"
 FRANCE, UKRAINE = FOCUS + "05_france.txt", FOCUS + "05_ukraine.txt"
 SHARED, SHARED2 = FOCUS + "02_EU_POTEF_shared.txt", FOCUS + "01_EU_USoE_shared.txt"
@@ -513,7 +514,7 @@ def main() -> int:
         started = time.monotonic()
         try:
             result = subprocess.run(
-                [sys.executable, __file__, *sys.argv[1:3], "--one", name],
+                [sys.executable, SCRIPT, *sys.argv[1:3], "--one", name],
                 env=env,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
