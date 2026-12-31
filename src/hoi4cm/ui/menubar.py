@@ -201,8 +201,8 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                 "",
                 tr(
                     "menu.set_edit_targets.tip",
-                    "Choose which existing ideas/events files new content should be"
-                    " appended to.",
+                    "Choose the files for new ideas, events and texts, and the one "
+                    "that an export writes the focus tree to.",
                 ),
                 "set_edit_targets",
             ),

@@ -14,7 +14,7 @@ from hoi4cm.core.logger import get_logger
 from hoi4cm.core.paths import convert_newlines, read_file
 from hoi4cm.mod import LocDefinition, LocFinder, append_sprite_types
 from hoi4cm.mod.workspace_files import WriteEntry
-from hoi4cm.models import Baseline, Focus, TreeTexts
+from hoi4cm.models import Baseline, Focus, TreeDocument, TreeTexts
 from hoi4cm.script.loc_lines import loc_keys
 
 from .build import build_focuses
@@ -104,6 +104,23 @@ def localisation_note(result: ExportResult) -> str:
         file=os.path.basename(result.loc_path),
         count=result.localisation_added,
     )
+
+
+def has_other_tree(path: str, tree: TreeDocument) -> bool:
+    """Whether the focus file ``path`` has something else in it than ``tree``.
+
+    The file that a tree was read from or written to is its own, also after its ID
+    was changed. Any other file has to have a tree with the same ID.
+    """
+    if tree.baseline.script(path) is not None:
+        return False
+    text = read_file(path)
+    if text is not None and not text.strip():
+        return False
+    try:
+        return parse_focus_tree(text or "", path).tree_id != tree.metadata.tree_id
+    except ValueError:
+        return True
 
 
 def make_main_export_plan(
@@ -633,6 +650,7 @@ __all__ = [
     "ExportPlan",
     "ExportResult",
     "execute_export_plans",
+    "has_other_tree",
     "kept_changes_note",
     "localisation_note",
     "make_extra_export_plan",
