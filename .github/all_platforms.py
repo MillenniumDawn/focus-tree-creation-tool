@@ -513,6 +513,132 @@ def check_695b(app, mod):
     assert message.count(".txt: ") == 1, message
 
 
+KOREA = FOCUS + "05_south_korea.txt"
+
+
+def named(app, name):
+    return next(f for f in owned(app, 0) if f.name == name)
+
+
+def drag_card(app, focus, dx, dy):
+    """Drag a card with the mouse by dx, dy cells."""
+    app._editor_chrome.zoom(1 / app.zoom)
+    app._center_on_focus(focus.id)
+    app.update()
+    start, end = app.w2c(focus.x, focus.y), app.w2c(focus.x + dx, focus.y + dy)
+    app.cv.event_generate("<Motion>", x=start[0], y=start[1])
+    app.cv.event_generate("<ButtonPress-1>", x=start[0], y=start[1])
+    for part in (0.3, 0.7, 1):
+        x, y = (int(a + (b - a) * part) for a, b in zip(start, end, strict=True))
+        app.cv.event_generate("<B1-Motion>", x=x, y=y)
+        app.update()
+    app.cv.event_generate("<ButtonRelease-1>", x=int(end[0]), y=int(end[1]))
+    app.update()
+
+
+def changed_lines(app, mod, rel):
+    ours = Path(mod.path(rel)).read_text(encoding="utf-8-sig").splitlines()
+    theirs = (mod.original / rel).read_text(encoding="utf-8-sig").splitlines()
+    pairs = [(a.strip(), b.strip()) for a, b in zip(theirs, ours, strict=False)]
+    return [pair for pair in pairs if pair[0] != pair[1]]
+
+
+def check_701(app, mod):
+    """Focuses between two cells stand there, and a drag keeps the decimals."""
+    yield from load(app, mod)
+    yield from import_tree(app, mod, FRANCE)
+    china, mistakes = named(app, "FRA_befriend_china"), named(app, "FRA_Reconize_Mistakes")
+    print("   places:", (china.x, china.y), (mistakes.x, mistakes.y))
+    assert (china.x, china.y, mistakes.x, mistakes.y) == (70, 4.5, 70, 6)
+    app._select(china)
+    app.update()
+    assert app._fv_y.get() == "4.5"
+    if SHOTS:
+        app._editor_chrome.zoom(1 / app.zoom)
+        app._center_on_focus(china.id)
+        yield 1500
+        shot("701_france")
+    drag_card(app, china, 1, 0)
+    yield 700
+    if SHOTS:
+        shot("701_dragged")
+    assert (china.x, china.y, mistakes.x, mistakes.y) == (71, 4.5, 70, 6)
+    app._export(to_mod=True)
+    yield 1200
+    print("   written:", changed_lines(app, mod, FRANCE))
+    assert mod.changes() == {FRANCE: (2, 2)}, mod.changes()
+    assert changed_lines(app, mod, FRANCE) == [("x = 0", "x = 1"), ("x = 0", "x = -1")]
+    app._undo()
+    app._export(to_mod=True)
+    yield 1200
+    assert mod.changes() == {}, mod.changes()
+
+    yield from import_tree(app, mod, KOREA)
+    yield 1500
+    names = [i.message for i in app._validation_issues if i.code == "position_collision"]
+    print("   collisions:", names)
+    assert not names
+    posco = named(app, "KOR_posco_india")
+    assert (posco.x, posco.y) == (53, 10.3)
+    app._select(posco)
+    app._editor_chrome.zoom(1 / app.zoom)
+    app._center_on_focus(posco.id)
+    yield 1500
+    if SHOTS:
+        shot("701_korea")
+    app._export(to_mod=True)
+    yield 1200
+    assert mod.changes() == {}, mod.changes()
+
+
+def check_701b(app, mod):
+    """A project of an older version leaves those places in the file alone."""
+    import json
+
+    project = os.path.join(tempfile.mkdtemp(), "korea.json")
+    yield from load(app, mod)
+    yield from import_tree(app, mod, KOREA)
+    chosen["path"] = project
+    app._save_as()
+    yield 700
+    data = json.loads(Path(project).read_text(encoding="utf-8"))
+    assert data["workspace"]["main_tree"].pop("decimals") is True
+    # As that version read them: both numbers are 0 when one has a decimal.
+    focuses = {f["id"]: f for f in data["workspace"]["focuses"]}
+    names = {f["name"]: f for f in focuses.values()}
+    lost = {f.id for f in app.focuses.values() if isinstance(f._raw_gx + f._raw_gy, float)}
+
+    def place(focus):
+        dx, dy = (0, 0) if focus["id"] in lost else (focus["_raw_gx"], focus["_raw_gy"])
+        above = names.get(focus.get("relative_position_id") or "")
+        x, y = place(above) if above else (0, 0)
+        return x + dx, y + dy
+
+    moved = {number: place(focus) for number, focus in focuses.items()}
+    for number, focus in focuses.items():
+        focus["x"], focus["y"] = moved[number]
+        focus["_build_gx"], focus["_build_gy"] = moved[number]
+        if number in lost:
+            for key in ("_raw_gx", "_raw_gy", "_rel_dx", "_rel_dy"):
+                focus[key] = 0
+    Path(project).write_text(json.dumps(data), encoding="utf-8")
+    app._load()
+    yield 1200
+    posco = named(app, "KOR_posco_india")
+    print("   lost:", len(lost), "shown at", (posco.x, posco.y))
+    assert len(lost) == 13 and (posco.x, posco.y) == (55, 9)
+    app._export(to_mod=True)
+    yield 1200
+    assert mod.changes() == {}, mod.changes()
+    # Apply refuses an edit where two focuses stand in one place (#702).
+    free = app.focuses.position_free
+    set_cost(app, next(f for f in owned(app, 0) if free(f.x, f.y, except_id=f.id)), "7.25")
+    app._export(to_mod=True)
+    yield 1200
+    print("   written:", changed_lines(app, mod, KOREA))
+    assert mod.changes() == {KOREA: (1, 1)}, mod.changes()
+
+
 def check_pictures(app, mod):
     """The tree shows its icons, and a picture of the window for a look."""
     yield from load(app, mod)
