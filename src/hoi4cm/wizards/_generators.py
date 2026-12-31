@@ -1101,6 +1101,15 @@ def build_income_blocks(idea_id, variable_name, amount, tooltip_key, formula_typ
     return injection, defined, f"[{name}]"
 
 
+def income_tooltip(state):
+    """The text of an income in the tooltip: the user's, or else the usual one."""
+    text = state["tooltip_text"].replace("\\n", "\n").strip()
+    if not text:
+        text = f"$$[?{state['variable_name']}|+3] from §Y${state['idea_id']}$§!"
+    # The next income of the tooltip follows without a line break of its own.
+    return text + "\n"
+
+
 def build_income_output(state):
     """Preview the snippets to insert, not replacements for whole mod files."""
     rate, defined, token = build_income_blocks(
@@ -1114,10 +1123,8 @@ def build_income_output(state):
         f"# 00_money_system.txt: calculate_additional_income_rate{rate}\n\n"
         f"# money_scripted_localization.txt{defined}\n"
         f"# ADDITIONAL_INCOME_REVENUES_TOOLTIP\n{token}\n"
+        f"{loc_line(state['tooltip_key'], income_tooltip(state))}\n"
     )
-    if state["tooltip_text"]:
-        tooltip = json.dumps(state["tooltip_text"], ensure_ascii=False)
-        output += f' {state["tooltip_key"]}: {tooltip}\n'
     if state["mode"] == "also_spirit":
         output += "\n# common/ideas\n" + income_spirit_from_state(state)
     return output
@@ -1127,7 +1134,6 @@ def income_spirit_from_state(state):
     return build_income_spirit_snippet(
         idea_id=state["idea_id"],
         country_tag=state["country_tag"],
-        variable_name=state["variable_name"],
         tooltip_key=state["tooltip_key"],
         spirit_name=state["spirit_name"],
         spirit_desc=state["spirit_desc"],
@@ -1138,7 +1144,6 @@ def build_income_spirit_snippet(
     *,
     idea_id,
     country_tag,
-    variable_name,
     tooltip_key,
     spirit_name="",
     spirit_desc="",
@@ -1163,6 +1168,5 @@ def build_income_spirit_snippet(
         f"\n"
         f"\t# Localisation needed:\n"
         f"\t# {idea_id}: {json.dumps(spirit_name, ensure_ascii=False)}\n"
-        f"\t# {idea_id}_desc: {json.dumps(spirit_desc, ensure_ascii=False)}\n"
-        f'\t# {tooltip_key}: "$$[?{variable_name}|+3] from \u00a7Y${idea_id}$\u00a7!\\n"'  # noqa: E501
+        f"\t# {idea_id}_desc: {json.dumps(spirit_desc, ensure_ascii=False)}"
     )

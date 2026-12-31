@@ -109,6 +109,7 @@
   and `_fields.py` the form's fields, tied to a record. The Decision Maker is a
   package, `decision/`, with one module per part of its window.
   `_saves.py` writes what the wizards save, and `_texts.py` its localisation.
+  `_income.py` checks an additional income and finds its place in the money files.
   `_shared.py` holds cross-wizard state. `_pickers.py` is the window that inserts an
   effect, trigger or modifier into a field, also for the focus editor.
   `character_codec.py` keeps character-file assignments as ordered

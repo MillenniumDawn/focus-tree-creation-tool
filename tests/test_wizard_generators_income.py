@@ -1,6 +1,12 @@
 """Headless tests for the additional-income wizard's spirit snippet."""
 
-from hoi4cm.wizards._generators import build_income_output, build_income_spirit_snippet
+import pytest
+
+from hoi4cm.wizards._generators import (
+    build_income_output,
+    build_income_spirit_snippet,
+    income_tooltip,
+)
 
 
 def test_income_preview_shows_money_inserts_and_only_the_requested_spirit():
@@ -31,7 +37,7 @@ def test_income_preview_shows_money_inserts_and_only_the_requested_spirit():
         "\t}\n}\n\n"
         "# ADDITIONAL_INCOME_REVENUES_TOOLTIP\n"
         "[additional_income_summary_TAG_trade]\n"
-        ' trade_tt: "Trade \\"bonus\\""\n'
+        ' trade_tt: "Trade \\"bonus\\"\\n"\n'
     )
     state.update(
         formula_type="fixed",
@@ -43,15 +49,30 @@ def test_income_preview_shows_money_inserts_and_only_the_requested_spirit():
     output = build_income_output(state)
     assert "set_variable = { trade_rate = 0.05 }" in output
     assert "multiply_variable" not in output
+    assert ' trade_tt: "$$[?trade_rate|+3] from §Y$TAG_trade$§!\\n"\n' in output
     assert "# common/ideas\n\tTAG_trade = {" in output
     assert '# TAG_trade_desc: "Bonus"' in output
+
+
+@pytest.mark.parametrize(
+    ("typed", "text"),
+    [
+        ("", "$$[?trade_rate|+3] from §Y$TAG_trade$§!\n"),
+        ("Free trade", "Free trade\n"),
+        # as the localisation files have it
+        ("Free trade\\n", "Free trade\n"),
+        ("Free\\ntrade \\n", "Free\ntrade\n"),
+    ],
+)
+def test_the_text_of_an_income_ends_with_a_line_break(typed, text):
+    state = {"idea_id": "TAG_trade", "variable_name": "trade_rate"}
+    assert income_tooltip(state | {"tooltip_text": typed}) == text
 
 
 def test_build_income_spirit_snippet_minimal():
     out = build_income_spirit_snippet(
         idea_id="TAG_idea",
         country_tag="TAG",
-        variable_name="TAG_money_var",
         tooltip_key="tag_money_tt",
     )
     assert "TAG_idea = {" in out
@@ -66,21 +87,20 @@ def test_build_income_spirit_snippet_emits_loc_hints():
     out = build_income_spirit_snippet(
         idea_id="TAG_idea",
         country_tag="TAG",
-        variable_name="TAG_money_var",
         tooltip_key="tag_money_tt",
         spirit_name="My Spirit",
         spirit_desc="My description.",
     )
     assert '# TAG_idea: "My Spirit"' in out
     assert '# TAG_idea_desc: "My description."' in out
-    assert '# tag_money_tt: "$$[?TAG_money_var|+3] from §Y$TAG_idea$§!\\n"' in out
+    # Save writes the text of the income.
+    assert "# tag_money_tt" not in out
 
 
 def test_build_income_spirit_snippet_escapes_quotes_in_loc_hints():
     out = build_income_spirit_snippet(
         idea_id="TAG_idea",
         country_tag="TAG",
-        variable_name="TAG_money_var",
         tooltip_key="tag_money_tt",
         spirit_name='My "Spirit"',
         spirit_desc='Say "hi".',

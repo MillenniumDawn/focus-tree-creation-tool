@@ -26,6 +26,7 @@ from hoi4cm.mod import find_loc_files, notifying_workspace_files
 from hoi4cm.mod.discovery import script_paths
 from hoi4cm.mod.index import ModIndex
 from hoi4cm.models import EditorWorkspace
+from hoi4cm.script.syntax import tokenize
 from hoi4cm.ui import theme
 from hoi4cm.ui.canvas_renderer import FocusCanvasBundle
 from hoi4cm.ui.chrome_style import ThemedScrollbar
@@ -877,6 +878,7 @@ class ModLoadingMixin:
             return saved, errs
 
         from hoi4cm.wizards._generators import build_income_blocks
+        from hoi4cm.wizards._income import has_income, income_effect, tooltip_with
 
         inject_block, defined_text, summary_token = build_income_blocks(
             idea_id, variable_name, amount, tooltip_key, formula_type
@@ -904,48 +906,31 @@ class ModLoadingMixin:
                 sys_text, sys_encoding = read_existing_file(
                     money_sys, "money system file could not be read"
                 )
-                if (
-                    f"has_idea = {idea_id}" in sys_text
-                    and f"{variable_name}" in sys_text
-                ):
+                effect = income_effect(sys_text)
+                if effect is None:
+                    errs.append(
+                        f"⚠ Could not find "
+                        f"'calculate_additional_income_rate' in "
+                        f"{os.path.basename(money_sys)}. Insert manually."
+                    )
+                elif has_income(sys_text[slice(*effect)], idea_id, variable_name):
                     saved.append(
                         f"00_money_system.txt — already contains "
                         f"'{idea_id}' entry (skipped)"
                     )
                 else:
-                    # Find calculate_additional_income_rate block
-                    m = re.search(
-                        r"calculate_additional_income_rate\s*=\s*\{", sys_text
+                    # Insert before the closing brace (no extra tab before it)
+                    end = effect[1]
+                    inserted = convert_newlines(
+                        inject_block + "\n", newline_style(sys_text)
                     )
-                    if m:
-                        # Find its closing brace
-                        depth = 0
-                        i = m.end() - 1
-                        while i < len(sys_text):
-                            if sys_text[i] == "{":
-                                depth += 1
-                            elif sys_text[i] == "}":
-                                depth -= 1
-                                if depth == 0:
-                                    break
-                            i += 1
-                        # Insert before closing brace (no extra tab before it)
-                        inserted = convert_newlines(
-                            inject_block + "\n", newline_style(sys_text)
-                        )
-                        sys_text = sys_text[:i] + inserted + sys_text[i:]
-                        wf.write_text(money_sys, sys_text, encoding=sys_encoding)
-                        rel = os.path.relpath(money_sys, self.index.root)
-                        saved.append(
-                            f"✅ {rel}  — injected '{idea_id}' into "
-                            f"calculate_additional_income_rate"
-                        )
-                    else:
-                        errs.append(
-                            f"⚠ Could not find "
-                            f"'calculate_additional_income_rate' in "
-                            f"{os.path.basename(money_sys)}. Insert manually."
-                        )
+                    sys_text = sys_text[:end] + inserted + sys_text[end:]
+                    wf.write_text(money_sys, sys_text, encoding=sys_encoding)
+                    rel = os.path.relpath(money_sys, self.index.root)
+                    saved.append(
+                        f"✅ {rel}  — injected '{idea_id}' into "
+                        f"calculate_additional_income_rate"
+                    )
             except (OSError, ValueError, RuntimeError, UnicodeDecodeError) as exc:
                 errs.append(f"❌ 00_money_system.txt: {exc}")
         else:
@@ -976,7 +961,7 @@ class ModLoadingMixin:
                     sloc, "scripted localisation file could not be read"
                 )
             summary_name = f"additional_income_summary_{idea_id}"
-            if summary_name in existing_sloc:
+            if summary_name in tokenize(existing_sloc):
                 saved.append(
                     f"money_scripted_localization.txt — "
                     f"'{summary_name}' already present (skipped)"
@@ -1018,9 +1003,6 @@ class ModLoadingMixin:
                     f"{yml_name} — '{summary_token}' already present (skipped)"
                 )
             else:
-                # Find ADDITIONAL_INCOME_REVENUES_TOOLTIP and append token
-                # before the closing quote
-
                 pattern = re.compile(
                     r"(^[ \t]*"
                     + re.escape(tooltip_loc_key)
@@ -1030,9 +1012,9 @@ class ModLoadingMixin:
                 m2 = pattern.search(yml_text)
                 if m2:
                     new_yml = (
-                        yml_text[: m2.start(3)]
-                        + f"\\n{summary_token}"
-                        + yml_text[m2.start(3) :]
+                        yml_text[: m2.start(2)]
+                        + tooltip_with(m2[2], summary_token)
+                        + yml_text[m2.end(2) :]
                     )
                     wf.write_text(yml, new_yml, encoding=yml_encoding)
                     rel = os.path.relpath(yml, self.index.root)
@@ -1041,7 +1023,7 @@ class ModLoadingMixin:
                     )
                 else:
                     # Key not found — append as new entry at end of file
-                    entry = f' {tooltip_loc_key}: "{summary_token}\\n"\n'
+                    entry = f' {tooltip_loc_key}: "{summary_token}"\n'
                     if not yml_text:
                         entry = loc_target.header() + "\n" + entry
                     wf.append_text(

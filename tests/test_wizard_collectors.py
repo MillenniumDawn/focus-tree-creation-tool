@@ -180,7 +180,6 @@ def test_collect_additional_income_state_normalises():
     snippet = build_income_spirit_snippet(
         idea_id=state["idea_id"],
         country_tag=state["country_tag"],
-        variable_name=state["variable_name"],
         tooltip_key=state["tooltip_key"],
         spirit_name=state["spirit_name"],
         spirit_desc=state["spirit_desc"],

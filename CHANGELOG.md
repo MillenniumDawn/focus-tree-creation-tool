@@ -344,6 +344,16 @@ the version by hand. See `AGENTS.md`.
   box that shows all their lines, and `Enter` adds a line break. They were in a field
   with one line, where line breaks showed as small boxes. The box of an event grows
   with its text, too, and `Tab` goes from a description to the next field.
+- **Add Income** no longer skips a spirit when another one with a longer ID has an
+  income already, such as `UKR_azovsteel1` for `UKR_azovsteel`.
+- **Add Income** checks its fields before it writes. It refuses names with spaces and
+  amounts like `5%` or `0,05`, and asks when your mod doesn't have the spirit or the
+  variable. Before, any text went into the money file, which runs for every country.
+- The fields of **Add Income** start empty, with the examples next to them. Before,
+  **Save** wrote the examples into your mod.
+- An income added with **Add Income** gets a line of its own in the tooltip. Before,
+  every country saw an empty line for it. Leave the text of an income empty to get the
+  usual line of Millennium Dawn.
 - A long ID in the Decision Maker no longer cuts off the **Delete** button.
 - An event without a picture, or an option without an AI chance, no longer gets
   an empty `picture =` or `base =` that breaks the event in the game.
