@@ -312,6 +312,10 @@ the version by hand. See `AGENTS.md`.
 - The Decision Maker's list shows names, costs and tags as you edit them. The
   preview, Chain View and Code tab stay where you scrolled, instead of jumping
   back to the top at every click and key press.
+- Two fingers on a touchpad zoom the focus tree and scroll every form, list and picture
+  browser. In the Windows and macOS downloads they did nothing there.
+- The mouse wheel scrolls Edit Focus, the list of focuses in **Add Prerequisite** and
+  the rows you add in Settings wherever the pointer is. It did nothing over them.
 - Every trigger and effect field in the Decision Maker has a button to insert
   one. The fields for missions, targets and custom costs had none.
 - In the Decision Maker's preview, clicking an icon opens the decision and

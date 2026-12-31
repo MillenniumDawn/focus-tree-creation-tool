@@ -206,7 +206,7 @@ def test_dismiss_restores_exact_view_without_data_or_undo():
         ("_pan_pr", (SimpleNamespace(),)),
         ("_pan_mv", (SimpleNamespace(),)),
         ("_pan_rl", (SimpleNamespace(),)),
-        ("_scroll", (SimpleNamespace(),)),
+        ("_scroll", (SimpleNamespace(), 1)),
         ("_rmb", (SimpleNamespace(),)),
         ("_foc_pr", (1, SimpleNamespace())),
         ("_foc_mv", (1, SimpleNamespace())),

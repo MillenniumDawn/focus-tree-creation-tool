@@ -5,6 +5,7 @@
 """
 
 import math
+import sys
 import tkinter as tk
 from collections.abc import Collection, Hashable, Iterable
 from typing import TYPE_CHECKING, Any
@@ -15,6 +16,7 @@ from hoi4cm.ui import theme
 from hoi4cm.ui.app_contracts import CanvasHost
 from hoi4cm.ui.canvas_renderer import FocusCanvasBundle
 from hoi4cm.ui.canvas_scheduler import DirtyRedrawState, RedrawChannel
+from hoi4cm.ui.canvas_scroll import bind_wheel
 from hoi4cm.ui.image_broker import ImageBroker
 from hoi4cm.ui.scene_index import DEBUG_VALIDATE, SceneIndex
 from hoi4cm.ui.tasks import get_executor
@@ -49,6 +51,9 @@ _GRID_MARGIN_SCREENS = 1
 # a row have needed less, so ordinary panning and zooming reuse items.
 _LINE_POOL_FLOOR = 512
 _LINE_POOL_TRIM_FRAMES = 30
+# How far a touchpad goes for a notch of the wheel. Windows counts both alike, 120 for
+# a notch, and macOS counts pixels.
+_TOUCHPAD_NOTCH = 60 if sys.platform == "darwin" else 120
 
 
 # What a part of the canvas was drawn from. An equal key means it is up to date.
@@ -171,9 +176,9 @@ class CanvasMixin(_CanvasState):
         c.bind("<Control-B1-Motion>", self._pan_mv)
         c.bind("<Control-ButtonRelease-1>", self._pan_rl)
         c.bind("<ButtonPress-3>", self._rmb)
-        c.bind("<MouseWheel>", self._scroll)
-        c.bind("<Button-4>", self._scroll)
-        c.bind("<Button-5>", self._scroll)
+        bind_wheel(
+            c.bind, self._scroll, lambda e, up: self._scroll(e, up / _TOUCHPAD_NOTCH)
+        )
         c.bind("<Motion>", self._motion)
         c.bind(
             "<Configure>",
@@ -1489,10 +1494,11 @@ class CanvasMixin(_CanvasState):
         self._redraw_now(RedrawChannel.VIEW, reason="pan-release")
         return None
 
-    def _scroll(self, e):
+    def _scroll(self, e, notches):
+        """Zoom in at the pointer for *notches* of the wheel up, or out for down."""
         if _spotlight_blocks_input(self):
             return "break"
-        f = 1.1 if (e.num == 4 or e.delta > 0) else 0.9
+        f = (1.1 if notches > 0 else 1 / 0.9) ** notches
         old = self.zoom
         self.zoom = max(MIN_ZOOM, min(4.0, self.zoom * f))
         if self.zoom == old:

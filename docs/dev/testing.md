@@ -84,7 +84,8 @@ measured the same way:
 xvfb-run -a pytest -m tk --cov=hoi4cm.ui.dialogs \
   --cov=hoi4cm.wizards._search_list --cov=hoi4cm.ui.project_sidebar \
   --cov=hoi4cm.ui.focus_editor --cov=hoi4cm.ui.editor_chrome \
-  --cov=hoi4cm.ui.dropdown --cov=hoi4cm.ui.theming --cov=hoi4cm.wizards._layout --cov-append
+  --cov=hoi4cm.ui.dropdown --cov=hoi4cm.ui.theming --cov=hoi4cm.wizards._layout \
+  --cov=hoi4cm.ui.canvas_scroll --cov-append
 coverage report --include='src/hoi4cm/*' --fail-under=91
 coverage report --include='src/hoi4cm/app.py' --omit='build/*' --fail-under=34
 ```

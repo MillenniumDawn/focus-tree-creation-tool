@@ -56,6 +56,7 @@ TK_MEASURED = (
     "ui.dropdown",
     "ui.theming",
     "wizards._layout",
+    "ui.canvas_scroll",
 )
 
 

@@ -34,7 +34,7 @@ The Focus Tree Editor is the main screen. It has five parts:
 | Add or remove from a multi-selection | `Ctrl` + click, or turn on **Multi** |
 | Deselect | Click empty canvas |
 | Pan | Middle-button drag, or `Ctrl` + drag |
-| Zoom | Mouse wheel, or the **-** and **+** buttons |
+| Zoom | Mouse wheel, two fingers on a touchpad, or the **-** and **+** buttons |
 | Fit every focus on screen | `0`, or **Fit** |
 
 See [Keyboard shortcuts](/focus-tree-creation-tool/reference/keyboard-shortcuts/) for the rest.

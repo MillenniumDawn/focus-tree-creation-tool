@@ -52,14 +52,7 @@ for _ in range(args.samples):
     gc.collect()
     started = time.perf_counter()
     for index in range(12):
-        app._scroll(
-            SimpleNamespace(
-                x=600,
-                y=400,
-                num=4 if index % 2 == 0 else 5,
-                delta=120 if index % 2 == 0 else -120,
-            )
-        )
+        app._scroll(SimpleNamespace(x=600, y=400), 1 if index % 2 == 0 else -1)
     handlers_ms = (time.perf_counter() - started) * 1000
     if app._redraw_job:
         canvas.after_cancel(app._redraw_job)

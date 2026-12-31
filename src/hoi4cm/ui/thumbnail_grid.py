@@ -11,6 +11,7 @@ from math import ceil, floor
 from hoi4cm.core.image import PIL_OK
 from hoi4cm.mod.graphics_catalog import AssetRef, FileStamp
 from hoi4cm.ui import theme
+from hoi4cm.ui.canvas_scroll import ScrolledCanvas
 from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.image_broker import ImageBroker, ImageTransform
 from hoi4cm.ui.tasks import get_executor
@@ -116,15 +117,13 @@ class VirtualThumbnailGrid(tk.Frame):
         )
         self._transform = ImageTransform(image_size, preserve_aspect=preserve_aspect)
 
-        self.canvas = tk.Canvas(self, bg=background, highlightthickness=0)
+        self.canvas = ScrolledCanvas(self, bg=background)
         scrollbar = ThemedScrollbar(self, orient="vertical", command=self._scrollbar)
         self.canvas.configure(yscrollcommand=self._set_scrollbar)
         scrollbar.pack(side="right", fill="y")
         self.canvas.pack(side="left", fill="both", expand=True)
         self._scrollbar_widget = scrollbar
         self.canvas.bind("<Configure>", self._schedule_refresh)
-        for event in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-            self.canvas.bind(event, self._mousewheel)
         # Bound once on the shared tag: per-item bindings register Tcl commands
         # that outlive the deleted items.
         self.canvas.tag_bind("thumbnail", "<Button-1>", self._click)
@@ -342,14 +341,6 @@ class VirtualThumbnailGrid(tk.Frame):
     def _scrollbar(self, *args: str) -> None:
         self.canvas.yview(*args)
         self._schedule_refresh()
-
-    def _mousewheel(self, event) -> str:
-        number = getattr(event, "num", None)
-        delta = getattr(event, "delta", 0)
-        up = number == 4 or (number not in (4, 5) and delta > 0)
-        self.canvas.yview_scroll(-1 if up else 1, "units")
-        self._schedule_refresh()
-        return "break"
 
     def _start_polling(self) -> None:
         if self._poll_job is None and self._broker.pending:
