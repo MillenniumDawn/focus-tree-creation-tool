@@ -38,6 +38,8 @@ WRITTEN = (
     "common/decisions",
     "common/dynamic_modifiers",
     "common/ideas",
+    "common/scripted_effects",
+    "common/scripted_localisation",
     "events",
     "localisation/english",
     "interface",
@@ -1268,6 +1270,127 @@ def check_pictures(app, mod):
     if SHOTS:
         shot("france")
     assert len(images) > 5
+
+
+MONEY = "common/scripted_effects/00_money_system.txt"
+MONEY_TEXTS = "common/scripted_localisation/01_money_scripted_localisation.txt"
+MONEY_LOC = "localisation/english/MD_money_l_english.yml"
+
+
+def income_field(window, label):
+    """The field below this label in the Add Income window."""
+    widgets = list(walk(window))
+    start = next(
+        number
+        for number, w in enumerate(widgets)
+        if isinstance(w, tk.Label) and w["text"].strip() == label
+    )
+    return next(w for w in widgets[start:] if isinstance(w, (tk.Entry, tk.Text)))
+
+
+def add_income(window, **values):
+    """Fill in the Add Income window, press Save, and return what it asks and shows."""
+    labels = {
+        "idea": "Idea / Spirit ID",
+        "tag": "Country Tag",
+        "variable": "Variable Name",
+        "amount": "Amount / Multiplier",
+        "key": "Tooltip Key",
+        "text": "Tooltip Display Text",
+    }
+    for name, value in values.items():
+        put(income_field(window, labels[name]), value)
+    asked.clear()
+    button(window, "Save").invoke()
+    yield 1500
+    boxes = [w for w in walk(window) if isinstance(w, tk.Text)]
+    shown = [box.get("1.0", "end-1c") for box in boxes if box.winfo_ismapped()]
+    return list(asked), [text for text in shown if text.startswith("── Money")]
+
+
+def check_662(app, mod):
+    """Add Income writes an income whose ID is part of another one, on its own line."""
+    yield from load(app, mod)
+    app._additional_income_wizard()
+    yield 700
+    window = windows(app)[-1]
+    if SHOTS:
+        shot("662_open")
+    questions, shown = yield from add_income(window)
+    print("   asked:", questions)
+    assert mod.changes() == {}, (mod.changes(), questions, shown)
+    assert questions and not shown, (questions, shown)
+
+    bad = (
+        ("UKR other income", "0.05"),
+        ("UKR_other_income", "abc def"),
+        ("UKR_other_income", "0,05"),
+        ("UKR_other_income", "5%"),
+    )
+    for variable, amount in bad:
+        questions, shown = yield from add_income(
+            window,
+            idea="UKR_azovsteel",
+            variable=variable,
+            amount=amount,
+            key="UKR_azovsteel_income_TT",
+            text="",
+        )
+        print("   asked:", questions)
+        assert mod.changes() == {}, (variable, amount, mod.changes())
+        assert questions and not shown, (questions, shown)
+
+    # A name that isn't a variable of the mod, then a spirit that the mod doesn't have.
+    answers["askyesno"] = False
+    for idea, amount in (("UKR_azovsteel", "abc"), ("UKR_grain_deal", "0.05")):
+        questions, shown = yield from add_income(window, idea=idea, amount=amount)
+        print("   asked:", questions)
+        assert mod.changes() == {}, mod.changes()
+        assert len(questions) == 1 and not shown, (questions, shown)
+    answers["askyesno"] = True
+
+    before = (mod.root / MONEY_LOC).read_text(encoding="utf-8-sig")
+    incomes = (
+        ("UKR_azovsteel1", "0.05"),
+        ("UKR_azovsteel", "0.004"),
+        ("UKR_kleptocracy", "gdp_total"),
+    )
+    for idea, amount in incomes:
+        questions, [shown] = yield from add_income(
+            window,
+            idea=idea,
+            variable="UKR_other_income",
+            amount=amount,
+            key=f"{idea}_income_TT",
+        )
+        assert not questions, questions
+        assert "skipped" not in shown and "❌" not in shown, shown
+        if SHOTS:
+            shot(f"662_{idea}")
+    money = (mod.root / MONEY).read_text(encoding="utf-8")
+    texts = (mod.root / MONEY_TEXTS).read_text(encoding="utf-8")
+    loc = (mod.root / MONEY_LOC).read_text(encoding="utf-8-sig")
+    entries = ""
+    for idea, amount in incomes:
+        block = (
+            f"\tif = {{\n\t\tlimit = {{ has_idea = {idea} }}\n"
+            f"\t\tset_variable = {{ UKR_other_income = {amount} }}\n"
+        )
+        assert money.count(block) == 1, idea
+        assert len(re.findall(rf"name = additional_income_summary_{idea}\n", texts)) == 1
+        entries += f"[additional_income_summary_{idea}]"
+    last = "[additional_income_KOR_samsung_phone_sales_gain]"
+    assert loc == before.replace(f'{last}"', f'{last}{entries}"'), "the tooltip"
+    print("   changed:", mod.changes())
+    text = "localisation/english/UKR_azovsteel1_l_english.yml"
+    text = (mod.root / text).read_text(encoding="utf-8-sig")
+    line = '"$$[?UKR_other_income|+3] from §Y$UKR_azovsteel1$§!\\n"'
+    assert f" UKR_azovsteel1_income_TT: {line}\n" in text, text
+
+    # The same income once more: nothing changes.
+    changed = mod.changes()
+    questions, [shown] = yield from add_income(window)
+    assert "skipped" in shown and mod.changes() == changed, (shown, mod.changes())
 
 
 CHECKS = {

@@ -83,7 +83,8 @@ jobs:
           git config --get core.autocrlf || true
           mkdir -p "$RUNNER_TEMP/original/common" "$RUNNER_TEMP/original/localisation"
           cp -Rp common/national_focus common/characters common/dynamic_modifiers \
-            common/ideas common/decisions events "$RUNNER_TEMP/original/common"
+            common/ideas common/decisions common/scripted_effects \
+            common/scripted_localisation events "$RUNNER_TEMP/original/common"
           mv "$RUNNER_TEMP/original/common/events" "$RUNNER_TEMP/original"
           cp -Rp localisation/english "$RUNNER_TEMP/original/localisation"
           cp -Rp interface "$RUNNER_TEMP/original"

@@ -62,6 +62,7 @@ def _calls(
         ("cancelled", "cancelled", True),
         ("success", "failure", False),
         ("failure", "cancelled", False),
+        ("timed_out", "cancelled", False),
         ("success", "timed_out", False),
         ("success", "success", False),
     ],
@@ -110,6 +111,8 @@ def test_the_run_is_repeated_only_while_nothing_newer_is_there(
 ) -> None:
     answers = {
         "repos/o/r/actions/runs/7": {
+            "path": ".github/workflows/pre-release.yml",
+            "head_branch": "main",
             "status": status,
             "run_attempt": attempt,
             "head_sha": "abc",
@@ -144,3 +147,27 @@ def test_the_retry_finds_the_builds_and_sends_what_the_other_workflow_takes() ->
     inputs = re.findall(r"^      (\w+):$", text.split("\npermissions:")[0], re.M)
     sent = re.findall(r"-f (\w+)=", step_script(*ASK))
     assert sent == inputs == ["run_id", "attempt"]
+
+
+@needs_bash
+@needs_jq
+def test_manual_retry_cannot_repeat_a_different_workflow(tmp_path: Path) -> None:
+    answers = {
+        "repos/o/r/actions/runs/7": {
+            "path": ".github/workflows/ci.yml",
+            "head_branch": "main",
+            "status": "completed",
+            "run_attempt": 2,
+            "head_sha": "abc",
+        },
+        "repos/o/r/commits/main": {"sha": "abc"},
+    }
+    calls = _calls(tmp_path, RERUN, answers, RUN="7", ATTEMPT="2")
+    assert not any("run rerun" in call for call in calls)
+
+
+@needs_bash
+def test_manual_retry_stops_at_the_same_limit(tmp_path: Path) -> None:
+    with pytest.raises(subprocess.CalledProcessError):
+        _calls(tmp_path, RERUN, {}, RUN="7", ATTEMPT="8")
+    assert not (tmp_path / "gh.log").exists()

@@ -11,7 +11,8 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Least privilege: read by default. Only `publish` gets write, and it uses the
+# Least privilege: read by default. Only `retry` can dispatch a workflow. Only
+# `publish` gets contents write, and it uses the
 # automatic GITHUB_TOKEN — a tag created with it starts no workflow, which is
 # what keeps a pre-release out of ci.yml's v* release path.
 permissions:
@@ -55,9 +56,7 @@ jobs:
             artifact_name: HOI4ContentMaker.exe
           - os: macos-latest
             artifact_name: HOI4ContentMaker-mac
-          # Not ubuntu-latest: the executable needs the C library of the system
-          # it was built on, or a newer one. Keep ci.yml the same.
-          - os: ubuntu-24.04
+          - os: ubuntu-latest
             artifact_name: HOI4ContentMaker-linux
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -171,7 +170,7 @@ jobs:
             --jq '.jobs[] | select(.name | startswith("build ("))
               | "\(.name): \(.conclusion)"')
           echo "$builds"
-          if grep -q ': failure$' <<< "$builds" ||
+          if grep -qvE ': (success|cancelled)$' <<< "$builds" ||
             ! grep -q ': cancelled$' <<< "$builds"; then
             echo "No build waits for a runner."
             exit 0

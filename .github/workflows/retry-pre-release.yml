@@ -39,11 +39,14 @@ jobs:
           RUN: ${{ inputs.run_id }}
           ATTEMPT: ${{ inputs.attempt }}
         run: |
+          # A manual dispatch must be subject to the same limit.
+          [[ "$RUN" =~ ^[0-9]+$ && "$ATTEMPT" =~ ^[1-7]$ ]] || exit 1
           gh run watch "$RUN" --interval 5 > /dev/null
           run=$(gh api "repos/$GH_REPO/actions/runs/$RUN" \
-            --jq '"\(.status) \(.run_attempt) \(.head_sha)"')
+            --jq '"\(.path) \(.head_branch) \(.status) \(.run_attempt) \(.head_sha)"')
           newest=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
-          if [ "$run" != "completed $ATTEMPT $newest" ]; then
+          expected=".github/workflows/pre-release.yml main completed $ATTEMPT $newest"
+          if [ "$run" != "$expected" ]; then
             echo "Nothing to do: the run is \"$run\", main is at $newest."
             exit 0
           fi
