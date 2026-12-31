@@ -16,6 +16,7 @@ import os
 import re
 import stat as stat_module
 import threading
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import NamedTuple
@@ -533,6 +534,15 @@ class GraphicsCatalog:
 
     def declared_names(self) -> frozenset[str]:
         return frozenset(self._last_declarer)
+
+    def declaring_files(self, prefix: str) -> list[str]:
+        """The ``.gfx`` files that declare names like this, the fullest one first."""
+        files = Counter(
+            file
+            for name, (_position, file) in self._last_declarer.items()
+            if name.startswith(prefix)
+        )
+        return [file.resolve(self._source_roots) for file, _n in files.most_common()]
 
     def sprite_name(self, path: str, prefix: str) -> str | None:
         """The name that shows the image at ``path`` when script uses it.

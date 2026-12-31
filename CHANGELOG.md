@@ -267,6 +267,11 @@ the version by hand. See `AGENTS.md`.
 - Saving a dynamic modifier no longer declares its icon a second time when the
   mod already has it, and a new declaration names the folder the picture is
   really in. Issue #604.
+- A new icon of a dynamic modifier goes into the file with the other idea icons of your
+  mod, for example `interface/MD_ideas.gfx`, and the tool asks first if it finds no
+  picture for it. Before, **Save** put it into `interface/ideas.gfx`, which replaces the
+  file of the base game with all of its icons. If your mod has that file from the tool,
+  move your icons to another file and delete it.
 - Importing events no longer adds the wizard's sample event to them.
   Issue #602.
 - Exporting a focus you edited changes only the lines you edited. Before, the

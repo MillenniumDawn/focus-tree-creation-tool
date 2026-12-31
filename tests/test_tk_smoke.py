@@ -3569,6 +3569,33 @@ def test_an_edit_of_a_new_record_is_saved_as_typed(
         assert "TAG_other_var = stability_factor_tt" in _form_values(win)
 
 
+@pytest.mark.parametrize("is_new", [True, False])
+def test_an_icon_that_the_mod_does_not_have_is_added_only_after_a_yes(
+    app, opened, tmp_path, monkeypatch, is_new
+):
+    monkeypatch.setattr(app.index, "loaded", True)
+    monkeypatch.setattr(app.index, "root", str(tmp_path))
+    app._dyn_mod_wizard()
+    (win,) = opened()
+    form, _right = _wizard_panes(win)
+    _id, icon, *_others = [w for w in _descendants(form) if isinstance(w, tk.Entry)]
+    _set_entry(icon, "GFX_idea_mine")
+    questions = []
+    monkeypatch.setattr(
+        "tkinter.messagebox.askyesno",
+        lambda _title, text, **_: questions.append(text) or is_new,
+    )
+
+    for _ in range(2):
+        _wizard_button(win, tr("common.save", "Save")).invoke()
+
+    (question,) = questions
+    assert "GFX_idea_mine" in question
+    declared = [p.read_text("utf-8") for p in tmp_path.glob("interface/*.gfx")]
+    assert len(declared) == is_new
+    assert all('name = "GFX_idea_mine"' in text for text in declared)
+
+
 @_PREVIEW_WIZARDS
 def test_a_wizard_whose_preview_fails_logs_that_and_stays_usable(
     app, opened, command, record_file, monkeypatch

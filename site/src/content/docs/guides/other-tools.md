@@ -46,6 +46,10 @@ that get their value from a variable and for those with a fixed value, and with 
 snippet for the focus that changes them. **Browse Mod** opens one of your mod, and
 **Edit** above the preview works as in the National Spirit Builder.
 
+**Save** adds an icon that your mod doesn't have yet to the file with your other idea
+icons, for example `interface/MD_ideas.gfx`. It asks first when it can't find the
+picture. Choose **No** if the icon belongs to the base game.
+
 ## Event Maker
 
 Select an event above the form. The preview updates as you type, without
