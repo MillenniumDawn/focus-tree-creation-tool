@@ -24,7 +24,6 @@ def _shell():
         _begin_document_generation=Mock(),
         _reset_canvas_bounds=Mock(),
         _invalidate_tree_badges=Mock(),
-        _refresh_loaded_trees_panel=Mock(),
         _hide_form=Mock(),
         _clear_interaction_state=Mock(),
         _update_title=Mock(),

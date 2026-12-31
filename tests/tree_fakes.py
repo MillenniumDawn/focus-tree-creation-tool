@@ -21,7 +21,6 @@ def extra_tree(
     tree_type: str = "shared",
     *,
     file_path: str = "",
-    focus_ids: Iterable[int] = (),
     had_wrapper: bool = True,
     **metadata: Any,
 ) -> TreeDocument:
@@ -30,7 +29,6 @@ def extra_tree(
         tree_type=tree_type,
         file_path=file_path,
         had_wrapper=had_wrapper,
-        focus_ids=set(focus_ids),
     )
 
 

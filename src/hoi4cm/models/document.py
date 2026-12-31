@@ -138,7 +138,6 @@ class TreeDocument:
     tree_type: str = "main"
     file_path: str = ""
     had_wrapper: bool = True
-    focus_ids: set[int] = field(default_factory=set)
     metadata_extras: dict[str, Any] = field(default_factory=dict)
     extras: dict[str, Any] = field(default_factory=dict)
     destination_specified: bool = field(default=False, compare=False, repr=False)
@@ -160,8 +159,8 @@ class TreeDocument:
         return self.file_path if os.path.isabs(self.file_path) else ""
 
     def settings(self) -> dict[str, Any]:
-        """Every saved field except the focus ownership."""
-        return _settings(self, "focus_ids")
+        """Every saved field."""
+        return _settings(self)
 
     def copy(self) -> TreeDocument:
         """Return a copy that later edits to this tree do not reach."""
@@ -173,7 +172,6 @@ class TreeDocument:
         return dataclasses.replace(
             self,
             metadata=metadata,
-            focus_ids=set(self.focus_ids),
             metadata_extras=dict(self.metadata_extras),
             extras=dict(self.extras),
         )
@@ -570,6 +568,10 @@ class FocusDocument(MutableMapping[int, Focus]):
                 continue
             for focus in self._anchored_to(old):
                 focus.relative_position_id = new
+
+    def ids_in_tree(self, tree_idx: int) -> set[int]:
+        """The focuses of a tree: 0 is the main tree, 1 the first extra tree."""
+        return set(self.tree_membership.get(tree_idx, ()))
 
     def set_tree(self, focus_id: int, tree_idx: int) -> None:
         if self._assign_tree(self._focuses[focus_id], tree_idx):

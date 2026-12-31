@@ -70,15 +70,16 @@ def encode_project(
                 **workspace.workspace_extras,
                 "main_tree": {
                     **_encode_tree(workspace.main_tree, mod_root),
-                    "focus_ids": sorted(workspace.focuses.tree_membership.get(0, ())),
+                    "focus_ids": sorted(workspace.focuses.ids_in_tree(0)),
                 },
-                # Versions that kept extra trees as dicts read country_raw only here.
                 "extra_trees": [
                     {
                         **_encode_tree(tree, mod_root),
+                        # Older versions read these two only here.
+                        "focus_ids": sorted(workspace.focuses.ids_in_tree(number)),
                         "country_raw": tree.metadata.country_raw,
                     }
-                    for tree in workspace.extra_trees
+                    for number, tree in enumerate(workspace.extra_trees, 1)
                 ],
                 "focuses": [
                     _encode_focus(focus) for focus in workspace.focuses.values()
@@ -119,6 +120,11 @@ def _decode_project(data: Mapping[str, Any]) -> EditorWorkspace:
         workspace = _decode_v2(data, rejected_paths)
     else:
         workspace = _decode_legacy(data)
+    # In older versions, a tree could leave focuses behind when it was unloaded. They
+    # would go to the next tree that gets its number.
+    last = len(workspace.extra_trees)
+    left = [focus.id for focus in workspace.focuses.values() if focus.tree_idx > last]
+    workspace.focuses.set_trees(dict.fromkeys(left, 0))
     workspace.__dict__["_rejected_file_paths"] = tuple(rejected_paths)
     return workspace
 
@@ -173,7 +179,6 @@ def _encode_tree(tree: TreeDocument, mod_root: str | None) -> dict[str, Any]:
             "tree_type": tree.tree_type,
             "file_path": project_relative_path(tree.file_path, mod_root),
             "had_wrapper": tree.had_wrapper,
-            "focus_ids": sorted(tree.focus_ids),
         }
     )
     known = [
@@ -299,7 +304,6 @@ def _decode_tree(
         file_path=file_path,
         destination_specified="file_path" in data,
         had_wrapper=bool(data.get("had_wrapper", True)),
-        focus_ids=set(data.get("focus_ids", [])),
         metadata_extras={
             key: value
             for key, value in metadata_data.items()

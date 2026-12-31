@@ -103,7 +103,6 @@ def run_recovery_callback_benchmark(argv: list[str] | None = None) -> None:
                 metadata=TreeMetadata(tree_id=row["parsed"].tree_id),
                 tree_type="shared",
                 file_path=f"tree_{index}.txt",
-                focus_ids={focus.id for focus in row["new_focuses"]},
                 baseline=row["baseline"],
             )
         )
