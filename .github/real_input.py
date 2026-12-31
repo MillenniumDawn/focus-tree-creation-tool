@@ -10,6 +10,7 @@ in all_platforms.py.
 from __future__ import annotations
 
 import ctypes
+import faulthandler
 import os
 import subprocess
 import sys
@@ -84,10 +85,8 @@ class Windows:
         return self.CODES.get(name) or ord(name.upper())
 
     def to_front(self, app):
-        # Windows gives the front to a program that just got a key.
-        self.user.keybd_event(0x12, 0, 0, 0)
-        self.user.keybd_event(0x12, 0, 2, 0)
-        self.user.SetForegroundWindow(self.user.GetParent(app.winfo_id()))
+        # Alt alone would do it as well, but then the menu of the window waits.
+        app.lift()
         app.focus_force()
 
     def key(self, *parts):
@@ -558,4 +557,6 @@ base.CHECKS.update(
 base.SCRIPT = os.path.abspath(__file__)
 
 if __name__ == "__main__":
+    if "--one" in sys.argv:
+        faulthandler.dump_traceback_later(75, exit=True)
     sys.exit(base.main())
