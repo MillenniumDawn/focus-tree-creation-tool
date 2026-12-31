@@ -5694,13 +5694,12 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             candidate = f"{base}{n}"
             n += 1
         nf.name = candidate
-        nf.x = grid_number(f.x + 1)
-        nf.y = f.y
         # Clear prereqs/mutex since IDs won't match
         nf.prereqs = []
         nf.mutex = []
         self._push_undo("duplicate", touched_ids=())
         self.focuses.add(nf)
+        self.focuses.move(nf.id, grid_number(f.x + 1), f.y, allow_occupied=True)
         self._redraw_now()  # force immediate, bypass throttle
         self._select(nf)
         self._invalidate_focus_list_structure()

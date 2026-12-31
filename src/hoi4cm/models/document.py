@@ -27,7 +27,8 @@ def _discard[K](index: dict[K, set[int]], key: K, focus_id: int) -> None:
         del index[key]
 
 
-def _shift(focus: Focus, **deltas: float) -> None:
+def shift_position(focus: Focus, **deltas: float) -> None:
+    """Add to those coordinates that the focus has, such as ``x`` or ``_raw_gx``."""
     for attr, delta in deltas.items():
         value = getattr(focus, attr, None)
         if value is not None:
@@ -39,8 +40,8 @@ def _shift_in_file(focus: Focus, dx: float, dy: float) -> None:
 
     See render_coordinates in focus_tree/codec.py.
     """
-    _shift(focus, _raw_gx=dx, _raw_gy=dy, _rel_dx=dx, _rel_dy=dy)
-    _shift(focus, _build_gx=dx, _build_gy=dy)
+    shift_position(focus, _raw_gx=dx, _raw_gy=dy, _rel_dx=dx, _rel_dy=dy)
+    shift_position(focus, _build_gx=dx, _build_gy=dy)
 
 
 def offset_in_file(focus: Focus) -> tuple[float, float] | None:
@@ -677,9 +678,9 @@ class FocusDocument(MutableMapping[int, Focus]):
             is_main = not getattr(focus, "tree_idx", 0)
             applied = _canvas_offsets(anchor, country_tag) if is_main else []
             x, y = _imported(anchor, "_build" if applied else "_raw") or (x, y)
-            _shift(focus, _raw_gx=x, _raw_gy=y, _rel_dx=x, _rel_dy=y)
+            shift_position(focus, _raw_gx=x, _raw_gy=y, _rel_dx=x, _rel_dy=y)
             x, y = _imported(anchor, "_build") or (x, y)
-            _shift(focus, _build_gx=x, _build_gy=y)
+            shift_position(focus, _build_gx=x, _build_gy=y)
             # In the game, the offsets of the anchor move this focus along with it.
             focus.offsets = [
                 *focus.offsets,
