@@ -68,6 +68,8 @@ class Linux:
             args += ["keyup", self.NAMES.get(key, key)]
         return self._run(*args)
 
+    touchpad = None  # Tk has no touchpad event on Linux
+
 
 class Windows:
     CODES = {
@@ -107,13 +109,17 @@ class Windows:
         for key in () if down else held:
             self.user.keybd_event(self._code(key), 0, 2, 0)
 
-    def wheel(self, x, y, up, held=()):
+    def wheel(self, x, y, up, held=(), amount=120):
         self.move(x, y)
         for key in held:
             self.user.keybd_event(self._code(key), 0, 0, 0)
-        self.user.mouse_event(0x800, 0, 0, 120 if up else -120 & 0xFFFFFFFF, 0)
+        self.user.mouse_event(0x800, 0, 0, (amount if up else -amount) & 0xFFFFFFFF, 0)
         for key in held:
             self.user.keybd_event(self._code(key), 0, 2, 0)
+
+    def touchpad(self, x, y, up):
+        # A touchpad sends parts of a notch.
+        self.wheel(x, y, up, amount=30)
 
 
 class Point(ctypes.Structure):
@@ -186,10 +192,11 @@ class Mac:
         )
         self._post(event, held)
 
-    def touchpad(self, dx, dy, held=()):
-        event = self.cg.CGEventCreateScrollWheelEvent2(None, 0, 2, dy, dx, 0)
+    def touchpad(self, x, y, up):
+        amount = 15 if up else -15
+        event = self.cg.CGEventCreateScrollWheelEvent2(None, 0, 1, amount, 0, 0)
         self.cg.CGEventSetIntegerValueField(event, 88, 1)  # continuous
-        self._post(event, held)
+        self._post(event, ())
 
 
 SYSTEM = Mac() if MAC else Windows() if WINDOWS else Linux()
@@ -544,6 +551,156 @@ def check_prerequisites_window(app, mod):
     yield from press("primary+a")
     number = int(counter.cget("text").split()[0])
     assert number > 100, f"{number} selected after Ctrl+A"
+
+
+def turn(x, y, up, times=2):
+    """The wheel at this place of the screen."""
+    yield from wait(SYSTEM.move(x, y))
+    for _ in range(times):
+        yield from wait(SYSTEM.wheel(x, y, up))
+
+
+def slide(x, y, up, times=8):
+    """Two fingers on the touchpad."""
+    yield from wait(SYSTEM.move(x, y))
+    for _ in range(times):
+        SYSTEM.touchpad(x, y, up)
+        yield 25
+    yield 150
+
+
+OWN = ("Text", "Listbox", "Treeview", "TCombobox", "TSpinbox")
+
+
+def scrolls_everywhere(app, window, name, scroll):
+    """Scroll with the pointer over one widget of each kind; what didn't move."""
+    dead, seen = [], 0
+    for canvas in [w for w in walk(window) if isinstance(w, tk.Canvas)]:
+        if canvas is app.cv or not canvas.winfo_viewable():
+            continue
+        if canvas.yview() == (0.0, 1.0):
+            continue
+        left, top = canvas.winfo_rootx(), canvas.winfo_rooty()
+        width, height = canvas.winfo_width(), canvas.winfo_height()
+        canvas.yview_moveto(0)
+        yield 200
+        kinds = {}
+        for widget in walk(canvas):
+            x, y = middle(widget)
+            inside = left < x < left + width and top < y < top + height
+            if inside and app.winfo_containing(x, y) is widget:
+                kinds.setdefault(widget.winfo_class(), (widget, x, y))
+        for kind, (widget, x, y) in kinds.items():
+            if kind in OWN and (
+                not hasattr(widget, "yview") or widget.yview() != (0, 1)
+            ):
+                continue
+            canvas.yview_moveto(0)
+            yield 100
+            if not widget.winfo_exists():
+                continue
+            yield from scroll(x, y, False)
+            seen += 1
+            down = canvas.yview()[0]
+            under = app.winfo_containing(x, y)
+            if under is not None and under.winfo_class() in OWN:
+                # The list that came under the pointer takes the way back.
+                if not down:
+                    dead.append(f"{name}: {kind}")
+                continue
+            yield from scroll(x, y, True)
+            if not down or canvas.yview()[0] >= down:
+                dead.append(f"{name}: {kind} {down:.3f} {canvas.yview()[0]:.3f}")
+    print(f"   {name}: {seen} kinds of widgets, not scrolled: {len(dead)}")
+    if not seen:
+        dead.append(f"{name}: nothing to scroll")
+    return dead
+
+
+WINDOWS_OF_THE_TREE = (
+    ("Add Prerequisite", "_pick_prereq", ""),
+    ("Add Effect", "_open_effect_browser", ""),
+    ("Set Edit Targets", "_show_post_load_prompt", "640x420"),
+    ("Edit Focus", "", "560x420"),
+    ("Settings", "_open_settings", ""),
+)
+WIZARDS = (
+    ("Event Maker", "_event_wizard", "900x480"),
+    ("National Spirit Builder", "_national_spirit_wizard", "900x480"),
+    ("Dynamic Modifier Builder", "_dyn_mod_wizard", "900x480"),
+    ("Decision Maker", "_decision_wizard", "900x480"),
+)
+
+
+def all_places(app, mod, scroll, places):
+    yield from tree(app, mod)
+    app._select(next(iter(app.focuses.values())))
+    app._focus_editor.close()
+    dead = []
+    for name, command, size in places:
+        if command:
+            getattr(app, command)()
+        else:
+            app._focus_editor.open()
+        yield 900
+        window = app if name == "Settings" else windows(app)[-1]
+        if size:
+            window.geometry(size)
+        if name == "Decision Maker":
+            for _ in range(14):
+                button(window, "+ New Category").invoke()
+        yield from wait(SYSTEM.to_front(app))
+        if window is not app:
+            window.lift()
+        yield 300
+        dead += yield from scrolls_everywhere(app, window, name, scroll)
+        if name == "Edit Focus":
+            app._focus_editor.close()
+        elif window is not app:
+            window.destroy()
+        yield 100
+    equal(dead, [], "doesn't scroll:")
+
+
+def check_wheel(app, mod):
+    """The wheel scrolls every form and list wherever the pointer is (#671)."""
+    yield from all_places(app, mod, turn, WINDOWS_OF_THE_TREE)
+
+
+def check_wheel_in_the_wizards(app, mod):
+    """The wheel scrolls the forms and lists of the wizards."""
+    yield from all_places(app, mod, turn, WIZARDS)
+
+
+def zoomed(app, mod, scroll):
+    yield from tree(app, mod)
+    x, y = middle(app.cv)
+    before = app.zoom
+    yield from scroll(x, y, True)
+    larger = app.zoom
+    yield from scroll(x, y, False)
+    print(f"   zoom {before:.3f} up {larger:.3f} down {app.zoom:.3f}")
+    assert larger > before > 0 and app.zoom < larger, "no zoom"
+
+
+def check_wheel_zoom(app, mod):
+    """The wheel zooms the tree."""
+    yield from zoomed(app, mod, turn)
+
+
+if SYSTEM.touchpad:
+
+    def check_touchpad(app, mod):
+        """A touchpad scrolls every form and list wherever the pointer is (#692)."""
+        yield from all_places(app, mod, slide, WINDOWS_OF_THE_TREE)
+
+    def check_touchpad_in_the_wizards(app, mod):
+        """A touchpad scrolls the forms and lists of the wizards (#692)."""
+        yield from all_places(app, mod, slide, WIZARDS)
+
+    def check_touchpad_zoom(app, mod):
+        """A touchpad zooms the tree (#692)."""
+        yield from zoomed(app, mod, slide)
 
 
 base.CHECKS.clear()
