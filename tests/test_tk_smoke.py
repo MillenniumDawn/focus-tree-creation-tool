@@ -3038,9 +3038,9 @@ def test_undo_in_the_character_editor_stops_at_the_file_that_is_open(
     monkeypatch.setattr(app.index, "root", str(tmp_path))
     app._character_wizard()
     (win,) = opened()
-    (script,) = [w for w in _descendants(win) if isinstance(w, tk.Text)]
-    tag_field = next(w for w in _descendants(win) if type(w) is tk.Entry)
-    id_field = next(w for w in _descendants(win) if type(w) is ttk.Combobox)
+    widgets = _descendants(win)
+    (script,) = [w for w in widgets if isinstance(w, tk.Text)]
+    tag_field, id_field, *_others = [w for w in widgets if isinstance(w, tk.Entry)]
 
     def undo_all() -> str:
         for _ in range(4):
