@@ -16,9 +16,9 @@ def test_app_initializer_reaches_tk_before_ui_setup(monkeypatch) -> None:
 
     monkeypatch.setattr(tk.Tk, "__init__", tk_init)
     monkeypatch.setattr(app_module, "_apply_tk_dpi_scaling", lambda _root: None)
+    monkeypatch.setattr(app_module, "restore_window", lambda *_args: None)
     for method in (
         "title",
-        "geometry",
         "configure",
         "resizable",
         "protocol",

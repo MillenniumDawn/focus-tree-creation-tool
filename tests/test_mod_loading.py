@@ -113,7 +113,7 @@ def test_load_mod_moves_duplicate_to_front_and_caps_recent_mods(
     app = AppFake()
     app.app_config.recent_mods = list(old_recent)
 
-    def save_user_config(window_geometry: str = "") -> bool:
+    def save_user_config() -> bool:
         saved.append(True)
         return True
 
@@ -162,7 +162,7 @@ def test_load_mod_is_rejected_when_lifecycle_is_not_accepting(
         dialog_calls.append(True)
         return "/mods/new"
 
-    def save_user_config(window_geometry: str = "") -> bool:
+    def save_user_config() -> bool:
         config_writes.append(True)
         return True
 

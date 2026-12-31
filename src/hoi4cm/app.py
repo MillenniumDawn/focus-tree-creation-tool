@@ -175,6 +175,7 @@ from hoi4cm.ui.toolbar import build_toolbar_row2
 from hoi4cm.ui.tree_badges import build_tree_badges
 from hoi4cm.ui.tree_fields import TreeFields
 from hoi4cm.ui.undo_labels import undo_label_text
+from hoi4cm.ui.window_place import remember_window, restore_window
 from hoi4cm.wizards._shared import WizardImageCaches
 
 
@@ -348,8 +349,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 "HOI4 Content Maker  -  no tree  [Wiki Accurate v2]",
             )
         )
-        saved_geom = self.app_config.window_geometry
-        self.geometry(saved_geom if saved_geom else "1440x880")
+        restore_window(self, self.app_config)
         self.configure(bg=theme.BG_DARK)
         self.resizable(True, True)
         self._navigation_started = False
@@ -429,18 +429,18 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             return
         try:
             self._cancel_autosave()
-            self.save_user_config(window_geometry=self.geometry())
+            remember_window(self, self.app_config)
+            self.save_user_config()
         except Exception:
             pass
         finally:
             self._lifecycle.finish_close()
             self.destroy()
 
-    def save_user_config(self, window_geometry: str | None = None) -> bool:
+    def save_user_config(self) -> bool:
         """Persist settings and flush the graphics catalog snapshot."""
         saved = self.app_config.save(
-            window_geometry=window_geometry,
-            last_mod_path=(self.index.root or "") if self.index.loaded else "",
+            last_mod_path=(self.index.root or "") if self.index.loaded else ""
         )
         self.index.graphics_catalog.flush_cache()
         return saved
@@ -6305,13 +6305,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 def _launch() -> None:
     log.info("_launch: creating App...")
     app = App()
-    log.info("_launch: App created, updating idle tasks...")
-    app.update_idletasks()
-    W, H = 1440, 880
-    sw = app.winfo_screenwidth()
-    sh = app.winfo_screenheight()
-    app.geometry(f"{W}x{H}+{(sw - W) // 2}+{(sh - H) // 2}")
-    log.info("_launch: geometry set to %dx%d, entering mainloop...", W, H)
+    log.info("_launch: App created, entering mainloop...")
     app.mainloop()
     log.info("_launch: mainloop exited")
 

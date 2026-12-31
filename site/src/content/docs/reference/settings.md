@@ -11,6 +11,8 @@ canvas. The list on its left jumps to each section.
 **Back to editor**, or any other sidebar entry, returns to your tree.
 
 Most changes save as you make them, to `~/.hoi4_focus_maker.json`.
+When you close the app, it also keeps the size and place of its window there. The next
+start opens the window the same way, moved or made smaller if it doesn't fit the screen.
 
 ## Appearance
 

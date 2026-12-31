@@ -322,7 +322,7 @@ def test_late_cancel_discards_a_completed_scan(monkeypatch, tmp_path, window):
     saved: list[bool] = []
     app = AppFake()
 
-    def save_user_config(window_geometry=""):
+    def save_user_config():
         saved.append(True)
         return True
 
@@ -416,7 +416,7 @@ def test_worker_error_closes_modal_without_adopting_or_recording_recent(
     saved: list[bool] = []
     app = AppFake()
 
-    def save_user_config(window_geometry=""):
+    def save_user_config():
         saved.append(True)
         return True
 

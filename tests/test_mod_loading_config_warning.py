@@ -18,7 +18,7 @@ def test_stale_recent_mod_removal_warns_once_on_failed_save(monkeypatch):
 
     app = AppFake()
     app.app_config.recent_mods = ["/gone-one", "/gone-two"]
-    monkeypatch.setattr(app, "save_user_config", lambda window_geometry="": False)
+    monkeypatch.setattr(app, "save_user_config", lambda: False)
     app._load_mod_path("/gone-one")
     app._load_mod_path("/gone-two")
 
@@ -38,7 +38,7 @@ def test_successful_recent_mod_save_shows_no_warning(monkeypatch):
 
     app = AppFake()
     app.app_config.recent_mods = ["/gone"]
-    monkeypatch.setattr(app, "save_user_config", lambda window_geometry="": True)
+    monkeypatch.setattr(app, "save_user_config", lambda: True)
     app._load_mod_path("/gone")
 
     assert warnings == []

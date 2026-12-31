@@ -230,6 +230,9 @@ the version by hand. See `AGENTS.md`.
   tip no longer covers the rows below it.
 - The **File** menu is half as long: the wizards, the view options and recent
   mods are now submenus that open when you hover over them.
+- The window opens with the size and place it had when you closed the app, or maximized,
+  and always inside the screen. Before, every start made it 1440x880, so on a small
+  screen the title bar, the menus and the status bar were out of reach.
 - Saving imported decisions and events changes only what you edited. Comments,
   layout and script the Decision Maker and Event Maker have no field for now
   stay as they were. Before, saving could turn AI weights into decision

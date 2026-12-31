@@ -106,7 +106,7 @@ class AppFake(CanvasMixin, ModLoadingMixin, EffectsMixin):
 
         self.note_mod_file_written = note_mod_file_written
 
-        def save_user_config(window_geometry: str = "") -> bool:
+        def save_user_config() -> bool:
             return True
 
         self.save_user_config = save_user_config

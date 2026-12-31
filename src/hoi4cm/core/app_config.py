@@ -36,7 +36,9 @@ class AppConfig:
     loc_language: str = "english"
     md_mode_override: bool | None = None
     sidebar_refresh_skip: bool = True
+    # Size and place of the main window while it isn't maximized.
     window_geometry: str = ""
+    window_maximized: bool = False
     recent_mods: list[str] = field(default_factory=list)
     # A theme id from hoi4cm.ui.theme; an unknown id falls back when applied.
     ui_theme: str = "dark_professional"
@@ -80,6 +82,7 @@ class AppConfig:
         geometry = cfg.get("window_geometry", "")
         if isinstance(geometry, str):
             config.window_geometry = geometry
+        config.window_maximized = cfg.get("window_maximized") is True
         recent = cfg.get("recent_mods", [])
         if isinstance(recent, list):
             config.recent_mods = [item for item in recent if isinstance(item, str)]
@@ -89,10 +92,8 @@ class AppConfig:
         ).language
         return config
 
-    def save(self, window_geometry: str | None = None, last_mod_path: str = "") -> bool:
+    def save(self, last_mod_path: str = "") -> bool:
         """Write these settings. Unknown keys already in the file are kept."""
-        if window_geometry is not None:
-            self.window_geometry = window_geometry
         payload = {
             "path_goals": self.path_goals,
             "path_ideas_gfx": self.path_ideas_gfx,
@@ -107,6 +108,7 @@ class AppConfig:
             "md_mode_override": self.md_mode_override,
             "sidebar_refresh_skip": self.sidebar_refresh_skip,
             "window_geometry": self.window_geometry,
+            "window_maximized": self.window_maximized,
             "last_mod_path": last_mod_path,
             "recent_mods": list(self.recent_mods),
             "ui_theme": self.ui_theme,

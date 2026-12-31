@@ -166,7 +166,9 @@
   per focus), `tree_badges.py` (per-tree badge table),
   `error_report.py`/`file_errors.py` (handled-error dialog + log entry,
   see "Writing mod files"), `startup_check.py` (the `--smoke-test`
-  runtime probe the release builds run), and `splash.py`. One exception
+  runtime probe the release builds run), `window_place.py` (the size and place of
+  the main window, kept in `AppConfig` and fitted to the monitor at the next
+  start), and `splash.py`. One exception
   to "Tk-facing": `viewport.py`
   is pure, no-tkinter viewport-culling math (`visible_world_rect`,
   `focus_visible`, `edge_visible`) that `CanvasMixin` calls into, kept
@@ -372,7 +374,7 @@ Each App owns three separate objects, with no process-wide `MOD` facade:
 
 - `index`: a Tk-free `ModIndex` containing scan results and the graphics catalog.
 - `app_config`: an `AppConfig` holding saved preferences, including scan paths,
-  localisation language, MD override, geometry, and recent mods. The config
+  localisation language, MD override, the window's place, and recent mods. The config
   path remains `~/.hoi4_focus_maker.json`; unknown keys survive saves.
 - `images`: a `SpriteImageCache` holding the 512-entry synchronous PhotoImage
   LRU and image errors. It does not hold the index. `ImageBroker` still owns

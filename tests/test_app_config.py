@@ -35,6 +35,7 @@ def test_settings_round_trip_keeps_unknown_keys_and_falsy_values(config_path):
         md_mode_override=False,
         sidebar_refresh_skip=False,
         window_geometry="900x600+10+20",
+        window_maximized=True,
         recent_mods=["mods/one", "mods/two"],
         ui_theme="nord",
     )
@@ -53,20 +54,16 @@ def test_missing_or_malformed_theme_loads_the_default(config_path, saved):
     assert AppConfig.load().ui_theme == "dark_professional"
 
 
-def test_settings_save_preserves_geometry_until_explicitly_updated(config_path):
-    settings = AppConfig(window_geometry="900x600+10+20")
-    assert settings.save()
-    settings.loc_language = "french"
-    assert settings.save()
-    assert AppConfig.load().window_geometry == "900x600+10+20"
+@pytest.mark.parametrize("saved", [None, "yes", 1])
+def test_a_missing_or_malformed_maximized_setting_is_off(config_path, saved):
+    payload = {} if saved is None else {"window_maximized": saved}
+    assert config.cfg_save(payload)
 
-    assert settings.save(window_geometry="1200x800+30+40")
-    assert settings.window_geometry == "1200x800+30+40"
-    assert AppConfig.load().window_geometry == "1200x800+30+40"
+    assert AppConfig.load().window_maximized is False
 
 
 def test_app_save_config_does_not_persist_edit_targets(config_path, monkeypatch):
-    settings = AppConfig()
+    settings = AppConfig(window_geometry="900x600+10+20")
     index = ModIndex()
     index.loaded = True
     index.root = "mods/custom"
@@ -81,10 +78,10 @@ def test_app_save_config_does_not_persist_edit_targets(config_path, monkeypatch)
         edit_loc_file="private/loc.yml",
     )
 
-    assert main.App.save_user_config(cast(main.App, host), "900x600")
+    assert main.App.save_user_config(cast(main.App, host))
     payload = config.cfg_load()
     assert payload["last_mod_path"] == "mods/custom"
-    assert payload["window_geometry"] == "900x600"
+    assert payload["window_geometry"] == "900x600+10+20"
     assert "edit_focus_file" not in payload
     assert "edit_loc_file" not in payload
     assert flushes == [True]

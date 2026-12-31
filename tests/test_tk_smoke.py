@@ -10,6 +10,7 @@ so Tk objects never share an interpreter with the headless suite:
 
 from __future__ import annotations
 
+import contextlib
 import gc
 import json
 import os
@@ -5204,6 +5205,53 @@ def test_narrow_window_hides_the_sidebar_until_it_widens(app):
         if not app._left_panel_visible:
             sidebar.toggle()
         sidebar._narrow = False
+
+
+def test_the_window_opens_as_it_was_closed_and_on_the_screen(
+    app, tmp_path, monkeypatch
+):
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps({"window_geometry": "3000x2000+5000+4000"}))
+    monkeypatch.setattr("hoi4cm.core.config.CONFIG_PATH", str(settings))
+    monkeypatch.setattr(main_mod.App, "_run_startup_prompts", lambda self: None)
+    roots = []
+
+    def start():
+        roots.append(main_mod.App())
+        _until(roots[-1], roots[-1].winfo_viewable)
+        return roots[-1]
+
+    try:
+        root = start()
+        left, top = root.winfo_rootx(), root.winfo_rooty()
+        assert left >= 0 and left + root.winfo_width() <= root.winfo_screenwidth()
+        assert top >= 0 and top + root.winfo_height() <= root.winfo_screenheight()
+        root.geometry("800x600+60+40")
+        _until(root, lambda: root.winfo_width() == 800)
+        root._on_app_close()
+
+        root = start()
+        assert root.geometry() == "800x600+60+40"
+        # Linux needs a window manager for this, and the tests have none.
+        can_maximize = root.tk.call("tk", "windowingsystem") != "x11"
+        if can_maximize:
+            root.state("zoomed")
+            _until(root, lambda: root.winfo_width() > 800)
+        root._on_app_close()
+
+        root = start()
+        if can_maximize:
+            _until(root, lambda: root.state() == "zoomed")
+            root.state("normal")
+            _until(root, lambda: root.winfo_width() == 800)
+        assert root.geometry() == "800x600+60+40"
+        root._on_app_close()
+    finally:
+        for root in roots:
+            # Only a failed check leaves one open.
+            with contextlib.suppress(tk.TclError):
+                root.destroy()
+        gc.collect()
 
 
 def _explorer_group_labels(tree):
