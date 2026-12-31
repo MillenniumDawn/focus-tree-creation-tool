@@ -689,6 +689,31 @@ def check_720(app, mod):
     assert place[0] == "x = 61", "the copy has the offset twice"
 
 
+def check_702(app, mod):
+    """Save Changes saves an edit of a focus that shares its cell with another."""
+    yield from load(app, mod)
+    yield from import_tree(app, mod, NETHERLANDS)
+    focus = named(app, "HOL_rita_verdonk")
+    here = [f.name for f in app.focuses.values() if (f.x, f.y) == (focus.x, focus.y)]
+    print("   in that cell:", here)
+    assert len(here) == 2
+    app._select(focus)
+    app._focus_editor.open()
+    yield 500
+    app._fv_cost.set("3")
+    asked.clear()
+    button(app._focus_editor.window, "Save Changes").invoke()
+    yield 300
+    print("   asked:", asked, "cost:", focus.cost, app._fv_cost.get())
+    assert not asked
+    assert (focus.cost, app._fv_cost.get()) == (3, "3")
+    app._export(to_mod=True)
+    yield 1200
+    print("   written:", changed_lines(app, mod, NETHERLANDS))
+    # The export also names a focus that has no text in the mod.
+    assert mod.changes()[NETHERLANDS] == (1, 1), mod.changes()
+
+
 def check_pictures(app, mod):
     """The tree shows its icons, and a picture of the window for a look."""
     yield from load(app, mod)
