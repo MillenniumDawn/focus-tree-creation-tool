@@ -111,6 +111,31 @@ def test_unreadable_gfx_preserves_siblings_and_is_retried(graphics_tree):
     assert warm_maps.sprites["GFX_focus_unreadable"].endswith("unreadable.dds")
 
 
+def test_declaring_files_follow_what_is_written(graphics_tree):
+    def declare(name, *sprites):
+        path = graphics_tree / "interface" / name
+        path.write_text(
+            "".join(
+                f'spriteType = {{ name = "{sprite}" texturefile = "x.dds" }}\n'
+                for sprite in sprites
+            )
+        )
+        return str(path)
+
+    first = declare("a.gfx", "GFX_idea_one", "GFX_other_one", "GFX_other_two")
+    second = declare("b.gfx", "GFX_idea_two", "GFX_idea_three")
+    catalog = GraphicsCatalog()
+    catalog.refresh(str(graphics_tree), _config(), read_text=read_file)
+    assert catalog.declaring_files("GFX_idea_") == [second, first]
+    assert catalog.declaring_files("GFX_none_") == []
+
+    declare("b.gfx", "GFX_idea_two")
+    declare("a.gfx", "GFX_idea_one", "GFX_idea_four")
+    for path in (first, second):
+        catalog.note_written(path, read_text=read_file)
+    assert catalog.declaring_files("GFX_idea_") == [first, second]
+
+
 def test_failed_rescan_does_not_replace_existing_graphics_cache(graphics_tree):
     config = _config()
     first = GraphicsCatalog()

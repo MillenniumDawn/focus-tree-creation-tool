@@ -895,6 +895,8 @@
   "dynamic_modifier.dialog.done_with_errors.title": "完成（有错误）",
   "dynamic_modifier.dialog.generation_errors.title": "生成文件时出错",
   "dynamic_modifier.dialog.load_mod_to_browse": "请先加载 mod，才能浏览已有的动态修正。",
+  "dynamic_modifier.dialog.new_icon.body": "你的 mod 中没有名为 {icon} 的图标。\n\n要将它作为新图标添加到 {file} 吗？图片应放在 {picture}。\n\n如果它是原版图标，请选择“否”。",
+  "dynamic_modifier.dialog.new_icon.title": "新图标？",
   "dynamic_modifier.dialog.no_directory": "mod 中没有 common/dynamic_modifiers/ 目录。",
   "dynamic_modifier.dialog.no_modifiers.body": "未找到动态修正定义。",
   "dynamic_modifier.dialog.restore_session.body": "发现上次的动态修正会话。\n是否恢复？",

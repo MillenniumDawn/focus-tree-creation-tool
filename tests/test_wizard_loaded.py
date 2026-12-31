@@ -160,8 +160,7 @@ def test_a_loaded_modifier_adds_no_blank_text_or_second_icon(root, modifier):
 def test_a_loaded_modifier_declares_a_new_icon(root, modifier):
     _path, source = modifier
     _save_modifier(root, source, icon="GFX_idea_fir")
-    sprites = (root / "interface" / "ideas.gfx").read_text("utf-8")
-    assert '"GFX_idea_fir"' in sprites
+    assert '"GFX_idea_fir"' in _new_icon_file(root).read_text("utf-8")
 
 
 def test_a_renamed_modifier_becomes_a_new_one_with_the_same_script(root, modifier):
@@ -585,8 +584,13 @@ def test_a_missing_or_unclosed_block_gives_no_source():
     assert _loaded.make_source("x.txt", "# A = { }", "A", "A = { }", []) == ""
 
 
-def _save_new_modifier(root):
-    """Save a modifier with the icon ``GFX_idea_first`` and return ideas.gfx."""
+def _new_icon_file(root):
+    """Where the first idea icon of a mod goes."""
+    return root / "interface" / f"{root.name}_idea_icons.gfx"
+
+
+def _save_new_modifier(root, **options):
+    """Save a modifier with the icon ``GFX_idea_first``. Returns the new icon file."""
     index = ModIndex()
     index.scan(str(root), ScanSettings(use_cache=False))
     _results, errors = _saves.save_dyn_mod(
@@ -598,9 +602,10 @@ def _save_new_modifier(root):
         name="New",
         desc="",
         **_fields(),
+        **options,
     )
     assert not errors
-    gfx = root / "interface" / "ideas.gfx"
+    gfx = _new_icon_file(root)
     return gfx.read_text(encoding="utf-8") if gfx.exists() else None
 
 
@@ -610,7 +615,7 @@ def test_a_new_modifier_does_not_redeclare_an_icon_of_the_mod(root):
         'spriteTypes = { spriteType = { name = "GFX_idea_first" '
         'texturefile = "gfx/interface/ukr/first.dds" } }\n'
     )
-    assert _save_new_modifier(root) is None
+    assert _save_new_modifier(root, is_new_icon=lambda *_: pytest.fail("asked")) is None
 
 
 def test_a_new_modifier_declares_its_icon_where_the_picture_is(root):
@@ -630,3 +635,67 @@ def test_a_new_modifier_expects_an_icon_that_is_missing_in_the_ideas_folder(root
 
     assert gfx is not None
     assert 'texturefile = "gfx/interface/ideas/first.dds"' in gfx
+
+
+def _sprites(*names):
+    declared = "".join(
+        f'\tspriteType = {{\n\t\tname = "{name}"\n\t\ttexturefile = "x.dds"\n\t}}\n'
+        for name in names
+    )
+    return f"spriteTypes = {{\n{declared}}}\n"
+
+
+def test_a_new_icon_joins_the_other_idea_icons_of_the_mod(root):
+    files = {
+        "MD_ideas.gfx": _sprites("GFX_idea_a", "GFX_idea_b"),
+        "MD_other.gfx": _sprites("GFX_idea_c", "GFX_x", "GFX_y", "GFX_z"),
+    }
+    (root / "interface").mkdir()
+    for name, text in files.items():
+        (root / "interface" / name).write_text(text, encoding="utf-8")
+
+    assert _save_new_modifier(root) is None
+
+    saved = {p.name: p.read_text("utf-8") for p in (root / "interface").iterdir()}
+    assert saved.keys() == files.keys()
+    assert saved["MD_other.gfx"] == files["MD_other.gfx"]
+    before = files["MD_ideas.gfx"].removesuffix("}\n")
+    assert saved["MD_ideas.gfx"].startswith(before)
+    assert saved["MD_ideas.gfx"].count('name = "GFX_idea_first"') == 1
+
+
+@pytest.mark.parametrize("has_one", [False, True])
+def test_a_new_icon_never_goes_to_the_file_that_the_base_game_has(root, has_one):
+    """The mod's file would replace the one of the base game with all its icons."""
+    base_game_path = root / "interface" / "ideas.gfx"
+    if has_one:
+        base_game_path.parent.mkdir()
+        base_game_path.write_text(_sprites("GFX_idea_a"), encoding="utf-8")
+
+    gfx = _save_new_modifier(root)
+
+    assert gfx is not None and 'name = "GFX_idea_first"' in gfx
+    assert base_game_path.exists() == has_one
+    if has_one:
+        assert base_game_path.read_text("utf-8") == _sprites("GFX_idea_a")
+
+
+def test_an_icon_that_the_mod_does_not_have_is_declared_only_if_it_is_new(root):
+    asked = []
+
+    def is_new_icon(*question):
+        asked.append(question)
+        return False
+
+    assert _save_new_modifier(root, is_new_icon=is_new_icon) is None
+    file = _new_icon_file(root).relative_to(root)
+    picture = "gfx/interface/ideas/first.dds"
+    assert asked == [("GFX_idea_first", str(file), picture)]
+    assert not (root / "interface").exists()
+
+    icon = root / picture
+    icon.parent.mkdir(parents=True)
+    icon.write_bytes(b"icon")
+    gfx = _save_new_modifier(root, is_new_icon=is_new_icon)
+    assert len(asked) == 1, "asked for an icon with a picture in the mod"
+    assert gfx is not None and f'texturefile = "{picture}"' in gfx

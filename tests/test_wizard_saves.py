@@ -664,8 +664,9 @@ def test_dyn_mod_save_creates_every_file(tmp_path, mod):
     assert loc.startswith(BOM)
     assert f' {MID}: "My Dynamic Modifier"'.encode() in loc
     assert b' stability_factor_tt: "Stability Factor"' in loc
-    gfx = (tmp_path / "interface" / "ideas.gfx").read_text(encoding="utf-8")
-    assert "GFX_idea_my_icon" in gfx
+    (gfx,) = (tmp_path / "interface").iterdir()
+    assert gfx.name == f"{tmp_path.name}_idea_icons.gfx"
+    assert "GFX_idea_my_icon" in gfx.read_text(encoding="utf-8")
     assert [action for _rel, action, _note in results] == [
         "created",
         "texts",
@@ -783,10 +784,10 @@ def test_dyn_mod_save_skips_an_unreadable_localisation_file(
     assert _dm_path(tmp_path).exists()
 
 
-def test_dyn_mod_save_skips_an_unreadable_ideas_gfx(
+def test_dyn_mod_save_skips_an_unreadable_icon_file(
     tmp_path, mod, monkeypatch, error_buffer
 ):
-    gfx_rel = os.path.join("interface", "ideas.gfx")
+    gfx_rel = os.path.join("interface", f"{tmp_path.name}_idea_icons.gfx")
     target = tmp_path / gfx_rel
     target.parent.mkdir(parents=True)
     original = b"spriteTypes = {\n existing gfx bytes\n}\n"

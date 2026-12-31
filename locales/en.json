@@ -895,6 +895,8 @@
   "dynamic_modifier.dialog.done_with_errors.title": "Done (with errors)",
   "dynamic_modifier.dialog.generation_errors.title": "Errors during file generation",
   "dynamic_modifier.dialog.load_mod_to_browse": "Load a mod first to browse existing dynamic modifiers.",
+  "dynamic_modifier.dialog.new_icon.body": "Your mod has no icon named {icon}.\n\nAdd it to {file} as a new icon? Its picture then belongs in {picture}.\n\nChoose No if it is an icon of the base game.",
+  "dynamic_modifier.dialog.new_icon.title": "New Icon?",
   "dynamic_modifier.dialog.no_directory": "No common/dynamic_modifiers/ directory found in mod.",
   "dynamic_modifier.dialog.no_modifiers.body": "No dynamic modifier definitions found.",
   "dynamic_modifier.dialog.restore_session.body": "A previous Dynamic Modifier session was found.\nRestore it?",
