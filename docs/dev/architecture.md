@@ -102,7 +102,9 @@
   `focus_references.py`
   plans a focus rename across the mod's files (#590). `focus_tree/rename.py`
   decides, by the key or block an ID sits in, whether it names the focus or an
-  idea, flag or event with the same ID.
+  idea, flag or event with the same ID. Its `LoadedRename` changes the loaded trees
+  for everything that gives a focus another ID: the form, the Code tab, Bulk Rename
+  and Rename Focus Everywhere (`ui/rename_everywhere.py`).
 - **`wizards/`**: the `open_*_wizard(app)` entry points (decision,
   event, national spirit, dynamic modifier, additional income, character).
   `_layout.py` builds the scrolling form, preview pane and bottom action bar,

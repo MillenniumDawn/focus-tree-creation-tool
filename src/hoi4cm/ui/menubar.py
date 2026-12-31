@@ -425,8 +425,8 @@ def build_menubar(app, toolbar, tutorial_command=None) -> MenuController:
                 "",
                 tr(
                     "menu.bulk_rename_prefix.tip",
-                    "Replace a prefix across all focus IDs, prerequisites and mutex"
-                    " links at once.",
+                    "Replace a prefix in all focus IDs at once, and wherever the loaded"
+                    " trees name them.",
                 ),
             ),
             MenuItem(

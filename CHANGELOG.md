@@ -278,6 +278,14 @@ the version by hand. See `AGENTS.md`.
 - The lists of events, decisions, dynamic modifiers and spirits behind
   **Browse Mod** have a search box. `Enter` opens the first match.
 - Bulk Rename Prefix starts in the **To** field, and `Enter` runs the rename.
+- When you give a focus another ID, by **Bulk Rename Prefix**, in the form or in the Code
+  tab, the triggers, effects, log lines and comments of the loaded trees get it, too.
+  Before, only the links between the focuses did, and a trigger such as
+  `has_completed_focus` kept the old ID. A duplicate logs its own ID.
+- After **Bulk Rename Prefix**, the app lists the lines in other files of the mod that
+  still have an old ID, and **Rename** changes them, titles and descriptions included.
+  After a new ID in the form, a button there does the same.
+- The form and the Code tab refuse the ID of another focus. Before, both focuses had it.
 - The Decision Maker shows the whole form of a targeted decision again. It
   stopped after the war warnings, so effects, map mode and AI were missing, and
   the next decision you selected was overwritten with the targeted one.

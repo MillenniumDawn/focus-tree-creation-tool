@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import tkinter as tk
+from dataclasses import replace
 from tkinter import messagebox
 from typing import Any
 
@@ -40,6 +41,20 @@ def flush_pending_editor(
             )
         return False
     values = app._read_sidebar_values()
+    if autosave and values is not None:
+        # The user can be in the middle of a new ID, which other script would follow.
+        values = replace(values, name=focus.name)
+    if values and values.name != focus.name and values.name in app.focuses.names:
+        if not quiet:
+            messagebox.showwarning(
+                tr("focus_editor.pending.title", "Pending focus edits"),
+                tr(
+                    "rename_everywhere.problem.duplicate",
+                    "Another focus already has this id.",
+                ),
+                parent=app,
+            )
+        return False
     # Imported trees may already share a cell; only a move needs a free one.
     if values is None or (
         (values.x, values.y) != (focus.x, focus.y)
@@ -58,7 +73,9 @@ def flush_pending_editor(
         return False
     changed = not sidebar_values_match_focus(focus, values)
     revision = app.focuses.content_revision
-    app._autosave()
+    app._autosave(keep_id=autosave)
+    if not autosave:
+        values = app._read_sidebar_values()  # The script has a new ID as well now.
     if not sidebar_values_match_focus(focus, values):
         return False
     if changed:
@@ -127,11 +144,56 @@ class FocusEditor:
         self.heading.pack(side="left", fill="x", expand=True)
         self.tree_panel = tk.Frame(self.window, bg=theme.BG_PANEL)
         self.focus_panel = tk.Frame(self.window, bg=theme.BG_PANEL)
+        self._build_old_id_note()
         # The ID in the heading. Empty while the window has the tree settings.
         self._name = ""
         self.advanced = False
         self.advanced_panel: tk.Frame | None = None
         self.advanced_button: tk.Button | None = None
+
+    def _build_old_id_note(self) -> None:
+        """What a new ID in the form leaves to do, below the form."""
+        self._old_id = ""
+        self._old_id_note = tk.Frame(self.window, bg=theme.BG_DARK)
+        tk.Button(
+            self._old_id_note,
+            text=tr("rename_everywhere.title", "Rename Focus Everywhere"),
+            command=self.app._rename_focus_everywhere,
+            bg=theme.BG_CARD,
+            fg=theme.TEXT,
+            highlightcolor=theme.BLUE,
+            highlightthickness=2,
+        ).pack(side="right", padx=8, pady=6)
+        self._old_id_text = tk.Label(
+            self._old_id_note,
+            bg=theme.BG_DARK,
+            fg=theme.ORANGE,
+            font=(theme.UI_FONT, 9),
+            justify="left",
+            anchor="w",
+        )
+        self._old_id_text.pack(side="left", fill="x", expand=True, padx=8)
+        self._old_id_text.bind(
+            "<Configure>",
+            lambda event: self._old_id_text.config(wraplength=event.width),
+        )
+
+    def _show_old_id_note(self) -> None:
+        old = self.app._old_id_in_mod() if self._name else ""
+        if old == self._old_id:
+            return
+        self._old_id = old
+        if not old:
+            self._old_id_note.pack_forget()
+            return
+        self._old_id_text.config(
+            text=tr(
+                "focus_editor.old_id",
+                "Other files of the mod can still have the ID {old}.",
+                old=old,
+            )
+        )
+        self._old_id_note.pack(side="bottom", fill="x", before=self.focus_panel)
 
     def _local_shortcuts(self, event: Any) -> str | None:
         if not event.state & 0x0004:
@@ -188,6 +250,7 @@ class FocusEditor:
         if tab in ("Conditions", "Code") and not self.advanced:
             self.toggle_advanced()
         self.app._switch_tab_fn(tab)
+        self._show_old_id_note()
         self.window.deiconify()
         self.window.lift()
         self.app._tab_btns[tab][0].focus_set()
@@ -206,13 +269,15 @@ class FocusEditor:
         focus = self.app.selected
         if focus is not None and self._name not in ("", focus.name):
             self._show_name(focus.name)
+        self._show_old_id_note()
         self.app._code_tab.follow()
 
     def open_tree_settings(self) -> None:
         if not self.flush():
             return
-        self.focus_panel.pack_forget()
         self._name = ""
+        self._show_old_id_note()
+        self.focus_panel.pack_forget()
         self.tree_panel.pack(fill="both", expand=True)
         self.heading.config(
             text=tr("focus_editor.tree_heading", "Loaded trees & tree settings")

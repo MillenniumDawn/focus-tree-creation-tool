@@ -156,9 +156,14 @@ The project explorer in the sidebar also lists unopened tree files from
 
 ## Tips
 
-- **Edit > Bulk Rename Prefix** swaps a prefix across every focus ID,
-  prerequisite and mutex link. It refuses an empty new prefix and a rename that
-  would give two focuses the same ID.
+- **Edit > Bulk Rename Prefix** swaps a prefix across every focus ID, and wherever
+  the loaded trees name these focuses: in links, triggers, effects, log lines and
+  comments. It refuses an empty new prefix and a rename that would give two
+  focuses the same ID. If other files of the loaded mod have the old IDs, a window
+  then lists these lines, and **Rename** changes them as well.
+- A new ID in the form or the Code tab changes the loaded trees in the same way.
+  While other files of the mod can still have the old ID, the form shows a
+  **Rename Focus Everywhere** button.
 - **Edit > Rename Focus Everywhere** renames the selected focus in the loaded
   trees and in the `common`, `events`, `history` and localisation files of the
   loaded mod. **Find Uses** lists each line that changes before you press

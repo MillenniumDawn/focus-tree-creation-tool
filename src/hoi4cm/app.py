@@ -166,7 +166,16 @@ from hoi4cm.ui.loaded_trees import (
 )
 from hoi4cm.ui.menubar import build_menubar
 from hoi4cm.ui.mod_loading import ModLoadingMixin
-from hoi4cm.ui.rename_everywhere import open_rename_everywhere
+from hoi4cm.ui.rename_everywhere import (
+    apply_rename,
+    old_id_in_mod,
+    open_rename_everywhere,
+    problem_text,
+    rename_copy,
+    rename_prefix,
+    rename_with_code,
+    rename_with_edit,
+)
 from hoi4cm.ui.retranslate import switch_language
 from hoi4cm.ui.shortcuts import bind_shortcuts, open_shortcuts_dialog
 from hoi4cm.ui.sprite_images import SpriteImageCache
@@ -2453,7 +2462,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             return
         entry.config(highlightbackground=theme.RED if has_error else theme.BORDER_G)
 
-    def _autosave(self):
+    def _autosave(self, *, keep_id=False):
+        """Put the form into the selected focus, with ``keep_id`` all but its ID."""
         if not self.selected:
             return
         f = self.selected
@@ -2461,6 +2471,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             values = self._read_sidebar_values()
             if values is None:
                 return
+            # The ID of another focus is no more accepted than an occupied cell.
+            if keep_id or values.name in self.focuses.names:
+                values = FocusSidebarValues(**{**values.__dict__, "name": f.name})
             # Refuse occupied cells the same way canvas drag does: keep the live
             # coordinates and still flush every other field the form changed.
             if (values.x, values.y) != (f.x, f.y) and not self.focuses.position_free(
@@ -2476,7 +2489,10 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             # Pure select-away with an untouched form must not rebuild indexes.
             if sidebar_values_match_focus(f, values):
                 return
-            self._push_undo("edit focus", touched_ids=(f.id,))
+            rename = rename_with_edit(self, f, values.name)
+            self._push_undo(
+                "edit focus", touched_ids=rename.touched, tree_state=rename.in_trees
+            )
             content_revision = self.focuses.content_revision
             label_changed = f.loc_name != values.loc_name
             # The move goes first. Under a new name, it would also shift focuses that
@@ -2485,11 +2501,14 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             # name is the only autosave field that still needs a full index rebuild;
             # x/y already go through move()'s incremental occupied_positions patch.
             if apply_sidebar_values(f, values):
+                apply_rename(self, rename)
                 self.focuses.touch()
             if label_changed:
                 self.focuses.mark_labels_changed()
             elif self.focuses.content_revision == content_revision:
                 self.focuses.mark_content_changed()
+            if f.id in rename.changes:
+                self._populate(f)  # Or the form writes the old ID back into its script.
         except Exception as ex:
             log.exception("Autosave failed")
             self._log_error(
@@ -2584,18 +2603,23 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         try:
             if new_code == App._build_focus_code(self, f):
                 return True
+            rename = rename_with_code(self, f, new_code)
             history = self._tree_undo_history
             x, y = f.x, f.y
-            with history.track(self._undo_stack, "edit focus code"):
+            trees = (
+                ExtraTreeState.capture_from(self.workspace) if rename.in_trees else None
+            )
+            with history.track(self._undo_stack, "edit focus code", trees):
                 touched_ids = self.focuses.with_anchored((f.id,))
                 with self._undo_stack.record(
-                    "edit focus code", self.focuses, touched_ids
+                    "edit focus code", self.focuses, touched_ids | rename.touched
                 ):
                     apply_focus_code(
                         f,
                         new_code,
                         focus_lookup=self.focuses,
                     )
+                    apply_rename(self, rename)
             self.focuses.touch()
             self.focuses.keep_in_place(touched_ids - {f.id}, f.x - x, f.y - y)
             self._invalidate_focus_list_structure()
@@ -3037,9 +3061,17 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 ),
             )
             return
+        if values.name != f.name and values.name in self.focuses.names:
+            messagebox.showwarning(
+                tr("dialog.error.title", "Error"), problem_text("duplicate")
+            )
+            return
         if sidebar_values_match_focus(f, values):
             return
-        self._push_undo("edit focus", touched_ids=(f.id,))
+        rename = rename_with_edit(self, f, values.name)
+        self._push_undo(
+            "edit focus", touched_ids=rename.touched, tree_state=rename.in_trees
+        )
         content_revision = self.focuses.content_revision
         label_changed = f.loc_name != values.loc_name
         # The move goes first, as in _autosave.
@@ -3057,6 +3089,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             self._populate(f)
             return
         if apply_sidebar_values(f, values):
+            apply_rename(self, rename)
             self.focuses.touch()
         if label_changed:
             self.focuses.mark_labels_changed()
@@ -5715,6 +5748,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         # Clear prereqs/mutex since IDs won't match
         nf.prereqs = []
         nf.mutex = []
+        rename_copy(nf, f.name)
         self._push_undo("duplicate", touched_ids=())
         self.focuses.add(nf)
         self._redraw_now()  # force immediate, bypass throttle
@@ -5723,6 +5757,9 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
 
     def _rename_focus_everywhere(self):
         open_rename_everywhere(self)
+
+    def _old_id_in_mod(self):
+        return old_id_in_mod(self)
 
     # ─────────────────── BULK RENAME ─────────────────────────────
     def _bulk_rename_dialog(self):
@@ -5757,8 +5794,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             win,
             text=tr(
                 "bulk_rename.description",
-                "Replaces prefix across all {count} focus IDs,\n"
-                "prerequisite references, and mutex links.",
+                "Replaces the prefix in the IDs of all {count} loaded focuses,\n"
+                "and wherever the loaded trees name them.",
                 count=len(self.focuses),
             ),
             bg=theme.BG_DARK,
@@ -5879,24 +5916,11 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         _update_preview()
 
         def _apply():
-            fr = v_from.get()
-            to = v_to.get()
-            n, problem = _check()
+            _count, problem = _check()
             if problem:
                 return
-            touched_ids = self.focuses.prefix_rename_touched_ids(fr)
-            self._push_undo("bulk_rename", touched_ids=touched_ids)
-            self.focuses.rename_prefix(fr, to)
-            if self.selected:
-                # Or the form writes the old ID back.
-                self._populate(self.selected)
             win.destroy()
-            self._redraw()
-            self._invalidate_focus_list_structure()
-            messagebox.showinfo(
-                tr("bulk_rename.renamed_title", "Renamed"),
-                tr("bulk_rename.renamed_body", "Renamed {count} focus IDs.", count=n),
-            )
+            rename_prefix(self, v_from.get(), v_to.get())
 
         bf = tk.Frame(win, bg=theme.BG_DARK)
         bf.pack(fill="x", padx=16, pady=8)

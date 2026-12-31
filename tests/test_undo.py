@@ -10,6 +10,7 @@ import random
 import zlib
 
 import pytest
+from builders import rename_prefix
 
 import hoi4cm.core.undo as undo_module
 from hoi4cm.core.undo import UndoStack, _decode_full
@@ -477,7 +478,7 @@ def test_pure_edits_between_pushes_keep_sharing_id_set():
     focuses.move(1, 3, 4)
     focuses.touch()
     focuses.link_prerequisite(2, [1])
-    focuses.rename_prefix("focus", "f_")
+    rename_prefix(focuses, "focus", "f_")
     stack.push("edit 2", focuses, touched_ids=(2,))
 
     assert focuses.id_set is first_id_set
