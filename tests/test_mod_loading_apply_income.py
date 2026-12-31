@@ -177,6 +177,29 @@ def test_apply_income_idempotent_skips_duplicate(tmp_path):
     assert txt.count("has_idea = TAG_spirit") == 1
 
 
+def test_apply_income_compares_whole_ids(tmp_path):
+    root = str(tmp_path)
+    app = _md_app(root)
+    app.index.md_money_system_file = _money_system_with_block(root)
+
+    for idea in ("UKR_grain_deal_2", "UKR_grain_deal", "UKR_grain_deal"):
+        _saved, errs = app._apply_md_additional_income(
+            idea, "UKR_other_income", "0.05", f"{idea}_TT"
+        )
+        assert not errs
+
+    effect = _read(app.index.md_money_system_file)
+    texts = _read(app.index.md_money_scripted_loc_file)
+    tooltip = _read(app.index.md_money_yml_file)
+    for idea in ("UKR_grain_deal_2", "UKR_grain_deal"):
+        assert effect.count(f"has_idea = {idea} }}") == 1
+        assert texts.count(f"name = additional_income_summary_{idea}\n") == 1
+    assert (
+        '"[additional_income_summary_UKR_grain_deal_2]'
+        '[additional_income_summary_UKR_grain_deal]"'
+    ) in tooltip
+
+
 def test_apply_income_missing_block_reports_error(tmp_path):
     root = str(tmp_path)
     app = _md_app(root)
@@ -316,8 +339,24 @@ def test_wizard_tooltip_existing_key_is_unchanged(tmp_path):
     original = b'l_english:\n TAG_tt:0 "Keep me"'
     path.write_bytes(original)
     app.edit_loc_file = str(path)
-    assert not _save_tooltip_localisation(app, "TAG_spirit", "TAG_tt", "Tip")
+    assert not _save_tooltip_localisation(app, "TAG_spirit", "TAG_tt", "Keep me\n")
+    (note,) = _save_tooltip_localisation(app, "TAG_spirit", "TAG_tt", "Tip\n")
+    assert note.startswith("⚠ 'TAG_tt' has another text")
     assert path.read_bytes() == original
+
+
+def test_wizard_tooltip_is_not_defined_a_second_time_in_another_file(tmp_path):
+    from hoi4cm.wizards.additional_income import _save_tooltip_localisation
+
+    app = _md_app(str(tmp_path))
+    folder = tmp_path / "localisation" / "english"
+    folder.mkdir(parents=True)
+    (folder / "MD_money_l_english.yml").write_bytes(b'l_english:\n TAG_tt: "Mine\\n"\n')
+
+    result = _save_tooltip_localisation(app, "TAG_spirit", "TAG_tt", "Tip\n")
+
+    assert ["another text" in line for line in result] == [True]
+    assert [path.name for path in folder.iterdir()] == ["MD_money_l_english.yml"]
 
 
 @pytest.mark.parametrize("indent", ["", " "])
@@ -369,7 +408,7 @@ def test_apply_income_unversioned_tooltip_key_keeps_one_definition(tmp_path, ver
     raw = _read(yml)
     assert raw == head + (
         '"base\\n[additional_income_summary_SPIRIT_A]'
-        '\\n[additional_income_summary_SPIRIT_B]"\n'
+        '[additional_income_summary_SPIRIT_B]"\n'
     )
     assert len(re.findall(r"^ ADDITIONAL_INCOME_REVENUES_TOOLTIP:", raw, re.M)) == 1
     sloc_raw = _read(sloc)
@@ -389,7 +428,8 @@ def test_wizard_tooltip_creates_file_and_reports_missing_selection(tmp_path):
     app.edit_loc_file = ""
     result = _save_tooltip_localisation(app, "TAG_spirit", "TAG_tt", "Tip")
     target = tmp_path / "localisation" / "english" / "TAG_spirit_l_english.yml"
-    assert any("wrote tooltip localisation" in line for line in result)
+    path = os.path.join("localisation", "english", "TAG_spirit_l_english.yml")
+    assert result == [f"✅ {path}  (+1 keys)"]
     assert target.read_bytes().startswith(b"\xef\xbb\xbfl_english:\n TAG_tt:")
 
 

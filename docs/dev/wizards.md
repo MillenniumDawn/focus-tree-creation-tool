@@ -199,7 +199,8 @@ there, so the rendering logic is testable headlessly (see `testing.md`):
 - dynamic modifier: `parse_dyn_mod_lines`, `build_dyn_mod_output`. The definition in
   the output is the `render_dyn_mod_block` that a save writes
 - additional income: `build_income_output` includes the optional spirit snippet.
-  The preview and the money file writer both use `build_income_blocks`.
+  The preview and the money file writer both use `build_income_blocks`, and
+  `income_tooltip` for the text of the income in the tooltip
 
 These are the extraction target the original "Tests are still owed" note
 pointed at. They have dedicated headless tests under
@@ -325,7 +326,10 @@ so a file that can't be rendered is reported and the others are still written. A
 that would come out unchanged is not written. Events that were imported carry the file
 they came from in their `source` (`tie_event`), so `save_events` updates them there and
 appends only new ones. New save logic goes here with a test, not back into a closure.
-The character and additional-income saves are still in their dialogs.
+The character save is still in its dialog. Add Income writes the money files with
+`_apply_md_additional_income` in `ui/mod_loading.py`. `_income.py` checks its fields
+first, and finds the place for the income in each file. It compares whole names there,
+because the ID of one spirit is often part of another one.
 
 ### Names, descriptions and option texts
 

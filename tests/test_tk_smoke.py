@@ -3543,6 +3543,55 @@ def test_additional_income_wizard_opens_in_md_mode(app, opened, monkeypatch):
     _assert_built(opened())
 
 
+def test_add_income_checks_its_fields_before_it_writes(
+    app, opened, monkeypatch, tmp_path
+):
+    money = tmp_path / "common" / "scripted_effects" / "00_money_system.txt"
+    money.parent.mkdir(parents=True)
+    script = b"calculate_additional_income_rate = {\n\tset_variable = { base = 1 }\n}\n"
+    money.write_bytes(script)
+    index = {"root": str(tmp_path), "loaded": True, "is_md": True}
+    for name, value in (index | {"idea_ids": ["UKR_grain"]}).items():
+        monkeypatch.setattr(app.index, name, value)
+    shown: list[str] = []
+    for name in ("showwarning", "askyesno"):
+        monkeypatch.setattr(
+            f"tkinter.messagebox.{name}", lambda _title, text, **_: shown.append(text)
+        )
+    app._additional_income_wizard()
+    (win,) = opened()
+    idea, _tag, variable, amount, key, *_ = (
+        w for w in _descendants(win) if isinstance(w, tk.Entry)
+    )
+    save = _wizard_button(win, tr("common.save", "Save"))
+
+    save.invoke()  # the examples are only hints
+    assert tr("income.field.variable_name", "Variable Name") in shown.pop()
+
+    _set_entry(idea, "UKR_wheat")
+    _set_entry(variable, "UKR other")
+    _set_entry(amount, "5%")
+    _set_entry(key, "UKR_grain_TT")
+    save.invoke()
+    assert "UKR other\n" in shown[0] and "5%\n" in shown.pop()
+
+    _set_entry(variable, "UKR_other")
+    _set_entry(amount, "0.05")
+    save.invoke()  # and the user says No
+    assert "UKR_wheat" in shown.pop()
+    assert money.read_bytes() == script
+    assert [path for path in tmp_path.rglob("*") if path.is_file()] == [money]
+
+    _set_entry(idea, "UKR_grain")
+    _set_entry(amount, "base")  # a variable of the money file
+    save.invoke()
+    assert not shown
+    assert b"set_variable = { UKR_other = base }" in money.read_bytes()
+    texts = tmp_path / "localisation" / "english" / "UKR_grain_l_english.yml"
+    line = ' UKR_grain_TT: "$$[?UKR_other|+3] from §Y$UKR_grain$§!\\n"'
+    assert line in texts.read_text(encoding="utf-8-sig").splitlines()
+
+
 def test_character_wizard_opens_with_a_loaded_mod(app, opened, tmp_path, monkeypatch):
     monkeypatch.setattr(app.index, "loaded", True)
     monkeypatch.setattr(app.index, "root", str(tmp_path))
@@ -3746,10 +3795,7 @@ def _wizard_button(win: tk.Toplevel, label: str) -> tk.Button:
     [
         ("_national_spirit_wizard", "A spirit granting special bonuses."),
         ("_dyn_mod_wizard", "Scaling bonuses from economic variables."),
-        (
-            "_additional_income_wizard",
-            "Our open trade policies generate additional government revenue.",
-        ),
+        ("_additional_income_wizard", ""),
     ],
 )
 def test_a_line_break_in_a_description_reaches_the_script(
@@ -3761,11 +3807,11 @@ def test_a_line_break_in_a_description_reaches_the_script(
     for choice in _descendants(win):
         if isinstance(choice, tk.Radiobutton) and choice["value"] == "also_spirit":
             choice.invoke()
-    (box,) = _boxes_reading(win, text)
-    box.insert("1.0", "New\n")
+    (box,) = (b for b in _boxes_reading(win, text) if b["state"] == "normal")
+    box.insert("1.0", "New\nline")
     app.update()
     _wizard_button(win, tr("common.generate", "Generate")).invoke()
-    assert f'_desc: "New\\n{text}"' in win.clipboard_get()
+    assert f'_desc: "New\\nline{text}"' in win.clipboard_get()
 
 
 @pytest.mark.parametrize(
