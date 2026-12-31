@@ -248,6 +248,9 @@ def bind_shortcuts(
             f"missing {sorted(wanted - set(actions))}, "
             f"unknown {sorted(set(actions) - wanted)}"
         )
+    # On Linux, Tk pastes with Ctrl+Y, so in a field it would paste and then redo.
+    root.event_delete("<<Paste>>", "<Control-y>", "<Control-Lock-Y>")
+    root.event_add("<<Redo>>", "<Control-y>", "<Control-Lock-Y>")
     bound = []
     for shortcut in SHORTCUTS:
         if not shortcut.bound:

@@ -319,6 +319,12 @@ the version by hand. See `AGENTS.md`.
 - **Undo** in the Decision Maker takes back imported localisation too, and no
   longer has steps that change nothing. **+ New Decision** works again after
   **Apply edits** and after you undo a new category.
+- **Undo** in the Decision Maker goes back one edit at a time and shows you the field.
+  Before, it took back all you had typed since you last clicked a button, together with
+  what the button did, such as an import. **Redo** is new, also with `Ctrl+Y` and
+  `Ctrl+Shift+Z`, and `Ctrl+Z` in a field takes back what you typed.
+- The ID and the badges above the form of the Decision Maker follow what you type and
+  tick. They used to stay as they were until you clicked the entry again.
 - The Event Maker shows the modifiers of an option's AI chance, and you can edit them
   there. Changing or clearing the chance no longer deletes them, and a chance written
   with `factor` stays one. The modifiers of a mean time to happen stay too when you set
