@@ -14,6 +14,7 @@ from hoi4cm.ui.shortcuts import (
     SHORTCUTS,
     bind_in_editor,
     bind_shortcuts,
+    bind_text_keys,
     ctrl_held,
     display,
     hint,
@@ -159,6 +160,20 @@ def test_the_window_of_a_focus_gets_every_key_that_belongs_there(monkeypatch, pl
     assert window.bindings == {s: root.bindings[s] for s in bound if s not in own}
     assert "<Control-Shift-E>" in window.bindings
     assert ("<Command-d>" in window.bindings) == (platform == "darwin")
+
+
+@pytest.mark.parametrize("platform", ["linux", "win32", "darwin"])
+def test_a_text_box_gets_the_redo_keys_that_tk_lacks(platform):
+    added: dict[str, set[str]] = {}
+    root = SimpleNamespace(
+        event_add=lambda name, *keys: added.setdefault(name, set()).update(keys),
+        event_delete=lambda *_: None,
+        unbind_class=lambda *_: None,
+    )
+    bind_text_keys(root, platform)  # type: ignore[arg-type]
+    assert "<Control-Shift-Z>" in added["<<Redo>>"]
+    on_a_mac = {"<Command-Shift-Z>", "<Command-y>"}
+    assert added["<<Redo>>"] & on_a_mac == (on_a_mac if platform == "darwin" else set())
 
 
 def test_hints_follow_the_platform():

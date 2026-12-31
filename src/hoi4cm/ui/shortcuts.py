@@ -276,10 +276,11 @@ def bind_shortcuts(
 
 def bind_text_keys(root: tk.Misc, platform: str | None = None) -> None:
     """Change the keys of Tk's text fields that don't fit the shortcuts."""
+    # Tk doesn't have it on Windows. On a Mac it waits for a small z, but with Shift the
+    # Mac sends a capital one.
+    root.event_add("<<Redo>>", *sequences("Ctrl+Shift+Z", platform))
     if is_mac(platform):
-        # Tk waits for Shift+Cmd+z, but with Shift a Mac sends a capital Z.
-        for key in BY_ID["redo"].keys:
-            root.event_add("<<Redo>>", *sequences(key, platform))
+        root.event_add("<<Redo>>", *sequences("Ctrl+Y", platform))
         return
     # On Linux, Tk moves the cursor to the start of the line instead.
     root.event_delete("<<LineStart>>", "<Control-a>", "<Control-Lock-A>")

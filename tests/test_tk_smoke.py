@@ -2952,6 +2952,20 @@ def test_shortcuts_in_the_window_of_a_focus_leave_its_text_alone(app, monkeypatc
         app._focus_editor.close()
 
 
+def test_redo_in_a_text_box_has_the_keys_of_the_app(app, opened):
+    text = tk.Text(tk.Toplevel(app), undo=True)
+    text.pack()
+    opened()
+    for key in ("Shift-Z", "y") if sys.platform != "linux" else ("Shift-Z",):
+        text.insert("1.0", "abc")
+        text.edit_undo()
+        assert text.get("1.0", "end-1c") == ""
+        _press(app, text, _ctrl(key))
+        assert text.get("1.0", "end-1c") == "abc", key
+        text.delete("1.0", "end")
+        text.edit_reset()
+
+
 def test_a_click_with_ctrl_selects_more_and_a_drag_moves_the_view(app):
     app.geometry("1024x600")
     app.update()
