@@ -50,7 +50,9 @@ Text that another localisation file of the mod already holds, such as one in
 the `replace` folder, stays there. If you edit it, export updates that file.
 
 Export is not a save. **File > Save Project** (`Ctrl+S`) keeps the editable
-project `.json`, so you can reopen the canvas later.
+project `.json`, so you can reopen the canvas later. You can open it before or
+after its mod: once the mod is loaded, **Export to Mod** writes to the tree's own
+files again.
 
 ### When a file changes while the tree is open
 

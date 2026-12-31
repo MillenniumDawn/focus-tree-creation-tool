@@ -74,7 +74,6 @@ from hoi4cm.editor import (
     fresh_document_state,
     read_project,
     recapture_like,
-    resolve_project_paths,
     sibling_autosave_path,
     validate_project_file_path,
     workspace_autosave_path,
@@ -150,7 +149,7 @@ from hoi4cm.ui.editor_chrome import (
     validation_signature,
 )
 from hoi4cm.ui.effects_panel import EffectsMixin
-from hoi4cm.ui.export_targets import is_loc_file_for, new_loc_file
+from hoi4cm.ui.export_targets import find_tree_files, is_loc_file_for, new_loc_file
 from hoi4cm.ui.focus_actions import FocusActions
 from hoi4cm.ui.focus_code import CodeTab, FocusCodeWindow
 from hoi4cm.ui.focus_editor import FocusEditor, flush_pending_editor
@@ -1004,6 +1003,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
     def _restore_extra_tree_state(self, state):
         """Restore extra-tree metadata and refresh its panels before redraw."""
         state.restore_into(self.workspace)
+        find_tree_files(self)
         self._invalidate_tree_badges()
         self._refresh_tree_meta_panel()
         self._refresh_loaded_trees_panel()
@@ -5347,10 +5347,8 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._navigation_started = True
         self._undo_stack.clear()
         main_tree = workspace.main_tree
-        stored_path = main_tree.file_path
-        mod_root = self.index.root or ""
-        resolve_project_paths(workspace, mod_root if os.path.isdir(mod_root) else None)
-        self._navigation_source = main_tree.export_path or stored_path
+        stored_path = self._navigation_source = main_tree.file_path
+        find_tree_files(self)
         # Only a legacy project with no destination field inherits an edit
         # target. Explicitly blank or rejected destinations never do.
         if not (stored_path or main_tree.destination_specified):

@@ -3,6 +3,7 @@
 import json
 import shutil
 from pathlib import Path
+from types import MethodType
 from typing import Any, cast
 from unittest.mock import Mock
 
@@ -17,7 +18,8 @@ from hoi4cm.editor.project_codec import (
     read_project,
     write_project,
 )
-from hoi4cm.models import Focus
+from hoi4cm.models import EditorWorkspace, Focus, TreeDocument, TreeMetadata
+from hoi4cm.ui.export_targets import find_tree_files
 
 _MAIN = "common/national_focus/05_TST.txt"
 _EXTRA = "common/national_focus/shared_tst.txt"
@@ -139,9 +141,46 @@ def test_offline_resave_preserves_destinations_until_the_mod_reopens(tmp_path):
     assert restored.workspace.main_tree.file_path == str((mod / _MAIN).resolve())
     assert restored.workspace.extra_trees[0].file_path == str((mod / _EXTRA).resolve())
 
+    # The mod can be loaded after the project.
+    opener.index.root = str(mod)
+    find_tree_files(opener)
+    assert opener.workspace.main_tree.export_path == str((mod / _MAIN).resolve())
+    assert vars(opener)["_navigation_source"] == opener.workspace.main_tree.file_path
+    assert opener.workspace.extra_trees[0].file_path == str((mod / _EXTRA).resolve())
+
     # Opening a different, destination-less project does not inherit the first.
     opener._open_workspace(decode_project(_encode(_app(None))))
     assert opener.workspace.main_tree.file_path == ""
+
+
+def test_undo_brings_a_tree_back_to_its_file_in_a_mod_loaded_since(tmp_path):
+    mod = tmp_path / "mod"
+    _make_mod(mod)
+    app = _app(None)
+    tree = TreeDocument(TreeMetadata(tree_id="TST_tree"), file_path=_MAIN)
+    app._open_workspace(EditorWorkspace(main_tree=tree))
+    host = cast(app_module.App, app)
+    app._restore_extra_tree_state = MethodType(
+        app_module.App._restore_extra_tree_state, app
+    )
+    app._push_undo("import tree", document_state=True)
+    app_module.App._reset_to_fresh_tree(
+        host, tree_id="NEW_tree", tag="NEW", name="", prefix="NEW_"
+    )
+    app._push_undo("load tree", touched_ids=(), tree_state=True)
+    app.workspace.extra_trees = [extra_tree(file_path=_EXTRA)]
+
+    app.index.root = str(mod)
+    find_tree_files(app)
+    app_module.App._undo(host)
+    app_module.App._undo(host)
+
+    assert app.workspace.main_tree.metadata.tree_id == "TST_tree"
+    assert app.workspace.main_tree.export_path == str((mod / _MAIN).resolve())
+    assert vars(app)["_navigation_source"] == app.workspace.main_tree.file_path
+    app_module.App._redo(host)
+    app_module.App._redo(host)
+    assert app.workspace.extra_trees[0].file_path == str((mod / _EXTRA).resolve())
 
 
 @pytest.mark.parametrize("destination", ["", "../outside.txt"])

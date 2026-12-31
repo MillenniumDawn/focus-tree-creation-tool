@@ -31,7 +31,9 @@
   copy in an `App` attribute. File paths are absolute while a mod is loaded;
   `encode_project` writes them relative to the mod and
   `resolve_project_paths` turns them back. A path that is still relative comes
-  from a project opened without its mod, and an export does not write to it.
+  from a project whose mod isn't loaded, and an export does not write to it. When a
+  mod with that file is loaded, `find_tree_files` (`ui/export_targets.py`) points the
+  tree at it, also in the copies that undo brings back.
   `EditorWorkspace.signature()` covers every saved field besides the focuses,
   so a new field on one of the dataclasses counts as an unsaved change without
   further code. `baseline.py` holds what the script and the texts of a tree were

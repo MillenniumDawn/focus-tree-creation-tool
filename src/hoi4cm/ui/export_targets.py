@@ -1,14 +1,30 @@
-"""Where an export writes the names and descriptions that the mod doesn't have yet."""
+"""Where an export writes a tree, and the texts that the mod doesn't have yet."""
 
 from __future__ import annotations
 
 import os
 from pathlib import Path
 from tkinter import filedialog
+from typing import Any
 
 from hoi4cm.core.i18n import tr
 from hoi4cm.core.paths import read_file
+from hoi4cm.editor import resolve_project_paths
 from hoi4cm.focus_tree.loc import LocTarget, loc_file_language
+
+
+def find_tree_files(app: Any) -> None:
+    """Point the trees of a project at their files in the loaded mod.
+
+    A project can be opened before its mod. Undo then brings back copies of its trees
+    from before the mod was loaded.
+    """
+    main_tree = app.workspace.main_tree
+    stored = main_tree.file_path
+    root = app.index.root or ""
+    resolve_project_paths(app.workspace, root if os.path.isdir(root) else None)
+    if app._navigation_source == stored:
+        app._navigation_source = main_tree.file_path
 
 
 def new_loc_file(
@@ -67,4 +83,4 @@ def _mod_of(folder: str) -> str | None:
     return None
 
 
-__all__ = ["is_loc_file_for", "new_loc_file"]
+__all__ = ["find_tree_files", "is_loc_file_for", "new_loc_file"]
