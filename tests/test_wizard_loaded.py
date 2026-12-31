@@ -593,7 +593,7 @@ def _new_icon_file(root):
     return root / "interface" / f"{root.name}_idea_icons.gfx"
 
 
-def _save_new_modifier(root, **options):
+def _save_new_modifier(root, mid="UKR_new", **options):
     """Save a modifier with the icon ``GFX_idea_first``. Returns the new icon file."""
     index = ModIndex()
     index.scan(str(root), ScanSettings(use_cache=False))
@@ -602,7 +602,7 @@ def _save_new_modifier(root, **options):
         AppConfig(),
         _Edits(),
         str(root),
-        mid="UKR_new",
+        mid=mid,
         name="New",
         desc="",
         **_fields(),
@@ -700,6 +700,6 @@ def test_an_icon_that_the_mod_does_not_have_is_declared_only_if_it_is_new(root):
     icon = root / picture
     icon.parent.mkdir(parents=True)
     icon.write_bytes(b"icon")
-    gfx = _save_new_modifier(root, is_new_icon=is_new_icon)
+    gfx = _save_new_modifier(root, "UKR_second", is_new_icon=is_new_icon)
     assert len(asked) == 1, "asked for an icon with a picture in the mod"
     assert gfx is not None and f'texturefile = "{picture}"' in gfx
