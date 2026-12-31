@@ -82,8 +82,10 @@ jobs:
           git checkout -q FETCH_HEAD
           git config --get core.autocrlf || true
           mkdir -p "$RUNNER_TEMP/original/common" "$RUNNER_TEMP/original/localisation"
-          cp -Rp common/national_focus common/characters "$RUNNER_TEMP/original/common"
+          cp -Rp common/national_focus common/characters common/dynamic_modifiers \
+            "$RUNNER_TEMP/original/common"
           cp -Rp localisation/english "$RUNNER_TEMP/original/localisation"
+          cp -Rp interface "$RUNNER_TEMP/original"
       - name: The fixes in the app, on Millennium Dawn
         if: ${{ !cancelled() }}
         run: >

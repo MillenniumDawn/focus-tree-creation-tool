@@ -31,7 +31,13 @@ PRIMARY = "Command" if sys.platform == "darwin" else "Control"
 FOCUS = "common/national_focus/"
 FRANCE, UKRAINE = FOCUS + "05_france.txt", FOCUS + "05_ukraine.txt"
 SHARED, SHARED2 = FOCUS + "02_EU_POTEF_shared.txt", FOCUS + "01_EU_USoE_shared.txt"
-WRITTEN = ("common/national_focus", "common/characters", "localisation/english")
+WRITTEN = (
+    "common/national_focus",
+    "common/characters",
+    "common/dynamic_modifiers",
+    "localisation/english",
+    "interface",
+)
 
 asked: list[tuple[str, str]] = []
 answers = {"askyesno": True, "askokcancel": True, "askyesnocancel": False}
@@ -339,6 +345,25 @@ def check_656(app, mod):
     assert mod.changes() == {}, mod.changes()
 
 
+def check_699(app, mod):
+    """A new icon of a modifier goes to the file with the mod's idea icons."""
+    yield from load(app, mod)
+    app._dyn_mod_wizard()
+    yield 700
+    window = windows(app)[-1]
+    entries = [w for w in walk(window) if isinstance(w, tk.Entry)]
+    values = ("UKR_test_one", "GFX_idea_ukr_my_new_icon")
+    for entry, value in zip(entries, values, strict=False):
+        entry.delete(0, "end")
+        entry.insert(0, value)
+    yield 300
+    for _ in range(2):  # The second one changes nothing.
+        button(window, "Save").invoke()
+        yield 1200
+        changes = {n: c for n, c in mod.changes().items() if n.startswith("interface")}
+        assert changes == {"interface/MD_ideas.gfx": (4, 0)}, changes
+
+
 def check_pictures(app, mod):
     """The tree shows its icons, and a picture of the window for a look."""
     yield from load(app, mod)
@@ -521,7 +546,9 @@ def main() -> int:
             )
             code, text = result.returncode, result.stdout
         except subprocess.TimeoutExpired as late:
-            code, text = "timeout", (late.stdout or b"").decode("utf-8", "replace")
+            code, text = "timeout", late.stdout or ""
+            if isinstance(text, bytes):
+                text = text.decode("utf-8", "replace")
         lines = [line for line in text.splitlines() if "[DEBUG]" not in line]
         env["PROJECT"] = next(
             (x.removeprefix("RESULT ") for x in lines if x.startswith("RESULT ")),
@@ -531,7 +558,7 @@ def main() -> int:
         title = (CHECKS[name].__doc__ or name).splitlines()[0]
         result = "ok    " if code == 0 else "FAILED"
         print(f"{result} {name}: {title}  {seconds:.0f} s")
-        notes = [line for line in lines if line.startswith("   pictures")]
+        notes = [line for line in lines if line.startswith("   ") and ":" in line]
         for line in lines if code else notes:
             print("      ", line[:400])
         sys.stdout.flush()

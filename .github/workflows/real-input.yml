@@ -54,8 +54,10 @@ jobs:
           git fetch -q --depth 1 --filter=blob:none origin "$MOD_COMMIT"
           git checkout -q FETCH_HEAD
           mkdir -p "$RUNNER_TEMP/original/common" "$RUNNER_TEMP/original/localisation"
-          cp -Rp common/national_focus common/characters "$RUNNER_TEMP/original/common"
+          cp -Rp common/national_focus common/characters common/dynamic_modifiers \
+            "$RUNNER_TEMP/original/common"
           cp -Rp localisation/english "$RUNNER_TEMP/original/localisation"
+          cp -Rp interface "$RUNNER_TEMP/original"
       - name: Take the code of main
         if: matrix.code == 'main'
         run: |

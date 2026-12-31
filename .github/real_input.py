@@ -121,6 +121,9 @@ class Windows:
         # A touchpad sends parts of a notch.
         self.wheel(x, y, up, amount=30)
 
+    def side_button(self, down, x, y, forward):
+        self.user.mouse_event(0x80 if down else 0x100, 0, 0, 2 if forward else 1, 0)
+
 
 class Point(ctypes.Structure):
     _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double)]
@@ -196,6 +199,12 @@ class Mac:
         amount = 15 if up else -15
         event = self.cg.CGEventCreateScrollWheelEvent2(None, 0, 1, amount, 0, 0)
         self.cg.CGEventSetIntegerValueField(event, 88, 1)  # continuous
+        self._post(event, ())
+
+    def side_button(self, down, x, y, forward):
+        event = self.cg.CGEventCreateMouseEvent(
+            None, 25 if down else 26, Point(x, y), 4 if forward else 3
+        )
         self._post(event, ())
 
 
@@ -569,7 +578,7 @@ def slide(x, y, up, times=8):
     yield 150
 
 
-OWN = ("Text", "Listbox", "Treeview", "TCombobox", "TSpinbox")
+OWN = ("Text", "Listbox", "Treeview", "TCombobox", "TScrollbar")
 
 
 def scrolls_everywhere(app, window, name, scroll):
@@ -702,6 +711,20 @@ if SYSTEM.touchpad:
         """A touchpad zooms the tree (#692)."""
         yield from zoomed(app, mod, slide)
 
+    def check_side_buttons(app, mod):
+        """The side buttons of a mouse don't zoom the tree."""
+        yield from tree(app, mod)
+        x, y = middle(app.cv)
+        before, seen = app.zoom, []
+        app.bind_all("<Button>", lambda event: seen.append(event.num), add="+")
+        yield from wait(SYSTEM.move(x, y))
+        for forward in (False, True):
+            for down in (True, False):
+                SYSTEM.side_button(down, x, y, forward)
+                yield 150
+            print(f"   buttons {seen}, zoom {before:.3f} {app.zoom:.3f}")
+        equal((seen, app.zoom), ([4, 5], before))
+
 
 base.CHECKS.clear()
 base.CHECKS.update(
@@ -715,5 +738,5 @@ base.SCRIPT = os.path.abspath(__file__)
 
 if __name__ == "__main__":
     if "--one" in sys.argv:
-        faulthandler.dump_traceback_later(75, exit=True)
+        faulthandler.dump_traceback_later(130, exit=True)
     sys.exit(base.main())
