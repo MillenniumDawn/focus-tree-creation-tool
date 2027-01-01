@@ -96,6 +96,8 @@ a = Analysis(
         'tkinter', 'tkinter.ttk', 'tkinter.messagebox',
         'tkinter.filedialog', 'tkinter.font', 'tkinter.scrolledtext',
         'PIL', 'PIL.Image', 'PIL.ImageTk',
+        # Pillow's C code imports this one, so PyInstaller doesn't find it.
+        'PIL._tkinter_finder',
         'json', 'os', 're', 'threading', 'sys',
         'subprocess', 'tempfile', 'uuid', 'copy', 'hashlib', 'ast',
     ],

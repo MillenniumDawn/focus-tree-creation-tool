@@ -45,8 +45,8 @@ platform-specific, so build separately on each operating system.
 
 ## Smoke-test the executable
 
-The `--smoke-test` option initializes Tcl, Tk, and ttk, then exits without opening
-the editor. Use the matching command after building:
+The `--smoke-test` option initializes Tcl, Tk, and ttk, shows one picture, then exits
+without opening the editor. Use the matching command after building:
 
 ```powershell
 .\HOI4ContentMaker.exe --smoke-test
