@@ -42,13 +42,20 @@ def dialogs(monkeypatch):
     logmod.clear_errors()
 
 
+_TREE_IN_MOD = """focus_tree = {
+	id = TST_focus_tree
+	focus = { id = TST_old } # the user's real tree
+}
+"""
+
+
 @pytest.fixture
 def mod_files(tmp_path, monkeypatch):
     focus_file = tmp_path / "common" / "national_focus" / "05_TST.txt"
     loc_file = tmp_path / "localisation" / "english" / "MD_focus_TST_l_english.yml"
     focus_file.parent.mkdir(parents=True)
     loc_file.parent.mkdir(parents=True)
-    focus_file.write_text("focus_tree = { # the user's real tree }\n", encoding="utf-8")
+    focus_file.write_text(_TREE_IN_MOD, encoding="utf-8")
     loc_file.write_text("l_english:\n", encoding="utf-8-sig")
     index = ModIndex()
     index.root = str(tmp_path)
@@ -687,6 +694,31 @@ def test_export_to_mod_asks_before_replacing_another_file(
     text = mod_files.focus.read_text(encoding="utf-8")
     assert ("TST_root" in text) is replace
     assert ("the user's real tree" in text) is not replace
+
+
+@pytest.mark.parametrize("replace", [True, False])
+@pytest.mark.parametrize("to_mod", [True, False])
+def test_an_export_asks_before_it_replaces_another_tree(
+    dialogs, mod_files, monkeypatch, to_mod, replace
+):
+    """Set Edit Targets can pick the file of another country."""
+    others = _TREE_IN_MOD.replace("TST", "FRA")
+    mod_files.focus.write_text(others, encoding="utf-8")
+    app = _App([_focus("TST_root")], mod_files=mod_files)
+    asked = []
+    monkeypatch.setattr(
+        m.messagebox, "askyesno", lambda *args, **_k: asked.append(args) or replace
+    )
+
+    _export(app, to_mod=to_mod)
+
+    assert len(asked) == 1
+    text = mod_files.focus.read_text(encoding="utf-8")
+    assert ("TST_root" in text) is replace
+    assert (text == others) is not replace
+
+    _export(app, to_mod=to_mod)
+    assert len(asked) == (1 if replace else 2)  # from now on it is this tree's file
 
 
 def test_export_to_mod_without_a_mod_asks_for_one(dialogs, mod_files):

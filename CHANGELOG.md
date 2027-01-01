@@ -109,6 +109,10 @@ the version by hand. See `AGENTS.md`.
   loaded tree. It could take such a line for an edit and undo a change to it.
 - An export no longer overwrites a focus file that can't be read, for example because
   another program has locked it.
+- An export asks before it replaces a focus file that has another tree, such as the one
+  of another country. Before, one click on a file in **Set Edit Targets** was enough to
+  make the next export replace it without a question. The lists there now take a file on
+  a double-click or `Enter`, as they say.
 - The focuses of shared and joint trees show their names and descriptions, and an export
   writes the ones you edit to the localisation of your mod. Before, they were empty, and
   an export left out what you typed there. For a project from an older version, load

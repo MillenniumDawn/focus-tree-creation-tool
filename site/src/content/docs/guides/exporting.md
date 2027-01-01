@@ -77,8 +77,12 @@ tree and the file.
 
 Use **Save** in the bottom bar to write files, or **Generate** to copy the
 script without writing files. Events and Decisions also offer **Export .txt**
-and **Copy .yml**. **File > Set Edit Targets** picks which existing ideas and
-events files new content is appended to.
+and **Copy .yml**.
+
+**File > Set Edit Targets** picks the files that new ideas, events and texts are
+added to, and the file that both export commands write the focus tree to. Type a path,
+use **Browse**, or double-click a file in the list. If the file you pick for the focus
+tree has another tree in it, export asks before it replaces that one.
 
 ## Localization language
 
