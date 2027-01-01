@@ -1,17 +1,15 @@
 """MD Additional Income wizard."""
 
-import json
 import os
 import tkinter as tk
 from tkinter import messagebox
 
 from hoi4cm.core import (
-    read_existing_file,
+    read_file,
     sanitize_component,
     tr,
 )
-from hoi4cm.core.paths import separate_line_append
-from hoi4cm.script.loc_lines import loc_keys
+from hoi4cm.script.syntax import tokenize
 from hoi4cm.ui import (
     theme,
 )
@@ -19,11 +17,18 @@ from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.widgets import grab_when_visible
 from hoi4cm.wizards import _generators
 from hoi4cm.wizards._fields import text_field
+from hoi4cm.wizards._income import (
+    income_doubts,
+    income_labels,
+    income_problems,
+    with_placeholders,
+)
 from hoi4cm.wizards._layout import WizardLayout, preview_header, script_preview
 from hoi4cm.wizards._shared import (
     notifying_workspace_files,
     svar_get,
 )
+from hoi4cm.wizards._texts import TextChanges, save_texts
 
 
 def collect_additional_income_state(svars):
@@ -31,8 +36,7 @@ def collect_additional_income_state(svars):
 
     ``svars`` maps field names to ``tk.StringVar``-like objects
     (``.get()``). The returned dict is what ``_apply`` needs after
-    stripping and normalising (``country_tag`` upper-cased, ``idea_id``
-    sanitisation left to the caller).
+    stripping and normalising (``country_tag`` upper-cased).
     """
 
     def _get(key, default=""):
@@ -53,61 +57,68 @@ def collect_additional_income_state(svars):
 
 
 def _save_tooltip_localisation(app, idea_id, tooltip_key, tooltip_text):
-    """Append a missing additional-income tooltip and return its status lines."""
-    output_lines = []
-    loc_target = app.app_config.loc_target
-    selected_loc = bool(app.edit_loc_file)
-    loc_path = (
-        app.edit_loc_file
-        if selected_loc
-        else os.path.join(
-            app.index.root,
-            "localisation",
-            loc_target.dirname(),
-            loc_target.filename(idea_id),
-        )
-    )
+    """Write the text of an income to the mod and return the status lines."""
+    root = app.index.root
+    saved: list[str] = []
     try:
-        existing_keys = set()
-        loc_encoding = "utf-8-sig"
-        loc_text = ""
-        loc_exists = os.path.isfile(loc_path)
-        if selected_loc and not loc_exists:
-            raise OSError("selected localisation file no longer exists")
-        if loc_exists:
-            loc_text, loc_encoding = read_existing_file(
-                loc_path, "localisation file could not be read"
-            )
-            existing_keys = loc_keys(loc_text)
-        os.makedirs(os.path.dirname(loc_path), exist_ok=True)
-        wf = notifying_workspace_files(
-            app.index, app.index.root, app.note_mod_file_written
+        kept = save_texts(
+            notifying_workspace_files(app.index, root, app.note_mod_file_written),
+            app.app_config,
+            root,
+            sanitize_component(idea_id, fallback="new_idea"),
+            TextChanges(new={tooltip_key: tooltip_text}),
+            saved,
+            selected=app.edit_loc_file,
         )
-        to_write = {}
-        if tooltip_key not in existing_keys:
-            to_write[tooltip_key] = tooltip_text
-        if not loc_exists:
-            wf.write_text(loc_path, loc_target.header() + "\n", encoding=loc_encoding)
-        if to_write:
-            wf.append_text(
-                loc_path,
-                separate_line_append(
-                    loc_text,
-                    "".join(
-                        f" {k}: {json.dumps(v, ensure_ascii=False)}\n"
-                        for k, v in to_write.items()
-                    ),
-                ),
-                encoding=loc_encoding,
-            )
-            output_lines.append(
-                f"✅ {os.path.relpath(loc_path, app.index.root)}  — wrote tooltip"
-                " localisation"
-            )
-    except (OSError, ValueError, UnicodeDecodeError, RuntimeError) as exc:
-        output_lines.append(f"❌ Tooltip localisation: {exc}")
+    except (OSError, ValueError, RuntimeError) as exc:
+        return [f"❌ Tooltip localisation: {exc}"]
+    lines = [f"✅ {line}" for line in saved]
+    if kept:
+        lines.append(
+            f"⚠ '{tooltip_key}' has another text in the mod already, which was left"
+            " alone. It should end with \\n, so that the next income gets a line of"
+            " its own."
+        )
+    return lines
 
-    return output_lines
+
+def _known_variables(index) -> set[str]:
+    """The names that the money file uses, and the variables of the focus trees."""
+    money_file = index.md_money_system_file
+    script = read_file(money_file) if money_file else ""
+    return {*index.variables, *tokenize(script or "")}
+
+
+def _may_write(app, state, win) -> bool:
+    """Tell the user why an income can't be written, or ask when it looks wrong."""
+    problems = income_problems(state)
+    if problems:
+        messagebox.showwarning(
+            tr("income.dialog.check_fields.title", "Check the Fields"),
+            "\n\n".join(problems),
+            parent=win,
+        )
+        return False
+    if not app.index.loaded or not app.index.root:
+        messagebox.showwarning(
+            tr("dialog.no_mod_loaded.title", "No Mod Loaded"),
+            tr(
+                "income.dialog.no_mod_loaded.body",
+                "Load your mod first (File > Load Mod) so the tool can edit the"
+                " money system files.",
+            ),
+            parent=win,
+        )
+        return False
+    doubts = income_doubts(state, app.index.idea_ids, _known_variables(app.index))
+    if not doubts:
+        return True
+    question = tr("income.dialog.add_anyway", "Add the income anyway?")
+    return messagebox.askyesno(
+        tr("income.dialog.check_fields.title", "Check the Fields"),
+        "\n\n".join([*doubts, question]),
+        parent=win,
+    )
 
 
 def open_additional_income_wizard(app):
@@ -140,9 +151,9 @@ def open_additional_income_wizard(app):
             parent, text=text, bg=theme.BG_PANEL, fg=fg, font=font, anchor="w"
         ).pack(fill="x", pady=(6, 1))
 
-    def _field(parent, label, default, hint=""):
+    def _field(parent, label, hint):
         _lbl(parent, label, dim=True)
-        var = tk.StringVar(value=default)
+        var = tk.StringVar()
         e = tk.Entry(
             parent,
             textvariable=var,
@@ -155,15 +166,14 @@ def open_additional_income_wizard(app):
             insertbackground=theme.TEXT,
         )
         e.pack(fill="x", ipady=3)
-        if hint:
-            tk.Label(
-                parent,
-                text=hint,
-                bg=theme.BG_PANEL,
-                fg=theme.TEXT_DIM,
-                font=(theme.UI_FONT, 8, "italic"),
-                anchor="w",
-            ).pack(fill="x", pady=(1, 2))
+        tk.Label(
+            parent,
+            text=hint,
+            bg=theme.BG_PANEL,
+            fg=theme.TEXT_DIM,
+            font=(theme.UI_FONT, 8, "italic"),
+            anchor="w",
+        ).pack(fill="x", pady=(1, 2))
         return var
 
     def _sep(parent):
@@ -171,6 +181,7 @@ def open_additional_income_wizard(app):
 
     inner = layout.form
     inner.configure(padx=12, pady=8)
+    labels = income_labels()
 
     # ── SECTION 1: Income Source Identity ────────────────────────────────
     tk.Label(
@@ -187,16 +198,10 @@ def open_additional_income_wizard(app):
         inner,
         tr("income.hint.identity", "The idea/spirit that gates this income source."),
     )
-    v_idea_id = _field(
-        inner,
-        tr("income.field.idea_spirit_id", "Idea / Spirit ID"),
-        "HKG_free_trade_bonus",
-        "e.g. HKG_free_trade_bonus",
-    )
+    v_idea_id = _field(inner, labels["idea_id"], "e.g. HKG_free_trade_bonus")
     v_country_tag = _field(
         inner,
-        tr("income.field.country_tag", "Country Tag"),
-        "HKG",
+        labels["country_tag"],
         tr("income.hint.country_tag", "3-letter tag, e.g. HKG"),
     )
 
@@ -219,17 +224,19 @@ def open_additional_income_wizard(app):
         ),
     )
     v_variable_name = _field(
-        inner,
-        tr("income.field.variable_name", "Variable Name"),
-        "HKG_trade_income_gain",
-        "e.g. HKG_trade_income_gain",
+        inner, labels["variable_name"], "e.g. HKG_trade_income_gain"
     )
 
     # ── Formula Type ───────────────────────────────────────────────────────
     formula_var = tk.StringVar(value="fixed")
     _lbl(inner, tr("income.field.formula_type", "Formula Type:"), dim=True)
     for _val, _lbl_txt in [
-        ("fixed", tr("income.formula.fixed", "Fixed rate  (e.g. 0.05 = +5%)")),
+        (
+            "fixed",
+            tr(
+                "income.formula.fixed", "Fixed amount  (e.g. 0.05 = $50 million a week)"
+            ),
+        ),
         (
             "gdp_pct",
             tr("income.formula.gdp_pct", "% of GDP  (e.g. 0.004 = 0.4% GDP/week)"),
@@ -262,13 +269,14 @@ def open_additional_income_wizard(app):
         fg=theme.TEXT_DIM,
         font=(theme.UI_FONT, 8),
         anchor="w",
+        justify="left",
     )
     hint_lbl.pack(fill="x", padx=4, pady=(0, 4))
 
     _FORMULA_HINTS = {
         "fixed": tr(
             "income.formula_hint.fixed",
-            "Amount = fixed rate added to additional_income_rate.  e.g. 0.05",
+            "Amount = billions of dollars a week.  e.g. 0.05",
         ),
         "gdp_pct": tr(
             "income.formula_hint.gdp_pct",
@@ -277,8 +285,8 @@ def open_additional_income_wizard(app):
         ),
         "population": tr(
             "income.formula_hint.population",
-            "Amount = multiplier applied to population_total.  e.g. 0.00016 (~$160 per"
-            " million people)",
+            "Amount = multiplier applied to population_total each week.  e.g. 0.00016"
+            " (~$1.60 per person)",
         ),
     }
 
@@ -290,15 +298,16 @@ def open_additional_income_wizard(app):
 
     v_amount = _field(
         inner,
-        tr("income.field.amount_multiplier", "Amount / Multiplier"),
-        "0.05",
+        labels["amount"],
         tr("income.hint.amount_multiplier", "value depends on formula type above"),
     )
     v_tooltip_key = _field(
         inner,
-        tr("income.field.tooltip_key", "Tooltip Key"),
-        "HKG_trade_income_TT",
-        tr("income.hint.tooltip_key", "shown in spirit modifier section"),
+        labels["tooltip_key"],
+        tr(
+            "income.hint.tooltip_key",
+            "shown in spirit modifier section, e.g. HKG_trade_income_TT",
+        ),
     )
 
     _sep(inner)
@@ -326,13 +335,10 @@ def open_additional_income_wizard(app):
     v_spirit_name = _field(
         inner,
         tr("income.field.spirit_display_name", "Spirit Display Name"),
-        "Free Trade Bonus",
-        tr("income.hint.shown_in_game", "shown in-game"),
+        tr("income.hint.shown_in_game", "shown in-game, e.g. Free Trade Bonus"),
     )
     _lbl(inner, tr("income.field.spirit_description", "Spirit Description"), dim=True)
-    v_spirit_desc = tk.StringVar(
-        value="Our open trade policies generate additional government revenue."
-    )
+    v_spirit_desc = tk.StringVar()
     text_field(inner, v_spirit_desc).pack(fill="x")
 
     _sep(inner)
@@ -356,7 +362,10 @@ def open_additional_income_wizard(app):
     v_tooltip_text = _field(
         inner,
         tr("income.field.tooltip_display_text", "Tooltip Display Text"),
-        "+5% Additional Income from Free Trade",
+        tr(
+            "income.hint.tooltip_display_text",
+            "Leave it empty for the usual line, e.g. $+0.050 from Free Trade Bonus",
+        ),
     )
 
     _sep(inner)
@@ -510,17 +519,12 @@ def open_additional_income_wizard(app):
         "formula_type": formula_var,
     }
 
-    def _state():
-        state = collect_additional_income_state(fields)
-        if state["idea_id"]:
-            state["idea_id"] = sanitize_component(state["idea_id"], fallback="new_idea")
-        return state
-
     def _refresh_preview(*_):
         result_frm.pack_forget()
         preview.configure(state="normal")
         preview.delete("1.0", "end")
-        preview.insert("1.0", _generators.build_income_output(_state()))
+        state = with_placeholders(collect_additional_income_state(fields))
+        preview.insert("1.0", _generators.build_income_output(state))
         preview.configure(state="disabled")
 
     for var in fields.values():
@@ -528,43 +532,21 @@ def open_additional_income_wizard(app):
     _refresh_preview()
 
     def _apply():
-        state = _state()
+        state = collect_additional_income_state(fields)
+        if not _may_write(app, state, win):
+            return
         idea_id = state["idea_id"]
-        variable_name = state["variable_name"]
-        amount = state["amount"]
         tooltip_key = state["tooltip_key"]
-        tooltip_text = state["tooltip_text"]
-        mode = state["mode"]
-        formula_type = state["formula_type"]
-
-        if not idea_id or not variable_name or not amount or not tooltip_key:
-            messagebox.showwarning(
-                tr("dialog.missing_fields.title", "Missing Fields"),
-                tr(
-                    "income.dialog.missing_fields.body",
-                    "Please fill in Idea ID, Variable Name, Amount, and Tooltip Key.",
-                ),
-                parent=win,
-            )
-            return
-
-        if not app.index.loaded or not app.index.root:
-            messagebox.showwarning(
-                tr("dialog.no_mod_loaded.title", "No Mod Loaded"),
-                tr(
-                    "income.dialog.no_mod_loaded.body",
-                    "Load your mod first (File > Load Mod) so the tool can edit the"
-                    " money system files.",
-                ),
-                parent=win,
-            )
-            return
 
         output_lines = []
 
         # ── Run the 3-file writer ─────────────────────────────────────
         saved, errs = app._apply_md_additional_income(
-            idea_id, variable_name, amount, tooltip_key, formula_type=formula_type
+            idea_id,
+            state["variable_name"],
+            state["amount"],
+            tooltip_key,
+            formula_type=state["formula_type"],
         )
         output_lines.append("── Money System Files ──────────────────────")
         output_lines.extend(saved)
@@ -574,13 +556,14 @@ def open_additional_income_wizard(app):
             output_lines.extend(errs)
 
         # ── Also write localisation for tooltip ──────────────────────
-        if tooltip_text and tooltip_key:
-            output_lines.extend(
-                _save_tooltip_localisation(app, idea_id, tooltip_key, tooltip_text)
+        output_lines.extend(
+            _save_tooltip_localisation(
+                app, idea_id, tooltip_key, _generators.income_tooltip(state)
             )
+        )
 
         # ── Generate spirit code snippet ──────────────────────────────
-        if mode == "also_spirit":
+        if state["mode"] == "also_spirit":
             output_lines.append("")
             output_lines.append(
                 "── Spirit Code Snippet (paste into your ideas file) ──"

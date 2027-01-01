@@ -93,10 +93,19 @@ to start over.
 
 ## Add Income (Millennium Dawn)
 
-Available in Millennium Dawn mode. Review the rate calculation and tooltip
-on the right before you save. **Save** updates the money system files. If you
-choose **Also generate spirit code snippet**, Save also copies the snippet
-for you to paste into your ideas file.
+Available in Millennium Dawn mode. It gives every country with a certain spirit
+an income each week, and adds a line for it to the tooltip of the additional
+income.
+
+- **Amount / Multiplier** is a number like `0.05` or the name of a variable. A fixed
+  amount is in billions of dollars a week.
+- Leave **Tooltip Display Text** empty for the usual line of the mod, for example
+  `$+0.050 from Free Trade Bonus`.
+
+Review the rate calculation and tooltip on the right before you save. **Save**
+checks the fields and updates the money system files. It asks first when your mod
+doesn't have the spirit or the variable. If you choose **Also generate spirit code
+snippet**, Save also copies the snippet for you to paste into your ideas file.
 
 See [Exporting to your mod](/focus-tree-creation-tool/guides/exporting/) for
 where each tool's files go.
