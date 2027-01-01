@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from itertools import accumulate
 
 from hoi4cm.ui import theme
+from hoi4cm.ui.canvas_scroll import ScrolledCanvas
 from hoi4cm.ui.chrome_style import ThemedScrollbar
 
 _SCROLL_STEP = 20
@@ -84,15 +85,17 @@ class VirtualBlockList(tk.Frame):
         self._wanted: Hashable = None
         self._refresh_job: str | None = None
 
-        self.canvas = tk.Canvas(
-            self, bg=background, highlightthickness=0, yscrollincrement=_SCROLL_STEP
+        self.canvas = ScrolledCanvas(
+            self,
+            notch=2,
+            bg=background,
+            yscrollincrement=_SCROLL_STEP,
         )
         self.scrollbar = ThemedScrollbar(self, command=self._scroll)
-        self.canvas.configure(yscrollcommand=self.scrollbar.set)
+        self.canvas.configure(yscrollcommand=self._set_scrollbar)
         self.scrollbar.pack(side="right", fill="y")
         self.canvas.pack(side="left", fill="both", expand=True)
         self.canvas.bind("<Configure>", self._schedule_refresh)
-        self._bind_wheel(self.canvas)
         self.bind("<Destroy>", self._on_destroy, add="+")
 
     @property
@@ -179,7 +182,6 @@ class VirtualBlockList(tk.Frame):
 
     def _realize(self, index: int) -> None:
         widget = self._blocks[index].build(self.canvas)
-        self._bind_wheel(widget)
         item = self.canvas.create_window(
             self._padx,
             self._tops[index],
@@ -194,18 +196,9 @@ class VirtualBlockList(tk.Frame):
         self.canvas.delete(item)
         widget.destroy()
 
-    def _bind_wheel(self, widget: tk.Misc) -> None:
-        for event in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-            widget.bind(event, self._mousewheel)
-        for child in widget.winfo_children():
-            self._bind_wheel(child)
-
-    def _mousewheel(self, event) -> str:
-        up = event.num == 4 or event.delta > 0
-        if self.canvas.yview() != (0.0, 1.0):
-            self.canvas.yview_scroll(-2 if up else 2, "units")
-            self._schedule_refresh()
-        return "break"
+    def _set_scrollbar(self, first: float, last: float) -> None:
+        self.scrollbar.set(first, last)
+        self._schedule_refresh()
 
     def _scroll(self, *args) -> None:
         self.canvas.yview(*args)

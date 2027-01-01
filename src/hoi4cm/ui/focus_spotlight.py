@@ -11,6 +11,7 @@ from typing import Any
 
 from hoi4cm.core.i18n import tr
 from hoi4cm.ui import theme
+from hoi4cm.ui.canvas_scroll import ScrolledCanvas
 from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.image_broker import ImageTransform
 
@@ -254,16 +255,7 @@ class FocusSpotlight:
         self.window.bind("<ISO_Left_Tab>", lambda _: self.step(-1))
         self.window.bind("<ButtonRelease-1>", self._outside)
         self.window.bind("<KeyPress>", self._key)
-        self.window.bind("<MouseWheel>", self._wheel)
-        self.window.bind(
-            "<Button-4>", lambda _: self.scroll.yview_scroll(-1, "units") or "break"
-        )
-        self.window.bind(
-            "<Button-5>", lambda _: self.scroll.yview_scroll(1, "units") or "break"
-        )
-        self.scroll = tk.Canvas(
-            self.window, bg=theme.TRANSPARENT_KEY, highlightthickness=0
-        )
+        self.scroll = ScrolledCanvas(self.window, bg=theme.TRANSPARENT_KEY)
         self.vbar = ThemedScrollbar(self.window, command=self.scroll.yview)
         self.hbar = ThemedScrollbar(
             self.window, orient="horizontal", command=self.scroll.xview
@@ -488,10 +480,6 @@ class FocusSpotlight:
         self.scroll.yview_moveto(
             max(0, min(top - viewport / 2, total - viewport)) / max(1, total)
         )
-        return "break"
-
-    def _wheel(self, event):
-        self.scroll.yview_scroll(-1 if event.delta > 0 else 1, "units")
         return "break"
 
     def close(self):

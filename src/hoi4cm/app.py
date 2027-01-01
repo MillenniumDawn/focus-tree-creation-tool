@@ -133,6 +133,7 @@ from hoi4cm.ui import (
 )
 from hoi4cm.ui.canvas import CanvasMixin
 from hoi4cm.ui.canvas_scheduler import RedrawChannel
+from hoi4cm.ui.canvas_scroll import ScrolledCanvas
 from hoi4cm.ui.checklist import (
     ChecklistItem,
     VirtualChecklist,
@@ -1455,7 +1456,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         tk.Frame(self._tab_outer, bg=theme.BORDER_G, height=1).pack(fill="x")
 
         def _make_scroll_panel(parent):
-            cv = tk.Canvas(parent, bg=theme.BG_PANEL, highlightthickness=0)
+            cv = ScrolledCanvas(parent, bg=theme.BG_PANEL)
             scr = ThemedScrollbar(parent, orient="vertical", command=cv.yview)
             frm = tk.Frame(cv, bg=theme.BG_PANEL)
             win = cv.create_window((0, 0), window=frm, anchor="nw")
@@ -1464,8 +1465,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
                 "<Configure>", lambda _e: cv.configure(scrollregion=cv.bbox("all"))
             )
             cv.bind("<Configure>", lambda e: cv.itemconfig(win, width=e.width))
-            for ev in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-                cv.bind(ev, self._sb_scroll)
             scr.pack(side="right", fill="y")
             cv.pack(side="left", fill="both", expand=True)
             return frm
@@ -1973,19 +1972,6 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         self._fv_cap = self._sb_check(fr, "available_if_capitulated", False)
 
         self._sb_frm = _saved  # restore to Properties frame
-
-    def _sb_scroll(self, e):
-        # Scroll whichever canvas is currently visible
-        delta = -1 if (e.num == 4 or e.delta > 0) else 1
-        w = e.widget
-        # Walk up to find the canvas
-        while w and not isinstance(w, tk.Canvas):
-            try:
-                w = w.master
-            except Exception:
-                break
-        if w and isinstance(w, tk.Canvas):
-            w.yview_scroll(delta, "units")
 
     def _sb_lbl(self, t):
         tk.Label(

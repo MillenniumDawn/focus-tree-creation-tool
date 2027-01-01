@@ -5,11 +5,11 @@ from __future__ import annotations
 import tkinter as tk
 import traceback
 from collections.abc import Callable
-from tkinter import ttk
 from typing import Literal
 
 from hoi4cm.core import add_error, get_logger, tr
 from hoi4cm.ui import report_error, theme
+from hoi4cm.ui.canvas_scroll import ScrolledCanvas
 from hoi4cm.ui.chrome_style import ThemedScrollbar
 from hoi4cm.ui.dialogs import mark_work_window, place_over
 from hoi4cm.ui.toolbar import wrap_commands
@@ -43,7 +43,7 @@ def bind_click(row: tk.Misc, command: Callable[[tk.Event[tk.Misc]], object]) -> 
 
 def scrolling_form(parent: tk.Frame) -> tuple[tk.Canvas, tk.Frame]:
     """Fit the form to its viewport and scroll only under the pointer."""
-    canvas = tk.Canvas(parent, bg=theme.BG_PANEL, highlightthickness=0)
+    canvas = ScrolledCanvas(parent, bg=theme.BG_PANEL)
     bar = ThemedScrollbar(parent, command=canvas.yview)
     form = tk.Frame(canvas, bg=theme.BG_PANEL)
     window = canvas.create_window(0, 0, window=form, anchor="nw")
@@ -56,23 +56,7 @@ def scrolling_form(parent: tk.Frame) -> tuple[tk.Canvas, tk.Frame]:
             if isinstance(child, (tk.Label, tk.Radiobutton)):
                 child.configure(wraplength=max(event.width - 60, 120))
 
-    def wheel(event):
-        widget = event.widget
-        if widget is not canvas and not str(widget).startswith(f"{canvas}."):
-            return None
-        if isinstance(widget, (tk.Listbox, ttk.Combobox)):
-            return None
-        if isinstance(widget, tk.Text) and widget.yview() != (0.0, 1.0):
-            return None
-        if canvas.yview() == (0.0, 1.0):
-            return None
-        up = event.num == 4 or event.delta > 0
-        canvas.yview_scroll(-1 if up else 1, "units")
-        return "break"
-
     canvas.bind("<Configure>", resize)
-    for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-        parent.winfo_toplevel().bind(sequence, wheel, add="+")
     bar.pack(side="right", fill="y")
     canvas.pack(fill="both", expand=True)
     return canvas, form
