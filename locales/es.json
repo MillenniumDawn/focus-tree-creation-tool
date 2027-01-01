@@ -895,6 +895,8 @@
   "dynamic_modifier.dialog.done_with_errors.title": "Listo (con errores)",
   "dynamic_modifier.dialog.generation_errors.title": "Errores durante la generación de archivos",
   "dynamic_modifier.dialog.load_mod_to_browse": "Carga primero un mod para explorar los modificadores dinámicos existentes.",
+  "dynamic_modifier.dialog.new_icon.body": "Tu mod no tiene ningún icono llamado {icon}.\n\n¿Añadirlo a {file} como icono nuevo? Su imagen debe estar entonces en {picture}.\n\nElige No si es un icono del juego base.",
+  "dynamic_modifier.dialog.new_icon.title": "¿Icono nuevo?",
   "dynamic_modifier.dialog.no_directory": "No se encontró el directorio common/dynamic_modifiers/ en el mod.",
   "dynamic_modifier.dialog.no_modifiers.body": "No se encontraron definiciones de modificadores dinámicos.",
   "dynamic_modifier.dialog.restore_session.body": "Se encontró una sesión anterior del generador de modificadores dinámicos.\n¿Restaurarla?",
