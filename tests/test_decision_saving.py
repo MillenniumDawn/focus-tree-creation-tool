@@ -17,6 +17,7 @@ from hoi4cm.wizards._session import Autosave
 from hoi4cm.wizards.decision import files as decision_files
 from hoi4cm.wizards.decision import window as decision_window
 from hoi4cm.wizards.decision.edited_code import apply_decisions_code
+from hoi4cm.wizards.decision.history import DecisionHistory
 from hoi4cm.wizards.decision.records import (
     DecisionFiles,
     dedup_decision_state,
@@ -104,13 +105,17 @@ class _Session:
                 edit_scripted_loc_file="",
             ),
             win=None,
-            form=SimpleNamespace(save=lambda: None, show_selected=lambda: None),
+            form=SimpleNamespace(
+                save=lambda: None,
+                show_selected=lambda: None,
+                show_field=lambda _keys: None,
+            ),
             code=SimpleNamespace(apply=lambda: True),
             files=DecisionFiles(),
             cats=[],
             decs=[],
             selected=(None, None),
-            undo_stack=[],
+            history=DecisionHistory(),
             autosave_path=str(self.root / "autosave.json"),
             show_status=lambda _text: None,
             refresh=lambda: None,
@@ -346,6 +351,40 @@ def test_an_undone_edit_is_taken_back_by_the_next_save(session):
     assert session.save() == (CHANGED_DECISIONS, CHANGED_CATEGORIES)
 
 
+def test_undo_and_redo_go_over_a_save(session):
+    window = session.window
+    window.before_edit(("cost",))
+    session.decision("TST_one")["cost"] = "99"
+    edited = DECISIONS.replace("cost = 10", "cost = 99")
+    assert session.save() == (edited, CATEGORIES)
+    window.snapshot()
+    window.set_records(
+        window.cats, [dec for dec in window.decs if dec["dec_id"] != "TST_two"]
+    )
+    deleted = edited.replace("\n\tTST_two = {\n\t\tcost = 20\n\t}\n", "")
+    assert session.save() == (deleted, CATEGORIES)
+
+    for go, expected in (
+        (window._undo, edited),
+        (window._undo, DECISIONS),
+        (window._redo, edited),
+        (window._redo, deleted),
+    ):
+        go()
+        assert session.save() == (expected, CATEGORIES)
+    assert not session.asked
+
+
+def test_an_edit_after_a_save_is_undone_to_what_was_saved(session):
+    for cost in ("98", "99"):
+        session.window.before_edit(("cost",))
+        session.decision("TST_one")["cost"] = cost
+        decisions, _categories = session.save()
+    session.window._undo()
+    assert session.decision("TST_one")["cost"] == "98"
+    assert session.save()[0] == decisions.replace("cost = 99", "cost = 98")
+
+
 def test_an_undo_to_before_the_first_save_keeps_what_others_added(session):
     session.decisions.unlink()
     session.categories.unlink()
@@ -537,6 +576,17 @@ def test_an_undone_import_is_not_saved_to(session):
     folder = session.decisions.parent
     assert "TST_first = {" in session.read(folder / "TST_decisions.txt")
     assert "TST_new = {" in session.read(folder / "categories" / "TST_categories.txt")
+    assert not session.asked
+
+
+def test_an_import_that_is_redone_is_saved_to_again(session):
+    session.window = session.open()
+    session.load()
+    session.window._undo()
+    assert not session.window.decs
+    session.window._redo()
+    session.decision("TST_one")["cost"] = "99"
+    assert session.save() == (DECISIONS.replace("cost = 10", "cost = 99"), CATEGORIES)
     assert not session.asked
 
 

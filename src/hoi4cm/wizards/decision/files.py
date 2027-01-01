@@ -343,6 +343,7 @@ class DecisionFileActions:
         """Write the records to the files they came from, or to new ones."""
         app, wizard, files = self.app, self.wizard, self.wizard.files
         wizard.form.save()
+        wizard.history.end_edit()  # so that an undo leads back to what was saved
         if not wizard.code.apply():
             return
         if not wizard.cats:

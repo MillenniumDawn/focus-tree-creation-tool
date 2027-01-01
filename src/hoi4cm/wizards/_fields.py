@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import tkinter as tk
-from collections.abc import Callable, Collection
-from typing import Any, Literal
+from collections.abc import Callable, Collection, Sequence
+from functools import partial
+from typing import Any, Literal, Protocol
 
 from hoi4cm.core import tr
 from hoi4cm.ui import theme
@@ -16,10 +17,24 @@ from hoi4cm.wizards._pickers import picker_button
 _LINES = (4, 12)
 
 
+class EditHistory(Protocol):
+    """The Undo and Redo of a wizard, for the edits in its form."""
+
+    def before_edit(self, keys: tuple[str, ...]) -> None:
+        """Called before the record gets the new values of these fields."""
+
+    def undo_edit(self) -> None:
+        """Take back the last edit in the form."""
+
+    def redo_edit(self) -> None:
+        """Bring back the last edit in the form that was taken back."""
+
+
 class RecordFields:
     """The fields that edit one record, by the key of the value each one shows.
 
     Values with a key in ``stripped`` lose the spaces around them in the record.
+    A wizard with Undo passes its ``history``.
     """
 
     def __init__(
@@ -28,11 +43,16 @@ class RecordFields:
         on_change: Callable[[], object],
         *,
         stripped: Collection[str] = (),
+        history: EditHistory | None = None,
     ) -> None:
         self.record = record
+        self.history = history
         self._on_change = on_change
         self._stripped = stripped
         self._fields: dict[str, tk.Variable | tk.Text] = {}
+        # What each field showed when the record was last the same.
+        self._saved: dict[str, object] = {}
+        self._widgets: dict[str, tk.Widget] = {}
 
     def variable(self, key: str, value: object = None) -> tk.Variable:
         """The variable of a field, made on first use.
@@ -51,6 +71,7 @@ class RecordFields:
         )
         variable.trace_add("write", self._changed)
         self._fields[key] = variable
+        self._saved[key] = self._read(key, variable)
         return variable
 
     def add_text(self, key: str, widget: tk.Text) -> None:
@@ -58,16 +79,46 @@ class RecordFields:
         widget.insert("1.0", self.record.get(key, ""))
         widget.edit_reset()  # so that an undo doesn't take the value out again
         self._fields[key] = widget
+        self._saved[key] = self._read(key, widget)
+        self.add_widget(key, widget)
         on_text_change(widget, self._changed)
+
+    def add_widget(self, key: str, widget: tk.Widget) -> None:
+        """Remember where the user edits a field, and add the keys for Undo there.
+
+        The upper widget counts when a form has two for the same field.
+        """
+        if self.widget([key]) is None:
+            self._widgets[key] = widget
+        if self.history:
+            undo = partial(_step, "canundo", self.history.undo_edit)
+            redo = partial(_step, "canredo", self.history.redo_edit)
+            widget.bind("<<Undo>>", undo)
+            widget.bind("<<Redo>>", redo)
+
+    def widget(self, keys: Sequence[str]) -> tk.Widget | None:
+        """The widget of the first of these fields that the form shows now."""
+        widgets = (self._widgets.get(key) for key in keys)
+        return next((w for w in widgets if w is not None and w.winfo_exists()), None)
 
     def save(self) -> None:
         """Write what the fields show to the record."""
-        for key, field in self._fields.items():
-            if isinstance(field, tk.Variable):
-                value = field.get()
-                self.record[key] = value.strip() if key in self._stripped else value
-            elif field.winfo_exists():
-                self.record[key] = field.get("1.0", "end-1c")
+        shown = {
+            key: self._read(key, field)
+            for key, field in self._fields.items()
+            if isinstance(field, tk.Variable) or field.winfo_exists()
+        }
+        edited = tuple(key for key in shown if shown[key] != self._saved[key])
+        if edited and self.history:
+            self.history.before_edit(edited)
+        self._saved |= shown
+        self.record.update(shown)
+
+    def _read(self, key: str, field: tk.Variable | tk.Text) -> object:
+        if isinstance(field, tk.Text):
+            return field.get("1.0", "end-1c")
+        value = field.get()
+        return value.strip() if key in self._stripped else value
 
     def _changed(self, *_: object) -> None:
         self.save()
@@ -205,15 +256,14 @@ class FieldRows:
     ) -> None:
         """A checkbox for a yes or no value."""
         wanted = self.fields.record[key] if value is None else value
-        self._checkbox(label, self.fields.variable(key, bool(wanted)), note)
+        self.fields.variable(key, bool(wanted))
+        self._checkbox(label, key, note)
 
     def choice(
         self, label: str, key: str, value: str, otherwise: str, *, note: str = ""
     ) -> None:
         """A checkbox that sets the field to ``value``, or else to ``otherwise``."""
-        self._checkbox(
-            label, self.fields.variable(key), note, onvalue=value, offvalue=otherwise
-        )
+        self._checkbox(label, key, note, onvalue=value, offvalue=otherwise)
 
     def radio(self, key: str, *choices: tuple[str, str]) -> None:
         """Side by side buttons for a few fixed values, each a value and its label."""
@@ -252,6 +302,7 @@ class FieldRows:
         )
         menu["menu"].config(bg=theme.BG_DARK, fg=theme.TEXT)
         menu.pack(fill="x", pady=2)
+        self.fields.add_widget(key, menu)
         if hint:
             self._hint(row, hint)
 
@@ -371,7 +422,7 @@ class FieldRows:
 
     def _entry(self, parent: tk.Frame, key: str, *, mono: bool = True) -> tk.Entry:
         font = theme.MONO_FONT if mono else theme.UI_FONT
-        return tk.Entry(
+        entry = tk.Entry(
             parent,
             textvariable=self.fields.variable(key),
             bg=self.field_background,
@@ -382,14 +433,14 @@ class FieldRows:
             highlightthickness=1,
             highlightbackground=theme.BORDER_G,
         )
+        self.fields.add_widget(key, entry)
+        return entry
 
-    def _checkbox(
-        self, label: str, variable: tk.Variable, note: str, **values: Any
-    ) -> None:
+    def _checkbox(self, label: str, key: str, note: str, **values: Any) -> None:
         row = self._row(1 if self.in_card else 3)
-        tk.Checkbutton(
+        box = tk.Checkbutton(
             row,
-            variable=variable,
+            variable=self.fields.variable(key),
             bg=self.background,
             activebackground=self.background,
             selectcolor=theme.GREEN,
@@ -399,7 +450,9 @@ class FieldRows:
             relief="flat",
             bd=0,
             **values,
-        ).pack(side="left")
+        )
+        box.pack(side="left")
+        self.fields.add_widget(key, box)
         tk.Label(
             row,
             text=label,
@@ -409,6 +462,17 @@ class FieldRows:
         ).pack(side="left")
         if note:
             self._note(row, note, theme.ORANGE, theme.ORANGE_BG, theme.ORANGE_BD)
+
+
+def _step(own: str, action: Callable[[], object], event: tk.Event) -> str | None:
+    """Undo or redo in the form, or first in a text box that has steps of its own.
+
+    ``action`` builds the form again, so nothing else can run for the same key.
+    """
+    if isinstance(event.widget, tk.Text) and event.widget.edit(own):
+        return None
+    action()
+    return "break"
 
 
 def text_field(parent: tk.Misc, variable: tk.StringVar) -> tk.Text:

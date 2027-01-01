@@ -2701,6 +2701,296 @@ def test_a_new_decision_comes_into_view_and_an_undo_leads_back(
         assert all(_in_view(rows, "Decision 1") for rows in lists)
 
 
+_ONCE = "fire_only_once — disappears after first use"
+_COMPLETE = "complete_effect  (fires immediately on selection)"
+
+
+def _field(win, name):
+    """The field with this name in the form of the Decision Maker."""
+    (label,) = _labels_reading(win, name.upper()) or _labels_reading(win, name)
+    row = label.master
+    while True:
+        for widget in _descendants(row):
+            if isinstance(widget, (tk.Entry, tk.Text, tk.Checkbutton, tk.Menubutton)):
+                return widget
+        row = row.master
+
+
+def _shown_in_form(win, field):
+    """Whether the form is scrolled to a place where a field is on the screen."""
+    win.update()
+    canvas = field.master
+    while not isinstance(canvas, tk.Canvas):
+        canvas = canvas.master
+    top = field.winfo_rooty() - canvas.winfo_rooty()
+    return 0 <= top <= canvas.winfo_height() - field.winfo_height()
+
+
+def test_undo_in_the_decision_maker_takes_back_one_edit_at_a_time(
+    app, opened, monkeypatch, tmp_path
+):
+    """#658: one Undo took back everything since the last button, and what it did."""
+    errors = _callback_errors(app, monkeypatch)
+    changes = {"cost": "1"}, {"cost": "2"}
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, *changes)
+    cost = tr("decision.cost_pp", "COST (POLITICAL POWER)")
+    once = tr("decision.toggle.fire_only_once", _ONCE)
+    effect = tr("decision.field.complete_effect", _COMPLETE)
+
+    def state() -> tuple[str, ...]:
+        """What the form shows, and whether the script has it, too."""
+        if _record_id(win) not in ("TST_0", "TST_1"):
+            return (_record_id(win),)
+        shown = _field(win, cost).get(), _field(win, effect).get("1.0", "end-1c")
+        badge = "ONCE" if _labels_reading(win, "ONCE") else ""
+        return (_record_id(win), *shown, badge)
+
+    def go(name: str, field: str = "") -> tuple[str, ...]:
+        """Click Undo or Redo. The cursor has to be in the field that has changed."""
+        _wizard_button(win, tr(f"common.{name.lower()}", name)).invoke()
+        app.update()
+        if field:
+            assert win.focus_lastfor() is _field(win, field)
+            assert _shown_in_form(win, _field(win, field))
+        return state()
+
+    assert go("Undo") == go("Redo") == ("TAG_my_category",)
+    _wizard_button(win, tr("decision.new_category", "+ New Category")).invoke()
+    _select_decision(app, win, "Decision 0")
+    for number in "05":
+        _field(win, cost).insert("end", number)
+    _field(win, once).invoke()
+    _field(win, effect).insert("end", "add_stability = 0.1")
+    app.update()
+    _select_decision(app, win, "Decision 1")
+    _field(win, cost).insert("end", "0")
+    _wizard_button(win, tr("decision.new_decision", "+ New Decision")).invoke()
+    app.update()
+
+    code = _decision_code(app, win)
+    edited = "TST_0", "105", "add_stability = 0.1", "ONCE"
+    back = [
+        (go("Undo"), ("TST_1", "20", "", "")),
+        (go("Undo", cost), ("TST_1", "2", "", "")),
+        (go("Undo", effect), ("TST_0", "105", "", "ONCE")),
+        (go("Undo", once), ("TST_0", "105", "", "")),
+        (go("Undo", cost), ("TST_0", "1", "", "")),
+    ]
+    assert [shown for shown, _expected in back] == [
+        expected for _shown, expected in back
+    ]
+    assert "cost = 1\n" in code.get("1.0", "end") and "cost = 2\n" in code.get(
+        "1.0", "end"
+    )
+    assert len(_labels_reading(_record_list(win), "TAG_my_category")) == 2
+    assert go("Undo") == ("TAG_my_category",)
+    assert len(_labels_reading(_record_list(win), "TAG_my_category")) == 1
+    nothing = tr("common.status.nothing_to_undo", "  !  Nothing to undo")
+    go("Undo")
+    assert _labels_reading(win, nothing)
+
+    go("Redo")
+    assert len(_labels_reading(_record_list(win), "TAG_my_category")) == 2
+    assert go("Redo", cost) == ("TST_0", "105", "", "")
+    assert go("Redo", once) == ("TST_0", "105", "", "ONCE")
+    assert go("Redo", effect) == edited
+    assert go("Redo", cost) == ("TST_1", "20", "", "")
+    assert go("Redo") == ("TAG_my_decision",)
+    assert "add_stability = 0.1" in code.get("1.0", "end")
+    go("Redo")
+    assert _labels_reading(
+        win, tr("common.status.nothing_to_redo", "  !  Nothing to redo")
+    )
+
+    # A text box tells about an edit a moment later, and Undo doesn't wait for that.
+    _select_decision(app, win, "Decision 1")
+    _field(win, effect).insert("end", "x")
+    assert go("Undo", effect) == ("TST_1", "20", "", "")
+    assert errors == []
+
+
+def test_undo_keys_in_the_decision_form_take_back_edits_only(
+    app, opened, monkeypatch, tmp_path
+):
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, {"cost": "1"})
+    cost = tr("decision.cost_pp", "COST (POLITICAL POWER)")
+    once = tr("decision.toggle.fire_only_once", _ONCE)
+    effect = tr("decision.field.complete_effect", _COMPLETE)
+    _wizard_button(win, tr("decision.new_decision", "+ New Decision")).invoke()
+    _select_decision(app, win, "Decision 0")
+
+    def press(field: str, key: str) -> tuple[str, str, bool, str]:
+        """Press a key in a field: what has the keyboard then, and all values."""
+        if key in ("<<Undo>>", "<<Redo>>"):
+            # The key itself, because the window has a binding for it, too.
+            key = app.event_info(key)[0]
+        _press(app, _field(win, field), key)
+        fields = {name: _field(win, name) for name in (cost, once, effect)}
+        (now,) = [name for name, w in fields.items() if w is win.focus_get()]
+        ticked = bool(_labels_reading(win, "ONCE"))
+        return now, fields[cost].get(), ticked, fields[effect].get("1.0", "end-1c")
+
+    _field(win, cost).icursor("end")
+    press(cost, "<Key-0>")
+    assert press(cost, "<Key-5>") == (cost, "105", False, "")
+    _field(win, once).invoke()
+    box = _field(win, effect)
+    assert press(effect, "<Key-x>") == (effect, "105", True, "x")
+
+    # A text box has steps of its own, which go first. The button is never undone.
+    assert press(effect, "<<Undo>>") == (effect, "105", True, "")
+    assert _field(win, effect) is box
+    assert press(effect, "<<Undo>>") == (once, "105", False, "")
+    assert press(once, "<<Undo>>") == (cost, "1", False, "")
+    assert press(cost, "<<Undo>>") == (cost, "1", False, "")
+    assert _labels_reading(win, "My Decision")
+    assert press(cost, "<Control-y>") == (cost, "105", False, "")
+    assert press(cost, "<Control-Shift-Z>") == (once, "105", True, "")
+    assert press(once, "<<Redo>>") == (once, "105", True, "")
+    # The next letter goes where the last one was.
+    press(cost, "<<Undo>>")
+    press(once, "<<Undo>>")
+    press(cost, "<<Redo>>")
+    assert press(cost, "<Key-7>") == (cost, "1057", False, "")
+
+    # Outside of the form the keys go through all steps.
+    for _ in range(3):
+        _press(app, win, "<Control-z>")
+    assert not _labels_reading(win, "My Decision")
+    category = tr("decision.field.category_id", "Category ID")
+    _press(app, _field(win, category), app.event_info("<<Redo>>")[0])
+    assert not _labels_reading(win, "My Decision")
+    for key in ("<Control-y>", "<Control-Shift-Z>", "<Control-y>"):
+        _press(app, win, key)
+    assert _labels_reading(win, "My Decision")
+    assert _field(win, cost).get() == "1057"
+
+
+def test_the_heading_of_a_decision_follows_its_fields(
+    app, opened, monkeypatch, tmp_path
+):
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, {})
+    _select_decision(app, win, "Decision 0")
+
+    def heading() -> list[str]:
+        """The badges and the ID above the form."""
+        (button,) = [
+            w for w in _buttons(win) if w["text"] == tr("common.duplicate", "Duplicate")
+        ]
+        return [
+            w["text"] for w in _descendants(button.master) if isinstance(w, tk.Label)
+        ]
+
+    assert heading() == ["DECISION", "TST_0"]
+    _field(win, tr("decision.field.decision_id", "Decision ID")).insert("end", "_new")
+    assert heading() == ["DECISION", "TST_0_new"]
+    boxes = [
+        ("TARGETED", "decision.targeted_state", "State targeted (FROM = target state)"),
+        (
+            "MISSION",
+            "decision.toggle.mission_mode",
+            "Turn into a MISSION (adds days_mission_timeout)",
+        ),
+        ("ONCE", "decision.toggle.fire_only_once", _ONCE),
+    ]
+    expected = ["DECISION"]
+    for badge, key, text in boxes:
+        _field(win, tr(key, text)).invoke()
+        expected.append(badge)
+        assert heading() == [*expected, "TST_0_new"]
+    _field(win, tr(*boxes[1][1:])).invoke()
+    assert heading() == ["DECISION", "TARGETED", "ONCE", "TST_0_new"]
+
+    _labels_reading(win, "My Category")[0].event_generate("<Button-1>")
+    app.update()
+    _field(win, tr("decision.field.category_id", "Category ID")).insert("end", "_new")
+    assert heading() == ["CATEGORY", "TAG_my_category_new"]
+
+
+def test_the_decision_form_stays_at_its_place_after_an_undo(
+    app, opened, monkeypatch, tmp_path
+):
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, {}, {})
+    last = tr("decision.field.priority_raw", "priority")
+    canvas = max(
+        (w for w in _descendants(_wizard_panes(win)[0]) if isinstance(w, tk.Canvas)),
+        key=lambda w: w.winfo_rooty(),
+    )
+    undo = _wizard_button(win, tr("common.undo", "Undo"))
+    _select_decision(app, win, "Decision 0")
+    assert not _shown_in_form(win, _field(win, last))
+    canvas.yview_moveto(1)
+    app.update()
+    place = canvas.yview()
+    assert place[0] > 0 and _shown_in_form(win, _field(win, last))
+    for _ in range(2):
+        _field(win, last).insert("end", "0")
+        undo.invoke()
+        app.update()
+        assert _field(win, last).get() == "1"
+        assert canvas.yview() == pytest.approx(place)
+
+    # From another decision the way leads to the field, not to the top of the form.
+    _field(win, last).insert("end", "0")
+    _select_decision(app, win, "Decision 1")
+    assert canvas.yview()[0] == 0
+    undo.invoke()
+    app.update()
+    assert _record_id(win) == "TST_0" and _shown_in_form(win, _field(win, last))
+
+
+def test_undo_opens_the_tab_of_the_field(app, opened, monkeypatch, tmp_path):
+    changes = {"targeted": "state"}, {"targeted": "state"}
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, *changes)
+    _select_decision(app, win, "Decision 0")
+    array = tr("decision.field.target_array", "TARGET_ARRAY (GAME ARRAY NAME)")
+
+    def go(name: str, field: str) -> str:
+        """Click Undo or Redo; the field it leads to has to be on the screen."""
+        _wizard_button(win, tr(f"common.{name.lower()}", name)).invoke()
+        app.update()
+        widget = _field(win, field)
+        assert win.focus_lastfor() is widget and _shown_in_form(win, widget)
+        return widget["text"] if isinstance(widget, tk.Menubutton) else widget.get()
+
+    _wizard_button(win, "target_array").invoke()
+    _field(win, array).insert("end", "allies")
+    mode = _field(win, "ON_MAP_MODE")["text"]
+    _field(win, "ON_MAP_MODE")["menu"].invoke(1)
+    assert _field(win, "ON_MAP_MODE")["text"] != mode
+    # The tab stays open, and another one makes room for a field that is not on it.
+    assert go("Undo", "ON_MAP_MODE") == mode
+    assert _field(win, array).get() == "allies"
+    _wizard_button(win, "targets = {}").invoke()
+    assert not _labels_reading(win, array)
+    assert go("Undo", array) == ""
+    assert go("Redo", array) == "allies"
+    assert go("Redo", "ON_MAP_MODE") != mode
+    _select_decision(app, win, "Decision 1")
+    assert not _labels_reading(win, array)
+
+
+def test_a_box_that_clears_another_field_is_one_step(
+    app, opened, monkeypatch, tmp_path
+):
+    changes = {"war_remove_tag": "GER"}
+    win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, changes)
+    _select_decision(app, win, "Decision 0")
+    name = "war_with_on_remove = TAG"
+    tag = tr("decision.field.target_tag", "TARGET TAG")
+    assert _field(win, tag).get() == "GER"
+    _field(win, name).invoke()
+    app.update()
+    assert not _labels_reading(win, tag)
+    _wizard_button(win, tr("common.undo", "Undo")).invoke()
+    app.update()
+    assert _field(win, tag).get() == "GER"
+    assert win.focus_lastfor() is _field(win, name)
+    _wizard_button(win, tr("common.redo", "Redo")).invoke()
+    app.update()
+    assert not _labels_reading(win, tag)
+
+
 def test_a_category_closes_with_its_arrow_or_another_click(
     app, opened, monkeypatch, tmp_path
 ):
@@ -3039,12 +3329,13 @@ def test_decision_wizard_record_shortcuts_stay_inside_the_wizard(
     monkeypatch.setattr(
         decision_window, "autosave_path", lambda name: str(tmp_path / name)
     )
-    real_push = decision_window.push_decision_undo
+    real_add = decision_window.DecisionHistory.add
     real_restore = decision_window.restore_decision_state
 
-    def counting_push(*args, **kwargs):
-        wizard_events.append("snapshot")
-        return real_push(*args, **kwargs)
+    def counting_add(history, now):
+        if not now.fields:
+            wizard_events.append("snapshot")
+        real_add(history, now)
 
     def counting_restore(*args, **kwargs):
         wizard_events.append("undo")
@@ -3055,7 +3346,7 @@ def test_decision_wizard_record_shortcuts_stay_inside_the_wizard(
             wizard_events.append("delete")
         return False
 
-    monkeypatch.setattr(decision_window, "push_decision_undo", counting_push)
+    monkeypatch.setattr(decision_window.DecisionHistory, "add", counting_add)
     monkeypatch.setattr(decision_window, "restore_decision_state", counting_restore)
     monkeypatch.setattr("tkinter.messagebox.askyesno", confirm)
     monkeypatch.setattr(app, "_undo", lambda: editor_events.append("undo"))
@@ -3100,9 +3391,9 @@ def test_decision_wizard_record_shortcuts_stay_inside_the_wizard(
         text.mark_set("insert", "1.0")
         _press(app, text, "<Delete>")
         assert text.get("1.0", "end-1c") == "bc"
-        for field in (entry, text):
-            for sequence in ("<Control-z>", "<Control-Z>", "<Control-d>"):
-                _press(app, field, sequence)
+        _press(app, entry, "<Control-d>")
+        for sequence in ("<Control-z>", "<Control-Z>", "<Control-d>"):
+            _press(app, text, sequence)
         assert wizard_events == ["snapshot"]
 
         # Outside text fields each shortcut runs one record action.

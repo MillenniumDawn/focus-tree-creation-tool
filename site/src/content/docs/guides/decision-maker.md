@@ -147,7 +147,13 @@ when none is set, so the editor asks before it leaves them.
 | `Import .txt` | Import a decisions `.txt` file from your mod |
 | `Import .yml loc` | Import a localization `.yml` for display names |
 | `Import scripted_loc` | Import a scripted localization file |
-| `Undo` | Step back through your changes, and to the entry that was open then |
+| `Undo` | Take back your last change and go to where you made it |
+| `Redo` | Bring back what you took back with `Undo` |
+
+What you type in one field is one step for **Undo**, until you go on somewhere else
+or save. `Ctrl+Z` does the same as **Undo**, and `Ctrl+Y` or `Ctrl+Shift+Z` the same
+as **Redo**. While you are in the form, the keys only go through what you changed
+there, so they never take back an import or a deletion.
 
 Importing a decisions file also reads the categories it uses from
 `common/decisions/categories/`. When you save, only the parts you edited change
