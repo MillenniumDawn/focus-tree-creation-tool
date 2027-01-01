@@ -2491,7 +2491,12 @@ def test_decision_code_tab_keeps_its_colors_and_layout(
     win = _open_saved_decisions(app, opened, monkeypatch, tmp_path, {"cost": "11"})
     code = _decision_code(app, win)
     app.update()
-    assert code.winfo_height() > win.winfo_height() * 0.6
+    # Measure against the pane, not the window: the window's height follows the
+    # screen, and a short screen makes the fixed chrome eat the text's share (#731).
+    pane = code
+    while not isinstance(pane.master, tk.PanedWindow):
+        pane = pane.master
+    assert code.winfo_height() > pane.winfo_height() * 0.6
     edit = _wizard_button(win, tr("common.edit", "Edit"))
     for label, state in (("categories .txt", "disabled"), ("decisions .txt", "normal")):
         _wizard_button(win, label).invoke()
@@ -3417,8 +3422,9 @@ def test_ctrl_selects_more_rows_in_the_prerequisites_window(app, opened):
         [counter] = _labels_reading(win, "0 selected")
         for focus in (focuses[1], focuses[3]):
             [row] = _labels_reading(win, f"  {focus.name}")
-            row.event_generate(_ctrl("ButtonPress-1"))
-            app.update()
+            # _press dispatches now: a posted synthetic click can lose its Ctrl
+            # state by the time the native runner gets to it (#730).
+            _press(app, row, _ctrl("ButtonPress-1"))
         assert counter["text"] == "2 selected"
         _press(app, win, _ctrl("a"))
         assert counter["text"] == f"{len(app.focuses) - 1} selected"
