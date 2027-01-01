@@ -89,6 +89,9 @@ the version by hand. See `AGENTS.md`.
   modifiers only writes the names, descriptions and option texts that you edited. What
   others have changed in your mod since you opened it stays. Before, a save put all of
   these texts back to how they were.
+- A project that you open before its mod is exported to its own files, and so is a
+  session that you restore from the autosave. Before, **Export to Mod** wrote the whole
+  tree to a second file such as `05_FRA.txt`, and the mod then had every focus twice.
 - Exporting a focus tree keeps what has changed in its file since you opened it, for
   example in a text editor or through Git, and only writes your edits. The same goes
   for the names and descriptions of its focuses. Before, an export put the whole tree

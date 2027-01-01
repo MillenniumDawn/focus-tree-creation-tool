@@ -129,9 +129,9 @@ class TreeMetadata:
 class TreeDocument:
     """One focus tree without its focuses: identity, script and destination.
 
-    ``file_path`` is absolute while the file belongs to the loaded mod. A
-    relative path was read without a mod: a save keeps it, an export of the main
-    tree does not write to it.
+    ``file_path`` is absolute while the file belongs to the loaded mod. A relative
+    path comes from a project whose mod isn't loaded: a save keeps it, an export of
+    the main tree does not write to it.
     """
 
     metadata: TreeMetadata = field(default_factory=TreeMetadata)

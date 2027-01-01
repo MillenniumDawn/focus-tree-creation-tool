@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import Mock
 
+from hoi4cm.mod.index import ModIndex
 from hoi4cm.models import (
     EditorWorkspace,
     Focus,
@@ -65,6 +66,8 @@ class WorkspaceApp(SimpleNamespace):
 
     def __init__(self, workspace: EditorWorkspace, **attributes: Any) -> None:
         super().__init__(workspace=workspace, _tree_fields=Mock(), **attributes)
+        self.__dict__.setdefault("index", ModIndex())
+        self.__dict__.setdefault("_navigation_source", "")
 
     @property
     def focuses(self) -> FocusDocument:

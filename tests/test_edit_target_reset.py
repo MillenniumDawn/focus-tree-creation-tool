@@ -177,6 +177,30 @@ def test_loading_another_mod_clears_targets_so_skip_leaves_them_cleared(
     assert all(value == "" for value in _targets(app).values())
 
 
+@pytest.mark.parametrize("has_changes", [False, True])
+def test_a_project_opened_before_its_mod_gets_its_file(
+    monkeypatch, tmp_path, has_changes
+):
+    mod, other = tmp_path / "a", tmp_path / "b"
+    other.mkdir()
+    tree = mod / "common" / "national_focus" / "a.txt"
+    tree.parent.mkdir(parents=True)
+    tree.write_text("", encoding="utf-8")
+    app = AppFake()
+    stored = tree.relative_to(mod).as_posix()
+    app.workspace.main_tree.file_path = app._navigation_source = stored
+    app._is_dirty.return_value = has_changes
+
+    _load(monkeypatch, tmp_path, app, str(other))
+    assert app.workspace.main_tree.file_path == app._navigation_source == stored
+    _load(monkeypatch, tmp_path, app, str(mod))
+
+    assert app.workspace.main_tree.export_path == str(tree.resolve())
+    assert app._navigation_source == app.workspace.main_tree.file_path
+    # Loading its mod isn't a change to the project.
+    assert app._mark_clean.called is not has_changes
+
+
 def test_confirm_after_switching_stores_only_the_new_selection(monkeypatch, tmp_path):
     mod_a, mod_b = tmp_path / "a", tmp_path / "b"
     app = _app_in_mod_a(mod_a)

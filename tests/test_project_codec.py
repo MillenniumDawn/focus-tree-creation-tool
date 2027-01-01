@@ -1,5 +1,6 @@
 import copy
 import json
+import os
 import shutil
 from pathlib import Path
 
@@ -270,6 +271,8 @@ def test_a_project_remembers_the_files_its_trees_were_read_from(tmp_path):
     assert "another" not in project.read_text(encoding="utf-8")
 
     moved.mkdir()
+    for path, script in zip(paths, scripts, strict=True):
+        (moved / Path(path).name).write_text(script, encoding="utf-8")
     restored = read_project(project)
     # The mod can be loaded after the project.
     assert restored.main_tree.baseline.texts(str(moved)) == written
@@ -286,6 +289,39 @@ def test_a_project_remembers_the_files_its_trees_were_read_from(tmp_path):
         for tree, path in zip(trees, paths, strict=True)
     ] == scripts
     assert [tree.baseline.read_texts() for tree in trees] == texts
+
+
+def test_a_project_waits_for_the_mod_that_has_its_files(tmp_path):
+    mod, other = tmp_path / "mod", tmp_path / "other"
+    for root in (mod, other):
+        root.mkdir()
+    for path in (mod / "main.txt", mod / "shared.txt", other / "shared.txt"):
+        path.write_text("x", encoding="utf-8")
+    trees = [
+        TreeDocument(file_path=str(mod / name), baseline=Baseline.of(name, "x"))
+        for name in ("main.txt", "shared.txt")
+    ]
+    saved = EditorWorkspace(main_tree=trees[0], extra_trees=trees[1:])
+    workspace = decode_project(encode_project(saved, str(mod)))
+    # A file that was opened itself keeps its path.
+    own = os.path.join(mod, ".", "shared.txt")
+    workspace.extra_trees.append(
+        TreeDocument(file_path=own, baseline=Baseline.of(own, "x"))
+    )
+
+    def paths() -> list[str]:
+        opened = (workspace.main_tree, *workspace.extra_trees)
+        known = [tree.baseline.known[0].path for tree in opened]
+        return [*(tree.file_path for tree in opened), *known]
+
+    resolve_project_paths(workspace, None)
+    assert paths() == ["main.txt", "shared.txt", own] * 2
+    resolve_project_paths(workspace, str(other))
+    in_other = str((other / "shared.txt").resolve())
+    assert paths() == ["main.txt", in_other, own] * 2
+    resolve_project_paths(workspace, str(mod))
+    in_mod = str((mod / "main.txt").resolve())
+    assert paths() == [in_mod, in_other, own] * 2
 
 
 def test_a_project_without_known_files_does_not_mention_them(tmp_path):
