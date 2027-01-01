@@ -154,6 +154,18 @@ def test_stable_build_checks_tag_against_project_before_compiling():
     assert build.index(check) < build.index("python build/build.py")
 
 
+def test_both_workflows_build_for_linux_on_the_same_older_system():
+    """The executable doesn't start where the C library is older than there."""
+    workflows = ROOT / ".github" / "workflows"
+    ci = (workflows / "ci.yml").read_text(encoding="utf-8")
+    pre_release = (workflows / "pre-release.yml").read_text(encoding="utf-8")
+    artifact = "HOI4ContentMaker-linux"
+    system = "ubuntu-24.04"
+
+    assert f'linux=\'{{"os":"{system}","artifact_name":"{artifact}"}}\'' in ci
+    assert f"- os: {system}\n            artifact_name: {artifact}\n" in pre_release
+
+
 def test_macos_runs_before_publishing_but_not_on_pull_requests():
     workflows = ROOT / ".github" / "workflows"
     ci = (workflows / "ci.yml").read_text(encoding="utf-8")
