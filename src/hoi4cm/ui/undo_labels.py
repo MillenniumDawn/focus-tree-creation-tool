@@ -32,6 +32,7 @@ UNDO_LABEL_KEYS: Mapping[str, str] = {
     "edit effect": "undo.edit_effect",
     "edit focus": "undo.edit_focus",
     "edit focus code": "undo.edit_focus_code",
+    "edit tree settings": "undo.edit_tree_settings",
     "import tree": "undo.import_tree",
     "load extra tree": "undo.load_extra_tree",
     "load extra trees": "undo.load_extra_trees",

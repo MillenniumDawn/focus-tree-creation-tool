@@ -354,6 +354,7 @@ class FocusEditor:
         return entry
 
     def _commit_tree_settings(self, _event: Any = None) -> None:
+        self.app._undo_stack.end_run()
         self.app._update_title()
         self.app._redraw()
 

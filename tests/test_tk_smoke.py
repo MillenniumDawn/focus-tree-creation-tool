@@ -3713,6 +3713,73 @@ def test_tree_fields_write_to_the_open_project_and_show_a_replaced_one(
     assert replacement == TreeMetadata(tree_id="NEW_tree", cfp_y=7)
 
 
+def test_ctrl_y_redoes_in_a_text_box_instead_of_pasting(app):
+    box = tk.Text(app, undo=True)
+    box.pack()
+    box.insert("1.0", "typed")
+    app.clipboard_clear()
+    app.clipboard_append("from the clipboard")
+    _press(app, box, "<<Undo>>")  # not the same key on macOS
+    assert box.get("1.0", "end-1c") == ""
+    _press(app, box, "<Control-y>")
+    assert box.get("1.0", "end-1c") == "typed"
+    box.destroy()
+
+
+def test_undo_takes_back_what_is_typed_in_tree_settings(app, monkeypatch, tmp_path):
+    path = tmp_path / "05_TST.txt"
+    script = "focus_tree = { id = TST_tree focus = { id = TST_a x = 1 y = 1 } }"
+    path.write_text(script, encoding="utf-8")
+    monkeypatch.setattr(app, "_confirm_discard", lambda **_kw: True)
+    before = [focus.name for focus in app.focuses.values()]
+    app._import_txt(path=str(path))
+    _run_loop_until(app, lambda: app.workspace.main_tree.file_path == str(path))
+    editor, fields = app._focus_editor, app._tree_fields
+    editor.open_tree_settings()
+    tree_id, x, y = (
+        entry
+        for entry in _descendants(editor.tree_panel)
+        if isinstance(entry, tk.Entry)
+    )
+
+    def type_in(entry: tk.Entry, text: str) -> None:
+        entry.focus_force()
+        app.update()
+        for letter in text:
+            entry.insert("end", letter)
+        editor.window.focus_force()
+        app.update()
+
+    def shown() -> tuple[str, str, str]:
+        metadata = app.workspace.main_tree.metadata
+        texts = fields.tree_id.get(), fields.cfp_x.get(), fields.cfp_y.get()
+        stored = metadata.tree_id, metadata.cfp_x or "", metadata.cfp_y or ""
+        assert texts == tuple(str(value) for value in stored)
+        assert f" {metadata.tree_id} " in app.title()
+        assert [focus.name for focus in app.focuses.values()] == ["TST_a"]
+        return texts
+
+    for entry, text in ((x, "77"), (x, "7"), (tree_id, "_new"), (y, "-")):
+        type_in(entry, text)
+    assert fields.cfp_y.get() == "-"  # not a number yet
+    _press(app, x, "<Control-z>")
+    assert shown() == ("TST_tree_new", "777", "")
+    _press(app, x, "<Control-z>")
+    assert shown() == ("TST_tree", "777", "")
+    _press(app, x, "<Control-z>")
+    assert shown() == ("TST_tree", "77", "")
+    _press(app, x, "<Control-z>")
+    assert shown() == ("TST_tree", "", "")
+    app.clipboard_clear()
+    app.clipboard_append("5")
+    _press(app, x, "<Control-y>")
+    assert shown() == ("TST_tree", "77", "")
+    for _ in range(2):
+        _press(app, x, "<Control-z>")
+    assert [focus.name for focus in app.focuses.values()] == before
+    editor.close()
+
+
 @pytest.mark.parametrize(("action", "keep"), [("Skip", True), ("Confirm", False)])
 def test_edit_targets_retains_offline_destination_only_on_skip(
     app, opened, tmp_path, monkeypatch, action, keep

@@ -82,6 +82,28 @@ class DocumentState:
         app._navigation_source = self.navigation_source
 
 
+@dataclass(frozen=True, slots=True)
+class TreeFieldsState:
+    """The values of the main tree that are typed in Tree Settings."""
+
+    tree_id: str
+    cfp_x: int | None
+    cfp_y: int | None
+
+    @classmethod
+    def capture_from(cls, app: Any) -> TreeFieldsState:
+        """Copy the values the main tree has now."""
+        metadata = app.workspace.main_tree.metadata
+        return cls(metadata.tree_id, metadata.cfp_x, metadata.cfp_y)
+
+    def restore_into(self, app: Any) -> None:
+        """Write the values back to the main tree and its entry fields."""
+        metadata = app.workspace.main_tree.metadata
+        metadata.tree_id = self.tree_id
+        metadata.cfp_x, metadata.cfp_y = self.cfp_x, self.cfp_y
+        app._tree_fields.show()
+
+
 def fresh_document_state(
     *, tree_id: str, country_tag: str, country_name: str, focus_prefix: str
 ) -> DocumentState:
@@ -109,7 +131,7 @@ def fresh_document_state(
     )
 
 
-TreeSnapshot = ExtraTreeState | DocumentState
+TreeSnapshot = ExtraTreeState | DocumentState | TreeFieldsState
 
 
 def recapture_like(template: TreeSnapshot, app: Any) -> TreeSnapshot:
@@ -119,9 +141,23 @@ def recapture_like(template: TreeSnapshot, app: Any) -> TreeSnapshot:
     post-state recaptured for the opposite stack must match it, so redoing an
     extra-tree action never rolls back fields it did not own.
     """
-    if isinstance(template, DocumentState):
-        return DocumentState.capture_from(app)
-    return ExtraTreeState.capture_from(app.workspace)
+    if isinstance(template, ExtraTreeState):
+        return ExtraTreeState.capture_from(app.workspace)
+    return type(template).capture_from(app)
+
+
+def apply_tree_state(app: Any, state: TreeSnapshot | None) -> None:
+    """Put back what an undo or redo step has besides the focuses, and show it."""
+    if isinstance(state, ExtraTreeState):
+        app._restore_extra_tree_state(state)
+    elif isinstance(state, TreeFieldsState):
+        state.restore_into(app)
+        app._update_title()
+    elif state is not None:
+        app._clear_interaction_state()
+        state.restore_into(app)
+        app._restore_extra_tree_state(state.extra_trees)
+        app._update_title()
 
 
 class ExtraTreeUndoHistory:

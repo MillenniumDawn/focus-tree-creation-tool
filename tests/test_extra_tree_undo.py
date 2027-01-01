@@ -278,6 +278,44 @@ def test_sidecar_stays_aligned_across_eviction_clear_and_redo_branch():
     assert app._tree_undo_history.is_aligned(len(app._undo_stack))
 
 
+def test_what_is_typed_in_tree_settings_is_a_step_of_its_own():
+    app = _app()
+    app.edit_loc_file, app._update_title = "", Mock()
+    metadata = app.workspace.main_tree.metadata
+    app._push_undo("import tree", document_state=True)
+    app.focuses.add(app.focuses.new_focus())
+    metadata.tree_id = "IMPORTED"
+    for tree_id in ("IMPORTED_", "IMPORTED_2"):
+        app._push_undo("edit tree settings", (), "tree_id", tree_fields=True)
+        metadata.tree_id = tree_id
+    for x, y in ((None, 4), (None, 40)):
+        app._push_undo("edit tree settings", (), "cfp_y", tree_fields=True)
+        metadata.cfp_x, metadata.cfp_y = x, y
+    app.workspace.extra_trees.append(extra_tree("loaded since"))
+    assert len(app._undo_stack) == len(app._tree_undo_history) == 3
+
+    def settings() -> tuple[str, int | None]:
+        main = app.workspace.main_tree.metadata
+        return main.tree_id, main.cfp_y
+
+    app._undo()
+    assert settings() == ("IMPORTED_2", None)
+    app.edit_loc_file = "chosen since"
+    app._redo()
+    assert (*settings(), app.edit_loc_file) == ("IMPORTED_2", 40, "chosen since")
+    app._undo()
+    app._undo()
+    assert settings() == ("IMPORTED", None)
+    assert len(app.focuses) == len(app.workspace.extra_trees) == 1
+    app._undo()
+    assert settings()[0] != "IMPORTED"
+    assert not app.focuses
+    for _ in range(3):
+        app._redo()
+    assert settings() == ("IMPORTED_2", 40)
+    assert app._tree_fields.show.call_count == 8
+
+
 def _load_for_history(app):
     app._push_undo("load tree", touched_ids=(), tree_state=True)
     focus = app.focuses.new_focus()

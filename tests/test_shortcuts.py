@@ -29,6 +29,10 @@ class _Root:
     def __init__(self) -> None:
         self.bindings: dict[str, object] = {}
 
+    def event_add(self, *_args) -> None: ...
+
+    def event_delete(self, *_args) -> None: ...
+
     def bind(self, sequence, handler):
         self.bindings[sequence] = handler
 
