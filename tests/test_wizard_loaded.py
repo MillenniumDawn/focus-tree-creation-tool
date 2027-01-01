@@ -131,11 +131,15 @@ def test_a_line_added_to_a_loaded_modifier_brings_no_heading(root):
 
 def test_a_modifier_is_not_tied_to_a_file_the_mod_does_not_have(root, modifier):
     path, source = modifier
-    assert _loaded.source_file(source, "UKR_first", str(root)) == str(path)
-    assert _loaded.source_file(source, "UKR_first", None) is None
-    assert _loaded.source_file(source, "UKR_first", str(root / "common/ideas")) is None
+
+    def source_file(mod_root):
+        return _loaded.source_file("dynamic modifier", source, "UKR_first", mod_root)
+
+    assert source_file(str(root)) == str(path)
+    assert source_file(None) is None
+    assert source_file(str(root / "common/ideas")) is None
     path.unlink()
-    assert _loaded.source_file(source, "UKR_first", str(root)) is None
+    assert source_file(str(root)) is None
 
 
 def test_a_modifier_loaded_through_a_link_goes_back_to_its_own_file(root, modifier):
@@ -576,7 +580,7 @@ _DAMAGED_EDIT = '{"file": "", "id": "A", "text": "", "rendered": "", "edit": %s}
 def test_a_damaged_source_is_ignored(raw, tmp_path):
     assert _loaded.read_source(raw) is None
     assert _loaded.apply_source(raw, "A = { }", "A") == "A = { }"
-    assert _loaded.source_file(raw, "A", str(tmp_path)) is None
+    assert _loaded.source_file("spirit", raw, "A", str(tmp_path)) is None
 
 
 def test_a_missing_or_unclosed_block_gives_no_source():

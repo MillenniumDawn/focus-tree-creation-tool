@@ -2249,7 +2249,7 @@ def test_a_category_file_fills_in_the_category_open_in_the_form(
     assert "priority = 7" in _decision_code(app, win).get("1.0", "end")
 
 
-def test_browse_mod_asks_before_it_imports_a_category_twice(
+def test_browse_mod_asks_before_it_imports_a_decision_twice(
     app, opened, monkeypatch, tmp_path
 ):
     folder = tmp_path / "common" / "decisions"
@@ -2265,6 +2265,10 @@ def test_browse_mod_asks_before_it_imports_a_category_twice(
         return answers.pop(0)
 
     monkeypatch.setattr("tkinter.messagebox.askyesno", ask)
+    refused: list[str] = []
+    monkeypatch.setattr(
+        "tkinter.messagebox.showerror", lambda _title, text, **_kw: refused.append(text)
+    )
     monkeypatch.setattr(app.index, "loaded", True)
     monkeypatch.setattr(app.index, "root", str(tmp_path))
     monkeypatch.setattr(
@@ -2296,12 +2300,16 @@ def test_browse_mod_asks_before_it_imports_a_category_twice(
     assert _record_id(win) == "AAA_cat"
     assert asked == []
 
-    dialog = pick_first_file()
-    assert dialog.winfo_exists()
-    assert "AAA_cat" in asked[0] and "AAA_buy" not in asked[0]
-    dialog.destroy()
+    assert not pick_first_file().winfo_exists()
+    assert "AAA_buy" in asked[0] and "AAA_cat" not in asked[0]
+    assert len(_labels_reading(records, "AAA_cat")) == 2
     assert not pick_first_file().winfo_exists()
     assert len(_labels_reading(records, "AAA_cat")) == 4
+
+    before = (folder / "AAA.txt").read_bytes()
+    _wizard_button(win, tr("common.save", "Save")).invoke()
+    assert "AAA.txt: AAA_buy" in refused[0]
+    assert (folder / "AAA.txt").read_bytes() == before
 
 
 def test_an_edit_shows_in_the_decision_list_and_leaves_the_preview_in_place(
@@ -3881,6 +3889,41 @@ def test_an_edit_in_the_preview_reaches_the_form_and_the_file(
     assert record_file.read_text("utf-8") == loaded.replace(
         "0.05 # small", "0.25 # large"
     )
+
+
+@_PREVIEW_WIZARDS
+def test_an_edit_is_saved_to_the_file_when_that_has_a_new_name(
+    app, opened, command, record_file
+):
+    loaded = record_file.read_text("utf-8")
+    win = _open_with_record(app, opened, command)
+    renamed = record_file.rename(record_file.with_name("renamed.txt"))
+    _type_in_preview(win, "# small", "# saved")
+    _wizard_button(win, tr("common.save", "Save")).invoke()
+    assert renamed.read_text("utf-8") == loaded.replace("# small", "# saved")
+    assert [file.name for file in renamed.parent.iterdir()] == [renamed.name]
+
+
+@_PREVIEW_WIZARDS
+def test_a_new_record_is_refused_when_the_mod_has_its_id(
+    app, opened, command, record_file, monkeypatch
+):
+    before = record_file.read_bytes()
+    refused: list[str] = []
+    monkeypatch.setattr(
+        "tkinter.messagebox.showerror", lambda _title, text, **_kw: refused.append(text)
+    )
+    getattr(app, command)()
+    (win,) = opened()
+    form, _right = _wizard_panes(win)
+    entries = [w for w in _descendants(form) if isinstance(w, tk.Entry)]
+    taken = "UKR_spirit" if command == "_national_spirit_wizard" else "UKR_modifier"
+    _set_entry(entries[0], taken)
+    _wizard_button(win, tr("common.save", "Save")).invoke()
+    assert f"UKR.txt already has {taken}" in refused[0]
+    files = [path for path in record_file.parents[2].rglob("*") if path.is_file()]
+    assert files == [record_file]
+    assert record_file.read_bytes() == before
 
 
 @_PREVIEW_WIZARDS

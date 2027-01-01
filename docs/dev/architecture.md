@@ -108,6 +108,8 @@
   preserving discovery order and their existing versioned-key matching rather
   than substituting the focus localisation decoder. `LocFinder` finds the
   definition the game uses for some keys, and `find_loc_definitions` all of them.
+  `definitions.py` finds the script files that define some IDs, so that no wizard
+  defines one again.
   `focus_references.py`
   plans a focus rename across the mod's files (#590). `focus_tree/rename.py`
   decides, by the key or block an ID sits in, whether it names the focus or an

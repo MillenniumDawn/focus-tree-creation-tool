@@ -5,6 +5,7 @@ This package does not construct a process-wide mix of those lifetimes.
 """
 
 from hoi4cm.mod.context import detect_loc_file, find_loc_files
+from hoi4cm.mod.definitions import find_definitions, find_second_definitions
 from hoi4cm.mod.discovery import (
     flat_image_paths,
     glob_script_paths,
@@ -58,8 +59,10 @@ __all__ = [
     "build_focus_sprite_entries",
     "build_sprite_type",
     "detect_loc_file",
+    "find_definitions",
     "find_loc_definitions",
     "find_loc_files",
+    "find_second_definitions",
     "flat_image_paths",
     "glob_script_paths",
     "lookup_localisation",
