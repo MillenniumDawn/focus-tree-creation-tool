@@ -23,6 +23,7 @@ from .identifiers import focus_identifier
 from .parse import (
     FOCUS_BLOCK_KEY,
     NO_REWARD_KEY,
+    REPEATED_KEY,
     TREE_COMMENTS_KEY,
     parse_focus_tree,
 )
@@ -143,8 +144,7 @@ def _render_coordinates(
     return dx, dy, relative_id
 
 
-# The script that a user types into a focus, apart from its effects, position offsets
-# and search filters.
+# The script that a user types into a focus, apart from its effects and offsets.
 _typed_fields = attrgetter(
     "allow_branch",
     "available_cond",
@@ -159,6 +159,9 @@ _typed_fields = attrgetter(
 _BRACE_OR_QUOTE = re.compile(r'[{}"]')
 # What the Code tab shows for a focus without effects.
 _EFFECTS_HINT = "# add effects here"
+# One name in the field for the search filters. Before a "=" it is none: then the user
+# has pasted the whole line from a file.
+_FILTER = re.compile(r"""[^\s{}"',;=]+(?=\s*(=)?)""")
 
 
 def typed_scripts(focus: Focus) -> tuple[str, ...]:
@@ -168,8 +171,7 @@ def typed_scripts(focus: Focus) -> tuple[str, ...]:
     """
     triggers = [str(offset.get("trigger", "")) for offset in focus.offsets]
     effects = map(_effect_script, focus.effects)
-    filters = f"search_filters = {{ {focus.search_filters} }}"
-    return (*_typed_fields(focus), *triggers, *effects, filters)
+    return (*_typed_fields(focus), *triggers, *effects)
 
 
 def _effect_script(effect: Mapping[str, object]) -> str:
@@ -201,6 +203,17 @@ def _reindent_effect(text: str, indent: str) -> str:
         )
         for line in text.splitlines()
     )
+
+
+def _filter_names(typed: str) -> str:
+    """The names in the field for the search filters, as an import joins them.
+
+    With anything else than one space between them, the exported tree is never the same
+    as its file, and an export then writes the whole file anew.
+    """
+    found = _FILTER.finditer(strip_comments(typed))
+    names = " ".join(name.group() for name in found if not name[1])
+    return names or "FOCUS_FILTER_POLITICAL"
 
 
 def script_extras(focus: Focus) -> dict[str, Any]:
@@ -283,7 +296,7 @@ def render_focus_body(
     extras = {
         key: value
         for key, value in script_extras(focus).items()
-        if key not in (TREE_COMMENTS_KEY, FOCUS_BLOCK_KEY, NO_REWARD_KEY)
+        if not key.startswith("#")
     }
     if extras:
         rendered_extras = serialize_block(
@@ -325,9 +338,8 @@ def render_focus_body(
         for name in getattr(focus, "_unresolved_mutex", [])
     )
 
-    search_filters = getattr(focus, "search_filters", "").strip()
-    if search_filters:
-        out.append(f"{indent}search_filters = {{ {search_filters} }}")
+    filters = _filter_names(focus.search_filters)
+    out.append(f"{indent}search_filters = {{ {filters} }}")
     _emit_preserved_block(
         out, "allow_branch", getattr(focus, "allow_branch", ""), indent, inner_indent
     )
@@ -459,6 +471,8 @@ def apply_focus_code(
     parsed = parse_focus_tree(code, "code_tab_focus.txt")
     if len(parsed.focuses_data) != 1:
         raise ValueError("Code tab must contain exactly one focus block")
+    if repeated := parsed.focuses_data[0].get(REPEATED_KEY):
+        raise ValueError(f"The focus has this more than once: {', '.join(repeated)}")
 
     existing = [
         candidate for candidate in focus_lookup.values() if candidate is not focus
