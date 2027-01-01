@@ -422,7 +422,7 @@ def test_failed_extra_tree_export_keeps_the_source_file(
     dialogs, mod_files, tmp_path, monkeypatch
 ):
     shared = tmp_path / "MD_shared_focuses.txt"
-    shared.write_text("shared_focus = { # real content }\n", encoding="utf-8")
+    shared.write_text("shared_focus = { } # real content\n", encoding="utf-8")
     focus = _focus("TST_shared")
     focus.tree_idx = 1
     app = _App([focus], mod_files=mod_files)
@@ -435,7 +435,7 @@ def test_failed_extra_tree_export_keeps_the_source_file(
 
     _export_extra_tree(app, 1)
 
-    assert shared.read_text(encoding="utf-8") == "shared_focus = { # real content }\n"
+    assert shared.read_text(encoding="utf-8") == "shared_focus = { } # real content\n"
     assert len(dialogs.error) == 1
     assert "MD_shared_focuses.txt" in dialogs.error[0][1]
 
