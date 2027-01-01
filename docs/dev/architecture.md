@@ -733,6 +733,11 @@ hints from `hint()`, and Help > Keyboard Shortcuts (`open_shortcuts_dialog`)
 lists the table. `tests/test_shortcuts.py` fails on a hard-coded hint in
 `menubar.py` and on a key the user guide's shortcut page leaves out.
 
+The window that edits a focus gets the same keys from `bind_in_editor()`. Any other
+window that needs a key binds `sequences("Ctrl+D")` and not `<Control-d>`, and asks
+`ctrl_held()` about a click, so that Command works there, too. `bind_text_keys()`
+changes the keys of Tk's text fields that don't fit the table.
+
 ## Live language switching
 
 `ui/retranslate.py` switches the UI language the same way, without rebuilding a

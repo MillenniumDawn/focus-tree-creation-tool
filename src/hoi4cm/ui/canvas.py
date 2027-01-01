@@ -17,6 +17,7 @@ from hoi4cm.ui.canvas_renderer import FocusCanvasBundle
 from hoi4cm.ui.canvas_scheduler import DirtyRedrawState, RedrawChannel
 from hoi4cm.ui.image_broker import ImageBroker
 from hoi4cm.ui.scene_index import DEBUG_VALIDATE, SceneIndex
+from hoi4cm.ui.shortcuts import ctrl_held, is_mac
 from hoi4cm.ui.tasks import get_executor
 from hoi4cm.ui.theme import (
     BOX,
@@ -167,9 +168,10 @@ class CanvasMixin(_CanvasState):
         c.bind("<ButtonPress-2>", self._pan_pr)
         c.bind("<B2-Motion>", self._pan_mv)
         c.bind("<ButtonRelease-2>", self._pan_rl)
-        c.bind("<Control-ButtonPress-1>", self._pan_pr)
-        c.bind("<Control-B1-Motion>", self._pan_mv)
-        c.bind("<Control-ButtonRelease-1>", self._pan_rl)
+        for key in ("Control", "Command") if is_mac() else ("Control",):
+            c.bind(f"<{key}-ButtonPress-1>", self._pan_pr)
+            c.bind(f"<{key}-B1-Motion>", self._pan_mv)
+            c.bind(f"<{key}-ButtonRelease-1>", self._pan_rl)
         c.bind("<ButtonPress-3>", self._rmb)
         c.bind("<MouseWheel>", self._scroll)
         c.bind("<Button-4>", self._scroll)
@@ -1552,7 +1554,7 @@ class CanvasMixin(_CanvasState):
             return None
         f = self.focuses[fid]
         # Ctrl+click = toggle multi-select
-        if self._multisel_mode or (e.state & 0x0004):  # 0x0004 = Ctrl held
+        if self._multisel_mode or ctrl_held(e.state):
             if fid in self._multi_sel:
                 self._multi_sel.discard(fid)
             else:
