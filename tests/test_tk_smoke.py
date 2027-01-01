@@ -3023,6 +3023,45 @@ def test_character_wizard_opens_with_a_loaded_mod(app, opened, tmp_path, monkeyp
     _assert_built(opened())
 
 
+def test_undo_in_the_character_editor_stops_at_the_file_that_is_open(
+    app, opened, tmp_path, monkeypatch
+):
+    folder = tmp_path / "common" / "characters"
+    folder.mkdir(parents=True)
+    files = {}
+    for tag in ("UKR", "FRA"):
+        files[tag] = f"characters = {{\n\t{tag}_one = {{\n\t}}\n}}\n"
+        (folder / f"{tag}.txt").write_bytes(files[tag].encode())
+    monkeypatch.setattr(app.index, "loaded", True)
+    monkeypatch.setattr(app.index, "root", str(tmp_path))
+    app._character_wizard()
+    (win,) = opened()
+    widgets = _descendants(win)
+    (script,) = [w for w in widgets if isinstance(w, tk.Text)]
+    tag_field, id_field, *_others = [w for w in widgets if isinstance(w, tk.Entry)]
+
+    def undo_all() -> str:
+        for _ in range(4):
+            _press(app, script, "<<Undo>>")  # not the same key on macOS
+        return script.get("1.0", "end-1c")
+
+    for tag, text in files.items():
+        chosen = str(folder / f"{tag}.txt")
+        monkeypatch.setattr(
+            "tkinter.filedialog.askopenfilename", lambda chosen=chosen, **_: chosen
+        )
+        _wizard_button(win, tr("wizard.character.open", "Open file")).invoke()
+        assert undo_all() == text
+        script.insert("2.0", "# mine\n")
+        assert undo_all() == text
+
+    for field, text in ((tag_field, "GER"), (id_field, "GER_new")):
+        field.delete(0, "end")
+        field.insert(0, text)
+    _wizard_button(win, tr("wizard.character.new", "New")).invoke()
+    assert "GER_new" in undo_all()
+
+
 @pytest.fixture
 def sessions(monkeypatch, tmp_path) -> Path:
     """The folder where the four wizards of this test keep their sessions."""
