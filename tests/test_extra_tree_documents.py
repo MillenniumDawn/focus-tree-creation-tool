@@ -42,7 +42,6 @@ def loaded(tmp_path):
         parsed = parse_focus_tree(source, str(path))
         tree = build_tree_document(parsed, tree_type, str(path))
         focuses = build_focuses(parsed, tree_idx=1)
-        tree.focus_ids.update(focus.id for focus in focuses)
         app.workspace.extra_trees.append(tree)
         app.focuses.extend(focuses)
         return app

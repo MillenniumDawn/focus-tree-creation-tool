@@ -4,7 +4,6 @@ import tkinter as tk
 from typing import Any
 
 from hoi4cm.core.i18n import tr
-from hoi4cm.models import TreeDocument
 from hoi4cm.ui.error_report import report_error
 from hoi4cm.ui.focus_spotlight import FocusSpotlight
 
@@ -169,16 +168,8 @@ class FocusActions:
         child.prereqs = [[parent.id]]
         if app.workspace.default_focus_prefix:
             child.name = f"{app.workspace.default_focus_prefix}focus_{child.id}"
-        trees: list[TreeDocument] = app.workspace.extra_trees
-        tree = trees[parent.tree_idx - 1] if 0 < parent.tree_idx <= len(trees) else None
-        if tree is not None:
-            app._push_undo("add child", touched_ids=(), tree_state=True)
-        else:
-            app._push_undo("add child", touched_ids=())
+        app._push_undo("add child", touched_ids=())
         app.focuses.add(child)
-        if tree is not None:
-            tree.focus_ids.add(child.id)
-            app._refresh_loaded_trees_panel()
         app._redraw()
         app._select(child)
         app._invalidate_focus_list_structure()

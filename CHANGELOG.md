@@ -357,6 +357,9 @@ the version by hand. See `AGENTS.md`.
 - A tree whose file has two copies of a focus with the same ID can be exported once
   you rename or delete one of them in the app. If the two differ, the export tells
   you to correct the file first.
+- A focus that you duplicate in a shared or joint tree belongs to that tree. Before, the
+  copy stayed behind when you unloaded the tree, and went into the file of the next tree
+  that you loaded. The number of focuses in **Loaded Trees** is up to date, too.
 - When you rename, move or delete a focus, the focuses placed relative to it stay
   where the canvas shows them. Before, a rename or delete left the old ID in
   their `relative_position_id`, and in shared and joint trees a move also

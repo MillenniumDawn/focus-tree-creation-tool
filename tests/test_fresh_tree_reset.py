@@ -52,7 +52,6 @@ def _populated_app(tmp_path: Path) -> tuple[Any, Path, Path]:
         _last_project_path="projectA.json",
         _invalidate_tree_badges=Mock(),
         _refresh_tree_meta_panel=Mock(),
-        _refresh_loaded_trees_panel=Mock(),
     )
     app._restore_extra_tree_state = MethodType(m.App._restore_extra_tree_state, app)
     app._reset_to_fresh_tree = MethodType(m.App._reset_to_fresh_tree, app)
@@ -107,7 +106,6 @@ def test_populated_workspace_targets_the_old_file_until_reset(tmp_path: Path) ->
     assert plan.tree_info["shared_focuses"] == ["OLD_shared"]
     assert plan.tree_info["joint_focuses"] == ["OLD_joint"]
     assert len(app.workspace.extra_trees) == 2
-    app._refresh_loaded_trees_panel.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -152,7 +150,6 @@ def test_reset_drops_old_tree_state_from_the_export_plan(
     assert app._last_project_path is None
     app._invalidate_tree_badges.assert_called()
     app._refresh_tree_meta_panel.assert_called()
-    app._refresh_loaded_trees_panel.assert_called()
     app._update_title.assert_called()
 
 

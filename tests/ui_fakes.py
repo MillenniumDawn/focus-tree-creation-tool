@@ -93,7 +93,6 @@ class AppFake(CanvasMixin, ModLoadingMixin, EffectsMixin):
         self._refresh_offsets = Mock()
         self._begin_document_generation = Mock()
         self._invalidate_tree_badges = Mock()
-        self._refresh_loaded_trees_panel = Mock()
         self._refresh_tree_meta_panel = Mock()
         self.__dict__["_invalidate_focus_list_structure"] = Mock()
         self._update_focus_list_selection = Mock()

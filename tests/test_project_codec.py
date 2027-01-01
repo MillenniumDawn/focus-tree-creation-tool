@@ -454,7 +454,6 @@ def test_v2_roundtrip_preserves_workspace_and_tree_metadata():
                 shared_focuses=["shared_tree"],
                 joint_focuses=["joint_tree"],
             ),
-            focus_ids={main.id},
             metadata_extras={"future_metadata_field": {"kept": True}},
         ),
         extra_trees=[
@@ -463,7 +462,6 @@ def test_v2_roundtrip_preserves_workspace_and_tree_metadata():
                 tree_type="shared",
                 file_path="common/national_focus/shared.txt",
                 had_wrapper=False,
-                focus_ids={extra.id},
                 extras={"future_tree_field": 42},
             )
         ],
@@ -488,6 +486,23 @@ def test_v2_roundtrip_preserves_workspace_and_tree_metadata():
     assert list(restored.focuses) == [MAX_FOCUS_ID, extra.id]
     assert restored.focuses[MAX_FOCUS_ID].loc_name == "Same Name"
     assert restored.focuses.names["same_name"] == (MAX_FOCUS_ID, extra.id)
+
+
+def test_a_copy_in_a_project_of_an_older_version_has_a_tree():
+    """There, a copy was missing in its tree and stayed when the tree was unloaded."""
+    focuses = [{"id": 1}, {"id": 2, "tree_idx": 1}, {"id": 3, "tree_idx": 1}]
+    trees = [{"metadata": {"tree_id": "shared"}, "focus_ids": [2]}]
+    project = {"version": 2, "workspace": {"focuses": focuses, "extra_trees": trees}}
+
+    loaded = decode_project(project)
+    assert loaded.focuses.ids_in_tree(1) == {2, 3}
+    saved = encode_project(loaded)["workspace"]
+    assert saved["extra_trees"][0]["focus_ids"] == [2, 3]
+    assert saved["main_tree"]["focus_ids"] == [1]
+
+    trees.clear()
+    unloaded = decode_project(project)
+    assert unloaded.focuses.ids_in_tree(0) == {1, 2, 3}
 
 
 def test_new_document_ids_are_independent_after_large_project_roundtrip():
@@ -550,13 +565,12 @@ def test_near_cap_add_duplicate_save_reload_preserves_ids_and_references(tmp_pat
     child.mutex = [parent.id]
     workspace = EditorWorkspace(
         focuses=FocusDocument([parent, child]),
-        main_tree=TreeDocument(focus_ids={parent.id}),
-        extra_trees=[TreeDocument(focus_ids={child.id})],
+        main_tree=TreeDocument(),
+        extra_trees=[TreeDocument()],
     )
     duplicate = child.duplicate(workspace.focuses.allocate_id())
     duplicate.name = "duplicate"
     workspace.focuses.add(duplicate)
-    workspace.extra_trees[0].focus_ids.add(duplicate.id)
     path = tmp_path / "at_cap.json"
 
     write_project(path, workspace)
