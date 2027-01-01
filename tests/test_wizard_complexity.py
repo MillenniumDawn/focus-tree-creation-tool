@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # C901 findings fail. Keep C901 selected only for the wizard tree in this test.
 WIZARD_COMPLEXITY_BUDGETS = {
     "src/hoi4cm/wizards/_generators.py:render_decision_fields": 53,
-    "src/hoi4cm/wizards/_generators.py:build_national_spirit_output": 24,
+    "src/hoi4cm/wizards/_generators.py:build_national_spirit_output": 23,
     "src/hoi4cm/wizards/_saves.py:save_dyn_mod": 19,
     "src/hoi4cm/wizards/additional_income.py:open_additional_income_wizard": 21,
     "src/hoi4cm/wizards/decision/records.py:import_decision_record": 19,

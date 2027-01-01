@@ -998,6 +998,8 @@
   "spirit.dialog.load_mod_to_browse": "Carga primero un mod para explorar los espíritus existentes.",
   "spirit.dialog.no_ideas_dir": "No se encontró el directorio common/ideas/ en el mod.",
   "spirit.error.parse_spirit": "No se pudo analizar el espíritu '{name}'",
+  "spirit.dialog.shared_texts.title": "Textos compartidos",
+  "spirit.dialog.shared_texts.body": "Estos espíritus tienen el mismo nombre y la misma descripción:\n{names}\n\n¿Cambiar los textos de todos?\n\nPara dar a este espíritu sus propios textos, escribe otra clave loc del nombre.",
   "spirit.hint.loaded": "Espíritu '{name}' cargado desde {file}",
   "trigger_picker.button": "+ Insertar disparador",
   "trigger_picker.insert_item": "+ Insertar disparador",

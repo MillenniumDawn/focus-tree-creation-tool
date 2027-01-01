@@ -94,6 +94,7 @@ def _spirit_form(**over: str) -> tuple[dict[str, _Var], dict[str, _Text]]:
         "mod_id": "GER_iron_will",
         "name_key": "GER_iron_will_name",
         "picture": "GFX_idea_iron",
+        "id_lines": "name",
         "slot": "army_chief",
         "cost": "150",
         "removal": "75",
@@ -410,6 +411,7 @@ def test_schema_without_modifiers_rejects_modifier_key() -> None:
 
 def test_a_sidecar_from_before_sources_still_restores() -> None:
     session = _spirit_session(MODS)
-    del session["source"], session["ai_key"]
-    added = {"source": "", "ai_key": ""}
+    added = {"source": "", "ai_key": "", "id_lines": ""}
+    for key in added:
+        del session[key]
     assert validate_session(session, SPIRIT_SESSION_SCHEMA) == {**session, **added}

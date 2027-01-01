@@ -62,6 +62,7 @@ def test_a_spirit_fills_the_fields_of_its_form():
         "mod_id": "UKR_spirit",
         "name_key": "UKR_name",
         "picture": "GFX_idea_ukr",
+        "id_lines": "name picture",
         "cost": "150",
         "removal": "-1",
         "ai": "2",
@@ -83,9 +84,10 @@ def test_a_spirit_fills_the_fields_of_its_form():
 
 def test_a_spirit_without_a_name_and_picture_has_the_ones_of_the_game():
     values = read_spirit("UKR_spirit = {\n}")
-    assert (values["name_key"], values["picture"]) == (
+    assert (values["name_key"], values["picture"], values["id_lines"]) == (
         "UKR_spirit",
         "GFX_idea_UKR_spirit",
+        "none",
     )
     assert (values["ai"], values["ai_key"], values["modifiers"]) == ("", "factor", [])
 
@@ -126,6 +128,7 @@ def test_what_the_national_spirit_form_writes_fills_it_again():
         "mod_id": "UKR_spirit",
         "name_key": "UKR_name",
         "picture": "ukr",
+        "id_lines": "name picture",
         "cost": "150",
         "ai_key": "base",
         "allowed": "original_tag = UKR",

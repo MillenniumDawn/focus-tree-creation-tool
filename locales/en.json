@@ -998,6 +998,8 @@
   "spirit.dialog.load_mod_to_browse": "Load a mod first to browse existing spirits.",
   "spirit.dialog.no_ideas_dir": "No common/ideas/ directory found in mod.",
   "spirit.error.parse_spirit": "Could not parse spirit '{name}'",
+  "spirit.dialog.shared_texts.title": "Shared Texts",
+  "spirit.dialog.shared_texts.body": "These spirits have the same name and description:\n{names}\n\nChange the texts for all of them?\n\nTo give this spirit its own, enter another name loc key.",
   "spirit.hint.loaded": "Loaded spirit '{name}' from {file}",
   "trigger_picker.button": "+ Insert trigger",
   "trigger_picker.insert_item": "+ Insert Trigger",

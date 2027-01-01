@@ -998,6 +998,8 @@
   "spirit.dialog.load_mod_to_browse": "请先加载 mod，才能浏览已有民族精神。",
   "spirit.dialog.no_ideas_dir": "mod 中没有 common/ideas/ 目录。",
   "spirit.error.parse_spirit": "无法解析民族精神“{name}”",
+  "spirit.dialog.shared_texts.title": "共用文本",
+  "spirit.dialog.shared_texts.body": "以下民族精神使用相同的名称和描述：\n{names}\n\n要同时修改它们的文本吗？\n\n若要让此民族精神使用自己的文本，请输入其他名称本地化 key。",
   "spirit.hint.loaded": "已从 {file} 加载民族精神“{name}”",
   "trigger_picker.button": "+ 插入触发条件",
   "trigger_picker.insert_item": "+ 插入触发条件",

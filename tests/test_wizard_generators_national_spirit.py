@@ -49,6 +49,40 @@ def test_build_national_spirit_emits_name_key_only_when_distinct():
     assert "name = TAG_spirit" not in out2
 
 
+def test_a_line_that_gives_the_id_can_be_left_out():
+    def lines(**values):
+        out = build_national_spirit_output(mod_id="TAG_s", **values)
+        return [line.strip() for line in out.splitlines() if line[:3] == "\t\t\t"][:-1]
+
+    own = {"name_key": "TAG_s", "picture": "GFX_idea_TAG_s"}
+    other = {"name_key": "TAG_name", "picture": "TAG_picture"}
+    assert lines(**own) == ["picture = TAG_s"]
+    assert lines(**own, id_lines="none") == []
+    assert lines(**own, id_lines="name") == ["name = TAG_s"]
+    assert lines(**own, id_lines="name picture") == ["name = TAG_s", "picture = TAG_s"]
+    for id_lines in ("", "none", "name picture"):
+        assert lines(**other, id_lines=id_lines) == [
+            "name = TAG_name",
+            "picture = TAG_picture",
+        ]
+
+
+def test_the_texts_have_the_key_that_the_game_reads():
+    texts = {"loc_name": "Reform", "loc_desc": "It changes a lot."}
+
+    shared = build_national_spirit_output(
+        mod_id="TAG_reform_2", name_key="TAG_reform", **texts
+    )
+    own = build_national_spirit_output(mod_id="TAG_reform_2", **texts)
+
+    assert shared.endswith(
+        '\n TAG_reform: "Reform"\n TAG_reform_desc: "It changes a lot."'
+    )
+    assert own.endswith(
+        '\n TAG_reform_2: "Reform"\n TAG_reform_2_desc: "It changes a lot."'
+    )
+
+
 def test_build_national_spirit_omits_country_block_when_other_slot():
     out = build_national_spirit_output(mod_id="TAG_spirit", slot="hidden")
     # Other slots do NOT get allowed_civil_war.
