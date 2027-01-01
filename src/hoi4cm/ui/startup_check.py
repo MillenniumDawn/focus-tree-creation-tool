@@ -3,14 +3,15 @@
 import tkinter as tk
 from tkinter import ttk
 
-from PIL import Image, ImageTk
-
 
 def check_tk_startup() -> None:
     """Fail on missing Tcl/Tk scripts, native libraries, or ttk theme resources.
 
     Also fail when Pillow can't show a picture, because every icon needs that.
     """
+    # Imported here so a source install keeps running without the Pillow extra.
+    from PIL import Image, ImageTk
+
     root = tk.Tk()
     root.withdraw()
     try:

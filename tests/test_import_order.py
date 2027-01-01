@@ -31,6 +31,11 @@ def test_core_import_does_not_load_ui_or_tkinter():
     )
 
 
+def test_ui_import_needs_no_pillow():
+    # A None entry makes any PIL import raise ImportError, as if it were missing.
+    _run_imports("import sys; sys.modules['PIL'] = None; import hoi4cm.ui")
+
+
 def test_ui_import_before_core_has_no_cycle():
     _run_imports("import hoi4cm.ui; import hoi4cm.core")
 

@@ -22,9 +22,7 @@ def test_check_tk_startup_propagates_a_picture_that_cannot_be_shown(monkeypatch)
     monkeypatch.setattr("hoi4cm.ui.startup_check.tk.Tk", lambda: root)
     monkeypatch.setattr("hoi4cm.ui.startup_check.ttk.Label", Mock())
     missing = ModuleNotFoundError("No module named 'PIL._tkinter_finder'")
-    monkeypatch.setattr(
-        "hoi4cm.ui.startup_check.ImageTk.PhotoImage", Mock(side_effect=missing)
-    )
+    monkeypatch.setattr("PIL.ImageTk.PhotoImage", Mock(side_effect=missing))
     with pytest.raises(ModuleNotFoundError, match="_tkinter_finder"):
         check_tk_startup()
     root.destroy.assert_called_once()
