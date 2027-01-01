@@ -80,6 +80,14 @@ def test_add_child_uses_free_cell_same_tree_and_one_undo():
     app._invalidate_focus_list_structure.assert_called_once()
 
 
+def test_a_child_of_a_focus_between_two_cells_is_one_or_more_cells_below():
+    actions, app, parent = make_actions()
+    app.focuses.move(parent.id, 3, -2.2)
+    app.focuses.add(app.focuses.new_focus(3, -1.2))
+    actions.invoke("add_child")
+    assert (app.selected.x, app.selected.y) == (3, -0.2)
+
+
 def test_dismiss_and_stale_target_do_not_mutate():
     actions, app, target = make_actions()
     actions.dismiss()

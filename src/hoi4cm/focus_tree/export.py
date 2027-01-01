@@ -113,9 +113,9 @@ def _writes_continuous_position(info, cfp_x, cfp_y) -> bool:
 def _continuous_position(focuses, x, y) -> str:
     """The position to write, with a number computed where none is set."""
     if x is None:
-        x = min((focus.x for focus in focuses), default=0) * 100
+        x = round(min((focus.x for focus in focuses), default=0) * 100)
     if y is None:
-        y = max((focus.y for focus in focuses), default=0) * 100
+        y = round(max((focus.y for focus in focuses), default=0) * 100)
     return f"\tcontinuous_focus_position = {{ x = {x} y = {y} }}"
 
 

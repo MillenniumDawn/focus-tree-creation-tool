@@ -30,7 +30,7 @@ The Focus Tree Editor is the main screen. It has five parts:
 | --- | --- |
 | Add a focus | Right-click an empty cell, or **+ Focus** |
 | Select a focus and open its Spotlight | Left-click the focus |
-| Move a focus | Drag it. It snaps to the grid and skips taken cells. |
+| Move a focus | Drag it. It moves by whole cells and skips taken ones. |
 | Add or remove from a multi-selection | `Ctrl` + click, or turn on **Multi** |
 | Deselect | Click empty canvas |
 | Pan | Middle-button drag, or `Ctrl` + drag |
@@ -70,7 +70,7 @@ app asks whether to discard the edit or keep editing.
 | Description | localization | The focus tooltip |
 | Cost | `cost` | `1` is 7 days |
 | Icon GFX name | `icon` | A sprite key. **Browse GFX** opens the picker. |
-| X, Y | `x`, `y` | Grid position |
+| X, Y | `x`, `y` | Grid position. With a decimal, such as `1.5`, the focus stands between two cells. |
 
 The Properties tab also lists **Prerequisites**, **Mutually exclusive** links
 and **Offsets** (conditional position shifts).
@@ -93,7 +93,9 @@ kept verbatim and stay editable as raw HOI4 script.
   canvas. Press **Edit** to change it directly, and **Lock** to put your changes into
   the focus. What you change elsewhere in the meantime stays. Use this for any block
   without its own field, such as `ai_will_do`. **View Focus Code** in the Properties
-  tab opens the same script in a window that can stay open while you work on.
+  tab opens the same script in a window that can stay open while you work on. In a shared
+  or joint tree, `x` and `y` are those in the file. The canvas also adds the offset for
+  the country of your main tree.
 
 ## Connecting focuses
 

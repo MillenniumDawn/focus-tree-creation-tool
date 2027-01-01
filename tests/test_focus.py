@@ -2,7 +2,7 @@
 
 import pytest
 
-from hoi4cm.models import Focus, FocusDocument
+from hoi4cm.models import Focus, FocusDocument, grid_number
 
 
 def test_new_focus_has_explicit_id_and_defaults():
@@ -96,6 +96,39 @@ def test_from_dict_coerces_known_field_types():
     assert "unknown" not in f.to_dict()
 
 
+@pytest.mark.parametrize(
+    ("value", "number"),
+    [
+        (3, "3"),
+        ("-4", "-4"),
+        ("1.5", "1.5"),
+        ("-4.50", "-4.5"),
+        ("2.0", "2"),
+        (12.6 - 10, "2.6"),
+        (0.1 + 0.2 - 0.3, "0"),
+    ],
+)
+def test_a_coordinate_is_written_as_short_as_it_can_be(value, number):
+    assert str(grid_number(value)) == number
+
+
+@pytest.mark.parametrize("value", ["", "1,5", "@col", "nan", "inf", "1e999"])
+def test_what_is_no_coordinate_is_refused(value):
+    with pytest.raises(ValueError):
+        grid_number(value)
+
+
+def test_a_saved_position_between_two_cells_is_kept():
+    kinds = ("_raw_g{}", "_rel_d{}", "_build_g{}")
+    places = {kind.format(axis): 1.5 for kind in ("{}", *kinds) for axis in "xy"}
+    for saved in (places, {**places, **{kind.format("x"): None for kind in kinds}}):
+        focus = Focus.from_dict({"id": 1, **saved})
+        assert {name: getattr(focus, name) for name in saved} == saved
+    assert Focus.from_dict(focus.to_dict()).y == 1.5
+    broken = Focus.from_dict({"id": 1, "x": True, "y": "far"})
+    assert (broken.x, broken.y) == (0, 0)
+
+
 def test_to_dict_excludes_dynamic_private_attrs():
     f = Focus(id=1)
     f.__dict__.update(_items=["a"])
@@ -105,19 +138,24 @@ def test_to_dict_excludes_dynamic_private_attrs():
     assert not hasattr(restored, "_draw_key")
 
 
-def test_duplicate_requires_an_explicit_document_id_and_drops_raw_coords():
+def test_duplicate_requires_an_explicit_document_id_and_drops_unresolved_links():
     f = Focus(id=1)
-    f._raw_gx = 10
-    f._raw_gy = 20
-    f._rel_dx = 1
-    f._rel_dy = 2
+    f._unresolved_prereqs = [["TST_later"]]
+    f._unresolved_mutex = ["TST_later"]
     duplicate = f.duplicate(2)
     assert duplicate.id == 2
-    assert not hasattr(duplicate, "_raw_gx")
-    assert not hasattr(duplicate, "_raw_gy")
-    assert not hasattr(duplicate, "_rel_dx")
-    assert not hasattr(duplicate, "_rel_dy")
-    assert f._raw_gx == 10 and f._raw_gy == 20
+    assert not hasattr(duplicate, "_unresolved_prereqs")
+    assert not hasattr(duplicate, "_unresolved_mutex")
+    assert f._unresolved_prereqs == [["TST_later"]]
+
+
+def test_a_moved_duplicate_has_its_own_place_in_the_file():
+    f = Focus(id=1, x=130, y=2)
+    f._raw_gx, f._raw_gy = 60, 2
+    duplicate = f.duplicate(2)
+    FocusDocument([f, duplicate]).move(2, 131, 4, allow_occupied=True)
+    assert (duplicate._raw_gx, duplicate._raw_gy) == (61, 4)
+    assert (f.x, f.y, f._raw_gx, f._raw_gy) == (130, 2, 60, 2)
 
 
 def test_duplicate_copies_public_fields():

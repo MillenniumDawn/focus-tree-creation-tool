@@ -20,6 +20,7 @@ from hoi4cm.models import (
     FocusDocument,
     TreeDocument,
     TreeMetadata,
+    grid_number,
 )
 from hoi4cm.models.focus import imported_focus_cost, offset_countries
 from hoi4cm.script import dict_to_raw
@@ -116,7 +117,7 @@ class BuildContext:
             for focus in by_id.values()
             if getattr(focus, "_relative_pending", False)
         ]
-        done: dict[int, tuple[int, int]] = {}
+        done: dict[int, tuple[float, float]] = {}
         stalled: set[int] = set()
         for start in pending:
             if start.id in done or start.id in stalled:
@@ -124,7 +125,7 @@ class BuildContext:
             path: list[tuple[Focus, Focus]] = []
             seen: set[int] = set()
             current = start
-            base: tuple[int, int] | None = None
+            base: tuple[float, float] | None = None
             while getattr(current, "_relative_pending", False):
                 if current.id in stalled:
                     stalled.update(focus.id for focus, _anchor in path)
@@ -164,7 +165,7 @@ class BuildContext:
                     base = done[anchor.id]
                 elif not getattr(anchor, "_relative_pending", False):
                     base = anchor.x, anchor.y
-                base = base[0] + raw_x, base[1] + raw_y
+                base = _moved(base, raw_x, raw_y)
                 done[focus.id] = base
             for focus, _anchor in path:
                 resolved_position = done.get(focus.id)
@@ -172,7 +173,7 @@ class BuildContext:
                     focus.x, focus.y = resolved_position
                     focus._relative_pending = False
 
-    def _position_for(self, name: str) -> tuple[int, int] | None:
+    def _position_for(self, name: str) -> tuple[float, float] | None:
         focus = self._position_by_name.get(name)
         if focus is None:
             return None
@@ -182,10 +183,14 @@ class BuildContext:
         return self._link_id_by_name.copy()
 
 
+def _moved(position: tuple[float, float], x: float, y: float) -> tuple[float, float]:
+    return grid_number(position[0] + x), grid_number(position[1] + y)
+
+
 def _resolve_positions(
-    raw_pos: dict[str, tuple[int, int, str | None]], context: BuildContext
-) -> dict[str, tuple[int, int]]:
-    resolved: dict[str, tuple[int, int]] = {}
+    raw_pos: dict[str, tuple[float, float, str | None]], context: BuildContext
+) -> dict[str, tuple[float, float]]:
+    resolved: dict[str, tuple[float, float]] = {}
 
     for start in raw_pos:
         if start in resolved:
@@ -213,7 +218,7 @@ def _resolve_positions(
 
         for path_name in reversed(path):
             x, y, _relative_to = raw_pos[path_name]
-            position = position[0] + x, position[1] + y
+            position = _moved(position, x, y)
             resolved[path_name] = position
 
     return resolved
@@ -311,7 +316,7 @@ def build_focuses(
     focuses_data = parsed.focuses_data
 
     name_to_id = {}
-    raw_pos = {}
+    raw_pos: dict[str, tuple[float, float, str | None]] = {}
     new_focuses = []
 
     # Pass 1: create Focus objects.
@@ -320,8 +325,8 @@ def build_focuses(
         if not fid_str:
             continue
         try:
-            gx = int(rf.get("x", 0))
-            gy = int(rf.get("y", 0))
+            gx = grid_number(rf.get("x", 0))
+            gy = grid_number(rf.get("y", 0))
         except ValueError, TypeError:
             gx = 0
             gy = 0
@@ -429,7 +434,7 @@ def build_focuses(
             for off in raw_rewards.get((fid_s, "_offsets"), []):
                 if active_tag in offset_countries(off):
                     rx, ry, rel = raw_pos[fid_s]
-                    raw_pos[fid_s] = (rx + off["x"], ry + off["y"], rel)
+                    raw_pos[fid_s] = (*_moved((rx, ry), off["x"], off["y"]), rel)
 
     # Resolve relative positions — within this tree first, then cross-tree.
     pending_by_name: dict[str, bool] = {}

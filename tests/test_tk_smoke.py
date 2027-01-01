@@ -4892,6 +4892,45 @@ def _assert_card_live(root: main_mod.App, focus: Focus, lod: str) -> None:
     assert not root._focus_actions.blocks_canvas
 
 
+def test_a_focus_between_two_cells_stays_there_until_it_is_moved(app):
+    app._new_focus_at(320, 90)
+    focus = app.selected
+    try:
+        app._fv_x.set("-2.2")
+        app._fv_y.set("91.5")
+        app._autosave()
+        app._center_on_focus(focus.id)
+        app._redraw_now(RedrawChannel.VIEW | RedrawChannel.SCENE, reason="test")
+        _assert_card_live(app, focus, "full")
+        assert not pending_editor_changes(app)
+
+        # Less than half a cell is no move, and more than that is a whole one.
+        x, y = app.w2c(-2.2, 91.5)
+        app.cv.event_generate("<Motion>", x=x, y=y)
+        app.cv.event_generate("<ButtonPress-1>", x=x, y=y)
+        for part, place in ((0.4, (-2.2, 91.5)), (0.6, (-1.2, 92.5))):
+            step = part * XGRID * app.zoom, part * YGRID * app.zoom
+            app.cv.event_generate("<B1-Motion>", x=x + step[0], y=y + step[1])
+            assert (focus.x, focus.y) == place
+        app.cv.event_generate("<ButtonRelease-1>", x=x, y=y)
+        app.update()
+        assert (app._fv_x.get(), app._fv_y.get()) == ("-1.2", "92.5")
+        assert "\ty = 92.5\n" in app._build_focus_code(focus)
+
+        app.cv.focus_force()
+        app._nudge_selection(0, -1)
+        app._duplicate_focus()
+        assert (app.selected.x, app.selected.y) == (-0.2, 91.5)
+        app._undo()
+        app._undo()
+        assert (app.focuses[focus.id].x, app.focuses[focus.id].y) == (-1.2, 92.5)
+    finally:
+        # Other tests in this window give their focuses fixed IDs, and it could be one.
+        app._escape()
+        app.focuses.delete_many([focus.id])
+        app._redraw()
+
+
 @pytest.mark.parametrize(("zoom", "lod"), [(1.0, "full"), (0.3, "compact")])
 def test_undo_redo_keep_the_canvas_card_live_and_clickable(monkeypatch, zoom, lod):
     """#432: undo/redo drop a changed focus's bundle with its Tk items."""

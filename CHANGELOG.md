@@ -417,6 +417,14 @@ the version by hand. See `AGENTS.md`.
   the file. Before, it moved to the end.
 - The conditions of a focus's **Offsets** keep their indentation when you export a
   change to that focus.
+- A focus between two cells of the grid, such as one with `y = 1.5`, is shown where the
+  file has it, and **Edit Focus** takes such numbers. Before, it was at 0, 0, and moving
+  it or a focus near it wrote that to the file. In a project from an older version, import
+  the tree again to see it in its place.
+- In a shared or joint tree, the **Code** tab shows the position that the file has. It had
+  the place on the canvas, which includes the offset for your country, and any edit there
+  wrote that to the file, so the focus moved in the game. **Duplicate** did the same to
+  the copy.
 - After you unload a tree, an export of the main tree keeps the position of focuses that
   are placed relative to a focus of that tree.
 

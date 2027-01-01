@@ -71,8 +71,8 @@ class FocusSidebarValues:
     cost: FocusCost
     ai_will_do: int
     ai_will_do_raw: str
-    x: int
-    y: int
+    x: float
+    y: float
     loc_name: str
     desc: str
     search_filters: str

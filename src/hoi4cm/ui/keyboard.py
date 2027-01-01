@@ -7,21 +7,21 @@ from collections.abc import Iterable
 from typing import Protocol
 
 from hoi4cm.core import tr
-from hoi4cm.models import Focus
+from hoi4cm.models import Focus, grid_number
 
 
 class NudgeDocument(Protocol):
     """Document operations needed to nudge one or more focuses."""
 
     @property
-    def occupied_positions(self) -> dict[tuple[int, int], set[int]]: ...
+    def occupied_positions(self) -> dict[tuple[float, float], set[int]]: ...
 
     def __getitem__(self, focus_id: int) -> Focus: ...
 
     def keys(self) -> Iterable[int]: ...
 
     def move(
-        self, focus_id: int, x: int, y: int, *, allow_occupied: bool = False
+        self, focus_id: int, x: float, y: float, *, allow_occupied: bool = False
     ) -> bool: ...
 
 
@@ -71,7 +71,10 @@ def nudge_selection(app: KeyboardNudgeHost, dx: int, dy: int) -> None:
         return
 
     targets = {
-        focus_id: (app.focuses[focus_id].x + dx, app.focuses[focus_id].y + dy)
+        focus_id: (
+            grid_number(app.focuses[focus_id].x + dx),
+            grid_number(app.focuses[focus_id].y + dy),
+        )
         for focus_id in focus_ids
     }
     moving_ids = set(targets)
