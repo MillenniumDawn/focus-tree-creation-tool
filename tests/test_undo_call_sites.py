@@ -1,6 +1,6 @@
 import copy
 from collections.abc import Callable
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 from typing import Any, cast
 from unittest.mock import Mock, call
 
@@ -10,9 +10,11 @@ from ui_fakes import AppFake
 import hoi4cm.app as app_module
 from hoi4cm.core.undo import UndoStack
 from hoi4cm.focus_tree.codec import apply_focus_code, render_focus_block
+from hoi4cm.focus_tree.rename import Renames
 from hoi4cm.models import Focus
 from hoi4cm.models.document import FocusDocument
 from hoi4cm.ui.canvas_renderer import FocusCanvasBundle
+from hoi4cm.ui.rename_everywhere import rename_loaded_trees
 from hoi4cm.ui.theme import XGRID, YGRID
 
 
@@ -97,9 +99,8 @@ def test_bulk_rename_ui_undo_redo_restores_anchor_only_child():
     child.relative_position_id = root.name
     app = AppFake([root, child])
     app._undo_stack = UndoStack()
-    touched_ids = app.focuses.prefix_rename_touched_ids("OLD_")
-    app_module.App._push_undo(_as_app(app), "bulk_rename", touched_ids=touched_ids)
-    app.focuses.rename_prefix("OLD_", "NEW_")
+    app._push_undo = MethodType(app_module.App._push_undo, app)
+    rename_loaded_trees(app, "bulk_rename", Renames({"OLD_root": "NEW_root"}))
 
     assert app.focuses[root.id].name == "NEW_root"
     assert app.focuses[child.id].relative_position_id == "NEW_root"

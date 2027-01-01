@@ -6312,8 +6312,8 @@ def _run_loop_until(app: tk.Tk, done, seconds: float = 5) -> None:
 
 
 @pytest.fixture
-def rename_dialog(app, opened, monkeypatch, tmp_path):
-    """The rename dialog for TAG_old, once Find Uses has listed an event file."""
+def mod_focus(app, monkeypatch, tmp_path):
+    """TAG_old, selected. Another focus and an event file of the mod name it."""
     event = tmp_path / "events" / "TAG.txt"
     event.parent.mkdir()
     event.write_text("e = { has_completed_focus = TAG_old }\n", encoding="utf-8")
@@ -6326,21 +6326,41 @@ def rename_dialog(app, opened, monkeypatch, tmp_path):
     app.focuses.add(child)
     monkeypatch.setattr(app.index, "loaded", True)
     monkeypatch.setattr(app.index, "root", str(tmp_path))
+    monkeypatch.setattr(app.index, "focus_ids", ["TAG_old"])
     main_tree = app.workspace.main_tree.copy()
     main_tree.tree_extras = {"initial_show_position": {"focus": "TAG_old"}}
     monkeypatch.setattr(app.workspace, "main_tree", main_tree)
     assert app._select(old), "an earlier test left a draft that blocks selection"
+    yield SimpleNamespace(event=event, old=old, child=child)
+    assert app._focus_editor.close()
+    app._deselect()
+    app.focuses.delete_many({old.id, child.id})
+    app.focuses.names_in_mod.clear()
 
-    app._rename_focus_everywhere()
+
+def _rename_window(app, opened) -> tuple[tk.Toplevel, dict[str, tk.Button]]:
     (win,) = opened()
+    return win, {button.cget("text"): button for button in _buttons(win)}
+
+
+def _rename_in_files(app, win: tk.Toplevel, buttons: dict[str, tk.Button]) -> None:
+    """Wait for the search, and write what it found."""
+    _run_loop_until(app, lambda: buttons["Rename"].cget("state") == "normal")
+    buttons["Rename"].invoke()
+    _run_loop_until(app, lambda: not win.winfo_exists())
+
+
+@pytest.fixture
+def rename_dialog(app, opened, mod_focus):
+    """The rename dialog for TAG_old, once Find Uses has listed the event file."""
+    app._rename_focus_everywhere()
+    win, buttons = _rename_window(app, opened)
     (entry,) = [w for w in win.winfo_children() if isinstance(w, tk.Entry)]
     entry.delete(0, "end")
     entry.insert(0, "TAG_new")
-    buttons = {button.cget("text"): button for button in _buttons(win)}
     buttons["Find Uses"].invoke()
     _run_loop_until(app, lambda: buttons["Rename"].cget("state") == "normal")
-    yield SimpleNamespace(win=win, buttons=buttons, event=event, old=old, child=child)
-    app.focuses.delete_many({old.id, child.id})
+    return SimpleNamespace(win=win, buttons=buttons, **vars(mod_focus))
 
 
 def test_rename_everywhere_renames_the_tree_and_mod_files_and_undoes(
@@ -6403,6 +6423,85 @@ def test_rename_everywhere_changes_nothing_when_a_file_cannot_be_written(
 
     assert dialog.old.name == "TAG_old"
     assert dialog.buttons["Cancel"].cget("state") == "normal"
+
+
+def test_bulk_rename_goes_on_with_the_other_files_of_the_mod(app, opened, mod_focus):
+    _bulk_rename(app, opened, "TAG_", "NEW_")
+
+    assert mod_focus.child.available_cond == "has_completed_focus = NEW_old"
+    win, buttons = _rename_window(app, opened)
+    assert {*buttons} == {"Rename", "Close"}
+    _rename_in_files(app, win, buttons)
+
+    assert "= NEW_old }" in mod_focus.event.read_text(encoding="utf-8")
+    assert mod_focus.old.name == "NEW_old"
+
+
+def _note_about_old_id(app) -> str:
+    """What the window of the form says about the other files of the mod."""
+    editor = app._focus_editor
+    app._editor_chrome.refresh()  # happens a few times each second
+    app.update()
+    return editor._old_id_text["text"] if editor._old_id_note.winfo_manager() else ""
+
+
+def test_a_new_id_in_the_form_offers_to_rename_in_the_other_files(
+    app, opened, mod_focus
+):
+    editor = app._focus_editor
+    editor.open()
+    assert _note_about_old_id(app) == ""
+    app._fv_name.set("TAG_new")
+    assert "TAG_old" in _note_about_old_id(app)
+    editor.open_tree_settings()
+    assert not editor._old_id_note.winfo_manager()
+    assert _note_about_old_id(app) == ""
+    editor.open()
+    assert editor._old_id_note.winfo_manager()
+
+    _wizard_button(editor._old_id_note, "Rename Focus Everywhere").invoke()
+    win, buttons = _rename_window(app, opened)
+    assert mod_focus.old.name == "TAG_new"
+    _rename_in_files(app, win, buttons)
+
+    assert "= TAG_new }" in mod_focus.event.read_text(encoding="utf-8")
+    assert _note_about_old_id(app) == ""
+    app._undo()
+    assert app.selected.name == "TAG_old"
+    assert "TAG_new" in _note_about_old_id(app)
+
+
+def test_the_note_about_the_old_id_goes_when_no_file_has_it(app, opened, mod_focus):
+    mod_focus.event.write_text("# nothing\n", encoding="utf-8")
+    app._focus_editor.open()
+    app._fv_name.set("TAG_new")
+    assert "TAG_old" in _note_about_old_id(app)
+
+    app._rename_focus_everywhere()
+    win, buttons = _rename_window(app, opened)
+    _run_loop_until(app, lambda: _labels_reading(win, "No other file has an old ID."))
+
+    assert buttons["Rename"].cget("state") == "disabled"
+    buttons["Cancel"].invoke()
+    assert _note_about_old_id(app) == ""
+
+
+def test_a_new_id_in_the_form_is_in_its_script_fields_at_once(app, mod_focus):
+    mod_focus.old.available_cond = "NOT = { has_completed_focus = TAG_old }"
+    app._populate(mod_focus.old)
+    app._focus_editor.open()
+
+    app._fv_name.set("TAG_new")
+    assert app._focus_editor.flush()
+
+    script = app._fv_avail.get("1.0", "end").strip()
+    assert script == "NOT = { has_completed_focus = TAG_new }"
+    assert not pending_editor_changes(app)
+    assert mod_focus.child.available_cond == "has_completed_focus = TAG_new"
+    app._undo()
+    assert app.selected.available_cond == "NOT = { has_completed_focus = TAG_old }"
+    child = app.focuses[mod_focus.child.id]
+    assert child.available_cond == "has_completed_focus = TAG_old"
 
 
 def test_decision_category_form_shows_and_keeps_its_scripted_gui(

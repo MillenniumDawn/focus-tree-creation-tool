@@ -12,7 +12,7 @@ from hoi4cm.core import i18n as i18n_mod
 from hoi4cm.ui.undo_labels import UNDO_LABEL_KEYS, undo_label_text
 
 # Argument position of the label for each call that puts one on the stack.
-_LABEL_ARG = {"_push_undo": 0, "record": 0, "track": 1}
+_LABEL_ARG = {"_push_undo": 0, "record": 0, "track": 1, "rename_loaded_trees": 1}
 
 
 def _literals(node: ast.expr) -> set[str]:

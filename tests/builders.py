@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from hoi4cm.models import Focus
+from hoi4cm.focus_tree.rename import LoadedRename, Renames
+from hoi4cm.models import EditorWorkspace, Focus, FocusDocument
 from hoi4cm.script.statements import write_statement
 
 
@@ -28,6 +29,13 @@ def make_focus(**overrides: Any) -> Focus:
     for key, value in overrides.items():
         setattr(focus, key, value)
     return focus
+
+
+def rename_prefix(document: FocusDocument, old: str, new: str) -> None:
+    """Rename every focus whose ID starts with ``old``, as Bulk Rename does."""
+    renames = Renames.of_prefix(document.names, old, new)
+    LoadedRename(EditorWorkspace(focuses=document), renames).apply()
+    document.touch()
 
 
 def default_decision(**overrides: Any) -> dict[str, Any]:

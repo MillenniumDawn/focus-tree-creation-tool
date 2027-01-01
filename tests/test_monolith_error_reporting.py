@@ -343,8 +343,11 @@ def test_apply_focus_code_restore_uses_redraw_now(monkeypatch):
     redraw_now = []
     focus = Focus(id=3)
     extra = Focus(id=4, x=2, y=2)
+    focuses = FocusDocument([focus, extra])
     shell = SimpleNamespace(
-        focuses=FocusDocument([focus, extra]),
+        focuses=focuses,
+        workspace=EditorWorkspace(focuses=focuses),
+        index=ModIndex(),
         _undo_stack=UndoStack(),
         _tree_undo_history=ExtraTreeUndoHistory(),
         selected=focus,

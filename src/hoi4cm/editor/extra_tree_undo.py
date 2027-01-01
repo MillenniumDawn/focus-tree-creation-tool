@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from hoi4cm.models import TreeDocument, TreeMetadata
@@ -18,11 +18,14 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class ExtraTreeState:
-    """Shallow snapshot of the registry needed to describe extra trees."""
+    """Shallow snapshot of the extra trees, and of the main tree's script around its
+    focuses. A rename changes both."""
 
     trees: tuple[TreeDocument, ...]
     shared_focuses: tuple[str, ...]
     joint_focuses: tuple[str, ...]
+    country_raw: str = ""
+    tree_extras: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def capture_from(cls, workspace: EditorWorkspace) -> ExtraTreeState:
@@ -31,6 +34,8 @@ class ExtraTreeState:
             tuple(tree.copy() for tree in workspace.extra_trees),
             tuple(main.shared_focuses),
             tuple(main.joint_focuses),
+            main.country_raw,
+            workspace.main_tree.tree_extras,
         )
 
     def restore_into(self, workspace: EditorWorkspace) -> None:
@@ -38,6 +43,9 @@ class ExtraTreeState:
         workspace.extra_trees = [tree.copy() for tree in self.trees]
         main.shared_focuses = list(self.shared_focuses)
         main.joint_focuses = list(self.joint_focuses)
+        main.country_raw = self.country_raw
+        if workspace.main_tree.tree_extras != self.tree_extras:
+            workspace.main_tree.tree_extras = self.tree_extras
 
 
 @dataclass(frozen=True, slots=True)

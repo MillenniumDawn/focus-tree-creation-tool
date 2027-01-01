@@ -20,7 +20,9 @@ from hoi4cm.core.undo import UndoStack
 from hoi4cm.editor.extra_tree_undo import ExtraTreeUndoHistory
 from hoi4cm.focus_tree.build import build_focuses
 from hoi4cm.focus_tree.parse import parse_focus_tree
+from hoi4cm.mod.index import ModIndex
 from hoi4cm.models import (
+    EditorWorkspace,
     Focus,
     FocusDocument,
     FocusSidebarValues,
@@ -109,6 +111,8 @@ class _SidebarApp:
 
     def __init__(self, focus: Focus) -> None:
         self.focuses = FocusDocument([focus])
+        self.workspace = EditorWorkspace(focuses=self.focuses)
+        self.index = ModIndex()
         self.selected = focus
         self._undo_stack = UndoStack()
         self._tree_undo_history = ExtraTreeUndoHistory()

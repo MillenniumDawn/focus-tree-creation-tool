@@ -343,14 +343,61 @@ def _swap_value(
     return count > 0
 
 
+def _comments_at(statement: _Statement) -> list[str]:
+    """Each comment above ``statement``, and the one behind it or ``""``."""
+    above = [line.strip() for line in statement.gap.split("\n") if line.strip()]
+    return [*above, statement.tail.strip()]
+
+
 def _comments(statements: Iterable[_Statement]) -> Counter[str]:
     """How often each comment is between ``statements``."""
     return Counter(
-        line.strip()
-        for statement in statements
-        for line in [*statement.gap.split("\n"), statement.tail]
-        if line.strip()
+        line for statement in statements for line in _comments_at(statement) if line
     )
+
+
+def _edited_comments(
+    old: Iterable[_Statement], origins: _Pairs
+) -> dict[str, list[str]]:
+    """What each comment in ``old`` has become, once for every time that it is there.
+
+    It is an edited one when there are still as many at its statement. Any other one
+    stands for itself.
+    """
+    now = {before: statement for statement, before in origins.items()}
+    edited: dict[str, list[str]] = {}
+    for statement in old:
+        lines = _comments_at(statement)
+        new_lines = _comments_at(now.get(statement, statement))
+        if len(new_lines) != len(lines):
+            new_lines = lines
+        for line, new_line in zip(lines, new_lines, strict=True):
+            edited.setdefault(line, []).append(new_line or line)
+    return edited
+
+
+def _swap_comments(
+    written: Sequence[_Statement], edited: Mapping[str, list[str]]
+) -> Counter[str]:
+    """Change the ``edited`` comments where they are written, and count the old ones.
+
+    If one is written more or less often than it is in ``edited``, there is no telling
+    which of them it was.
+    """
+    known = _comments(written)
+    waiting = {
+        line: list(lines) for line, lines in edited.items() if len(lines) == known[line]
+    }
+    swapped: Counter[str] = Counter()
+    for item in written:
+        lines = [*item.gap.split("\n"), item.tail]
+        for index, line in enumerate(lines):
+            comment = line.strip()
+            if comment in waiting and (new := waiting[comment].pop(0)) != comment:
+                lines[index] = line.replace(comment, new)
+                swapped[comment] += 1
+        item.gap, item.tail = "\n".join(lines[:-1]), lines[-1]
+    return swapped
 
 
 def _breaks_line(written: str, merged: str) -> bool:
@@ -386,15 +433,17 @@ class _Merge:
 
     def apply(self, old: list[_Statement], new: list[_Statement]) -> None:
         """Change what differs between ``old`` and ``new``."""
+        origins = _pairs(new, old)
         shown, edited = _comments(old), _comments(new)
+        swapped = _swap_comments(self.written, _edited_comments(old, origins))
         # The other version may have some of the new comments already.
         added = edited - shown - (_comments(self.written) - shown)
-        _remove_comments(self.written, shown - edited)
+        _remove_comments(self.written, shown - edited - swapped)
         if self._nested is None:
             counterparts = _pairs(old, self.written)
         else:
             counterparts = self._by_count(old, new)
-        self._change(old, new, _pairs(new, old), counterparts)
+        self._change(old, new, origins, counterparts)
         if self._nested is None:
             self._join(_without(self.written, counterparts.values()))
         for index, statement in enumerate(new):
