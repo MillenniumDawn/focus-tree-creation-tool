@@ -133,13 +133,10 @@ def test_unresolved_script_references_survive_project_and_script_roundtrip():
     )
     reparsed = build_focuses(parse_focus_tree(output, "roundtrip.txt"), tree_idx=0)
 
-    assert child.prereqs == [
-        [
-            restored.focuses.find_by_name("TST_known").id,
-            restored.focuses.find_by_name("TST_known2").id,
-        ],
-        [],
-    ]
+    known = restored.focuses.find_by_name("TST_known")
+    known2 = restored.focuses.find_by_name("TST_known2")
+    assert known is not None and known2 is not None
+    assert child.prereqs == [[known.id, known2.id], []]
     assert child._unresolved_prereqs == [["TST_missing"], ["TST_missing"]]
     assert child._unresolved_mutex == ["TST_missing_mutex"]
     assert child.relative_position_id == "TST_missing_anchor"
@@ -673,6 +670,24 @@ def test_imported_focus_export_survives_project_save_load(tmp_path):
         "_script_extras",
     ):
         assert getattr(reloaded, attr) == getattr(imported, attr)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        None,
+        [],
+        2,
+        {},
+        {"tree_name": "TST"},
+        {"focuses": {}},
+        {"version": 2, "workspace": {"name": "unrelated"}},
+        {"version": 2, "workspace": {"focuses": None}},
+    ],
+)
+def test_unrecognized_json_is_not_a_project(payload):
+    with pytest.raises(ValueError, match="not a HOI4 Content Maker project"):
+        decode_project(payload)
 
 
 def test_corrupt_project_format_and_workspace_are_rejected():

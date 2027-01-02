@@ -31,6 +31,7 @@ from hoi4cm.script.effects import upgrade_effect
 
 PROJECT_FORMAT = "hoi4cm-project"
 PROJECT_VERSION = 2
+_NOT_A_PROJECT = "This file is not a HOI4 Content Maker project"
 _KNOWN_ROOT_KEYS = {
     "format",
     "version",
@@ -96,7 +97,9 @@ def encode_project(
     return data
 
 
-def decode_project(data: Mapping[str, Any]) -> EditorWorkspace:
+def decode_project(data: object) -> EditorWorkspace:
+    if not isinstance(data, Mapping):
+        raise ValueError(_NOT_A_PROJECT)
     validate_recovery(data)
     workspace = _decode_project(data)
     workspace.__dict__["_loaded_from_recovery"] = RECOVERY_KEY in data
@@ -106,20 +109,23 @@ def decode_project(data: Mapping[str, Any]) -> EditorWorkspace:
 def _decode_project(data: Mapping[str, Any]) -> EditorWorkspace:
     rejected_paths: list[str] = []
     format_name = data.get("format")
+    raw_workspace = data.get("workspace")
     if format_name is not None:
         if format_name != PROJECT_FORMAT:
             raise ValueError(f"unsupported project format: {format_name!r}")
         if data.get("version") != PROJECT_VERSION:
             raise ValueError(f"unsupported project version: {data.get('version')!r}")
-        if not isinstance(data.get("workspace"), Mapping):
+        if not isinstance(raw_workspace, Mapping):
             raise ValueError("project workspace must be an object")
         workspace = _decode_v2(data, rejected_paths)
-    elif data.get("version") == PROJECT_VERSION and isinstance(
-        data.get("workspace"), Mapping
-    ):
+    elif data.get("version") == PROJECT_VERSION and isinstance(raw_workspace, Mapping):
+        if not isinstance(raw_workspace.get("focuses"), list):
+            raise ValueError(_NOT_A_PROJECT)
         workspace = _decode_v2(data, rejected_paths)
-    else:
+    elif isinstance(data.get("focuses"), list):
         workspace = _decode_legacy(data)
+    else:
+        raise ValueError(_NOT_A_PROJECT)
     # In older versions, a tree could leave focuses behind when it was unloaded. They
     # would go to the next tree that gets its number.
     last = len(workspace.extra_trees)
@@ -259,7 +265,7 @@ def _decode_legacy(data: Mapping[str, Any]) -> EditorWorkspace:
     metadata = TreeMetadata(tree_id=data.get("tree_name", "TAG_focus_tree"))
     return EditorWorkspace(
         focuses=FocusDocument(
-            _decode_focus(focus, legacy=True) for focus in data.get("focuses", [])
+            _decode_focus(focus, legacy=True) for focus in data["focuses"]
         ),
         main_tree=TreeDocument(metadata=metadata, decimals_lost=True),
         infer_focus_prefix=True,
