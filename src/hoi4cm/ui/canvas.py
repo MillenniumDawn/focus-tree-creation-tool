@@ -122,7 +122,7 @@ class CanvasMixin(_CanvasState):
         self._coord_label_styles: dict[str, list[dict[str, Any]]] = {
             kind: [] for kind in kinds
         }
-        self._coord_label_used = dict.fromkeys(kinds, 0)
+        self._coord_label_used: dict[str, int] = dict.fromkeys(kinds, 0)
         self._coord_label_key: _DrawKey | None = None
         self._legend_pool: list[int] = []
         self._legend_used = 0
@@ -701,7 +701,7 @@ class CanvasMixin(_CanvasState):
         if key == self._coord_label_key:
             return
 
-        used = {"rectangle": 0, "text": 0, "line": 0}
+        used: dict[str, int] = {"rectangle": 0, "text": 0, "line": 0}
         created = False
 
         def draw(kind, *coords, **options):
