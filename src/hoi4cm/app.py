@@ -3335,6 +3335,7 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
             items.append(FocusListItem(f.id, f"  {f.name}{tree_badge}"))
 
         placeholder = tr("focus.prereq.filter_placeholder", "Filter focuses...")
+        query = ""
 
         def _update_counter(*_):
             n = len(focus_list.selected_keys)
@@ -3351,11 +3352,15 @@ class App(CanvasMixin, ModLoadingMixin, EffectsMixin, tk.Tk):  # type: ignore[mi
         focus_list.invalidate_structure(items, placeholder=placeholder)
 
         def _on_filter(*_):
-            q = sv.get()
-            if q == placeholder:
-                q = ""
-            focus_list.invalidate_structure(items, query=q, placeholder=placeholder)
-            _update_counter()
+            nonlocal query
+            text = sv.get().strip()
+            q = "" if text == placeholder else text
+            if q != query:
+                query = q
+                focus_list.invalidate_structure(
+                    items, query=query, placeholder=placeholder
+                )
+                _update_counter()
 
         sv.trace_add("write", _on_filter)
 
