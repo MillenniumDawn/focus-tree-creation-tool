@@ -226,7 +226,7 @@ def test_project_prefix_applies_before_clean_and_to_new_focus(
     assert created.name == f"{expected}focus_{created.id}"
 
 
-@pytest.mark.parametrize("failure", ["missing", "corrupt"])
+@pytest.mark.parametrize("failure", ["missing", "corrupt", "unrelated"])
 def test_real_file_load_failure_preserves_document_and_history(
     project_case, monkeypatch, failure
 ):
@@ -237,8 +237,11 @@ def test_real_file_load_failure_preserves_document_and_history(
     old_workspace = app.workspace
     old_document = app.focuses
     bad_path = path.parent / "bad.json"
+    unrelated = '{"name": "package", "version": "1.0"}'
     if failure == "corrupt":
         bad_path.write_text("{invalid JSON", encoding="utf-8")
+    elif failure == "unrelated":
+        bad_path.write_text(unrelated, encoding="utf-8")
     monkeypatch.setattr(
         app_module.filedialog, "askopenfilename", Mock(return_value=str(bad_path))
     )
@@ -251,6 +254,9 @@ def test_real_file_load_failure_preserves_document_and_history(
     modal.close.assert_called_once()
     errors.assert_called_once()
     assert isinstance(errors.call_args.args[1], (FileNotFoundError, ValueError))
+    if failure == "unrelated":
+        assert "not a HOI4 Content Maker project" in errors.call_args.args[0]
+        assert bad_path.read_text(encoding="utf-8") == unrelated
     assert app.workspace is old_workspace
     assert app.focuses is old_document
     assert app._last_project_path == "old.json"

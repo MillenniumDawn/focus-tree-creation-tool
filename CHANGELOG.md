@@ -8,6 +8,8 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+- **Load Project** rejects unrelated JSON files without replacing the open project
+  or changing where **Save** writes.
 - **Edit** and **Lock** in the Code tab keep what has changed in the focus since you
   opened the tab. Before, they took back a move on the canvas, a new or removed link,
   and what you had typed on the other tabs.
