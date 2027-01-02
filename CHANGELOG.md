@@ -21,6 +21,8 @@ the version by hand. See `AGENTS.md`.
   selection, and the `delete` key deletes the selected focus. Issue #713.
 - The other shortcuts of the menus, such as `Ctrl+Shift+E`, also work while you edit a
   focus.
+- The prerequisite picker keeps selected focuses when only the search placeholder
+  appears or disappears.
 - While you type in a field, `Ctrl+A` selects its text, and `Ctrl+D` does nothing.
   Before, they selected every focus of the tree or duplicated the focus. `Ctrl+O` no
   longer adds a line to the text. Issue #663.

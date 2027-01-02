@@ -3419,12 +3419,16 @@ def test_ctrl_selects_more_rows_in_the_prerequisites_window(app, opened):
     try:
         app._pick_prereq()
         [win] = opened()
+        [entry] = [w for w in win.winfo_children() if isinstance(w, tk.Entry)]
         [counter] = _labels_reading(win, "0 selected")
-        for focus in (focuses[1], focuses[3]):
-            [row] = _labels_reading(win, f"  {focus.name}")
-            # _press dispatches now: a posted synthetic click can lose its Ctrl
-            # state by the time the native runner gets to it (#730).
-            _press(app, row, _ctrl("ButtonPress-1"))
+        [first] = _labels_reading(win, f"  {focuses[1].name}")
+        _press(app, first, _ctrl("ButtonPress-1"))
+        assert counter["text"] == "1 selected"
+        # The delayed startup focus can reach the filter after the first click.
+        entry.focus_force()
+        app.update()
+        [second] = _labels_reading(win, f"  {focuses[3].name}")
+        _press(app, second, _ctrl("ButtonPress-1"))
         assert counter["text"] == "2 selected"
         _press(app, win, _ctrl("a"))
         assert counter["text"] == f"{len(app.focuses) - 1} selected"
