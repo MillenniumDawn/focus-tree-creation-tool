@@ -8,6 +8,10 @@ the version by hand. See `AGENTS.md`.
 
 ## Unreleased
 
+---
+
+## [0.4.10] — 2027-01-02
+
 - **Load Project** rejects unrelated JSON files without replacing the open project
   or changing where **Save** writes.
 - **Edit** and **Lock** in the Code tab keep what has changed in the focus since you
